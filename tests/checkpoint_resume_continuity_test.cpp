@@ -1,3 +1,4 @@
+#include "kadoka/training/checkpoint_manager.hpp"
 #include "kadoka/training/checkpoint_store.hpp"
 
 #include <chrono>
@@ -203,12 +204,60 @@ bool same_run(const TrainingRun& left, const TrainingRun& right) {
            left.velocity == right.velocity && left.rng == right.rng;
 }
 
+// {
+//   責務: [verify_latest_resume: CheckpointManagerのlatest pointerから再開しても中断なしの学習と一致することを検証する],
+//   処理: [1: 中断なしで10 stepの基準結果を作る] [2: 4 stepの状態をsave_latestで保存する]
+//         [3: managerを作り直してlatest_pathから読み直す] [4: 残り6 stepを進めて基準と比較する],
+//   引数: [directory: 検証用の一時directory],
+//   戻り値: [void: 一致すれば正常終了する],
+//   エラー: [latest pointerが復元できない、または学習状態が一致しない場合はruntime_error],
+//   補足: [Issue #9 の latest pointer と resume state 復元の完了条件を確認する（periodic_keep は 1 とする）]
+// }
+void verify_latest_resume(const std::filesystem::path& directory) {
+    using kadoka::training::CheckpointCompatibility;
+    using kadoka::training::CheckpointManager;
+    using kadoka::training::load_checkpoint;
+
+    const std::filesystem::path manager_directory = directory / "latest";
+    std::filesystem::create_directories(manager_directory);
+
+    TrainingRun reference = make_initial_run();
+    for (int i = 0; i < 10; ++i)
+        train_one_step(reference);
+
+    TrainingRun interrupted = make_initial_run();
+    for (int i = 0; i < 4; ++i)
+        train_one_step(interrupted);
+    {
+        CheckpointManager manager(manager_directory, 1);
+        manager.save_latest(to_checkpoint(interrupted));
+    }
+
+    // 保存側の状態に頼らず、新しいmanagerがlatest pointerから読み直せることを確認する。
+    const CheckpointManager reopened(manager_directory, 1);
+    const auto latest = reopened.latest_path();
+    if (!latest)
+        throw std::runtime_error("latest pointer was not restored by a new manager");
+
+    const auto loaded = load_checkpoint(
+        *latest, CheckpointCompatibility{"sha256:resume-continuity-config", "dataset-resume-continuity"});
+    TrainingRun resumed = from_checkpoint(loaded);
+    if (resumed.step != 4)
+        throw std::runtime_error("latest checkpoint step does not match the saved step");
+    for (int i = 0; i < 6; ++i)
+        train_one_step(resumed);
+
+    if (!same_run(resumed, reference))
+        throw std::runtime_error("resume from latest pointer diverged from uninterrupted training");
+}
+
 } // namespace
 
 // {
 //   責務: [main: 保存・再開後の学習が中断なしの学習と完全に一致することを検証する],
 //   処理: [1: 中断なしで10 stepの基準結果を作る] [2: 4 step後に保存しload後に残り6 stepを進める]
-//         [3: 基準と一致することを確認し、RNGを復元しない場合は一致しないことも確認する],
+//         [3: 基準と一致することを確認し、RNGを復元しない場合は一致しないことも確認する]
+//         [4: CheckpointManagerのlatest pointerから再開しても一致することを確認する],
 //   引数: [],
 //   戻り値: [int: 成功なら0、検証失敗なら1]
 // }
@@ -251,6 +300,8 @@ int main() {
             train_one_step(without_rng);
         if (same_run(without_rng, reference))
             throw std::runtime_error("continuity test does not depend on restored RNG state");
+
+        verify_latest_resume(directory);
 
         std::filesystem::remove_all(directory);
         std::cout << "checkpoint_resume_continuity_test passed\n";

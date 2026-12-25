@@ -40,4 +40,8 @@ Checksumは破損検出用であり、改ざん防止署名ではありません
 
 `checkpoint_resume_continuity_test` は、4 step後にcheckpointを保存してload後に6 step進めた結果が、中断なしの10 stepと重み・optimizer状態・乱数状態・dataset cursorまで一致することを確認します。乱数状態を復元しない場合は一致しないことも確認し、RNG継続の検査が有効であることを保証します。
 
-未対応: GUI pause button、best model選定、定期scheduler、GUI pause button、best model選定、定期scheduler（Issue #9 の非対象）に加え、`latest` pointerはこのcoreの範囲外です。`latest` pointer、periodic、best、retentionは `CheckpointManager`（[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)）が担当します。
+`checkpoint_resume_continuity_test` は `CheckpointManager` の `save_latest` で保存した checkpoint を、新しい manager から `latest_path()` で読み直して6 step進めても、中断なしの10 stepと一致することも確認します（Issue #9 の latest pointer と resume state 復元）。
+
+未対応（Issue #9 の非対象）: GUI pause button、best model選定、定期scheduler。`latest` pointer、periodic、best、retention は `CheckpointManager`（[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)）が担当します。
+
+未完了（Issue #9、依存先あり）: 実trainerでの長時間学習の停止・再開は、学習用runner（`tools/heavy_job/run_heavy_slot.sh`）がmainに入るまで実行しません。runner未着のため、実学習での再開実測は本Issueの範囲で行っていません（依存先: runner の main 反映）。
