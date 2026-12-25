@@ -2,7 +2,7 @@
 
 - 目的: 相手玉を目的地、盤面を通行コスト付きグラフとして扱い、工事費（障害物・駒損・交換・危険・手数）の合計が最小の攻撃路を求める仕様を定めます。
 - 状態: v1 仕様（部品と Core 接続の入口を実装。対局への組み込み・画面の道路 overlay（#323）・AI Pool への登録は後続単位）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-25
 - 関連 Issue: [#377](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/377)
 
 ## 要約
@@ -11,25 +11,26 @@
 
 ## 境界
 
-| 境界                     | 役割                      | v1 の実装                                     |
-| ---------------------- | ----------------------- | ------------------------------------------ |
-| `AttackGraph`          | 節点と非負の重みつき有向辺を保持する      | `add_node` / `add_edge`（費用を検査）             |
-| `build_piece_graph`    | 駒種の動きから辺を張る             | 飛・角・香・桂・歩・銀・金・玉・馬・竜の9x9盤面の topology        |
-| `plan_route`           | 供給元から GoalSet までの最小費用の路 | 多元 Dijkstra（補助の起点・終点）                      |
-| `k_shortest_routes`    | 相異な k 本の代替路             | Yen の方法（供給元の重複は除いてから補助の起点へ辺を張る）            |
-| `replan_route`         | 盤面変化後の再計画               | 既存路の再評価と切替費用の比較                            |
-| `evaluate_route_gains` | 候補手ごとの RouteGain        | 指す前後の費用の差                                  |
-| `BloodTaxLedger`       | 計画費用と実際の支払いの記録          | 種類別の支払いと差                                  |
-| `core_bridge`          | Core の `Position` との接続  | 盤面変換・攻撃駒の選択・合法手による検証・RouteGain の合法手接続      |
-| `BloodTaxRecorder`     | 対局中の手の自動記録の入口           | 手数（Move）と駒損（Sacrifice）を各手で記録               |
-| `benchmark`            | ベンチマークの集計               | Rating の差・planned vs paid・ON と OFF の比較・到達率 |
-| `pure_registry`        | Pure / Reference 技法の登録  | #317 の6件の識別子と実装の入口                         |
+| 境界                     | 役割                      | v1 の実装                                      |
+| ---------------------- | ----------------------- | ------------------------------------------- |
+| `AttackGraph`          | 節点と非負の重みつき有向辺を保持する      | `add_node` / `add_edge`（費用を検査）              |
+| `build_piece_graph`    | 駒種の動きから辺を張る             | 飛・角・香・桂・歩・銀・金・玉・馬・竜の9x9盤面の topology         |
+| `plan_route`           | 供給元から GoalSet までの最小費用の路 | 多元 Dijkstra（補助の起点・終点）                       |
+| `find_bottleneck`      | 路の中で最も高い局所工事費の辺         | 辺の重みの最大（同点は手前）                              |
+| `k_shortest_routes`    | 相異な k 本の代替路             | Yen の方法（供給元の重複は除いてから補助の起点へ辺を張る）             |
+| `replan_route`         | 盤面変化後の再計画               | 既存路の再評価と切替費用の比較                             |
+| `evaluate_route_gains` | 候補手ごとの RouteGain        | 指す前後の費用の差                                   |
+| `BloodTaxLedger`       | 計画費用と実際の支払いの記録          | 種類別の支払いと差                                   |
+| `core_bridge`          | Core の `Position` との接続  | 盤面変換・攻撃駒の選択・合法手による検証・RouteGain の合法手接続・王手の目標 |
+| `BloodTaxRecorder`     | 対局中の手の自動記録の入口           | 手数（Move）と駒損（Sacrifice）を各手で記録                |
+| `benchmark`            | ベンチマークの集計               | Rating の差・planned vs paid・ON と OFF の比較・到達率  |
+| `pure_registry`        | Pure / Reference 技法の登録  | #317 の6件の識別子と実装の入口                          |
 
 ## Core 接続（`core_bridge`）
 
 - `corridor_board_from_position`: Core の局面を攻撃側から見た盤面にする。升の番号は Core と同じ `段 * 9 + 筋`（0始まり）。自駒・相手駒を占有に分け、相手の利きがある升へ危険費用を置き、相手駒の升へ除去費用を置く。
 - `plan_piece_route`: 1種類の攻撃駒について最小費用の路を求める。`PieceRoute.drop_piece` は、路の供給元が打ち込み（盤外の補助節点）の時だけ駒種を入れ、盤上の駒からの路では nullopt にします。
-- `plan_position_route`: 攻撃駒の種類ごと（盤上の同種の駒と、持駒の打ち込み）に最小費用の路を求め、最も安い路を選ぶ。玉の GoalSet は相手玉の升（費用0）と、玉の周りの盤内の升（逃げ道の支配、`escape_control_cost`）。
+- `plan_position_route`: 攻撃駒の種類ごと（盤上の同種の駒と、持駒の打ち込み）に最小費用の路を求め、最も安い路を選ぶ。玉の GoalSet は相手玉の升（費用0）と、玉の周りの盤内の升（逃げ道の支配、`escape_control_cost`）。`check_goal_cost` を指定した時だけ、玉へ1手で届く升（王手、`Check`）を目標に加えます（既定は指定なし）。
 - `first_legal_step`: 路の最初の辺（供給元から次の升、または打ち込み）が `generate_legal_moves` の手に一致するかを確かめる。路は計画の仮説なので、合法手列としては扱わない。
 - `evaluate_legal_move_gains`: 手番側の合法手を生成し、指す前後の総工事費の差（RouteGain）を求め、最良の候補を選ぶ。路が無い時は `unreachable_cost` を代用する。
 - `BloodTaxRecorder::on_ply`: 各手について、手番が攻撃側なら手数費用を払い、手の前後で攻撃側の駒の価値（盤上と持駒）が減った分を駒損として払う。
@@ -76,8 +77,18 @@ AI Pool / League への個体登録（`ParticipantRegistry`）は、#317 の man
 ## 未実装（後続）
 
 - 対局のループへの組み込み（`BloodTaxRecorder` を対局の各手に接続する処理）。この版は入口のみ。
-- GoalSet の王手（Check）と網の入口（NetEntry）の生成。この版は玉と逃げ道の支配（EscapeControl）だけを作る。
+- GoalSet の網の入口（NetEntry）の生成。仕様不足（#377）の節を参照。
 - 相手駒の除去費用の決め方（既定値は0）。値の決め方は呼び出し側の設定に残す。
 - #323 の道路 overlay（UI）。
 - `ParticipantRegistry` への Pure / Reference の登録（#317 本体）。
 - 学習・評価の重みの調整（この版は決定的な工事費だけを扱う）。
+
+## 仕様不足（#377）
+
+- 王手の目標の費用補正（`check_goal_cost`）の既定値: 仕様に値が無いため既定値を置かず、指定が無い時は王手の目標を作りません。値は呼び出し側が決めます。
+- 網の入口（NetEntry）の定義: 「詰みの網の入口」の升の条件が仕様に無いため、生成は未実装です。条件と補正費用の定めが必要です。
+- 王手の目標の妥当性: 打ち歩詰め・二歩は扱いません。依存: 合法手による王手の検証（Core の合法手生成と詰み判定）。
+- 対局のループへの組み込み（`BloodTaxRecorder` の接続）。依存: 対局ループの実装（別 Issue）。
+- #323 の道路 overlay（UI）。依存: #323。
+- `ParticipantRegistry` への登録。依存: #317 の manifest と provenance の仕様。
+- ベンチマークの実対局の実行。依存: 対局の実行基盤（ON と OFF の対局）。

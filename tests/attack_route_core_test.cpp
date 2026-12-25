@@ -167,6 +167,38 @@ void test_king_goal_set() {
     require(none.empty(), "without the enemy king there must be no goal");
 }
 
+/* {"責務": {"test_check_goal_set": "王手の目標（補正費用つき）が玉へ1手で届く升だけに作られ、費用の指定が無い時は作られないことを確かめる"}, "処理": ["1: 玉が1一にある局面で、1二（飛・歩の王手）と2三（桂の王手）が Check の目標になることを確かめる", "2: 6二（王手にならない升）が Check の目標にならないことを確かめる", "3: 補正費用を指定しない時は Check の目標が無いことを確かめる", "4: 負の補正費用は invalid_argument になることを確かめる"], "引数": {"なし": ""}, "戻り値": "", "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_check_goal_set() {
+    const shogi::Position position = shogi::Position::from_sfen("8k/9/9/9/9/9/9/9/4K4 b - 1");
+    BridgeOptions options{};
+    options.check_goal_cost = 2.0;
+    const auto goals = king_goal_set(position, shogi::Color::Black, options);
+    const auto is_check = [&goals](const NodeId node) {
+        for (const GoalTarget& goal : goals) {
+            if (goal.kind == GoalKind::Check && goal.node == node)
+                return true;
+        }
+        return false;
+    };
+    require(is_check(node_of_square(square(1, 2))), "a piece on 1-2 must check the king on 1-1");
+    require(is_check(node_of_square(square(2, 3))), "a knight on 2-3 must check the king on 1-1");
+    require(!is_check(node_of_square(square(6, 2))), "6-2 must not check the king on 1-1");
+    for (const GoalTarget& goal : goals) {
+        if (goal.kind == GoalKind::Check)
+            require(goal.goal_cost == 2.0, "the check goal must carry the given correction cost");
+    }
+    const auto without = king_goal_set(position, shogi::Color::Black, BridgeOptions{});
+    for (const GoalTarget& goal : without) {
+        require(goal.kind != GoalKind::Check, "without check_goal_cost there must be no check goal");
+    }
+    options.check_goal_cost = -1.0;
+    try {
+        static_cast<void>(king_goal_set(position, shogi::Color::Black, options));
+        require(false, "a negative check goal cost must be rejected");
+    } catch (const std::invalid_argument&) {
+    }
+}
+
 /* {"責務": {"test_legal_move_gain": "候補手の RouteGain を合法手から求め、工事費を最も減らす手を選ぶことを確かめる"}, "処理": ["1: 指す前の工事費が2であることを確かめる", "2: 飛を1筋へ動かす手が工事費1になり、利得1で最良になることを確かめる", "3: 候補の数が合法手の数と一致することを確かめる"], "引数": {"なし": ""}, "戻り値": "", "副作用": "なし", "エラー": "不一致ならruntime_error"} */
 void test_legal_move_gain() {
     const shogi::Position position = shogi::Position::from_sfen("8k/4P4/9/9/4R4/9/9/9/4K4 b - 1");
@@ -254,6 +286,7 @@ int main() {
         {"drop_route", test_drop_route},
         {"board_route_without_drop", test_board_route_without_drop},
         {"king_goal_set", test_king_goal_set},
+        {"check_goal_set", test_check_goal_set},
         {"legal_move_gain", test_legal_move_gain},
         {"blood_tax_recorder", test_blood_tax_recorder},
         {"pure_registry", test_pure_registry},

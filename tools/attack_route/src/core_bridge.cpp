@@ -37,6 +37,8 @@ void require_options(const BridgeOptions& options) {
     require_cost(options.danger_cost, "danger cost");
     require_cost(options.escape_control_cost, "escape control cost");
     require_cost(options.unreachable_cost, "unreachable cost");
+    if (options.check_goal_cost)
+        require_cost(*options.check_goal_cost, "check goal cost");
     static_cast<void>(obstacle_removal_cost(options.obstacle));
 }
 
@@ -44,6 +46,33 @@ void require_options(const BridgeOptions& options) {
 double route_cost_or_unreachable(const shogi::Position& position, shogi::Color attacker, const BridgeOptions& options) {
     const auto route = plan_position_route(position, attacker, options);
     return route ? route->route.total_cost : options.unreachable_cost;
+}
+
+/* {"責務": {"check_goal_targets": "攻撃側の駒が相手玉へ王手できる升を、王手の目標（費用補正つき）として集める"}, "処理": ["1: 玉を除く攻撃駒ごとに、攻撃側の盤面で攻撃路の graph を作る", "2: 玉の節点へ辺が張れる升（玉の升と自駒の升を除く）を王手の升とし、同じ升は1度だけ数える", "3: 節点の昇順で Check の目標の列にする"], "引数": {"board": "攻撃側から見た盤面", "side": "攻撃する側", "king": "相手玉の節点", "check_goal_cost": "王手の目標の補正費用（非負）", "move_cost": "1手の非負の費用"}, "戻り値": {"goals": "王手の目標の列（無ければ空）"}, "副作用": "なし", "エラー": "不正な費用で invalid_argument", "補足": ["王手の升は、その駒が升から玉へ1手で動ける升とする（駒を打つ禁止・二歩・打ち歩詰めは扱わない）"]} */
+std::vector<GoalTarget> check_goal_targets(const CorridorBoard& board, const Side side, const NodeId king,
+                                           const double check_goal_cost, const double move_cost) {
+    std::array<bool, kSquareCount> is_check{};
+    for (const AttackPiece piece : kAllPieces) {
+        if (piece == AttackPiece::King)
+            continue;
+        const AttackGraph graph = build_piece_graph(board, piece, side, move_cost);
+        for (NodeId node = 0; node < kSquareCount; ++node) {
+            if (node == king || board[node].occupant == Occupant::Own || is_check[node])
+                continue;
+            for (const EdgeId id : graph.out_edges(node)) {
+                if (graph.edge(id).to == king) {
+                    is_check[node] = true;
+                    break;
+                }
+            }
+        }
+    }
+    std::vector<GoalTarget> goals;
+    for (NodeId node = 0; node < kSquareCount; ++node) {
+        if (is_check[node])
+            goals.push_back({node, GoalKind::Check, check_goal_cost});
+    }
+    return goals;
 }
 
 } // namespace
@@ -203,6 +232,12 @@ std::vector<GoalTarget> king_goal_set(const shogi::Position& position, const sho
                 continue;
             goals.push_back({node, GoalKind::EscapeControl, options.escape_control_cost});
         }
+    }
+    // 王手の目標は補正費用が指定された時だけ作る。
+    if (options.check_goal_cost) {
+        const auto checks = check_goal_targets(corridor_board_from_position(position, attacker, options),
+                                               side_of(attacker), *king, *options.check_goal_cost, options.move_cost);
+        goals.insert(goals.end(), checks.begin(), checks.end());
     }
     return goals;
 }

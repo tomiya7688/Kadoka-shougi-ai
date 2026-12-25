@@ -12,12 +12,14 @@
 
 namespace kadoka::attack_route {
 
-/* {"責務": {"BridgeOptions": "Core の局面を工事費へ換算する費用の設定を保持する"}, "フィールド": {"move_cost": "1手の非負の費用（既定 1.0）", "drop_cost": "持駒の打ち込みの非負の費用（既定 1.0）", "danger_cost": "相手の利きがある升へ入る危険費用（既定 1.0）", "escape_control_cost": "玉の逃げ道の升を目標にする時の補正費用（既定 1.0）", "obstacle": "相手駒の除去費用の候補。既定は ObstacleOptions の既定値（0）のまま", "unreachable_cost": "攻撃路が無い時に RouteGain で使う代用費用（既定 1000.0）"}, "補足": ["既存の ObstacleOptions と route_switch_cost の既定値は変えていない", "各値は非負の有限値でなければ invalid_argument"]} */
+/* {"責務": {"BridgeOptions": "Core の局面を工事費へ換算する費用の設定を保持する"}, "フィールド": {"move_cost": "1手の非負の費用（既定 1.0）", "drop_cost": "持駒の打ち込みの非負の費用（既定 1.0）", "danger_cost": "相手の利きがある升へ入る危険費用（既定 1.0）", "escape_control_cost": "玉の逃げ道の升を目標にする時の補正費用（既定 1.0）", "check_goal_cost": "王手の升を目標にする時の補正費用。既定は nullopt（王手の目標を作らない。値は呼び出し側が決める）", "obstacle": "相手駒の除去費用の候補。既定は ObstacleOptions の既定値（0）のまま", "unreachable_cost": "攻撃路が無い時に RouteGain で使う代用費用（既定 1000.0）"}, "補足": ["既存の ObstacleOptions と route_switch_cost の既定値は変えていない", "各値は非負の有限値でなければ invalid_argument"]} */
 struct BridgeOptions {
     double move_cost = 1.0;
     double drop_cost = 1.0;
     double danger_cost = 1.0;
     double escape_control_cost = 1.0;
+    // 王手の目標を作らない既定値（nullopt）。費用の値は推測せず呼び出し側が指定する。
+    std::optional<double> check_goal_cost;
     ObstacleOptions obstacle{};
     double unreachable_cost = 1000.0;
 };
@@ -44,7 +46,7 @@ struct BridgeOptions {
 [[nodiscard]] CorridorBoard corridor_board_from_position(const shogi::Position& position, shogi::Color attacker,
                                                          const BridgeOptions& options);
 
-/* {"責務": {"king_goal_set": "相手玉の GoalSet（玉の升と、玉の周りで自駒がない升）を作る"}, "処理": ["1: 相手玉の升を探す", "2: 玉の升を King の目標にする", "3: 玉の周り8方向で盤内かつ自駒でない升を EscapeControl の目標にする"], "引数": {"position": "Core の局面", "attacker": "攻撃する側の色", "options": "費用の設定"}, "戻り値": {"goals": "目標の列。相手玉が無ければ空"}, "副作用": "なし", "エラー": "不正な費用で invalid_argument"} */
+/* {"責務": {"king_goal_set": "相手玉の GoalSet（玉の升と、玉の周りで自駒がない升）を作る"}, "処理": ["1: 相手玉の升を探す", "2: 玉の升を King の目標にする", "3: 玉の周り8方向で盤内かつ自駒でない升を EscapeControl の目標にする", "4: check_goal_cost があれば、玉へ辺が張れる升（自駒の升を除く）を Check の目標にする"], "引数": {"position": "Core の局面", "attacker": "攻撃する側の色", "options": "費用の設定"}, "戻り値": {"goals": "目標の列。相手玉が無ければ空"}, "副作用": "なし", "エラー": "不正な費用で invalid_argument"} */
 [[nodiscard]] std::vector<GoalTarget> king_goal_set(const shogi::Position& position, shogi::Color attacker,
                                                     const BridgeOptions& options);
 
