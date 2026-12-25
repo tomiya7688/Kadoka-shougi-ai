@@ -1175,4 +1175,100 @@ SearchResult ProofNumberEngine::search(const Position& position, const SearchLim
     return result;
 }
 
+// ---- Random branch point ----
+
+namespace {
+
+/*
+{
+  "責務": { "branch_negamax": "固定深さの negamax で局面の値を返す。ply が branch_ply の節点だけ、子を Rng で一様に 1 手選ぶ" },
+  "処理": [
+    "終端は手番側の負けとして評価する。深さ 0 は静的評価を返す",
+    "ply が branch_ply に等しければ、合法手を Rng で一様に 1 手選び、その子の負の値を返す",
+    "それ以外は全合法手の子の負の値の最大を返す（通常の negamax と同じ）"
+  ],
+  "引数": {
+    "position": "評価する局面",
+    "depth": "残りの深さ",
+    "ply": "根からの手数",
+    "branch_ply": "子を抽出する手数",
+    "rng": "乱数源（抽出のたびに状態を進める）",
+    "nodes": "訪問した節点数の集計先"
+  },
+  "戻り値": { "value": "手番側から見た評価値（cp）" },
+  "副作用": { "rng": "抽出のたびに状態が進む", "nodes": "節点数を増やす" }
+}
+*/
+std::int32_t branch_negamax(const Position& position, unsigned depth, unsigned ply, unsigned branch_ply, Rng& rng,
+                            std::uint64_t& nodes) {
+    ++nodes;
+    const TerminalPositionResult terminal = adjudicate_terminal_position(position);
+    if (terminal.status != TerminalPositionStatus::Ongoing) {
+        return terminal_value();
+    }
+    if (depth == 0) {
+        return static_evaluate(position);
+    }
+    const std::vector<Move> moves = generate_legal_moves(position);
+    if (moves.empty()) {
+        return terminal_value();
+    }
+    if (ply == branch_ply) {
+        // 抽出の節点は、合法手から一様に 1 手だけを選ぶ（最大は取らない）
+        const Move& picked = moves[rng.uniform_index(moves.size())];
+        return -branch_negamax(position.after_move(picked), depth - 1, ply + 1, branch_ply, rng, nodes);
+    }
+    std::int32_t best = -kInfinity;
+    for (const Move& move : moves) {
+        const std::int32_t value =
+            -branch_negamax(position.after_move(move), depth - 1, ply + 1, branch_ply, rng, nodes);
+        if (value > best) {
+            best = value;
+        }
+    }
+    return best;
+}
+
+} // namespace
+
+RandomBranchPointEngine::RandomBranchPointEngine(unsigned depth, unsigned branch_ply, std::uint64_t seed)
+    : depth_(depth), branch_ply_(branch_ply), seed_(seed) {
+    if (branch_ply == 0) {
+        throw std::invalid_argument("branch_ply must be 1 or more (the root is never sampled)");
+    }
+}
+
+std::string RandomBranchPointEngine::name() const {
+    return "pure_random_branch_point";
+}
+
+SearchResult RandomBranchPointEngine::search(const Position& position, const SearchLimits& limits) {
+    const std::string label = name();
+    const TerminalPositionResult root_terminal = adjudicate_terminal_position(position);
+    if (root_terminal.status != TerminalPositionStatus::Ongoing) {
+        return make_result(Move{}, 0, 0, 0, label + " stop=terminal");
+    }
+    const std::vector<Move> moves = generate_legal_moves(position);
+    if (moves.empty()) {
+        return no_move_result(label);
+    }
+    const unsigned depth = effective_depth(depth_, limits);
+    // 種は search ごとに作り直すため、同じ局面と種なら同じ結果になる
+    Rng rng(seed_);
+    std::uint64_t nodes = 0;
+    std::int32_t best = -kInfinity;
+    Move best_move = moves.front();
+    for (const Move& move : moves) {
+        const std::int32_t value = -branch_negamax(position.after_move(move), depth - 1, 1, branch_ply_, rng, nodes);
+        if (value > best) {
+            best = value;
+            best_move = move;
+        }
+    }
+    // 根の節点も数える
+    ++nodes;
+    return make_result(best_move, best, nodes, depth,
+                       label + " depth=" + std::to_string(depth) + " branch_ply=" + std::to_string(branch_ply_));
+}
+
 } // namespace kadoka::shogi::pure_candidates

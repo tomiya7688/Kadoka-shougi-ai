@@ -656,4 +656,66 @@ class ProofNumberEngine final : public Engine {
     unsigned max_depth_{8};
 };
 
+/*
+{
+  "責務": { "RandomBranchPointEngine": "固定深さの negamax で根の最善手を選ぶ。指定した ply の節点だけは、子を seed 付きの一様抽出で選ぶ（pure_random_branch_point）" },
+  "フィールド": {
+    "depth": "深さ上限。既定 2 は仮の値（#493）。depth_limit があればそちらを優先する",
+    "branch_ply": "抽出を行う ply（根からの手数、1 以上）。既定 1 は仮の値（#493）",
+    "seed": "乱数の種。search のたびに同じ種から始める。既定 1 は仮の値（#493）"
+  },
+  "補足": [
+    "根（ply 0）は抽出せず、常に最大の値で選ぶ。根選択と分岐の抽出を区別するための規則",
+    "抽出の対象は、ply が branch_ply に等しく、残りの深さが 1 以上の節点"
+  ]
+}
+*/
+class RandomBranchPointEngine final : public Engine {
+  public:
+    /*
+    {
+      "責務": { "RandomBranchPointEngine": "深さ、抽出する ply、種を受け取る" },
+      "引数": {
+        "depth": "深さ上限（0 は 1 として扱う）",
+        "branch_ply": "抽出する ply（1 以上）",
+        "seed": "乱数の種"
+      },
+      "エラー": { "std::invalid_argument": "branch_ply が 0 のとき（根は抽出しないため）" }
+    }
+    */
+    explicit RandomBranchPointEngine(unsigned depth = 2, unsigned branch_ply = 1, std::uint64_t seed = 1);
+
+    /*
+    {
+      "責務": { "name": "Registry の識別子を返す" },
+      "戻り値": { "name": "pure_random_branch_point" }
+    }
+    */
+    [[nodiscard]] std::string name() const override;
+
+    /*
+    {
+      "責務": { "search": "根は最大の値で選び、branch_ply の節点だけ seed 付きの一様抽出で子を選ぶ" },
+      "処理": [
+        "根の合法手ごとに、子の negamax を評価して最大の手を選ぶ（同点は列挙順の先頭）",
+        "子の探索で ply が branch_ply に等しい節点では、合法手を Rng で一様に 1 手選び、その手の値を使う",
+        "Rng は search の開始時に seed から作り直すため、同じ局面と seed なら同じ結果になる"
+      ],
+      "引数": {
+        "position": "根局面",
+        "limits": "depth_limit があれば深さに使う。node_limit は節点数の上限としては使わない（深さ固定）"
+      },
+      "戻り値": { "result": "最善手、評価値、節点数、深さ、info（branch_ply を含む）" },
+      "副作用": { "なし": "Engine の状態は変えない" },
+      "補足": ["根が終局のときは停止理由 terminal、合法手が無いときは no_move_result を返す"]
+    }
+    */
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+  private:
+    unsigned depth_{2};
+    unsigned branch_ply_{1};
+    std::uint64_t seed_{1};
+};
+
 } // namespace kadoka::shogi::pure_candidates

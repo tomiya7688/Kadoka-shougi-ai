@@ -401,6 +401,43 @@ void test_proof_number_search() {
     check(depth_zero.info.find("stop=frontier") != std::string::npos, "depth zero must stop at the frontier");
 }
 
+/*
+{
+  "責務": { "test_random_branch_point": "分岐の抽出が根選択と区別され、抽出 ply が届かない時は minimax と同じ手になり、同じ種では同じ結果になることを確かめる" },
+  "処理": [
+    "branch_ply を深さより先に置くと、抽出が一度も起きず、minimax と同じ手と評価値になる",
+    "同じ局面と種で 2 回探索し、手・評価値・節点数が一致することを確かめる",
+    "branch_ply が 1 の探索は合法手を返し、info に branch_ply を含める",
+    "branch_ply が 0 の構築は std::invalid_argument になる"
+  ]
+}
+*/
+void test_random_branch_point() {
+    const Position start = Position::startpos();
+    const SearchResult plain = MinimaxEngine(2).search(start, SearchLimits{});
+    const SearchResult unreached = RandomBranchPointEngine(2, 5, 7).search(start, SearchLimits{});
+    check(same_move(plain.best_move, unreached.best_move) && plain.score_cp == unreached.score_cp,
+          "random branch point must match minimax when the branch ply is never reached");
+
+    const SearchResult first = RandomBranchPointEngine(2, 1, 42).search(start, SearchLimits{});
+    const SearchResult second = RandomBranchPointEngine(2, 1, 42).search(start, SearchLimits{});
+    check(is_legal(start, first.best_move), "random branch point must return a legal move");
+    check(same_move(first.best_move, second.best_move) && first.score_cp == second.score_cp &&
+              first.nodes == second.nodes,
+          "random branch point must be deterministic for a fixed seed");
+    check(first.info.find("branch_ply=1") != std::string::npos, "info must report the branch ply");
+
+    bool rejected = false;
+    try {
+        RandomBranchPointEngine(2, 0, 1);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "branch ply zero must be rejected");
+    check(RandomBranchPointEngine().name() == "pure_random_branch_point", "random branch point name");
+    check(!RandomBranchPointEngine().history_aware(), "random branch point must not be history aware");
+}
+
 } // namespace
 
 int main() {
@@ -415,6 +452,7 @@ int main() {
     test_weighted_choice();
     test_uct();
     test_proof_number_search();
+    test_random_branch_point();
     test_names_and_history();
     if (failures != 0) {
         std::printf("%d failure(s)\n", failures);
