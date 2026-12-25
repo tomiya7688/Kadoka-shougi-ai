@@ -14,9 +14,10 @@ namespace {
   "責務": {
     "builtin_catalog": "CLI が既定で使う Preset カタログ（軽量の既定値つき）を作る"
   },
-  "戻り値": { "catalog": "alpha-beta と mcts-puct を登録したカタログ" },
+  "戻り値": { "catalog": "学習不要の手法（alpha-beta、flat-monte-carlo、pure-tabu-search、pure-simulated-annealing）と、学習が要る mcts-puct を登録したカタログ" },
   "補足": [
-    "全手法の登録は各手法の Issue で追加する。ここでは契約の動作確認に必要な2件だけ置く（#302）"
+    "学習を要しない手法は、既存実装の既定値（config 構造体）をそのまま軽量 config に写す。重い config は既定値の根拠が無いため置かない（#302）",
+    "学習を要する手法（mcts-puct など）の登録は、学習器の Issue（#210、#211）に依存するため、ここでは契約の確認用の既存2件のみを残す（#302）"
   ]
 }
 */
@@ -38,6 +39,34 @@ preset_catalog::PresetCatalog builtin_catalog() {
     mcts.learning = ai_package::LearningMode::trainable;
     mcts.config = "{\"playouts\":200}";
     catalog.register_preset({mcts, "{\"playouts\":5000}"});
+    // 学習を要しない手法。既定値は既存の config 構造体（FlatMonteCarloConfig など）から写す。
+    ai_package::PresetManifest flat;
+    flat.id = "flat-monte-carlo";
+    flat.version = "1";
+    flat.compatible_games = {"shogi"};
+    flat.required_capabilities = {"legal_moves"};
+    flat.learning = ai_package::LearningMode::none;
+    // seed・trials・rollout_cap・score_scale_cp の値は暫定 preset（#475）の既定値。
+    flat.config = "{\"seed\":1,\"trials\":256,\"rollout_cap\":128,\"score_scale_cp\":1000}";
+    catalog.register_preset({flat, ""});
+    ai_package::PresetManifest tabu;
+    tabu.id = "pure-tabu-search";
+    tabu.version = "1";
+    tabu.compatible_games = {"shogi"};
+    tabu.required_capabilities = {"legal_moves"};
+    tabu.learning = ai_package::LearningMode::none;
+    tabu.config =
+        "{\"seed\":0,\"neighborhood_size\":4,\"tenure\":5,\"max_iterations\":64,\"aspiration_on_best_update\":true}";
+    catalog.register_preset({tabu, ""});
+    ai_package::PresetManifest annealing;
+    annealing.id = "pure-simulated-annealing";
+    annealing.version = "1";
+    annealing.compatible_games = {"shogi"};
+    annealing.required_capabilities = {"legal_moves"};
+    annealing.learning = ai_package::LearningMode::none;
+    // calibration_samples は暫定値（#484）。
+    annealing.config = "{\"seed\":0,\"cooling_rate\":0.95,\"max_iterations\":64,\"calibration_samples\":8}";
+    catalog.register_preset({annealing, ""});
     return catalog;
 }
 

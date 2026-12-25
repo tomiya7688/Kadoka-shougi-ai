@@ -765,6 +765,16 @@ if(BUILD_TESTING)
   add_test(NAME preset_catalog_test COMMAND preset_catalog_test)
   add_test(NAME preset_cli_list_test COMMAND preset_cli list)
   add_test(NAME preset_cli_compose_test COMMAND preset_cli compose my-mix alpha-beta mcts-puct)
+  # 学習を要しない Preset の既定 config が CLI から読めることを確かめる（#302）
+  add_test(NAME preset_cli_show_flat_monte_carlo COMMAND preset_cli show flat-monte-carlo)
+  set_tests_properties(preset_cli_show_flat_monte_carlo PROPERTIES
+                       PASS_REGULAR_EXPRESSION "\"trials\":256")
+  add_test(NAME preset_cli_show_pure_tabu_search COMMAND preset_cli show pure-tabu-search)
+  set_tests_properties(preset_cli_show_pure_tabu_search PROPERTIES
+                       PASS_REGULAR_EXPRESSION "\"tenure\":5")
+  add_test(NAME preset_cli_show_pure_simulated_annealing COMMAND preset_cli show pure-simulated-annealing)
+  set_tests_properties(preset_cli_show_pure_simulated_annealing PROPERTIES
+                       PASS_REGULAR_EXPRESSION "\"cooling_rate\":0.95")
 
   # { 責務: [training_sample_test: 学習sampleのround-trip・不正入力拒否・経路識別・exporterをCTestに登録する], 依存: [kadoka_shogi_training_sample] }
   add_executable(training_sample_test tests/training_sample_test.cpp)

@@ -2,7 +2,7 @@
 
 - 目的: 一般的な AI 手法を Preset として誰でも選び、組み合わせ、学習し、保存できる契約を定めます。
 - 状態: 一部実装済み（Issue #302）。manifest、checkpoint、Preset カタログ、公式 AI の分離、参考 Preset、custom AI の AI Pool 登録、CLI を実装済み。GUI と config ファイルからの利用は未実装です
-- 最終確認日: 2026-12-15
+- 最終確認日: 2026-12-25
 
 > 要約: AI 手法は、特定の名前付き公式 AI に閉じ込めず、Technique（一般的な手法）と Preset（設定を含む名前付きの部品）として提供します。名前付きの公式 AI（賢者メリースライム、願いの大樹など）は、Preset を組み合わせた個体として扱い、Preset の実装には依存させません。学習が必要な Preset は未学習の状態から学習でき、checkpoint の保存、読み込み、リセットができます。
 
@@ -92,7 +92,10 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 - `can_start_training` は `learning` が `trainable` の時だけ真です。未学習の状態では `PresetCheckpointStore::load()` が空を返し、そこから学習を始めて save できます。
 - `export_official_reference` は公式 AI を `kind: official_reference` の Preset（ID は `ref_` + 公式 AI ID、版は `ref-1`）として書き出します。公式 AI の版は config の `source_version` に記録するだけで、参考 Preset の版や checkpoint とは別です。checkpoint は `users/` 配下に置かれます。
 - `make_custom_participant` は Preset の組み合わせから、AI Pool（`ParticipantRegistry`）へ登録できる個体（kind は experimental、family は `custom`）を作ります。選んだ config（軽量か重いか）が個体 ID に反映されます。`official-` で始まる名前は拒否します。
-- CLI は `preset_cli list`、`preset_cli show <id> [--heavy]`、`preset_cli compose <name> <id>...` です。内蔵カタログは契約の確認用の 2 件（alpha-beta、mcts-puct）だけで、各手法の登録は手法ごとの Issue で追加します（#302）。
+- CLI は `preset_cli list`、`preset_cli show <id> [--heavy]`、`preset_cli compose <name> <id>...` です。内蔵カタログは次の 5 件です。
+  - 学習を要しない手法（`learning: none`、対応ゲームは shogi、必要機能は `legal_moves`）: `alpha-beta`、`flat-monte-carlo`、`pure-tabu-search`、`pure-simulated-annealing`。軽量の既定値は既存実装の config 構造体の既定値から写しました。重い config は、既定値の根拠が無いため置いていません（`show <id> --heavy` は拒否されます）。
+  - 学習を要する手法: `mcts-puct`（`learning: trainable`）。契約の確認用に残しています。学習器（#210、#211）に依存するため、他の学習を要する手法の登録は各手法の Issue で追加します（#302）。
+  - 暫定値の扱い: `flat-monte-carlo` の trials などは暫定 preset（#475）の既定値、`pure-simulated-annealing` の calibration_samples は暫定値（#484）です。
 
 ## 未実装（#302）
 
