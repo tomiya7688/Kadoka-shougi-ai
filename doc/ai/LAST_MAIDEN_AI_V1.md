@@ -149,6 +149,16 @@ DownstreamNovelty は `(上限 - horizon) / 上限` です。相手応手の期�
 | #323 exploration dashboard | 未達 | GUI（#323）に依存するため、ここでは作らない |
 | #16 Novelty Scout integration | 未達 | Merry Slime（#16）に依存するため、ここでは作らない |
 
+## 仕様不足（#350）
+
+次の項目は Issue #350 の本文だけでは仕様が決まらないため、推測で実装せず未決のままにしています。
+
+- global frequency の棋譜源: `STANDARD_PARTICIPANT_DATASET` の下で、割当外の棋譜を global とみなしてよいかが未定です。割当の正本は [データセット割当の仕様](../specifications/DATASET_RECIPE_RESOLVER.md) で、global の定義と棋譜源の範囲を決める必要があります。
+- 局面全体の Coverage Map: 全局面を走査する上限（局面数、予算、保存形式）が未定です。
+- 相手応手の増幅を選択へ統合する係数: `novelty_amplification` の結果を選択の重みへどう混ぜるかが未定です。
+- anti-rarity exploiter の対局条件と多予算の再解析: 対局評価の予算と判定基準が未定です。
+- 千日手の扱い: 探索木の内部で千日手をどう数えるかが未定です（現状は根手だけ対象）。
+
 ## 退けた案
 
 - 全リーグ DB の頻度を使う案。#345・#346 との差を出すため、データ境界に反するので退けました。
