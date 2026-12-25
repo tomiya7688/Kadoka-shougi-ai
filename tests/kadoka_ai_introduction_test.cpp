@@ -108,6 +108,22 @@ int main() {
                "NOT MINUS must keep its issue and design doc");
         expect(rendered_official.find("| 賢者メリースライム | #443 | なし |") != std::string::npos,
                "an AI without a design doc must be marked as none");
+
+        // ユーザー確定の8体の設定は、完成判定を変えずに設定の節で見える
+        const std::size_t settings_pos = rendered_official.find("## 設定が決まったAI");
+        const std::size_t table_pos = rendered_official.find("## 紹介文が未完了のAI");
+        expect(settings_pos != std::string::npos && table_pos != std::string::npos && settings_pos < table_pos,
+               "settings section must come before the incomplete table");
+        expect(rendered_official.find("- **おばけ かどか**（参照Issue: #216）: おばけの中では意外と賢い。") !=
+                   std::string::npos,
+               "confirmed setting of Kadoka must be rendered in the settings section");
+        expect(rendered_official.find("- **おばけのヒイラギ**（参照Issue: #470）: 木に穴を開けて住んでいる。") !=
+                   std::string::npos,
+               "confirmed setting of Hiiragi must be rendered in the settings section");
+        expect(rendered_official.find("- **夜のおばけ なな**") != std::string::npos,
+               "confirmed setting of Nana must be rendered in the settings section");
+        expect(!kadoka::best::is_introduction_complete(official.front()),
+               "settings alone must not make an introduction complete");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
