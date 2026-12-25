@@ -415,6 +415,52 @@ void test_incremental_repetition_reduces_full_checks() {
               << " time_ms_incremental=" << elapsed_ms[0] << " time_ms_legacy=" << elapsed_ms[1] << '\n';
 }
 
+/*
+{
+  "責務": { "test_incremental_repetition_equivalence_on_several_histories": "差分判定と履歴全体の判定が、複数の履歴長と予算で同じ最善手・評価値・展開回数になることを確かめる" },
+  "処理": [
+    "初手から40手の履歴を作り、その先頭8手・24手・40手の接頭辞を試験の履歴にする",
+    "各履歴と予算（200・600ノード）の組で、差分判定と履歴全体の判定を同じ要求で探索する",
+    "組ごとに最善手・評価値・展開回数が一致することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_incremental_repetition_equivalence_on_several_histories() {
+    std::vector<Position> full_history{Position::startpos()};
+    PureBestFirstSearchEngine builder;
+    SearchLimits small;
+    small.node_limit = 20;
+    for (int ply = 0; ply < 40; ++ply) {
+        const SearchRequest request{full_history.back(), small, SearchHistoryView{std::span<const Position>(full_history)}};
+        full_history.push_back(full_history.back().after_move(builder.search(request).best_move));
+    }
+    for (const int plies : {8, 24, 40}) {
+        // 接頭辞は、元の対局の途中までの有効な履歴になる
+        const std::vector<Position> history(full_history.begin(), full_history.begin() + plies + 1);
+        for (const int budget : {200, 600}) {
+            SearchLimits limits;
+            limits.node_limit = budget;
+            SearchResult results[2];
+            for (int mode = 0; mode < 2; ++mode) {
+                PureBestFirstConfig config;
+                config.incremental_repetition = mode == 0;
+                PureBestFirstSearchEngine engine(config);
+                const SearchRequest request{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}};
+                results[mode] = engine.search(request);
+            }
+            require(kadoka::shogi::move_to_usi(results[0].best_move) == kadoka::shogi::move_to_usi(results[1].best_move),
+                    "incremental and full repetition checks must choose the same move on every history");
+            require(results[0].score_cp == results[1].score_cp,
+                    "incremental and full repetition checks must score the same on every history");
+            require(results[0].nodes == results[1].nodes,
+                    "incremental and full repetition checks must expand the same nodes on every history");
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -427,6 +473,7 @@ int main() {
         test_invalid_config_and_registry();
         test_perpetual_check_loser_is_avoided();
         test_incremental_repetition_reduces_full_checks();
+        test_incremental_repetition_equivalence_on_several_histories();
     } catch (const std::exception& error) {
         std::cerr << "pure best first core test failed: " << error.what() << '\n';
         return 1;
