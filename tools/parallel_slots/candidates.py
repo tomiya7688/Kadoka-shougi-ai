@@ -1,6 +1,6 @@
 """並列担当の候補を出す検査。open な非 PR Issue のうち、実行中でないものを列挙する。
 
-除外するのは実行中の Issue だけである。open PR・リモート枝・commit の有無・main の実装の有無は除外理由にしない。
+除外するのは実行中（running）と完了報告済み（done）の Issue だけである。open PR・リモート枝・commit の有無・main の実装の有無は除外理由にしない。
 台帳の running 行に Issue 番号がある場合だけ除外する。
 使い方: python3 -I tools/parallel_slots/candidates.py <台帳 ledger.tsv> <open Issue の tsv>
 """
@@ -8,12 +8,12 @@ import sys
 
 
 def running_issues(ledger_path):
-    """台帳の state が running の Issue 番号の集合を返す。台帳の列は agent_id, issue, state（以降は任意）。"""
+    """台帳の state が running または done の Issue 番号の集合を返す。done は担当が完了を報告した Issue で、再投入しない。"""
     running = set()
     with open(ledger_path, encoding="utf-8") as f:
         for line in f:
             cols = line.rstrip("\n").split("\t")
-            if len(cols) >= 3 and cols[2] == "running":
+            if len(cols) >= 3 and cols[2] in ("running", "done"):
                 running.add(cols[1])
     return running
 
