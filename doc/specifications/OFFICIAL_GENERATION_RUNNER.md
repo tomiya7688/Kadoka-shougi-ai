@@ -91,9 +91,9 @@ kadoka_official_generation --state PATH --decision PATH --checkpoint-dir DIR \
 
 ### 状態と保存
 
-状態は `kadoka.official_generation_state` の version 1 の JSON です。
+状態は `kadoka.official_generation_state` の version 2 の JSON（版 2 で `previous_champion` を追加した） です。
 
-- 主な項目: `generation`・`status`（`running`・`failed`・`completed`）・`next_stage`・`outcome`・`champion`・各段階の出力・`failure_count`・`error_stage`・`error_message`。
+- 主な項目: `generation`・`status`（`running`・`failed`・`completed`）・`next_stage`・`outcome`・`champion`・`previous_champion`・各段階の出力・`failure_count`・`error_stage`・`error_message`。
 - 保存のたびに、一時ファイル（`<state_path>.tmp`）へ書いてから置き換えます。途中で止まっても、読めない文書は残りません。
 - 決定の文書は `decision_path` に保存します。形式は [公式モデル昇格ゲート](CHAMPION_GATE.md) の決定文書そのままです。
 
@@ -128,7 +128,7 @@ flowchart TD
 - 呼び出し先: `best::evaluate_champion_gate`、`best::serialize_champion_gate_decision`。
 - 注入: `RunnerHooks` の3つの関数。例外を送出すると、その段階の失敗になります。
 - 永続化: `state_path`（状態）と `decision_path`（決定）。保存先は呼び出し側が決めます。
-- 互換性: 状態の版は1です。項目を変える時は版を上げ、未知の版は読み込みません。
+- 互換性: 状態の版は2です。項目を変える時は版を上げ、未知の版は読み込みません。
 - 例外: `OneGenerationRunner` の生成時に `state_path`・`decision_path` が空、世代が0、フックが未設定なら `std::invalid_argument` です。
 
 ## 失敗時・運用
@@ -159,18 +159,28 @@ flowchart TD
 
 ## 接続の決定（Issue #69）
 
-- 決定 1（sample）: 対局記録から `kadoka.training_sample`（format_id `kadoka.path_history.full`）の sample を作る。`candidates`（候補手と評価値）は探索が出した根の候補の一覧を使う。
-- 決定 2（Engine 解決）: `ArtifactReference`（id・version）から対局用 Engine を解決する口を1つ作る。CLI 引数は追加しない。既存の `tools/user_model_e2e` の `load_registered_engine` を一般化して使う。
-- 決定 3（selfplay の相手）: 現在の champion と直前の champion。先後を入れ替えて対局し、データは job の出力ディレクトリに書く。
-- 決定 4（既定値）: `max_plies = 512`（既存の上限、`MatchLimits` の既定値。Issue #69）。対局数 `100`（Issue #69 の暫定値。確定は仕様の決定後）。
+- 決定 1（sample）: 対局記録から `kadoka.training_sample`（format_id `kadoka.path_history.full`）の sample を作る。1手に1 sample。`candidates`（候補手と評価値）は探索の根の候補一覧を使う（上位 `kDefaultRootCandidateCount` = 8 件。出力の上限を残すため）。実装: `build_game_samples`（`selfplay_records.hpp`）。
+- 決定 2（Engine 解決）: `ArtifactReference`（id・version）から対局用 Engine を解決する口を1つ作る。CLI 引数は追加しない。既存の `tools/user_model_e2e` の `load_registered_engine` を一般化して使う（trainer_v1 の統計から指し手を選ぶアダプタを1つ作る。公式候補はモデルレジストリに `kind=official_candidate` で登録する）。
+- 決定 3（selfplay の相手）: 現在の champion と直前の champion（状態の `previous_champion`）。先後を入れ替えて対局し、データは job の出力ディレクトリに書く。
+- 決定 4（既定値）: `max_plies = 512`（既存の上限、`MatchLimits` の既定値。Issue #69）。対局数 `100`（Issue #69 の暫定値。先後を交互にする）。
+
+### 実装済み（Issue #69 の決定に基づく）
+
+- 根の候補一覧（決定 1）: `Engine::search_root_candidates` を追加し、`RootSearchResult`（従来の `SearchResult` と候補一覧）を返す。既定は最善手1件のみ（既存エンジンは変えずに動く）。`LinearModelEngine` は採点順の上位 N 件を返す。`search` の結果は変えない。
+- 記録つき Engine: `RecordingEngine` が包んだ Engine の探索を1回だけ呼び、候補と最善手を記録する。対局後に `build_game_samples` が手順ごとに sample を作る。
+- 直前の champion（決定 3の一部）: 状態に `previous_champion` を保存し、昇格のたびに champion から移す。状態の版は 2 に上げた（項目を変えたため。版 1 の状態は読み込まない）。
 
 ### 未解決（実装の前に決定が必要）
 
-以下は決定 1〜4 の前提が現在のコードに無いため、推測で実装せず止めている。
+以下は決定 2・3 の前提が現在のコードに無いため、推測で実装していない。
 
-- 根の候補の一覧（決定 1）: `Engine::search` の戻り値 `SearchResult` は `best_move`・`score_cp` だけで、根の候補の一覧を返す口が無い。候補の取り方（Engine API の拡張、または別の評価器）を決める必要がある。
-- Engine 解決（決定 2）: `load_registered_engine` は `reference_trainer` の線形 checkpoint（`LinearModelEngine`）だけを扱う。公式の train フックが作る checkpoint は `trainer_v1`（キーごとの統計）で、これを指し手に変える Engine が無い。さらに公式の候補は model registry に登録されていないため、`ArtifactReference` での登録検索が通らない。
-- 直前の champion（決定 3）: `GenerationContext` は現在の champion だけを持ち、直前の champion は状態に保存されない。保存する場合は状態の項目と版（version 1）の扱いを決める必要がある。
+- 指し手の履歴（決定 2）: 公式の学習（trainer_v1）の統計の key は `history_aware`（初期局面からの着手列を使う）。しかし実対局の runtime は `Engine::search(position, limits)` を呼ぶだけで、着手列を渡さない（`NativeEngineBackend::decide`）。そのため統計から指し手を選ぶアダプタは、履歴を得る方法を決めるまで作れない。候補は (a) runtime の対局で履歴を渡す口を足す、(b) 統計の key を局面だけにする（学習の定義を変える）のどちらかを決める必要がある。
+- 候補の登録（決定 2）: 公式候補の版（`checkpoint_id`）はファイルパスで、モデルレジストリの版の検査（英数字と `._-` のみ、128字以内）に合わない。版を内容の SHA-256 にする案を検討中だが、`checkpoint_id` の意味が変わるため決定が必要。
+- 直前の champion が無い時（初回の世代）の selfplay の相手: 未決。champion 同士の対局にする案があるが決定が必要。
+
+### 残り（未実装）
+
+- trainer_v1 統計からの Engine、evaluate の対局接続、selfplay の対局データ書き出し（job の出力先の決定を含む）、CLI の接続。
 
 ## 未完了
 
