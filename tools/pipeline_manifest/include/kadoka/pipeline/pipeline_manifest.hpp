@@ -1,8 +1,7 @@
 #pragma once
 
-#include <array>
 #include <cstdint>
-#include <filesystem>
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
@@ -10,188 +9,180 @@
 
 namespace kadoka::pipeline {
 
-/*
-{
-  "責務": "パイプラインの段階名の固定順。Parser→Preprocess→Split→Trainer→Selectorを表す",
-  "補足": "manifestとrunnerはこの順序と完全に一致する段階だけを受け付ける"
-}
-*/
-inline constexpr std::array<std::string_view, 5> kStepOrder{"parser", "preprocess", "split", "trainer", "selector"};
+// {
+//   責務: [canonical_step_names: パイプラインの固定順（Parser→Preprocess→Split→Trainer→Selector）を返す],
+//   処理: [1: 工程名を固定順で並べた一覧を返す],
+//   引数: [],
+//   戻り値: [names: 工程名の配列（parser, preprocess, split, trainer, selectorの順）],
+//   副作用: [なし],
+//   補足: [各工程の具体的な実装は未実装（依存: #11 #41 #42 #43 #44）。本モジュールは工程名だけを固定する]
+// }
+const std::vector<std::string>& canonical_step_names();
 
-/*
-{
-  "責務": "manifest JSONの現在の版。読み込み時に一致しない版は拒否する",
-  "補足": "版を上げる時は parse_manifest_json の受理範囲も同時に更新する"
-}
-*/
-inline constexpr std::uint32_t kPipelineManifestSchemaVersion = 1;
-
-/*
-{
-  "責務": "PipelineStep: 1段階で使う部品・設定・設定hashを保持する",
-  "フィールド": {
-    "step": "段階名（kStepOrderのいずれか）",
-    "component_id": "部品の識別子（空不可）",
-    "version": "部品の版（空不可）",
-    "config": "段階の設定（キーと値の文字列map）",
-    "config_hash": "compute_config_hash(config) の結果（sha256接頭辞付き）"
-  }
-}
-*/
-struct PipelineStep {
+// {
+//   責務: [ComponentRef: 工程で使う部品（実装）の参照と設定ハッシュを表す],
+//   フィールド: [step: 工程名] [component_id: 部品の識別子] [version: 部品の版] [config_hash: 設定の識別ハッシュ]
+// }
+struct ComponentRef {
     std::string step;
     std::string component_id;
     std::string version;
-    std::map<std::string, std::string> config;
     std::string config_hash;
 };
 
-/*
-{
-  "責務": "DatasetRef: パイプラインが入力に使うデータセットの参照を保持する",
-  "フィールド": {
-    "name": "データセットの名前（空不可、manifest内で一意）",
-    "reference": "参照先のパスや識別子（空不可）"
-  }
-}
-*/
+// {
+//   責務: [DatasetRef: 入力データセットをリビジョン付きで参照する],
+//   フィールド: [dataset_id: データセットの識別子] [dataset_revision: 固定されたリビジョン（内容ダイジェストなど）]
+// }
 struct DatasetRef {
-    std::string name;
-    std::string reference;
+    std::string dataset_id;
+    std::string dataset_revision;
 };
 
-/*
-{
-  "責務": "PipelineManifest: パイプラインの構成・設定hash・データ参照・seedを保存し再実行に使う",
-  "フィールド": {
-    "schema_version": "manifest JSONの版",
-    "pipeline_id": "パイプラインの識別子（空不可）",
-    "seed": "全段階へ渡す乱数初期値",
-    "steps": "kStepOrder順に全段階を1つずつ並べたもの",
-    "datasets": "入力データセットの参照（名前の重複は不可）"
-  },
-  "補足": "config_hashは保存時に再計算され、読み込み時に一致を検査する"
-}
-*/
+// {
+//   責務: [PipelineManifest: パイプラインの部品・設定・データ・seedを保存し再実行の入力にする],
+//   フィールド: [schema_version: 形式の版（現在は1）] [seed: 乱数の初期値] [steps: 工程順の部品参照]
+//              [dataset_refs: 入力データセットの参照]
+// }
 struct PipelineManifest {
-    std::uint32_t schema_version = kPipelineManifestSchemaVersion;
-    std::string pipeline_id;
+    std::uint64_t schema_version = 1;
     std::uint64_t seed = 0;
-    std::vector<PipelineStep> steps;
-    std::vector<DatasetRef> datasets;
+    std::vector<ComponentRef> steps;
+    std::vector<DatasetRef> dataset_refs;
 };
 
-/*
-{
-  "責務": "make_pipeline_step: 設定から config_hash を計算して段階を作る",
-  "処理": [
-    "1: 設定から compute_config_hash で hash を計算する",
-    "2: 段階の識別子・部品・版・設定・hash を1つの PipelineStep にまとめる"
-  ],
-  "引数": {
-    "step": "段階名（kStepOrderのいずれか）",
-    "component_id": "部品の識別子",
-    "version": "部品の版",
-    "config": "段階の設定"
-  },
-  "戻り値": "config_hash を埋めた段階",
-  "エラー": "設定が不正（不正UTF-8など）なら std::invalid_argument",
-  "副作用": "なし"
-}
-*/
-[[nodiscard]] PipelineStep make_pipeline_step(std::string step, std::string component_id, std::string version,
-                                              std::map<std::string, std::string> config);
+// {
+//   責務: [config_hash_of: 正規化された設定テキストから設定ハッシュを作る],
+//   処理: [1: テキストのFNV-1a 64 bitを計算する] [2: "fnv1a64:"の接頭辞と16桁の小文字16進を連結する],
+//   引数: [canonical_text: 正規化済みの設定テキスト],
+//   戻り値: [hash: "fnv1a64:"に続く16桁の小文字16進の文字列],
+//   副作用: [なし],
+//   補足: [仮の値（#67）。SHA-256への置換は後続で行う。現在は偶発的な変更の検出にのみ使う]
+// }
+std::string config_hash_of(std::string_view canonical_text);
 
-/*
-{
-  "責務": "validate_manifest: manifestの版・段階順・部品・config_hash・データ参照を検査する",
-  "処理": [
-    "1: 版が現在の版と一致するか検査する",
-    "2: pipeline_idが空でないか検査する",
-    "3: 段階がkStepOrderと同じ順・同じ数で並ぶか検査する",
-    "4: 各段階の部品識別子・版が空でないか検査する",
-    "5: 各段階の config_hash が設定から再計算した値と一致するか検査する",
-    "6: データ参照の名前・参照先が空でなく名前が重複しないか検査する"
-  ],
-  "引数": {
-    "manifest": "検査するmanifest"
-  },
-  "戻り値": "なし（不整合があれば例外）",
-  "エラー": "不整合があれば std::invalid_argument",
-  "副作用": "なし"
-}
-*/
+// {
+//   責務: [validate_manifest: 再実行に使えるマニフェストの整合性を検査する],
+//   処理: [1: schema_versionが1であることを確認する] [2: 工程が固定順で過不足なく並ぶか確認する]
+//        [3: 各config_hashの形式を確認する] [4: dataset_refsが空でなく各リビジョンが空でないか確認する],
+//   引数: [manifest: 検査するマニフェスト],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不整合があればinvalid_argument]
+// }
 void validate_manifest(const PipelineManifest& manifest);
 
-/*
-{
-  "責務": "to_manifest_json: manifestを再現用のJSON文字列にする",
-  "処理": [
-    "1: validate_manifest で検査する",
-    "2: 版・pipeline_id・seed・段階・データ参照の順に JSON を組み立てる",
-    "3: 文字列は JSON として安全にエスケープする"
-  ],
-  "引数": {
-    "manifest": "保存するmanifest"
-  },
-  "戻り値": "改行を含まないJSON文字列",
-  "エラー": "不整合があれば std::invalid_argument",
-  "副作用": "なし"
-}
-*/
-[[nodiscard]] std::string to_manifest_json(const PipelineManifest& manifest);
+// {
+//   責務: [to_json: マニフェストを決定的なJSON文字列にする],
+//   処理: [1: 検査したうえでキーの順序を固定して書く] [2: 文字列を安全にエスケープする],
+//   引数: [manifest: 直列化するマニフェスト],
+//   戻り値: [json: 改行と余分な空白を含まないJSON文字列],
+//   副作用: [なし],
+//   エラー: [検査に失敗すればinvalid_argument]
+// }
+std::string to_json(const PipelineManifest& manifest);
 
-/*
-{
-  "責務": "parse_manifest_json: manifest JSON文字列を読み、検査済みのmanifestを返す",
-  "処理": [
-    "1: 共通JSONコアで構文・UTF-8・重複キーを検査して解析する",
-    "2: 必須の欄と型を照合し PipelineManifest に変換する",
-    "3: validate_manifest で検査する"
-  ],
-  "引数": {
-    "json": "manifest JSON文字列"
-  },
-  "戻り値": "検査済みのmanifest",
-  "エラー": "構文・型・欄・整合性の不正は std::invalid_argument",
-  "副作用": "なし"
-}
-*/
-[[nodiscard]] PipelineManifest parse_manifest_json(std::string_view json);
+// {
+//   責務: [parse_manifest: JSON文字列からマニフェストを読み取り検査する],
+//   処理: [1: JSONとして解析する] [2: 必須フィールドと型を確認する] [3: validate_manifestで検査する],
+//   引数: [text: マニフェストのJSON文字列],
+//   戻り値: [manifest: 読み取ったマニフェスト],
+//   副作用: [なし],
+//   エラー: [構文・型・整合性の誤りはinvalid_argument]
+// }
+PipelineManifest parse_manifest(std::string_view text);
 
-/*
-{
-  "責務": "save_manifest: manifestを指定パスへJSONとして保存する",
-  "処理": [
-    "1: to_manifest_json で文字列にする",
-    "2: 指定パスへ上書きで書き込む"
-  ],
-  "引数": {
-    "path": "保存先のパス",
-    "manifest": "保存するmanifest"
-  },
-  "戻り値": "なし",
-  "エラー": "検査失敗は std::invalid_argument、書き込み失敗は std::runtime_error",
-  "副作用": "ファイルを作成または上書きする"
-}
-*/
-void save_manifest(const std::filesystem::path& path, const PipelineManifest& manifest);
+// {
+//   責務: [save_manifest: マニフェストをファイルへ保存する],
+//   処理: [1: to_jsonで文字列にする] [2: 指定パスへ書き出す],
+//   引数: [path: 保存先のパス] [manifest: 保存するマニフェスト],
+//   戻り値: [],
+//   副作用: [指定パスのファイルを上書きする],
+//   エラー: [書き込みに失敗すればruntime_error]
+// }
+void save_manifest(const std::string& path, const PipelineManifest& manifest);
 
-/*
-{
-  "責務": "load_manifest: 指定パスのmanifest JSONを読み、検査済みのmanifestを返す",
-  "処理": [
-    "1: ファイル全体をバイト列として読む",
-    "2: parse_manifest_json で検査して返す"
-  ],
-  "引数": {
-    "path": "読み込むパス"
-  },
-  "戻り値": "検査済みのmanifest",
-  "エラー": "読み込み失敗は std::runtime_error、内容の不正は std::invalid_argument",
-  "副作用": "ファイルを読む"
-}
-*/
-[[nodiscard]] PipelineManifest load_manifest(const std::filesystem::path& path);
+// {
+//   責務: [load_manifest: ファイルからマニフェストを読み込む],
+//   処理: [1: ファイル全体を読む] [2: parse_manifestで解析・検査する],
+//   引数: [path: 読み込むファイルのパス],
+//   戻り値: [manifest: 読み込んだマニフェスト],
+//   副作用: [ファイルを読む],
+//   エラー: [読み込みに失敗すればruntime_error、内容の誤りはinvalid_argument]
+// }
+PipelineManifest load_manifest(const std::string& path);
 
-} /* namespace kadoka::pipeline */
+// {
+//   責務: [StepContext: 工程ハンドラへ渡す実行時の入力を表す],
+//   フィールド: [step: 工程名] [component_id: 部品の識別子] [config_hash: 設定ハッシュ]
+//              [seed: マニフェストのseed] [input_digest: 直前の工程の出力ダイジェスト]
+// }
+struct StepContext {
+    std::string step;
+    std::string component_id;
+    std::string config_hash;
+    std::uint64_t seed = 0;
+    std::string input_digest;
+};
+
+// {
+//   責務: [StepResult: 工程ハンドラが返す出力を表す],
+//   フィールド: [output_digest: 出力の内容ダイジェスト（空であってはならない）]
+// }
+struct StepResult {
+    std::string output_digest;
+};
+
+// {
+//   責務: [StepHandler: 工程の実装を差し込む関数の型],
+//   引数: [context: 工程の実行時入力],
+//   戻り値: [result: 工程の出力],
+//   副作用: [実装に依存する]
+// }
+using StepHandler = std::function<StepResult(const StepContext&)>;
+
+// {
+//   責務: [StepRecord: 1工程の実行記録を表す],
+//   フィールド: [step: 工程名] [component_id: 部品] [config_hash: 設定ハッシュ]
+//              [input_digest: 入力ダイジェスト] [output_digest: 出力ダイジェスト]
+// }
+struct StepRecord {
+    std::string step;
+    std::string component_id;
+    std::string config_hash;
+    std::string input_digest;
+    std::string output_digest;
+};
+
+// {
+//   責務: [RunRecord: パイプライン全体の実行記録を表し、再現性の比較に使う],
+//   フィールド: [manifest_digest: マニフェストJSONのダイジェスト] [steps: 工程順の実行記録]
+//              [final_digest: 最後の工程の出力ダイジェスト]
+// }
+struct RunRecord {
+    std::string manifest_digest;
+    std::vector<StepRecord> steps;
+    std::string final_digest;
+};
+
+// {
+//   責務: [run_sequential: マニフェストの工程を固定順に1つずつ実行する],
+//   処理: [1: マニフェストを検査しダイジェストを計算する] [2: 工程順に対応するハンドラを呼ぶ]
+//        [3: 直前の出力を次の入力として連鎖させる] [4: 実行記録を返す],
+//   引数: [manifest: 実行するマニフェスト] [handlers: 工程名からハンドラへの対応],
+//   戻り値: [record: 工程ごとの実行記録と最終ダイジェスト],
+//   副作用: [ハンドラの副作用に従う],
+//   エラー: [検査失敗・ハンドラ未登録・空の出力ダイジェストはinvalid_argumentまたはruntime_error]
+// }
+RunRecord run_sequential(const PipelineManifest& manifest, const std::map<std::string, StepHandler>& handlers);
+
+// {
+//   責務: [run_record_to_json: 実行記録を決定的なJSON文字列にする],
+//   処理: [1: キーの順序を固定して書く] [2: 工程の記録を順に並べる],
+//   引数: [record: 実行記録],
+//   戻り値: [json: 改行を含まないJSON文字列],
+//   副作用: [なし]
+// }
+std::string run_record_to_json(const RunRecord& record);
+
+} // namespace kadoka::pipeline

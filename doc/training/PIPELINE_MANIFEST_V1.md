@@ -1,88 +1,77 @@
 # Pipeline Manifest v1
 
-- 状態: v1 仕様（部品の検査と順次実行まで。学習を伴う段階は未実装）
+- 目的: パイプラインの部品・設定・データ・seedを保存し、工程を固定順に再実行できるようにする形式を定めます。
+- 状態: v1 仕様（基盤部分のみ実装済み。各工程の実装は未実装）
 - 最終確認日: 2026-12-25
+
+> **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
 
 ## 要約
 
-Parser、Preprocess、Split、Trainer、Selector の5段階を、部品・設定・設定hash・データ参照・seed とともに manifest JSON として保存します。同じ manifest から段階を順に実行すると、同じ記録（段階ごとの出力と全体digest）になることを確認できます。段階の中身は関数として差し込むため、未実装の具体的な段階に依存しません。
+Parser→Preprocess→Split→Trainer→Selector の5工程を、部品の参照・設定ハッシュ・データセットの参照・seedとしてマニフェストに保存します。マニフェストから読み直し、工程を固定順に1つずつ実行して、実行記録を比べられます。
 
-## 目的と範囲
+v1 の主な内容は次のとおりです。
 
-学習パイプラインの構成を後から再現できるようにするため、構成を1つのファイルに残し、再実行の結果を比べられるようにします。
+- 形式は UTF-8 の JSON です。キーの順序は固定し、同じ内容からは同じ文字列を作ります。
+- 工程は5つすべてを、固定順（parser, preprocess, split, trainer, selector）で1回ずつ含みます。
+- 各工程の実装は差し込み式です。本モジュールは工程の具体的な処理を持ちません。
+- 実行記録は、工程ごとの入力と出力のダイジェストを連鎖させ、同じマニフェストなら同じ記録になります。
 
-対象は次のとおりです。
+## 対象の範囲
 
-- 段階の固定順（`kStepOrder`）と、manifest の保存・読込・検査
-- 設定 hash（`compute_config_hash` の結果）の再計算による改ざん検出
-- 段階の実装を順に呼ぶ `run_pipeline` と、実行記録の digest
+- 実装場所: `tools/pipeline_manifest/`（ヘッダは `kadoka/pipeline/pipeline_manifest.hpp`）。
+- テスト: `tests/pipeline_manifest_test.cpp`（CTest 名 `pipeline_manifest_test`）。
+- 関連: [公式学習レシピ v1](TRAINING_RECIPE_V1.md)、[PRESET_CONTRACT_V1](../ai/PRESET_CONTRACT_V1.md)。
 
-対象外は次のとおりです。
+## マニフェストの形
 
-- Parser・Preprocess・Split・Trainer・Selector の具体的な処理（学習基盤と対局評価に依存するため未実装）
-- 学習によるクラスタリングや閾値の実測（学習基盤と対局評価に依存するため未実装）
-- 段階の出力の保存先やチェックポイントの管理（既存の Checkpoint Manager の範囲）
+```json
+{"schema_version":1,"seed":42,"steps":[{"step":"parser","component_id":"...","version":"1","config_hash":"fnv1a64:0123456789abcdef"}, ...],"dataset_refs":[{"dataset_id":"selfplay-2026-01","dataset_revision":"sha256:..."}]}
+```
 
-## 構成
+- `schema_version`: 必ず `1` です。それ以外は拒否します。
+- `seed`: 0 から 2^64-1 までの符号なし整数です。
+- `steps`: 5工程を固定順に並べた配列です。各要素は `step`、`component_id`、`version`、`config_hash` を持ち、すべて空であってはなりません。
+- `config_hash`: `fnv1a64:` に続く16桁の小文字の16進です（仮の値（#67））。
+- `dataset_refs`: 空でない配列です。`dataset_id` は重複してはならず、`dataset_revision` は空であってはなりません。
 
-- `tools/pipeline_manifest/include/kadoka/pipeline/pipeline_manifest.hpp`: manifest の型、`validate_manifest`、JSON の変換・保存・読込
-- `tools/pipeline_manifest/include/kadoka/pipeline/pipeline_runner.hpp`: `StepFunction`、`run_pipeline`、実行記録
-- テスト: `tests/pipeline_manifest_test.cpp`（CTest 名 `pipeline_manifest_test`）
+## 検証と読み書き
 
-## manifest の形式
+- `validate_manifest` が、版・工程の過不足と順序・設定ハッシュの形式・データ参照を検査します。
+- `parse_manifest` は、未知のキー、型違い、負の seed、構文誤りを拒否します。
+- `save_manifest` と `load_manifest` が、ファイルへの保存と読み込みを行います。読み込み時も同じ検査を通ります。
 
-- `schema_version`: 現在は `1`。一致しない版は読み込みで拒否します。
-- `pipeline_id`: 空不可。
-- `seed`: 全段階へ渡す乱数の初期値。
-- `steps`: `parser`、`preprocess`、`split`、`trainer`、`selector` の順に、ちょうど1つずつ並べます。各段階は `component_id`、`version`、`config`、`config_hash` を持ちます。
-- `datasets`: 名前と参照先の組。名前は manifest 内で一意です。
+## 再実行の手順（sequential runner）
 
-`config_hash` は保存時に再計算し、読込時に一致を検査します。設定を書き換えると読込が失敗します。
+`run_sequential` は次の順に動きます。
 
-## 順次実行と再現性
+1. マニフェストを検査し、JSON 文字列のダイジェストを作ります（`manifest_digest`）。
+2. 工程を固定順に1つずつ取り出し、同じ工程名のハンドラを呼びます。
+3. ハンドラには、部品の識別子・設定ハッシュ・seed・直前の出力ダイジェストを渡します。最初の工程の入力は `manifest_digest` です。
+4. ハンドラの出力ダイジェストを記録し、次の工程の入力にします。空の出力は拒否します。
+5. 工程ごとの記録と最終ダイジェスト（`final_digest`）を返します。`run_record_to_json` で決定的な JSON にできます。
 
-`run_pipeline` は次の手順で実行します。
+ハンドラが未登録の工程があれば、実行前に拒否します。
 
-1. `validate_manifest` で manifest を検査します。
-2. 実装の段階名が `kStepOrder` と過不足なく一致するか検査します。
-3. `kStepOrder` 順に各段階の実装を呼び、先行段階の出力を `upstream` として渡します。
-4. 空の出力は不正として拒否します。
-5. 段階の `config_hash` と出力から `run_digest` を計算して返します。
+## 設計判断
 
-同じ manifest と同じ実装からは、同じ `run_digest` が得られます。テストは、保存した manifest を読み直して実行しても同じ記録になることを確かめます。
+- 工程の実装を本モジュールに含めません。各工程の実装は、それぞれの Issue で作り、ハンドラとして差し込みます。
+- 設定ハッシュは、SHA-256 ではなく FNV-1a 64 bit を使います（仮の値（#67））。偶発的な変更の検出のみが目的です。SHA-256 への置換は後続で行い、形式の接頭辞で区別します。
+- 工程の順序は固定します。順序を変える場合は schema_version を上げます。
 
-## 段階の接続規則
+## 未実装
 
-具体的な段階を後から接続するときは、次の規則に従います。
+- 各工程の実際の実装（Parser・Preprocess・Split・Trainer・Selector）と、それらの部品参照への接続は未実装（依存: #11 #41 #42 #43 #44）です。
+- SHA-256 による設定ハッシュは未実装です（仮の値（#67））。
+- 既存の `tools/user_model_e2e/src/pipeline.cpp` の固定手順を、マニフェストから再実行する形へ移す作業は未実装（依存: #11 #41 #42 #43 #44）です。
 
-1. 段階名は `kStepOrder` の5つ（`parser`、`preprocess`、`split`、`trainer`、`selector`）だけを使い、`run_pipeline` へ渡す実装の対応表のキーにします。過不足があれば `run_pipeline` が拒否します。
-2. 段階は `StepInput` を受け取ります。`seed` は manifest の値をそのまま使い、段階内で別の乱数初期値を作りません。先行段階の出力は `upstream` から参照します。
-3. 段階の出力は空にできません。構造を持つ出力は、段階の実装が文字列へ直列化します。
-4. 段階の設定を変えたら `make_pipeline_step` で `config_hash` を作り直します。hash を更新しないまま設定を変えると、`validate_manifest` が拒否します。
-5. データセットは `DatasetRef` の参照（パスや識別子）で指定し、段階の実装が参照先を開きます。v1 の全体digestには参照先の内容の hash を含めません。内容の digest は未実装です（#67 の残件）。
+## テスト
 
-## 既定値と退けた案
+`pipeline_manifest_test` が次を検証します。
 
-- 段階の順序は固定にしました。任意の順序や段階の追加・省略は、設計の変更として扱います。
-- 版は `1` から始めました。版の不一致は拒否し、暗黙の互換読込はしません。
-- 段階の実装は `std::function` で差し込みます。Parser などを先に実装しなくても、部品の受け口と再現性の検査を先に確定できるためです。退けた案は、段階を継承したクラス階層です。差し替えが重く、テストの組み立ても難しくなるため採用しませんでした。
-- 全体digestは既存の `compute_config_hash`（sha256）で計算し、新しいhash関数は追加しませんでした。
-- 段階の出力は文字列としました。出力の型（学習済みモデルなど）は、段階の実装が文字列へ直列化して渡します。
-
-## 検証と例外
-
-- 不正な版、段階の欠落・順序違い、空の部品識別子・版、`config_hash` の不一致、データ参照の重複は `std::invalid_argument` です。
-- 読込の入出力失敗は `std::runtime_error` です。
-- 同じ manifest を2回実行した結果が一致することを、テストで確かめます。
-
-## 未実装（依存先）
-
-- 各段階の具体的な実装（Parser、Preprocess、Split、Trainer、Selector）: 学習基盤と対局評価に依存するため、`run_pipeline` へ関数として差し込む形で後から実装します。依存元は #11 #41 #42 #43 #44 です（#67）。
-- 学習によるクラスタリングや閾値の実測: 学習基盤と対局評価に依存するため未実装です（#67）。
-- CLI からの実行: 段階の実装が揃った後に追加します。
-
-## 関連文書
-
-- [Dataset Splitter v1](DATASET_SPLITTER_V1.md): Split 段階の分割規則の候補
-- [Trainer v1](TRAINER_V1.md): Trainer 段階の出力の候補
-- [Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md): 段階の出力の参照管理
+- マニフェストの直列化・読み直し・再直列化が同じバイト列になること。
+- ファイルへの保存と読み込みが往復すること。
+- 版違い、工程の欠落、順序違い、設定ハッシュの形式違い、空のデータ参照、未知のキー、負の seed が拒否されること。
+- 工程が固定順に1回ずつ実行され、入力が直前の出力と一致すること。
+- 同じマニフェストの再実行、読み直したマニフェストの再実行で、実行記録が一致すること。seed が変わると最終ダイジェストが変わること。
+- 未登録の工程があると拒否されること。

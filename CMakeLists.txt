@@ -424,6 +424,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
+# { 責務: [kadoka_pipeline_manifest: パイプラインの部品・設定・データ・seedを保存し、工程を固定順に再実行する（Issue #67）], 依存: [kadoka_shogi_json] }
+add_library(kadoka_pipeline_manifest tools/pipeline_manifest/src/pipeline_manifest.cpp)
+
+target_include_directories(kadoka_pipeline_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pipeline_manifest/include)
+target_link_libraries(kadoka_pipeline_manifest PUBLIC kadoka_shogi_json)
+
+if(BUILD_TESTING)
+  # { 責務: [pipeline_manifest_test: マニフェストの往復・不正入力の拒否・固定順の実行・再現性を検証する], 依存: [kadoka_pipeline_manifest] }
+  add_executable(pipeline_manifest_test tests/pipeline_manifest_test.cpp)
+  target_link_libraries(pipeline_manifest_test PRIVATE kadoka_pipeline_manifest)
+  add_test(NAME pipeline_manifest_test COMMAND pipeline_manifest_test)
+endif()
+
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 
