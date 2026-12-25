@@ -1192,6 +1192,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_test COMMAND kadoka_minimax_regret_test)
 endif()
 
+# { 責務: [kadoka_shogi_anytime_policy: 段階を期限つきで順に実行し、期限時点の best-known move を返す Anytime Orchestrator と、段階ごとの実測時間・順位反転の履歴を提供する（#256）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_anytime_policy tools/anytime_policy/src/anytime_policy.cpp)
+
+target_include_directories(kadoka_shogi_anytime_policy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/anytime_policy/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_anytime_policy_test: 完了段階の最良・中断時の途中結果・既定手・期限切れ・同点・順位反転・履歴による省略・EMAと期限超過率・不正入力を検査する], 依存: [kadoka_shogi_anytime_policy] }
+  add_executable(kadoka_anytime_policy_test tests/anytime_policy_test.cpp)
+  target_link_libraries(kadoka_anytime_policy_test PRIVATE kadoka_shogi_anytime_policy)
+  add_test(NAME kadoka_anytime_policy_test COMMAND kadoka_anytime_policy_test)
+endif()
+
 # { 責務: [kadoka_shogi_minimax_regret_ext: 場合の生成・Core（#217）から作る評価行列・学習器・Pure登録・局面単位のベンチマーク入口を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_minimax_regret] }
 add_library(
   kadoka_shogi_minimax_regret_ext
