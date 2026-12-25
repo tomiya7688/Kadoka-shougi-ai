@@ -447,6 +447,17 @@ endif()
 
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
 
+# { 責務: [kadoka_retrieval_memory: 外部Memoryの記憶を由来・年齢・評価・信頼度つきで保存し、経験で信頼度を更新して条件に合うものを検索する], 依存: [] }
+add_library(kadoka_retrieval_memory tools/retrieval_memory/src/memory_store.cpp)
+target_include_directories(kadoka_retrieval_memory PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/retrieval_memory/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_retrieval_memory_test: 完全一致・余弦類似度・tag検索・年齢と信頼度の絞り込み・検証前の扱い・経験による更新・整列と上限・不正入力の拒否を検証する], 依存: [kadoka_retrieval_memory] }
+  add_executable(kadoka_retrieval_memory_test tests/kadoka_retrieval_memory_test.cpp)
+  target_link_libraries(kadoka_retrieval_memory_test PRIVATE kadoka_retrieval_memory)
+  add_test(NAME kadoka_retrieval_memory_test COMMAND kadoka_retrieval_memory_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
   add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
