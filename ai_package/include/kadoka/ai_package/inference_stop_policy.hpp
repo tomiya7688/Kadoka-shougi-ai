@@ -207,7 +207,7 @@ struct TimeStopConfig {
 }
 */
 struct InferenceCountStopConfig {
-    std::uint64_t max_inferences{1};
+    std::uint64_t max_inferences{1}; // 仮の値。呼び出し側が必ず指定する #56
 };
 
 /*
