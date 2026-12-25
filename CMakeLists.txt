@@ -597,6 +597,12 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
 
+# { 責務: [kadoka_pure_graph_search: 木版とMonte-Carlo Graph Search（transposition共有）を同じ予算で動かし、評価回数・ノード数・regretを比べるゲーム非依存の探索器を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_pure_graph_search tools/pure_graph_search/src/graph_search.cpp
+                                     tools/pure_graph_search/src/synthetic_dag.cpp)
+target_include_directories(kadoka_pure_graph_search
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_graph_search/include)
+
 # { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp
                                                   tools/pure_simulated_annealing/src/pure_annealing_engine.cpp)
@@ -1000,6 +1006,11 @@ if(BUILD_TESTING)
   else()
     target_compile_options(pure_tree_source_stats_test PRIVATE -UNDEBUG)
   endif()
+
+  # { 責務: [kadoka_pure_graph_search_test: 合成DAGの形・決定性・予算の停止・木版とgraph版の測定値・全探索の一致・A/B判定と悪化記録を検証する], 依存: [kadoka_pure_graph_search] }
+  add_executable(kadoka_pure_graph_search_test tests/pure_graph_search_test.cpp)
+  target_link_libraries(kadoka_pure_graph_search_test PRIVATE kadoka_pure_graph_search)
+  add_test(NAME kadoka_pure_graph_search_test COMMAND kadoka_pure_graph_search_test)
 
   # { 責務: [kadoka_pure_best_first_search_test: 合成木でのminimax一致・符号・終局優先・予算・時間・取り消し・決定性を検証する], 依存: [標準ライブラリのみ] }
   add_executable(kadoka_pure_best_first_search_test tests/pure_best_first_search_test.cpp)
