@@ -267,6 +267,62 @@ void test_time_limit_stops_scoring() {
     require(trace.selected_move.has_value(), "a fallback move must still be selected");
 }
 
+/* {"責務": "zero_weights: 係数を全て0にする（全候補の合計を同点にするため）", "処理": ["1: 各係数を0にする"], "引数": {"config": "変更する設定"}, "戻り値": {}, "副作用": "config の係数を変更する", "エラー": "なし"} */
+void zero_weights(MaruConfig& config) {
+    config.weights.capture = 0;
+    config.weights.promotion = 0;
+    config.weights.forward = 0;
+    config.weights.attack = 0;
+    config.weights.self_loss = 0;
+    config.weights.king_pressure = 0;
+    config.weights.abundance_step = 0;
+    config.weights.scarcity = 0;
+}
+
+/* {"責務": "mirror_move: 盤を180度回した時の指し手に写す（先後も入れ替わる前提）", "処理": ["1: 移動元（打つ手は無し）と移動先の筋・段を 10 - 値 にする", "2: 成りと打つ駒は変えない"], "引数": {"move": "写す指し手"}, "戻り値": {"mirrored": "写した指し手"}, "副作用": "なし", "エラー": "なし"} */
+Move mirror_move(const Move& move) {
+    Move mirrored = move;
+    if (move.from) {
+        mirrored.from =
+            Square{static_cast<std::uint8_t>(10 - move.from->file), static_cast<std::uint8_t>(10 - move.from->rank)};
+    }
+    mirrored.to = Square{static_cast<std::uint8_t>(10 - move.to.file), static_cast<std::uint8_t>(10 - move.to.rank)};
+    return mirrored;
+}
+
+// kRookCaptureSfen を180度回し、先後を入れ替えた局面（後手番）。
+const char kMirroredRookCaptureSfen[] = "4r3k/9/4P4/9/9/9/9/9/4K4 w - 1";
+
+/* {"責務": "test_equal_scores_keep_first_candidate: 全ての採点が同点のとき、生成順で先の採点済み候補を選ぶことを確かめる", "処理": ["1: 係数を全て0、揺らぎ0、果物無しで決定する", "2: 採点された候補の合計が全て0であることを確かめる", "3: 選んだ手が採点された最初の候補と一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_equal_scores_keep_first_candidate() {
+    MaruConfig config = quiet_config(1000);
+    zero_weights(config);
+    MaruEngine engine(config);
+    const MaruTrace trace = engine.decide(Position::from_sfen(kLoneKingSfen), SearchLimits{});
+    require(trace.selected_move.has_value(), "a move must be selected");
+    const auto first = std::find_if(trace.candidates.begin(), trace.candidates.end(),
+                                    [](const auto& candidate) { return candidate.evaluated; });
+    require(first != trace.candidates.end(), "a candidate must be evaluated");
+    for (const auto& candidate : trace.candidates) {
+        if (candidate.evaluated) {
+            require(candidate.total == 0, "every total must be zero when all weights are zero");
+        }
+    }
+    require(same_move(first->move, *trace.selected_move), "the first evaluated candidate must win a tie");
+}
+
+/* {"責務": "test_mirrored_position_gives_mirrored_move: 盤を180度回して先後を入れ替えた局面で、写した手が選ばれることを確かめる（先後反転の対称性）", "処理": ["1: 元の局面を先手番で決定する", "2: 回転した局面を後手番で決定する", "3: 元の選択手を写した手が、回転した局面の選択手と一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_mirrored_position_gives_mirrored_move() {
+    MaruEngine black_engine(quiet_config(1000));
+    MaruEngine white_engine(quiet_config(1000));
+    const MaruTrace black = black_engine.decide(Position::from_sfen(kRookCaptureSfen), SearchLimits{});
+    const MaruTrace white = white_engine.decide(Position::from_sfen(kMirroredRookCaptureSfen), SearchLimits{});
+    require(black.selected_move.has_value(), "the black position must select a move");
+    require(white.selected_move.has_value(), "the mirrored position must select a move");
+    require(same_move(mirror_move(*black.selected_move), *white.selected_move),
+            "the mirrored position must select the mirrored move");
+}
+
 } // namespace
 
 int main() {
@@ -285,6 +341,8 @@ int main() {
         test_presentation_is_separate();
         test_invalid_config_is_rejected();
         test_time_limit_stops_scoring();
+        test_equal_scores_keep_first_candidate();
+        test_mirrored_position_gives_mirrored_move();
     } catch (const std::exception& error) {
         std::cerr << "obake_maru test failed: " << error.what() << '\n';
         return 1;
