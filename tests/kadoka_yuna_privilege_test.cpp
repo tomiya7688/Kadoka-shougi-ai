@@ -126,7 +126,7 @@ class StudentStub final : public StudentModel {
         output.value = input.flatten().empty() ? 0.0 : 0.25;
         output.confidence = 0.5;
         output.uncertainty = student_uncertainty(output.policy, 0.0);
-        output.teacher_provenance = "stub";
+        output.teacher_provenance = "stub"; // #316 テスト用の固定値
         return output;
     }
 };
