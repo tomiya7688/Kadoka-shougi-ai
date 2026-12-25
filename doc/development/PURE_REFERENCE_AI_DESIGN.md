@@ -775,74 +775,1021 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 
 - 承認日: 未承認
 
+## pure_continual_learning（#473）
+
+### 目的
+
+- 忘却を抑える継続学習の基準個体です。#473 第5次の表で「残す」、第6次で維持（由来 #317、照合 #557）。
+
+### 着手（#493 の初期設計）
+
+時系列の batch と replay で学習し、旧 heldout の忘却を測ります。checkpoint は対局中に固定します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。固定の特徴 schema（仕様不足）。時系列の学習 batch と replay。
+- 出力: 合法手 1 手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: replay の容量、batch の大きさ、旧 heldout の割合は Issue に無く、仕様不足（#473）。
+- 依存先: 学習の基盤 `tools/learning_core`（`models.py` の `ModelSpec` と `build_model`、`trainer.py`）、checkpoint 保存 `tools/checkpoint_store`、対局単位の分割 `tools/dataset_split`、学習データの出所 [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md)、合法手 `engine/include/kadoka/movegen.hpp`。
+- 仕様不足: 特徴 schema、時系列の区切り（何を 1 時刻とするか）、replay の方式、忘却の指標（旧 heldout の何を比べるか）（#473、#493）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_decision_transformer（#473）
+
+### 目的
+
+- 収益条件付き系列方策の基準個体です。#473 第5次の表で「残す」、第6次で維持（由来 #317）。
+
+### 着手（#493 の初期設計）
+
+return-to-go、state、action を因果 token にします。推論時の目標 return を固定し、合法 mask 付きで着手を選びます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）から state token を作ります。推論時の目標 return（固定値は仕様不足）。合法手の mask（`generate_legal_moves`）。
+- 出力: 合法手 1 手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: 目標 return、context 長、モデルの寸法は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。学習の基盤 `tools/learning_core/models.py`（既存の `TransformerPV` は policy と value の出力だけで、return-to-go の入力は無い）。学習データは [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md) の出所に従います。
+- 仕様不足: return-to-go の定義、token の語彙、目標 return の値、context 長（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_trajectory_transformer（#473）
+
+### 目的
+
+- 軌跡生成による計画の基準個体です。#473 第5次の表で「残す」、第6次で維持（由来 #317）。
+
+### 着手（#493 の初期設計）
+
+未来の token を自己回帰で生成します。Core で再生して合法性を確かめ、根の手を選びます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。固定の token schema（仕様不足）。
+- 出力: 根の合法手 1 手（`best_move`）。軌道から根の手を選ぶ規則は Issue に無く、仕様不足（#473）。
+- 既定値と理由: 生成長、軌道の本数、サンプリングの方式は Issue に無く、仕様不足（#473）。
+- 依存先: 合法性の再生に `engine/include/kadoka/movegen.hpp` と `position.hpp` の `after_move`。学習の基盤 `tools/learning_core/models.py`（既存の `TransformerPV` は policy と value の head だけで、未来 token の head は無い）。
+- 仕様不足: 生成長、軌道数、不合法な軌道の扱い（捨てるか修復するか）、根の手の選択規則、token schema（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_episodic_memory（#473）
+
+### 目的
+
+- エピソード検索による判断の基準個体です。#473 第5次の表で「残す」、第6次で維持（由来 #317）。
+
+### 着手（#493 の初期設計）
+
+履歴 key と embedding の近傍を使い、結果を集計します。未知の局面は fallback にします。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。履歴 key の作り方と embedding の特徴（固定 schema は仕様不足）。
+- 出力: 合法手 1 手（`best_move`）。集計値の定義は仕様不足（#473）。
+- 既定値と理由: 近傍数、距離の尺度、未知局面の判定の閾値は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。対局結果の記録の既存部品 `tools/match_result_store`。学習データの出所 [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md)。
+- 仕様不足: 履歴 key の定義、embedding の作り方、近傍の探索方式、未知局面の fallback 手の決め方（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_information_gain_search（#473）
+
+### 目的
+
+- 情報利得による探索の基準個体です。#473 第5次の表で「残す」、第6次で維持（由来 #317、照合 #555）。
+
+### 着手（#493 の初期設計）
+
+候補枝の予測の不確実性の減少を探索の優先度にします。根は基準の value を使います。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。`SearchLimits`（共通）。予測の不確実性を出すモデル（仕様不足）。
+- 出力: `SearchResult`（共通）の `best_move`。枝ごとの不確実性を `info` に入れるかは仕様不足（#473）。
+- 既定値と理由: 優先度の式、基準 value の定義、予算の配分は Issue に無く、仕様不足（#473）。
+- 依存先: `SearchRequest` と合法手（`engine/include/kadoka/engine.hpp`、`movegen.hpp`）。`tools/confidence_scorer` の `uncertainty` は信頼度の補数で、ensemble の予測分散ではないため、そのままは使えません（照合の結果）。
+- 仕様不足: 不確実性の定義（どのモデルの何の分散か）、基準 value、優先度の式（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_meta_learning（#473）
+
+### 目的
+
+- 少数対局への適応の基準個体です。#473 第5次の表で「残す」、第6次で維持（由来 #317、照合 #558）。
+
+### 着手（#493 の初期設計）
+
+相手または局面の課題ごとに support と query に分けます。内側で適応し、外側で更新します。評価時は漏洩させません。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 課題（相手または局面）ごとの support と query の対局データ。分割規則は仕様不足。局面と履歴（共通）。
+- 出力: 合法手 1 手（`best_move`）。適応の状態を `info` に入れるかは仕様不足（#473）。
+- 既定値と理由: 内側の step 数、学習率、support の大きさは Issue に無く、仕様不足（#473）。
+- 依存先: 学習の基盤 `tools/learning_core`、対局単位の分割の既存部品 `tools/dataset_split`（課題の分割に使えるかは未決）、学習データの出所 [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md)。
+- 仕様不足: 課題の定義、support と query の分け方、内側適応の更新式、評価時の漏洩防止の検査方法（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_novelty_search（#473）
+
+### 目的
+
+- 新規性を目的にする基準個体です。#473 第5次の表で「残す」、第6次で維持（由来 #317）。
+
+### 着手（#493 の初期設計）
+
+行動の記述子と archive との距離を fitness にします。対局の勝敗とは別に集計します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。行動の記述子（仕様不足）。archive（過去の記述子の集合、仕様不足）。
+- 出力: 合法手 1 手（`best_move`）。勝敗とは別の集計をどこに出すかは仕様不足（#473）。
+- 既定値と理由: 近傍数、archive の容量、追加の閾値は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。勝敗とは別に集計する先として、対局結果の既存部品 `tools/match_result_store`。
+- 仕様不足: 記述子の定義、距離の尺度、archive の更新規則、fitness の式（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_quality_diversity（#473）
+
+### 目的
+
+- 品質と多様性のアーカイブの基準個体です。#473 第5次の表で「残す」、第6次で維持（由来 #317、照合 #556）。
+
+### 着手（#493 の初期設計）
+
+記述子の bin ごとに elite を保存します。探索と品質を分けて、固定の選択方針を使います。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。記述子と bin の定義（仕様不足）。
+- 出力: 合法手 1 手（`best_move`）。bin の選び方は仕様不足（#473）。
+- 既定値と理由: bin の数と境界、elite の数、選択方針は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。elite の保存先は Issue に無く、既存の部品は未確認です（仕様不足）。
+- 仕様不足: 記述子、bin の境界、elite の置換規則、固定の選択方針（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_successor_features_gpi（#473）
+
+### 目的
+
+- 価値分解と方策改善の基準個体です。#473 第5次の表で「残す」、第6次で維持（由来 #317）。
+
+### 着手（#493 の初期設計）
+
+ψ(s,a) と報酬の重み w の内積を使います。複数の policy の max で合法手を選びます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。ψ の特徴 schema（仕様不足）。重み w の集合（仕様不足）。
+- 出力: 合法手 1 手（`best_move`）。内積の値を `score_cp` にするかは仕様不足（#473）。
+- 既定値と理由: ψ の次元、重みの候補数、policy の数は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。学習の基盤 `tools/learning_core/models.py`（既存の PV model に ψ の head は無い）。学習データの出所 [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md)。
+- 仕様不足: ψ の定義と学習目的、重み w の決め方、複数 policy の作り方（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_uniform_random（#473）
+
+### 目的
+
+- 無条件ランダムの基準個体です。#473 第5次の表で「残す」、第6次と第7次で維持（由来 #207、#352）。
+
+### 着手（#493 の初期設計）
+
+合法手を一様に選びます。seed は固定し、頻度を χ² 検定で確かめます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）と合法手（`generate_legal_moves`）。seed。
+- 出力: 合法手 1 手（`best_move`）。`score_cp` の値は仕様不足（#473）。
+- 既定値と理由: seed の既定値は Issue に無く、仕様不足（#473）。χ² 検定の有意水準と標本数も仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。既存の参照として `tools/pure_flat_monte_carlo/src/flat_monte_carlo_league.cpp` が一様方策を `uniform_random_legal` の名前で使っています（統合判定は #473）。
+- 仕様不足: seed の既定値、χ² 検定の有意水準と標本数（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_softmax_move_sampling（#473）
+
+### 目的
+
+- 評価値による確率選択の基準個体です。#473 第5次の表で「残す」、第6次と第7次で維持（由来 #207、#352）。
+
+### 着手（#493 の初期設計）
+
+score を温度 T で割った安定な softmax で選びます。T は正にし、極限の比較をします。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）。合法手ごとの score（評価器の具体名は仕様不足）。
+- 出力: 確率的に選んだ合法手 1 手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: 温度 T の既定値は Issue に無く、仕様不足（#473）。T > 0 は #493 の制約です。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。静的評価の候補として `tools/alpha_beta` の `MaterialEvaluator`（評価器の選択は仕様不足）。
+- 仕様不足: 評価器の具体名、温度 T の既定値と根拠、seed（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_epsilon_greedy（#473）
+
+### 目的
+
+- 探索と活用の混合の基準個体です。#473 第5次の表で「残す」、第6次と第7次で維持（由来 #207、#352）。
+
+### 着手（#493 の初期設計）
+
+確率 ε で一様に選び、それ以外は argmax にします。ε=0 と ε=1 で試験します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）。合法手ごとの評価（評価器の具体名は仕様不足）。
+- 出力: 合法手 1 手（`best_move`）。
+- 既定値と理由: ε の値は Issue に無く、仕様不足（#473）。ε=0 と ε=1 は試験条件で、既定値ではありません。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。評価器として `tools/alpha_beta` の `Evaluator`（基底）と `MaterialEvaluator`（選択は仕様不足）。
+- 仕様不足: 評価器の具体名、ε の既定値と根拠、argmax の同点の規則（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_genetic_programming_evaluator（#473）
+
+### 目的
+
+- 評価式の構造進化の基準個体です。#473 第5次の表で「残す」、第6次で維持（由来 #319）。第5次の統合表では `pure_symbolic_evaluation` との統合は生成法の差の場合に限ります。
+
+### 着手（#493 の初期設計）
+
+型付きの AST を使い、保護された演算を持ちます。変異と交叉で進化させ、fitness は同じ予算で比べ、Champion を固定します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 固定の特徴 schema（仕様不足）。学習データ（対局単位で分割。出所は [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md)）。同じ予算の単位（仕様不足）。
+- 出力: 合法手 1 手（`best_move`）。固定した評価式（Champion）の出力形式は仕様不足（#473）。
+- 既定値と理由: 個体数、世代数、木の深さ、変異と交叉の確率は Issue に無く、仕様不足（#473）。
+- 依存先: 評価器の基底 `tools/alpha_beta/include/kadoka/alpha_beta/alpha_beta_search.hpp` の `Evaluator`、合法手 `engine/include/kadoka/movegen.hpp`。
+- 仕様不足: 特徴の集合、AST の文法、保護演算の定義、fitness の予算の単位、Champion の固定方法（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_minimax（#473）
+
+### 目的
+
+- 固定深さで全合法手を読む minimax です。枝刈りはしません（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+固定深さで全合法手を列挙し、手番を反転した negamax と葉評価で選びます。小木の正解 fixture で試験します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。深さ（仕様不足）。葉評価の評価器（仕様不足）。
+- 出力: `SearchResult`（共通）の `best_move`。`score_cp` は手番側の視点（共通）。`nodes` と `depth` は共通の形（#473）。
+- 既定値と理由: 深さは Issue に無く、仕様不足（#473）。
+- 依存先: Core（`movegen.hpp`、`terminal.hpp`、`position.hpp` の `after_move`）。既存の negamax は `tools/alpha_beta/src/alpha_beta_search.cpp` にありますが、αβ 枝刈り付きです。枝刈りなしの版と統合するかは #473 で判定します（#473 第6次は Negamax を Minimax の等価実装として扱います）。
+- 仕様不足: 深さ、葉評価器の具体名、小木の正解 fixture の所在（リポジトリに実体は無く、`doc/development/PURE_43_CANDIDATE_SPEC.md` の表記のみです）（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_alpha_beta（#473）
+
+### 目的
+
+- 同じ評価器と深さで αβ 枝刈りをする個体です。PVS はプリセットとして扱います（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+同じ葉評価と深さで αβ 枝刈りをします。minimax と結果が一致することと、node 数の比較を試験します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。深さ（仕様不足）。葉評価の評価器（仕様不足）。
+- 出力: `SearchResult`（共通）。`nodes` は枝刈り後の消費量（共通）。
+- 既定値と理由: 深さ、move ordering、PVS と NegaScout の preset の値は Issue に無く、仕様不足（#473）。
+- 依存先: 既存の αβ 探索 `tools/alpha_beta`（`include/kadoka/alpha_beta/alpha_beta_search.hpp` の `Evaluator` と `MaterialEvaluator`、`src/alpha_beta_search.cpp` の `negamax`、設計書 [ALPHA_BETA_SEARCH_V1](../ai/tree/ALPHA_BETA_SEARCH_V1.md)）。既存の αβ と同一かを統合判定する必要があります（#473）。
+- 仕様不足: 深さ、葉評価器の具体名（`MaterialEvaluator` か `KingSafetyEvaluator` か）、PVS と NegaScout の preset の値、統合判定の結論（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_mcts_uct（#473）
+
+### 目的
+
+- ランダム rollout と UCT による探索です。学習はしません（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+評価は Q + c√(ln N / n) です。未訪問の手を優先し、random rollout を使います。根では訪問数が最大の手を選びます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。`SearchLimits` の `node_limit` と `time_limit`（共通）。rollout の千日手判定に履歴を使います。
+- 出力: 根の訪問数が最大の合法手（`best_move`）。`score_cp` を Q 値からどう作るかは仕様不足（#473）。
+- 既定値と理由: c、rollout の上限、予算の配分は Issue に無く、仕様不足（#473）。
+- 依存先: Core（`movegen.hpp`、`terminal.hpp` の `adjudicate_terminal_position`、`repetition.hpp` の `adjudicate_repetition`）。既存の rollout 探索 `tools/pure_flat_monte_carlo`（木を使わない版）と規則が重なるため、統合判定が必要です（#473）。
+- 仕様不足: c の値、rollout の方策（一様か）と打ち切り、木の再利用の有無、`score_cp` の定義、同点の規則（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_mcts_puct（#473）
+
+### 目的
+
+- 固定の policy と value の prior を使う PUCT です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+評価は Q + cP√N / (1 + n) です。固定の PV model を使い、合法手の prior を再正規化します。根では訪問数が最大の手を選びます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。固定の PV model（`model_id`）。合法手の mask。
+- 出力: 根の訪問数が最大の合法手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: c、固定する model の版、予算は Issue に無く、仕様不足（#473）。
+- 依存先: PV の型 `tools/learning_core/models.py`（`ResNetPV`、`TransformerPV`、`ResidualMLPPV`）、合法手 `engine/include/kadoka/movegen.hpp`。
+- 仕様不足: 固定する PV model（`model_id`）、c、prior の温度、value の符号規約（手番側の視点か）（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_proof_number_search（#473）
+
+### 目的
+
+- 勝敗の命題に対する証明数探索です。DFPN はプリセットとして扱います（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+OR ノードは min と sum、AND ノードは sum と min で更新します。証明が未確定なら通常の評価を fallback にします。証明は checker で検査します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。勝敗の命題（仕様不足）。fallback の通常評価（仕様不足）。
+- 出力: 証明済みの手、または fallback の合法手（`best_move`）。証明数と反証数を `info` に入れるかは仕様不足（#473）。
+- 既定値と理由: 探索の上限、DFPN の preset（閾値の値）は Issue に無く、仕様不足（#473）。
+- 依存先: Core（`movegen.hpp`、`terminal.hpp` の `adjudicate_terminal_position`）。fallback の評価器として `tools/alpha_beta` の `MaterialEvaluator`（選択は仕様不足）。証明 checker の既存部品は未確認です。
+- 仕様不足: 証明の対象（勝ちの定義と、千日手と打ち切りの扱い）、fallback の評価器、DFPN の preset、checker の実装の所在（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_evaluation（#473）
+
+### 目的
+
+- 手作りの静的評価による個体です（#473 第6次の追加照合。既存 #206 と照合）。
+
+### 着手（#493 の初期設計）
+
+固定の特徴重みで評価し、全合法後継の負評価の最大を選びます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）。固定の特徴重み（仕様不足）。
+- 出力: 全合法後継の負評価が最大の合法手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: 特徴の重みは Issue に値が無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`、`position.hpp` の `after_move`。既存の手作り評価 `tools/alpha_beta` の `MaterialEvaluator`（駒の価値）、`KingSafetyEvaluator`、`evaluation_terms.hpp` の項。#206 との統合判定が必要です（#473）。
+- 仕様不足: 特徴の一覧、重みの値、#206 との統合判定（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_policy（#473）
+
+### 目的
+
+- 標準 policy の合法手 argmax による個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+合法 mask をかけた後の logit の argmax を選びます。同点は seed で決めます。教師分類で学習します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）。合法手の mask（`movegen.hpp`）。学習済みの policy（仕様不足）。
+- 出力: 合法手 1 手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: seed、モデルの寸法、学習率は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。policy head を持つ `tools/learning_core/models.py`（`ResNetPV` の `policy`）。教師データは [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md) の出所に従います。
+- 仕様不足: seed の既定値、モデルの寸法、学習率、教師データの出所（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_value（#473）
+
+### 目的
+
+- 各合法後継の value を最大にする個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+後継局面の value の負値の最大を選びます。対局結果を回帰して学習します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と合法後継（`movegen.hpp`、`position.hpp` の `after_move`）。学習済みの value（仕様不足）。
+- 出力: 後継の負 value が最大の合法手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: 回帰の損失、モデルの寸法は Issue に無く、仕様不足（#473）。
+- 依存先: `tools/learning_core/models.py` の value head（`ResNetPV` の `value`）。対局結果の既存部品 `tools/match_result_store`。
+- 仕様不足: value の目標（勝敗の 1、0、-1 か別の値か）、符号規約、回帰の損失（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_policy_value（#473）
+
+### 目的
+
+- 標準の PV と固定の選択規則による個体です。探索はしません（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+固定の PV model を使います。policy で候補の順を決め、value で選びます。探索は使いません。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。固定の PV model（`model_id`）。
+- 出力: 合法手 1 手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: 候補の上位数、固定する model の版は Issue に無く、仕様不足（#473）。
+- 依存先: PV の型 `tools/learning_core/models.py`（`ResNetPV`、`TransformerPV`、`ResidualMLPPV`）、合法手 `engine/include/kadoka/movegen.hpp`。
+- 仕様不足: policy で候補を絞る上位数、value で選ぶ規則（最大 value か）、固定する model の版（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_tree（#473）
+
+### 目的
+
+- 永続の木構造による対局個体です。出典は #12 です（#473 第6次の追加照合。`PURE_TREE_V1` と照合）。
+
+### 着手（#493 の初期設計）
+
+履歴 key を付けた node と edge の統計を持ちます。保存は atomic にします。空の木のときは fallback を使います。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。履歴 key。木のファイル（形式は `PURE_TREE_V1`）。
+- 出力: 統計から選んだ合法手（`best_move`）。統計からの選び方は仕様不足（#473）。
+- 既定値と理由: 空の木の fallback の手、保存の間隔は Issue に無く、仕様不足（#473）。
+- 依存先: 永続形式 [PURE_TREE_V1](../ai/tree/PURE_TREE_V1.md)、既存の実装 `tools/pure_tree`（include と src）、合法手 `engine/include/kadoka/movegen.hpp`。
+- 仕様不足: 対局個体としての Engine と Registry の定義、fallback の手、統計からの選択規則、#12 と既存実装の統合判定（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_random_avoid（#473）
+
+### 目的
+
+- 既存 #207 の悪手除外ランダムです。#473 第6次と第7次で維持します。
+
+### 着手（#493 の初期設計）
+
+悪手の閾値以内の手から一様に選びます。閾値以内の手がなければ、最小の badness の手を選びます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）。合法手ごとの badness（`tools/bad_move_evaluator` の交換可能な I/F）。閾値（仕様不足）。
+- 出力: 閾値以内の合法手 1 手（`best_move`）。閾値以内の手がない場合は最小 badness の手（#493）。
+- 既定値と理由: 悪手の閾値は Issue に無く、仕様不足（#473）。
+- 依存先: 悪手評価 `tools/bad_move_evaluator/include/kadoka/bad_move/bad_move_evaluator.hpp`、悪手ラベルの設計 [BAD_MOVE_LABEL_GENERATOR_V1](../training/BAD_MOVE_LABEL_GENERATOR_V1.md)、合法手 `engine/include/kadoka/movegen.hpp`。
+- 仕様不足: 閾値、badness を出す評価器の具体名、#207 との統合判定（#493）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_td_lambda（#473）
+
+### 目的
+
+- 自己対局の TD 誤差で value を更新する個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+V(s) の更新に eligibility trace を使います。手番の符号を揃え、終局で reset します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 自己対局の局面系列（生成対局、仕様不足）。値関数の表現（仕様不足）。
+- 出力: 合法手 1 手（`best_move`）。V を使う選択規則は仕様不足（#473）。
+- 既定値と理由: λ、学習率、割引率は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手と終局 `engine/include/kadoka/movegen.hpp`、`terminal.hpp`、`position.hpp` の `after_move`。学習の基盤 `tools/learning_core/trainer.py`。生成対局の規則は [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md)。
+- 仕様不足: λ、学習率、割引率、値関数の表現（表か関数近似か）、終局時の報酬（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_q_learning（#473）
+
+### 目的
+
+- off-policy で最大の Q を target にする個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+Q(s,a) を、報酬と相手の手番の負の max Q で更新します。合法 mask をかけます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 状態、行動、報酬、次状態の遷移（自己対局の生成データ、仕様不足）。合法手の mask。
+- 出力: 合法手のうち Q が最大の手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: 学習率、割引率、探索率は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手と終局 `engine/include/kadoka/movegen.hpp`、`terminal.hpp`。学習の基盤 `tools/learning_core/trainer.py`。データの出所 [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md)。
+- 仕様不足: Q の表現（表か関数近似か）、報酬の定義、学習率と割引率、相手の手番の扱い（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_sarsa（#473）
+
+### 目的
+
+- on-policy で次に選んだ行動の Q を target にする個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+実際に選んだ次の手の Q を target にします。episode の中では方策を固定します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 状態、行動、報酬、次状態、次行動の遷移（仕様不足）。合法手の mask。
+- 出力: 合法手のうち Q が最大の手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: 学習率、割引率、episode 内で方策を固定する方式は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手と終局 `engine/include/kadoka/movegen.hpp`、`terminal.hpp`。学習の基盤 `tools/learning_core/trainer.py`。データの出所 [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md)。
+- 仕様不足: Q の表現、報酬の定義、学習率と割引率、固定する方策の定義（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_dqn（#473）
+
+### 目的
+
+- 離散の合法手 mask 付きの深層 Q による個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+合法 mask 付きの Q head を使います。replay と target network を持ち、terminal を mask します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（学習型の特徴 schema、仕様不足）。合法手の mask。replay（仕様不足）。
+- 出力: mask 後の Q が最大の合法手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: replay の容量、target network の更新の間隔、学習率、割引率は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。`tools/learning_core/models.py` の `ResNetPV` は policy と value の 2 head で、Q head は無いため新規に作ります。学習の基盤 `tools/learning_core/trainer.py`、`dataset_stream.py`。
+- 仕様不足: 特徴 schema、Q head の行動の表現（手の index 化）、replay と target の既定値（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_reinforce（#473）
+
+### 目的
+
+- Monte Carlo の policy gradient による個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+対局の return と log policy の勾配を使います。合法 mask をかけ、baseline は preset ごとに決めます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 対局の return（勝敗、仕様不足）。局面（学習型の特徴、仕様不足）。合法手の mask。
+- 出力: policy から選んだ合法手（`best_move`）。サンプリングか argmax かは仕様不足（#473）。
+- 既定値と理由: baseline の種類と値、学習率、割引率は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。policy head を持つ `tools/learning_core/models.py`、学習の基盤 `tools/learning_core/trainer.py`。対局の出所 [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md)。
+- 仕様不足: baseline の種類と値、return の定義、学習率、サンプリングか argmax か（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_actor_critic（#473）
+
+### 目的
+
+- 標準の advantage actor critic による個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+policy の損失は advantage を使います。critic は TD target で学習します。entropy は設定で決めます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（学習型の特徴、仕様不足）。合法手の mask。遷移データ（仕様不足）。
+- 出力: policy から選んだ合法手（`best_move`）。選び方は仕様不足（#473）。
+- 既定値と理由: entropy の係数、学習率、割引率、TD の step 数は Issue に無く、仕様不足（#473）。
+- 依存先: `tools/learning_core/models.py` の PV（`ResNetPV` の `policy` と `value`）、合法手 `engine/include/kadoka/movegen.hpp`、学習の基盤 `tools/learning_core/trainer.py`。
+- 仕様不足: entropy の係数、advantage の推定方法（GAE か単純な差か）、TD の step 数（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_ppo（#473）
+
+### 目的
+
+- clipped policy objective による個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+古い policy との比率を clip します。GAE を使い、合法 mask をかけ、固定した rollout の batch で学習します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 固定した rollout の batch（仕様不足）。古い policy の checkpoint。合法手の mask。
+- 出力: policy から選んだ合法手（`best_move`）。選び方は仕様不足（#473）。
+- 既定値と理由: clip の幅、GAE の λ、epoch 数、batch の大きさ、学習率は Issue に無く、仕様不足（#473）。
+- 依存先: `tools/learning_core/models.py` と `trainer.py`、checkpoint 保存 `tools/checkpoint_store`（古い policy の固定に使う想定）、合法手 `engine/include/kadoka/movegen.hpp`。
+- 仕様不足: clip の幅、GAE の λ、rollout の長さ、epoch 数（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_supervised_policy（#473）
+
+### 目的
+
+- 棋譜の教師あり着手分類による個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+教師の着手で交差エントロピーを最小化します。対局単位で split し、合法 mask をかけ、top-k 精度を測ります。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 教師の着手（棋譜の出所が必要）、局面（学習型の特徴、仕様不足）、合法手の mask。
+- 出力: mask 後の最大の合法手（`best_move`）。top-k 精度は学習の評価指標です（`info` へ入れるかは仕様不足）（#473）。
+- 既定値と理由: k の値、学習率、batch の大きさは Issue に無く、仕様不足（#473）。
+- 依存先: `tools/learning_core/models.py`（policy head）、対局単位の分割 `tools/dataset_split`、学習サンプルの既存形式 `tools/training_sample`、合法手 `engine/include/kadoka/movegen.hpp`。
+- 仕様不足: 教師データの出所。[TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md) は外部棋譜の手を「正解候補の一つ」とし、正解にしない規則のため、教師着手 CE との整合を決める必要があります（#473）。また k、学習率、特徴 schema（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_cfr（#473）
+
+### 目的
+
+- 反実仮想 regret の更新による個体です。将棋での実用範囲を検証します（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+regret matching と平均戦略を使います。将棋の抽象化を明示します。小木の regret matching を参照します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。将棋の抽象化の定義（仕様不足）。反復回数（仕様不足）。
+- 出力: 平均戦略から選んだ合法手（`best_move`）。サンプルか最大かは仕様不足（#473）。
+- 既定値と理由: 反復回数、抽象化の粒度、割引の方式は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。後悔の計算の既存部品 `tools/minimax_regret` は後悔の集約であり、regret matching の更新則ではありません（照合のみ）。小木の regret matching の実体はリポジトリに無く、所在は仕様不足です。
+- 仕様不足: 将棋の抽象化（何を情報集合とするか）、反復回数、小木の参照先の所在（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_muzero（#473）
+
+### 目的
+
+- latent の遷移と探索による個体です（#473 第6次の追加照合。#221 と照合）。
+
+### 着手（#493 の初期設計）
+
+representation、dynamics、prediction を持ちます。latent MCTS を使い、reward、value、policy の unroll 損失で学習します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面と履歴（共通）。学習データ（自己生成と外部棋譜を分け、対局単位で分割）。行動の表現（仕様不足）。
+- 出力: latent MCTS の根で訪問数が最大の合法手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: unroll の長さ、latent の次元、MCTS の予算は Issue に無く、仕様不足（#473）。
+- 依存先: `tools/learning_core/models.py` の PV の型は 3 種（`ResNetPV`、`TransformerPV`、`ResidualMLPPV`）のみで、dynamics と representation の head は無いため新規に作ります。合法手 `engine/include/kadoka/movegen.hpp`、`position.hpp` の `after_move`。
+- 仕様不足: latent の次元、unroll の長さ、reward の定義、行動の表現（手の index 化）（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_alphazero（#473）
+
+### 目的
+
+- 自己対局の PV 学習と MCTS による個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+自己対局の MCTS の訪問分布と終局結果を、PV の教師にします。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 自己対局の局面、MCTS の訪問分布、終局結果（生成対局の出所は [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md)）。固定の checkpoint。
+- 出力: PV を使う MCTS の根で訪問数が最大の合法手（`best_move`）。`score_cp` の定義は仕様不足（#473）。
+- 既定値と理由: MCTS の予算、c_puct、訪問分布の温度、自己対局の数は Issue に無く、仕様不足（#473）。
+- 依存先: PV の型 `tools/learning_core/models.py`、合法手と終局 `engine/include/kadoka/movegen.hpp`、`terminal.hpp`、`repetition.hpp`。`pure_mcts_puct` との差は学習の有無です（統合判定は #473）。
+- 仕様不足: MCTS の予算、c_puct、温度、自己対局の数（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_expert_iteration（#473）
+
+### 目的
+
+- 探索の教師と方策を反復する個体です（#473 第6次の追加照合）。
+
+### 着手（#493 の初期設計）
+
+固定した expert で探索し、教師を生成します。student を学習し、次の世代の expert にします。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 固定した expert の探索結果（expert の具体名は仕様不足）。局面と履歴（共通）。student の特徴 schema（仕様不足）。
+- 出力: student が選んだ合法手（`best_move`）。次の世代の expert の定義は仕様不足（#473）。
+- 既定値と理由: 世代数、教師の探索予算、student の寸法は Issue に無く、仕様不足（#473）。
+- 依存先: 探索の expert の候補として `tools/alpha_beta`（`negamax`）。学習の基盤 `tools/learning_core/trainer.py`、世代ごとの checkpoint の固定 `tools/checkpoint_store`、データの出所 [TRAINING_DATA_SOURCES_V1](../training/TRAINING_DATA_SOURCES_V1.md)。
+- 仕様不足: expert の具体名、世代の切り替え条件、教師データの出所（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_nnue（#473）
+
+### 目的
+
+- 増分のニューラル評価による個体です（#473 第6次の追加照合。#244 と照合）。
+
+### 着手（#493 の初期設計）
+
+差分の accumulator を使い、整数推論をします。全再計算と結果が一致することを確かめます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（差分更新の前後の局面）。学習済みの重み（仕様不足）。標準探索の器（仕様不足）。
+- 出力: 探索器の `SearchResult`（共通）の `best_move`。評価値は整数推論の結果です（`score_cp` の換算は仕様不足）（#473）。
+- 既定値と理由: 量子化の bit 数、accumulator の次元、スケールは Issue に無く、仕様不足（#473）。
+- 依存先: 差分更新の起点 `engine/include/kadoka/position.hpp` の `after_move`、合法手 `movegen.hpp`。リポジトリ内に NNUE の推論の実装は無く、`tools/engine_installer/engines_manifest.json` の外部評価関数の記述のみです（git grep で確認）。
+- 仕様不足: 特徴の定義、量子化の方式、重みの学習データ、#244 との統合判定（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_median_rank_random（#473）
+
+### 目的
+
+- 評価順位の中央値帯から一様に選ぶ個体です。由来は #354 で、第5次は常設除外、第7次で復活しました。
+
+### 着手（#493 の初期設計）
+
+評価順位の中央値の K 手から一様に選びます。偶数の場合と同点の規約を決めます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）。合法手の評価順位（評価器の具体名は仕様不足）。K（仕様不足）。
+- 出力: 中央値帯から一様に選んだ合法手（`best_move`）。
+- 既定値と理由: K、偶数の規約、同点の規約は Issue に無く、仕様不足（#473）。第7次は `median_band_k5` を中央値順位方式の設定として統合すると書きますが、k=5 を既定値として採るかは未決です（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。静的評価 `tools/alpha_beta` の `MaterialEvaluator`（選択は仕様不足）。既存の選択器 `tools/move_selector`（`TopKSelector`、`NearBestRandomizer`）と役割が近いため、統合判定が必要です（#473）。
+- 仕様不足: 評価器、K、偶数と同点の規約、`median_band_k5` との統合の結論（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_median_score_random（#473）
+
+### 目的
+
+- 評価値の中央値から距離の近い K 手を選ぶ個体です。由来は #354 で、順位帯とは別の分布です。第7次で復活しました。
+
+### 着手（#493 の初期設計）
+
+評価値の中央値から距離の近い K 手から一様に選びます。尺度は固定します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）。合法手の評価値（評価器の具体名は仕様不足）。K と尺度（仕様不足）。
+- 出力: 中央値に近い K 手から一様に選んだ合法手（`best_move`）。
+- 既定値と理由: K と尺度は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。静的評価 `tools/alpha_beta` の `MaterialEvaluator`（選択は仕様不足）。照合先として #354 の Issue 本文（統合判定は #493 の表による）。
+- 仕様不足: 評価器、K、尺度（評価値の単位）、#354 との統合判定（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_topk_random（#473）
+
+### 目的
+
+- 評価の上位 K 手から一様に選ぶ個体です。由来は #207 と #352 で、第7次で復活しました。
+
+### 着手（#493 の初期設計）
+
+評価の上位 K 合法手から一様に選びます。K=1 と全手で試験します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）。合法手の評価（評価器の具体名は仕様不足）。K（仕様不足）。
+- 出力: 上位 K 手から一様に選んだ合法手（`best_move`）。
+- 既定値と理由: K は Issue に無く、仕様不足（#473）。K=1 と全手は試験条件で、既定値ではありません。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。既存の `tools/move_selector` の `TopKSelector`（`include/kadoka/move_selector/move_selector.hpp`）と役割が重なるため、統合判定が必要です（#473）。
+- 仕様不足: K、評価器、`TopKSelector` との統合判定（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_rank_sampling（#473）
+
+### 目的
+
+- 順位に依存する分布による個体です。由来は #207 と #352 で、第7次で復活しました。
+
+### 着手（#493 の初期設計）
+
+順位 r の重み 1/r を正規化して選びます。同順位には同じ重みを与えます。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）。合法手の順位（評価器の具体名と順位の付け方は仕様不足）。
+- 出力: 重みに従って選んだ合法手（`best_move`）。
+- 既定値と理由: 重みの式は #493 で 1/r と決まっており、定数はありません。同順位の扱いは #493 の規則に従います（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。評価器（仕様不足）。既存の選択器 `tools/move_selector`。第5次の横断比較は `pure_softmax_move_sampling` と統合しない方針です（評価差と順位差は別の分布、#473）。
+- 仕様不足: 評価器、順位の付け方（同点の扱い）、統合判定の結論（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_uncertainty_random（#473）
+
+### 目的
+
+- 不確実性に依存した抽出による個体です。由来は #207 と #352 で、第7次で復活しました。
+
+### 着手（#493 の初期設計）
+
+ensemble の分散などの非負の不確実性で重み付けします。全部が 0 のときは一様にします。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）。合法手ごとの不確実性（ensemble の構成は仕様不足）。
+- 出力: 不確実性で重み付けして選んだ合法手（`best_move`）。
+- 既定値と理由: 不確実性の定義と ensemble の数は Issue に無く、仕様不足（#473）。
+- 依存先: 合法手 `engine/include/kadoka/movegen.hpp`。既存の `tools/confidence_scorer` の `uncertainty` は信頼度の補数で、ensemble の分散ではないため使えません（照合の結果）。
+- 仕様不足: ensemble の構成、分散の種類、重みの式（#493 の「等」の範囲）（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
+## pure_random_branch_point（#473）
+
+### 目的
+
+- 探索の分岐点でのランダム化による個体です。由来は #207 と #352 で、第7次で復活しました。
+
+### 着手（#493 の初期設計）
+
+探索中の指定した ply や分岐で、seed 付きで抽出します。根の選択とは区別します。
+
+### 入力・出力・既定値・依存先（#473）
+
+- 入力: 局面（共通）。探索中の指定した ply（仕様不足）。seed（仕様不足）。
+- 出力: 指定した分岐での選択と、根の合法手（`best_move`）。根の手の選び方は仕様不足（#473）。
+- 既定値と理由: 指定 ply、seed、分岐での抽出数は Issue に無く、仕様不足（#473）。
+- 依存先: 探索の分岐点として `tools/alpha_beta/src/alpha_beta_search.cpp` の `negamax`、合法手 `engine/include/kadoka/movegen.hpp`。
+- 仕様不足: 指定 ply、分岐点の定義（どの局面を分岐点とするか）、根の選択との関係、seed（#473）。
+
+### 承認
+
+- 承認日: 未承認
+
 ## 候補別の設計不足一覧（#473）
 
 - 状態: 第1版（文書のみ）。名前なし Pure 候補は [PURE_TECHNIQUE_AI_QUEUE.md](PURE_TECHNIQUE_AI_QUEUE.md) の59件を対象にする。
-- 第2版（#473）: #474〜#489 の各節に「入力・出力・既定値・依存先（#473）」を追記した。根拠が Issue に無い既定値と、未定の項目は各節の「仕様不足」に書いた。残る43件は [名前なし43候補の実装着手仕様](PURE_43_CANDIDATE_SPEC.md)（#493）の範囲で、この作業では変更していない。
+- 第2版（#473）: #474〜#489 の各節に「入力・出力・既定値・依存先（#473）」を追記した。根拠が Issue に無い既定値と、未定の項目は各節の「仕様不足」に書いた。
+- 第3版（#473）: 第6次・第7次の既存43候補に、同じ形式の個別節を追加した（`pure_minimax` から `pure_random_branch_point`）。出典は Issue #473 の候補定義と、初期設計の [名前なし43候補の実装着手仕様](PURE_43_CANDIDATE_SPEC.md)（#493）。既定値は Issue に根拠が無いため、すべて仕様不足として書いた。
 - 照合の方法: 各候補の識別子を `doc/` 全体で検索し、個別の設計節または設計文書があるかを見た。FIRST_LEAGUE_ROSTER.md と AI_BUILD_QUEUE.md は名簿・台帳なので、設計ありとは数えない。
-- 件数: 設計節が本文書にある候補は16件（#474〜#489）。残る43件（第6次・第7次の既存候補）は、個別の設計文書が無い。その初期方針は Issue [#493](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/493) にあり、個別の確定設計は未作成である（#473）。
+- 件数: 設計節が本文書にある候補は59件（#474〜#489 の16件と、第6次・第7次の43件）。43件の節は、Issue [#473](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/473) の候補定義と [#493](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/493) の初期設計から書いた。確定した設計ではない（#473）。
 - 例外: `pure_tree` は永続木構造の設計（PURE_TREE_V1.md）がある。対局個体としての節は無い（#473）。
-- 未完了: 上の表の「対応」が #473 の行は、個別設計・統合判定・Issue追記が未完了である。実装の着手前に、各行の設計を個別節として書く（#473）。
+- 未完了: 上の表の「対応」が #473 の行は、統合判定（既存部品との同一性）と Issue 追記が未完了である。個別節は 59 件すべてに書いた（#473）。
 - 統合の判定: 353件の台帳（Issue #473 本文）の重複排除と、名前付きAIとの照合は、この文書では行わない（#473）。
 
 | 識別子 | 由来 Issue | 既存の個別設計 | 不足している項目 | 対応 |
 | --- | --- | --- | --- | --- |
-| `pure_actor_critic` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_alpha_beta` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_alphazero` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_actor_critic` | - | 本文書の `pure_actor_critic` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_alpha_beta` | - | 本文書の `pure_alpha_beta` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_alphazero` | - | 本文書の `pure_alphazero` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_beam_search` | #474 | 本文書の #474 節 | なし。承認は未承認 | 各Issue（統合の確認は #473） |
 | `pure_best_first_search` | #482 | 本文書の #482 節 | 個別設計は確定済み。残りは本文書の欠落リストで管理 | #473（統合の確認のみ） |
-| `pure_cfr` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_cfr` | - | 本文書の `pure_cfr` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_cma_es` | #486 | 本文書の #486 節 | 着手・学習設計と比較・完了条件の節がIssue本文に無い | #473（#486 へ節を追記） |
-| `pure_continual_learning` | #317 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_continual_learning` | #317 | 本文書の `pure_continual_learning` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_cross_entropy_method` | #487 | 本文書の #487 節 | 着手・学習設計と比較・完了条件の節がIssue本文に無い | #473（#487 へ節を追記） |
-| `pure_decision_transformer` | #317 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_decision_transformer` | #317 | 本文書の `pure_decision_transformer` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_decision_tree` | #476 | 本文書の #476 節 | なし。承認は未承認 | 各Issue（統合の確認は #473） |
-| `pure_dqn` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_episodic_memory` | #317 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_epsilon_greedy` | #207 #352 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_evaluation` | #206 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_dqn` | - | 本文書の `pure_dqn` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_episodic_memory` | #317 | 本文書の `pure_episodic_memory` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_epsilon_greedy` | #207 #352 | 本文書の `pure_epsilon_greedy` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_evaluation` | #206 | 本文書の `pure_evaluation` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_exp3` | #489 | 本文書の #489 節 | 着手・学習設計と比較・完了条件の節がIssue本文に無い | #473（#489 へ節を追記） |
-| `pure_expert_iteration` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_expert_iteration` | - | 本文書の `pure_expert_iteration` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_flat_monte_carlo` | #475 | 本文書の #475 節 | なし。承認は未承認 | 各Issue（統合の確認は #473） |
-| `pure_genetic_programming_evaluator` | #319 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_genetic_programming_evaluator` | #319 | 本文書の `pure_genetic_programming_evaluator` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_gradient_boosting` | #478 | 本文書の #478 節 | なし。承認は未承認 | 各Issue（統合の確認は #473） |
-| `pure_information_gain_search` | #317 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_information_gain_search` | #317 | 本文書の `pure_information_gain_search` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_knn` | #480 | 本文書の #480 節 | なし。承認は未承認 | 各Issue（統合の確認は #473） |
-| `pure_mcts_puct` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_mcts_uct` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_median_rank_random` | #354 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_median_score_random` | #354 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_meta_learning` | #317 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_minimax` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_muzero` | #221 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_mcts_puct` | - | 本文書の `pure_mcts_puct` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_mcts_uct` | - | 本文書の `pure_mcts_uct` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_median_rank_random` | #354 | 本文書の `pure_median_rank_random` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_median_score_random` | #354 | 本文書の `pure_median_score_random` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_meta_learning` | #317 | 本文書の `pure_meta_learning` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_minimax` | - | 本文書の `pure_minimax` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_muzero` | #221 | 本文書の `pure_muzero` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_naive_bayes` | #481 | 本文書の #481 節 | なし。承認は未承認 | 各Issue（統合の確認は #473） |
-| `pure_nnue` | #244 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_novelty_search` | #317 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_policy` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_policy_value` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_ppo` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_proof_number_search` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_q_learning` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_quality_diversity` | #317 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_random_avoid` | #207 | なし（学習データ文書に言及のみ） | 着手・比較・Registryの節が無い | #473（#207 と統合判定） |
-| `pure_random_branch_point` | #207 #352 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_nnue` | #244 | 本文書の `pure_nnue` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_novelty_search` | #317 | 本文書の `pure_novelty_search` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_policy` | - | 本文書の `pure_policy` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_policy_value` | - | 本文書の `pure_policy_value` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_ppo` | - | 本文書の `pure_ppo` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_proof_number_search` | - | 本文書の `pure_proof_number_search` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_q_learning` | - | 本文書の `pure_q_learning` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_quality_diversity` | #317 | 本文書の `pure_quality_diversity` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_random_avoid` | #207 | 本文書の節（#207 と照合）。学習データ文書は言及のみ | 節は追加済み。#207 との統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_random_branch_point` | #207 #352 | 本文書の `pure_random_branch_point` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_random_forest` | #477 | 本文書の #477 節 | なし。承認は未承認 | 各Issue（統合の確認は #473） |
-| `pure_rank_sampling` | #207 #352 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_reinforce` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_sarsa` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_rank_sampling` | #207 #352 | 本文書の `pure_rank_sampling` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_reinforce` | - | 本文書の `pure_reinforce` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_sarsa` | - | 本文書の `pure_sarsa` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_simulated_annealing` | #484 | 本文書の #484 節 | 個別設計は確定済み。残りは本文書の欠落リストで管理 | #473（統合の確認のみ） |
-| `pure_softmax_move_sampling` | #207 #352 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_softmax_move_sampling` | #207 #352 | 本文書の `pure_softmax_move_sampling` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_ssstar` | #483 | 本文書の #483 節 | 着手・学習設計と比較・完了条件の節がIssue本文に無い | #473（#483 へ節を追記） |
-| `pure_successor_features_gpi` | #317 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_supervised_policy` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_successor_features_gpi` | #317 | 本文書の `pure_successor_features_gpi` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_supervised_policy` | - | 本文書の `pure_supervised_policy` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_svm` | #479 | 本文書の #479 節 | なし。承認は未承認 | 各Issue（統合の確認は #473） |
 | `pure_tabu_search` | #485 | 本文書の #485 節 | 個別設計は確定済み。残りは本文書の欠落リストで管理 | #473（統合の確認のみ） |
-| `pure_td_lambda` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_td_lambda` | - | 本文書の `pure_td_lambda` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
 | `pure_thompson_sampling` | #488 | 本文書の #488 節 | 個別設計は確定済み。残りは本文書の欠落リストで管理 | #473（統合の確認のみ） |
-| `pure_topk_random` | #207 #352 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_trajectory_transformer` | #317 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_tree` | #12 | doc/ai/tree/PURE_TREE_V1.md（永続木構造） | 対局個体（Engine・Registry・比較条件）の節が無い | #473（#12 と照合） |
-| `pure_uncertainty_random` | #207 #352 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_uniform_random` | #207 #352 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
-| `pure_value` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+| `pure_topk_random` | #207 #352 | 本文書の `pure_topk_random` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_trajectory_transformer` | #317 | 本文書の `pure_trajectory_transformer` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_tree` | #12 | 永続形式の設計（PURE_TREE_V1.md）と本文書の節 | 節は本文書に追加済み。統合判定（#12）は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_uncertainty_random` | #207 #352 | 本文書の `pure_uncertainty_random` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_uniform_random` | #207 #352 | 本文書の `pure_uniform_random` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
+| `pure_value` | - | 本文書の `pure_value` 節（#473） | 節は追加済み。仕様不足は節に記載。統合判定は未完了 | #473（統合判定と Issue 追記は未完了） |
