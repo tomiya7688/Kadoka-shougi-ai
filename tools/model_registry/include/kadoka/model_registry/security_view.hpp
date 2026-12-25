@@ -219,7 +219,8 @@ struct ResourceRequirements {
     "permissions": "権限要求の表示一覧（種類の順、同じ種類では対象の昇順）",
     "resources": "資源要求の表示一覧（種類の順）",
     "requirements": "必要な資源の合計",
-    "warnings": "合否に影響しない警告（Warning重大度の指摘）"
+    "warnings": "合否に影響しない警告（Warning重大度の指摘）",
+    "profile": "判定に使った利用者の許可方針（現在の方針として表示する）"
   },
   "補足": [
     "同じ入力には常に同じ結果を返す"
@@ -232,6 +233,53 @@ struct SecurityView {
     std::vector<DisplayResource> resources{};
     ResourceRequirements requirements{};
     std::vector<ai_pkg::IntegrityFinding> warnings{};
+    UserSecurityProfile profile{};
+};
+
+/*
+{
+  "責務": {
+    "ResourceLimitChange": "資源の上限が引き上げられたことを、種類と変更前後の値で表す"
+  },
+  "フィールド": {
+    "kind": "上限が変わった資源の種類（cpu_cores・ram_mb・vram_mb のいずれか）",
+    "before": "変更前の上限",
+    "after": "変更後の上限（before より大きい）"
+  }
+}
+*/
+struct ResourceLimitChange {
+    ai_pkg::ResourceKind kind{ai_pkg::ResourceKind::cpu_cores};
+    std::uint64_t before{0};
+    std::uint64_t after{0};
+
+    friend bool operator==(const ResourceLimitChange&, const ResourceLimitChange&) = default;
+};
+
+/*
+{
+  "責務": {
+    "ProfileRelaxation": "利用者の許可方針を緩めたとき、新たに許可される内容の一覧を保持する"
+  },
+  "フィールド": {
+    "added_kinds": "新たに許可される権限の種類（列挙順）",
+    "added_targets": "新たに許可される種類と対象の組（種類の列挙順、同じ種類では対象の昇順）",
+    "raised_limits": "上限が引き上げられた資源（種類の順）",
+    "added_runtimes": "新たに許可される実行環境名（昇順、重複なし）"
+  },
+  "補足": [
+    "種類・対象・実行環境の削除や上限の引き下げは緩和ではないため含めない",
+    "全てのフィールドが空なら、方針の緩和は無い"
+  ]
+}
+*/
+struct ProfileRelaxation {
+    std::vector<ai_pkg::PermissionKind> added_kinds{};
+    std::vector<PermissionGrant> added_targets{};
+    std::vector<ResourceLimitChange> raised_limits{};
+    std::vector<std::string> added_runtimes{};
+
+    friend bool operator==(const ProfileRelaxation&, const ProfileRelaxation&) = default;
 };
 
 /*
@@ -349,5 +397,63 @@ struct SecurityView {
 }
 */
 [[nodiscard]] std::string format_security_view(const SecurityView& view);
+
+/*
+{
+  "責務": {
+    "build_profile_relaxation": "利用者の許可方針の変更前後を比べ、新たに許可される内容だけを一覧にする"
+  },
+  "処理": [
+    "1: 許可された権限の種類のうち、変更前に無かったものを列挙順に集める",
+    "2: 許可された種類と対象の組のうち、変更前に無かったものを種類と対象の順に集める",
+    "3: 上限が変更前より大きい資源を種類の順に集める",
+    "4: 許可された実行環境名のうち、変更前に無かったものを昇順に集める"
+  ],
+  "引数": {
+    "before": "変更前の利用者の許可方針",
+    "after": "変更後の利用者の許可方針"
+  },
+  "戻り値": {
+    "relaxation": "新たに許可される内容の一覧。緩和が無ければ全て空"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "std::bad_alloc": "一覧の確保に失敗した場合のみ送出する"
+  },
+  "補足": [
+    "変更後で許可を外した項目や、上限を下げた項目は含めない",
+    "同じ入力には常に同じ結果を返す"
+  ]
+}
+*/
+[[nodiscard]] ProfileRelaxation build_profile_relaxation(const UserSecurityProfile& before,
+                                                         const UserSecurityProfile& after);
+
+/*
+{
+  "責務": {
+    "format_profile_relaxation": "方針の緩和内容を利用者が読む日本語の複数行テキストへ整える"
+  },
+  "処理": [
+    "1: 緩和が無ければその旨を1行で返す",
+    "2: 緩和がある項目を、権限・対象・上限・実行環境の順に並べる"
+  ],
+  "引数": {
+    "relaxation": "整形する緩和内容の一覧"
+  },
+  "戻り値": {
+    "text": "改行区切りの日本語テキスト"
+  },
+  "副作用": {
+    "なし": "表示や外部状態へ書き出さない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
+[[nodiscard]] std::string format_profile_relaxation(const ProfileRelaxation& relaxation);
 
 } // namespace kadoka::model_registry

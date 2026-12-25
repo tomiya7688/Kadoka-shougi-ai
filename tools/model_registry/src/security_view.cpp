@@ -1,6 +1,7 @@
 #include "kadoka/model_registry/security_view.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -461,6 +462,60 @@ void append_line(std::string& text, std::string_view line) {
     text.push_back('\n');
 }
 
+/*
+{
+  "責務": {
+    "join_items": "文字列の一覧を区切り文字でつなぐ"
+  },
+  "処理": [
+    "1: 要素を入力順に区切り文字で連結する"
+  ],
+  "引数": {
+    "items": "連結する文字列の一覧",
+    "separator": "要素の間に入れる区切り文字"
+  },
+  "戻り値": {
+    "joined": "連結した文字列。一覧が空なら空文字列"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
+std::string join_items(const std::vector<std::string>& items, std::string_view separator) {
+    std::string joined;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (i > 0)
+            joined.append(separator);
+        joined.append(items[i]);
+    }
+    return joined;
+}
+
+/*
+{
+  "責務": {
+    "target_label": "対象の表示名を作る。空の対象は既定デバイスとして表す"
+  },
+  "処理": [
+    "1: 対象が空なら既定デバイスの文言を返す",
+    "2: それ以外は対象の文字列をそのまま返す"
+  ],
+  "引数": {
+    "target": "表示する対象"
+  },
+  "戻り値": {
+    "label": "表示用の対象の文字列"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
+std::string target_label(std::string_view target) {
+    return target.empty() ? std::string("既定デバイス") : std::string(target);
+}
+
 } // namespace
 
 /*
@@ -601,6 +656,7 @@ SecurityView build_security_view(const ai_pkg::ManifestPermissions& manifest, co
     add_manifest_issues(manifest, view.decision);
     view.permissions = build_permission_rows(manifest, profile, view.decision);
     view.resources = build_resource_rows(manifest, profile, view.decision, view.requirements);
+    view.profile = profile;
 
     view.decision.allowed = view.decision.denials.empty();
     return view;
@@ -673,6 +729,156 @@ std::string format_security_view(const SecurityView& view) {
             append_line(text, "- [" + std::string(ai_pkg::to_string(warning.code)) + "] " + warning.message);
         }
     }
+
+    append_line(text, "現在の許可方針:");
+    std::vector<std::string> kind_labels;
+    for (const ai_pkg::PermissionKind kind : view.profile.allowed_kinds)
+        kind_labels.push_back(std::string(permission_kind_label(kind)));
+    append_line(text, "- 許可する権限: " + (kind_labels.empty() ? std::string("なし") : join_items(kind_labels, "、")));
+
+    std::vector<std::string> target_labels;
+    for (const PermissionGrant& grant : view.profile.allowed_targets) {
+        target_labels.push_back(std::string(permission_kind_label(grant.kind)) +
+                                " 対象: " + target_label(grant.target));
+    }
+    append_line(text,
+                "- 許可する対象: " + (target_labels.empty() ? std::string("なし") : join_items(target_labels, "、")));
+
+    append_line(text, "- 計算資源の上限: CPUコア数 " + std::to_string(view.profile.limits.cpu_cores) +
+                          " コア、メモリ " + std::to_string(view.profile.limits.ram_mb) + " MiB、GPUメモリ " +
+                          std::to_string(view.profile.limits.vram_mb) + " MiB");
+
+    append_line(text, "- 許可する実行環境: " + (view.profile.allowed_runtimes.empty()
+                                                    ? std::string("なし")
+                                                    : join_items(view.profile.allowed_runtimes, "、")));
+
+    return text;
+}
+
+/*
+{
+  "責務": {
+    "build_profile_relaxation": "利用者の許可方針の変更前後を比べ、新たに許可される内容だけを一覧にする"
+  },
+  "処理": [
+    "1: 許可された権限の種類のうち、変更前に無かったものを列挙順に集める",
+    "2: 許可された種類と対象の組のうち、変更前に無かったものを種類と対象の順に集める",
+    "3: 上限が変更前より大きい資源を種類の順に集める",
+    "4: 許可された実行環境名のうち、変更前に無かったものを昇順に集める"
+  ],
+  "引数": {
+    "before": "変更前の利用者の許可方針",
+    "after": "変更後の利用者の許可方針"
+  },
+  "戻り値": {
+    "relaxation": "新たに許可される内容の一覧。緩和が無ければ全て空"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "std::bad_alloc": "一覧の確保に失敗した場合のみ送出する"
+  },
+  "補足": [
+    "変更後で許可を外した項目や、上限を下げた項目は含めない",
+    "同じ入力には常に同じ結果を返す"
+  ]
+}
+*/
+ProfileRelaxation build_profile_relaxation(const UserSecurityProfile& before, const UserSecurityProfile& after) {
+    ProfileRelaxation relaxation;
+
+    for (const ai_pkg::PermissionKind kind : after.allowed_kinds) {
+        if (!is_kind_allowed(before, kind))
+            relaxation.added_kinds.push_back(kind);
+    }
+    std::sort(relaxation.added_kinds.begin(), relaxation.added_kinds.end(),
+              [](ai_pkg::PermissionKind lhs, ai_pkg::PermissionKind rhs) { return kind_order(lhs) < kind_order(rhs); });
+    relaxation.added_kinds.erase(std::unique(relaxation.added_kinds.begin(), relaxation.added_kinds.end()),
+                                 relaxation.added_kinds.end());
+
+    for (const PermissionGrant& grant : after.allowed_targets) {
+        if (!is_target_allowed(before, grant.kind, grant.target))
+            relaxation.added_targets.push_back(grant);
+    }
+    std::sort(relaxation.added_targets.begin(), relaxation.added_targets.end(),
+              [](const PermissionGrant& lhs, const PermissionGrant& rhs) {
+                  if (lhs.kind != rhs.kind)
+                      return kind_order(lhs.kind) < kind_order(rhs.kind);
+                  return lhs.target < rhs.target;
+              });
+    relaxation.added_targets.erase(std::unique(relaxation.added_targets.begin(), relaxation.added_targets.end()),
+                                   relaxation.added_targets.end());
+
+    const ai_pkg::ResourceKind limit_kinds[] = {
+        ai_pkg::ResourceKind::cpu_cores,
+        ai_pkg::ResourceKind::ram_mb,
+        ai_pkg::ResourceKind::vram_mb,
+    };
+    for (const ai_pkg::ResourceKind kind : limit_kinds) {
+        const std::uint64_t old_limit = limit_of(before, kind);
+        const std::uint64_t new_limit = limit_of(after, kind);
+        if (new_limit > old_limit)
+            relaxation.raised_limits.push_back(ResourceLimitChange{kind, old_limit, new_limit});
+    }
+
+    for (const std::string& runtime : after.allowed_runtimes) {
+        if (!is_runtime_allowed(before, runtime))
+            relaxation.added_runtimes.push_back(runtime);
+    }
+    std::sort(relaxation.added_runtimes.begin(), relaxation.added_runtimes.end());
+    relaxation.added_runtimes.erase(std::unique(relaxation.added_runtimes.begin(), relaxation.added_runtimes.end()),
+                                    relaxation.added_runtimes.end());
+
+    return relaxation;
+}
+
+/*
+{
+  "責務": {
+    "format_profile_relaxation": "方針の緩和内容を利用者が読む日本語の複数行テキストへ整える"
+  },
+  "処理": [
+    "1: 緩和が無ければその旨を1行で返す",
+    "2: 緩和がある項目を、権限・対象・上限・実行環境の順に並べる"
+  ],
+  "引数": {
+    "relaxation": "整形する緩和内容の一覧"
+  },
+  "戻り値": {
+    "text": "改行区切りの日本語テキスト"
+  },
+  "副作用": {
+    "なし": "表示や外部状態へ書き出さない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
+std::string format_profile_relaxation(const ProfileRelaxation& relaxation) {
+    std::string text;
+
+    if (relaxation.added_kinds.empty() && relaxation.added_targets.empty() && relaxation.raised_limits.empty() &&
+        relaxation.added_runtimes.empty()) {
+        append_line(text, "方針の緩和はありません。");
+        return text;
+    }
+
+    append_line(text, "方針の緩和で新たに許可される内容:");
+    for (const ai_pkg::PermissionKind kind : relaxation.added_kinds)
+        append_line(text, "- 権限: " + std::string(permission_kind_label(kind)));
+    for (const PermissionGrant& grant : relaxation.added_targets) {
+        append_line(text, "- 対象: " + std::string(permission_kind_label(grant.kind)) +
+                              " 対象: " + target_label(grant.target));
+    }
+    for (const ResourceLimitChange& change : relaxation.raised_limits) {
+        append_line(text, "- 上限: " + std::string(resource_kind_label(change.kind)) + " " +
+                              std::to_string(change.before) + " → " + std::to_string(change.after) + " " +
+                              std::string(resource_unit(change.kind)));
+    }
+    for (const std::string& runtime : relaxation.added_runtimes)
+        append_line(text, "- 実行環境: " + runtime);
 
     return text;
 }

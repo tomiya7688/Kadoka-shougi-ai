@@ -224,7 +224,7 @@
 - 仕様（要約）:
   - 実装範囲は「requested/allowed/denied、reason text、current profile、resolution hints、profile緩和時diff」。
   - 拒否理由は DenialCode、案内は hint。
-  - 「profile緩和時diff」は実装を確認できず、完了条件にも無いため対象外として記録する。
+  - 「profile緩和時diff」は build_profile_relaxation / format_profile_relaxation で実装済み（#64、テスト: tests/model_hub_security_view_test.cpp）。現在の方針は SecurityView::profile で返す。
 - テスト観点:
   - 拒否理由の種類と案内が機械向け・人間向けで返ること。
 - 設計書: [MODEL_HUB_SECURITY_VIEW.md](../specifications/MODEL_HUB_SECURITY_VIEW.md)
