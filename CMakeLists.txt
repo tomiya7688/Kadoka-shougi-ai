@@ -531,6 +531,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
   add_test(NAME kadoka_pure_simulated_annealing_test COMMAND kadoka_pure_simulated_annealing_test)
 
+  # { 責務: [kadoka_snail_test: Snailの辞書式目的・ε窓・飽和bonus・Safe Delay・進展制約・有利維持・千日手・知識モデル・反事実ラベル・Engine合法性・Registry登録を検証する], 依存: [kadoka_shogi_snail] }
+  add_executable(kadoka_snail_test tests/snail_test.cpp)
+  target_link_libraries(kadoka_snail_test PRIVATE kadoka_shogi_snail)
+  add_test(NAME kadoka_snail_test COMMAND kadoka_snail_test)
+
   # { 責務: [kadoka_alpha_beta_search_test: 最善手・詰み・取る手・決定性・ノード上限・不正入力を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
@@ -608,6 +613,13 @@ target_link_libraries(kadoka_shogi_pure_simulated_annealing PUBLIC kadoka_shogi_
 add_executable(kadoka_pure_simulated_annealing_match tools/pure_simulated_annealing/match/main.cpp)
 target_link_libraries(kadoka_pure_simulated_annealing_match PRIVATE kadoka_shogi_pure_simulated_annealing
                                                                     kadoka_shogi_runtime)
+
+# { 責務: [kadoka_shogi_snail: ゆっくりこっくりカタツムリ（Issue #344）の目的関数・遅延分類・根手探索Engine・Registry個体を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_snail tools/snail/src/snail_objective.cpp
+                               tools/snail/src/snail_engine.cpp)
+set_target_properties(kadoka_shogi_snail PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_include_directories(kadoka_shogi_snail PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/snail/include)
+target_link_libraries(kadoka_shogi_snail PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
 
 # { 責務: [kadoka_position_metrics: 局面1つの駒損・玉の安全度を整数で出す外部コマンド], 依存: [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
