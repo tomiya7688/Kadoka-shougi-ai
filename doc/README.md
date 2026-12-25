@@ -100,6 +100,7 @@
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [番犬ヌーヌー Opening Territory v1](ai/banken_nunu/BANKEN_NUNU_TERRITORY_V1.md) | 縄張り（OpeningTerritory）と状態遷移（TerritoryTracker）の仕様      |
+| [JEPA型潜在表現学習AI v1（設計案）](ai/JEPA_LATENT_PREDICTION_V1.md) | 将来の潜在表現を予測する候補AIの固有設計・共通契約・未実装の依存（#551） |
 | 文書                                                                        | 何が分かるか                                               |
 | ---------------------------------------------------------------------     | ---------------------------------------------------- |
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                             | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
