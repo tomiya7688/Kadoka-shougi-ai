@@ -161,6 +161,23 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_cat_paw: 猫の手（ランダム K 手抽出の Best-of-Random-K）の Engine・K sweep・指標関数を提供する（Issue #353）], 依存: [kadoka_shogi_core] [kadoka_shogi_pure_flat_monte_carlo] }
+add_library(kadoka_shogi_cat_paw tools/cat_paw/src/cat_paw.cpp)
+set_target_properties(kadoka_shogi_cat_paw PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_cat_paw kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_cat_paw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/cat_paw/include)
+
+target_link_libraries(kadoka_shogi_cat_paw PUBLIC kadoka_shogi_core kadoka_shogi_pure_flat_monte_carlo)
+
+# { 責務: [kadoka_shogi_cat_paw_league: 猫の手の Registry 登録と ai_league 対局ハーネスを提供する（Issue #353）], 依存: [kadoka_shogi_cat_paw] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_cat_paw_league tools/cat_paw/src/cat_paw_league.cpp)
+set_target_properties(kadoka_shogi_cat_paw_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_cat_paw_league PUBLIC kadoka_shogi_cat_paw kadoka_shogi_runtime
+                                                         kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -1042,6 +1059,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [cat_paw_test: 猫の手の一様抽出・候補のみの予算配分・seed 再現・中断と時間切れの合法手・期待値と指標・Registry とリーグを検証する（Issue #353）], 依存: [kadoka_shogi_cat_paw_league] }
+  add_executable(cat_paw_test tests/cat_paw_test.cpp)
+  target_link_libraries(cat_paw_test PRIVATE kadoka_shogi_cat_paw kadoka_shogi_cat_paw_league)
+  add_test(NAME cat_paw_test COMMAND cat_paw_test)
+  if(MSVC)
+    target_compile_options(cat_paw_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(cat_paw_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
