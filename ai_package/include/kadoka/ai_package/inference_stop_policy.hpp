@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -226,7 +227,7 @@ struct InferenceCountStopConfig {
 }
 */
 struct ConfidenceStopConfig {
-    double threshold{1.0};         // 仮の値。閾値の実測後に定義する #56
+    double threshold{1.0};               // 仮の値。閾値の実測後に定義する #56
     std::uint32_t consecutive_checks{1}; // 仮の値。閾値の実測後に定義する #56
 };
 
@@ -398,6 +399,39 @@ using MillisecondClock = std::function<std::chrono::milliseconds()>;
 }
 */
 void validate_stop_policy_config(const StopPolicyConfig& config);
+
+/*
+{
+  "責務": {
+    "kImplementationInferenceLimit": "inf モードで使う実装上の推論回数の上限（利用者は指定しない）"
+  },
+  "補足": [
+    "JSON の読取が int64 までのため、その最大値を使う。実際の探索で到達しない値である #56",
+    "時間と収束を使わない inf モードは、この上限か取消でだけ止まる #56"
+  ]
+}
+*/
+inline constexpr std::uint64_t kImplementationInferenceLimit =
+    static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()); // 実装上の上限。JSONのint64読取に合わせる #56
+
+/*
+{
+  "責務": {
+    "make_inf_mode_config": "inf モードの設定を作る。時間と確信度は無効のまま、推論回数の上限を実装上の上限にする"
+  },
+  "処理": [
+    "1: 推論回数の上限をkImplementationInferenceLimitにする",
+    "2: 時間と確信度は無効にする（収束では止めない）"
+  ],
+  "戻り値": {
+    "config": "inf モードの設定"
+  },
+  "補足": [
+    "他の条件を後から足した場合は、モードを混在させたことになる。その判断は呼び出し側が行う #56"
+  ]
+}
+*/
+[[nodiscard]] StopPolicyConfig make_inf_mode_config();
 
 /*
 {

@@ -530,6 +530,28 @@ void validate_stop_policy_config(const StopPolicyConfig& config) {
     }
 }
 
+/*
+{
+  "責務": {
+    "make_inf_mode_config": "inf モードの設定を作る"
+  },
+  "処理": [
+    "1: 推論回数の上限だけを、実装上の上限で有効にする",
+    "2: 時間と確信度は無効のままにする"
+  ],
+  "戻り値": {
+    "config": "inf モードの設定"
+  }
+}
+*/
+StopPolicyConfig make_inf_mode_config() {
+    // 1: 推論回数の上限を実装上の上限にする（時間と確信度は無効のまま #56）
+    StopPolicyConfig config;
+    config.inference = InferenceCountStopConfig{kImplementationInferenceLimit};
+    // 2: 収束では止めず、上限か取消でだけ止まる #56
+    return config;
+}
+
 // ---- 3種類の判定器 ----
 
 namespace {

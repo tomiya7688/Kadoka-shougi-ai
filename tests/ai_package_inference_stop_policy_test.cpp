@@ -781,7 +781,60 @@ void check_three_modes() {
 /*
 {
   "責務": {
-    "check_policy_interface": "共通インターフェース経由でも判定と取消が同じように動くことを確認する"
+    "check_inf_mode": "inf モードは収束では止まらず、実装上の上限と取消でだけ止まり、JSONへ往復できることを確認する #56"
+  },
+  "処理": [
+    "1: 設定は時間と確信度を持たず、推論回数の上限が実装上の上限になることを確かめる",
+    "2: 確信度1.0が何度続いても、上限に達するまで止まらないことを確かめる",
+    "3: 上限の1つ手前では止まらず、上限到達で推論回数停止になることを確かめる",
+    "4: 取消要求は最優先で止めることを確かめる",
+    "5: JSONへ書いて読み直しても同じ設定になることを確かめる"
+  ]
+}
+*/
+void check_inf_mode() {
+    const StopPolicyConfig config = make_inf_mode_config();
+    EXPECT(!config.time.has_value());
+    EXPECT(!config.confidence.has_value());
+    EXPECT(config.inference.has_value());
+    EXPECT(config.inference->max_inferences == kImplementationInferenceLimit);
+    {
+        auto [now, clock] = make_clock();
+        *now = 1000000000;
+        InferenceStopPolicy policy(config, clock);
+        StopObservation observation;
+        observation.confidence = 1.0;
+        for (std::uint64_t i = 0; i < 100; ++i) {
+            observation.inference_count = i;
+            EXPECT(!policy.evaluate(observation).stop);
+        }
+        observation.inference_count = kImplementationInferenceLimit - 1;
+        EXPECT(!policy.evaluate(observation).stop);
+        observation.inference_count = kImplementationInferenceLimit;
+        EXPECT(policy.evaluate(observation).kind == StopKind::InferenceCount);
+    }
+    {
+        auto [now, clock] = make_clock();
+        InferenceStopPolicy policy(config, clock);
+        StopObservation observation;
+        observation.cancelled = true;
+        EXPECT(policy.evaluate(observation).kind == StopKind::Cancelled);
+    }
+    {
+        const std::string json = serialize_inference_stop_policy(config);
+        const StopPolicyConfig parsed = parse_inference_stop_policy(json);
+        EXPECT(!parsed.time.has_value());
+        EXPECT(!parsed.confidence.has_value());
+        EXPECT(parsed.inference.has_value());
+        EXPECT(parsed.inference->max_inferences == kImplementationInferenceLimit);
+        EXPECT(serialize_inference_stop_policy(parsed) == json);
+    }
+}
+
+/*
+{
+  "責務": {
+    "check_policy_interface":"共通インターフェース経由でも判定と取消が同じように動くことを確認する"
   },
   "処理": [
     "1: StopPolicy の参照から評価し、結果を確かめる",
@@ -833,6 +886,7 @@ int main() {
     check_misc();
     check_cancellation();
     check_three_modes();
+    check_inf_mode();
     check_policy_interface();
 
     if (g_failures != 0) {
