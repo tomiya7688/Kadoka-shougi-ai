@@ -142,7 +142,10 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 ## 仕様不足（#302）
 
 - 全手法の Preset 登録の完了条件が未定です。Issue 本文は「全手法を選べる」としますが、未実装 8 手法（muzero-world-model、cfr-deep-cfr、td-policy-value、nnue、transformer、distillation、quality-diversity、confidence-routing）の登録は、依存 Issue の完了が前提です（2026-12-25 確認）。
-  - 依存 Issue の状態: #221、#229、#230、#241、#244、#245、#211、#66 は、いずれも open です。main に手法固有の実装は見当たりません。
+  - 依存 Issue の状態: #221、#229、#230、#241、#244、#245、#211、#66 は、いずれも open です（2026-12-25 確認）。
+  - main の状態: #66 の学習テンプレート Registry（`tools/training_recipe`、commit 4cc5913）と、Preset から Trainer v1 を呼ぶ経路（commit d59d041）だけが入っています。手法固有の学習器は main にありません。
+  - 枝の状態（main 未取り込み）: #229 の CFR solver（`claude/ai-issue-229-w400-1798183925`、`tools/cfr`）、#230 の後悔マッチングの純粋部分（`claude/ai-issue-230-w52-1798020584`、`tools/deep_cfr`、ニューラル近似は無い）、#211 の学習ファミリ契約（`claude/ai-issue-211-w177-1798178528`、`ai_technique/learning_family.hpp`）があります。ほかの #221、#241、#244、#245 の枝は仕様不足の設計書だけです。
+  - 枝の実装を Preset の登録に使わない理由: 登録（trainable）には、手法固有の学習器を Preset の学習経路へ接続する必要があります。枝の実装はどれも未接続で、枝を取り込むと他 Issue の未検証の差分（CMake を含む）を #302 へ混ぜることになります。接続は各 Issue の完了後に行います。
   - quality-diversity と confidence-routing が依存する「対局評価」には、対応する Issue 番号がまだ記入されていません。
   - 依存先の設計が決まり main に実装が入るまで、仮の登録は作りません（手抜き禁止の規則に従う）。
 - 学習テンプレートの登録（training_template_registry）の Preset への接続は、#66 で決まっていません。Preset から学習を回す経路の最終形は未決です。
