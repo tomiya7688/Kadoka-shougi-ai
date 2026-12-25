@@ -276,6 +276,14 @@ target_include_directories(kadoka_shogi_trainer_v1 PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_trainer_v1 PUBLIC kadoka_shogi_training_sample kadoka_shogi_checkpoint_manager)
 
+# { 責務: [kadoka_shogi_path_aware_evaluator: 経路履歴を入力に候補手を評価・順位付けし、空モデル時は中立値で退避する評価器を提供する], 依存: [kadoka_shogi_ai_package] }
+add_library(kadoka_shogi_path_aware_evaluator tools/path_aware_evaluator/src/candidate_evaluator.cpp)
+
+target_include_directories(kadoka_shogi_path_aware_evaluator
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/path_aware_evaluator/include)
+
+target_link_libraries(kadoka_shogi_path_aware_evaluator PUBLIC kadoka_shogi_ai_package)
+
 # { 責務: [kadoka_shogi_model_registry: model manifest の保存と実行互換判定を提供する], 依存: [kadoka_rule_check] }
 add_library(
   kadoka_shogi_model_registry
@@ -968,6 +976,11 @@ if(BUILD_TESTING)
   add_executable(path_history_test tests/path_history_test.cpp)
   target_link_libraries(path_history_test PRIVATE kadoka_shogi_ai_package)
   add_test(NAME path_history_test COMMAND path_history_test)
+
+  # { 責務: [path_aware_evaluator_test: 経路特徴量・空モデルfallback・線形モデルの順位付け・不正入力拒否をCTestに登録する], 依存: [kadoka_shogi_path_aware_evaluator] }
+  add_executable(path_aware_evaluator_test tests/path_aware_evaluator_test.cpp)
+  target_link_libraries(path_aware_evaluator_test PRIVATE kadoka_shogi_path_aware_evaluator)
+  add_test(NAME path_aware_evaluator_test COMMAND path_aware_evaluator_test)
 
   add_executable(game_history_test tests/game_history_test.cpp)
   target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
