@@ -157,6 +157,22 @@ flowchart TD
 - 退けた案: 失敗のたびに最初からやり直す案は、selfplay の対局を無駄に繰り返すため退けた。状態ファイルが壊れた時に黙って作り直す案は、前の結果が消えるため退けた。
 - 既定値: 統合検査の selfplay は、実対局の代わりに検査を通る sample を書く代替とする（実対局の接続は未完了のため）。
 
+## 接続規則（selfplay・evaluate の実装時）
+
+未接続の2つの段階を実装する時に守る規則です。本体の実装は Issue #69 の残件です。
+
+- selfplay（`RunnerHooks::selfplay`）:
+  - 戻り値の `dataset_ref` は JSON Lines のパスです。各行は `add_json_lines` の検査を通る sample で、`make_trainer_v1_train_hook` がそのまま読めることを条件にします。
+  - 書き出し先は `GenerationContext::generation` ごとに分け、同じ世代の再実行で別世代のデータを上書きしないようにします。
+  - 対局数・手数など仕様に無い値は推測せず、その行に「仮の値（#69）」と書きます。
+  - 空のパスや0件の書き出しは例外にし、`selfplay` 段階の失敗として状態に残します。
+- evaluate（`RunnerHooks::evaluate`）:
+  - 候補と公式の両方の Engine を、`GenerationContext::champion` と `candidate` の識別子から生成します。生成口の対応付けは Issue #69 で決めます。
+  - 対局結果は `tally_match_results` で `EvaluationSummary` にし、`EvaluationPair` の `champion`・`candidate` に入れます。
+  - 対局数の下限は `GateThresholds` の値に従い、Runner 側で別の条件を足しません（[公式モデル昇格ゲート](CHAMPION_GATE.md)に従う）。
+  - Engine の生成に失敗した時、または対局が途中で止まった時は例外にし、`evaluate` 段階の失敗として残します。部分的な集計を返しません。
+- 置き換えの手順: `main.cpp` の `make_unconnected_selfplay_hook()`・`make_unconnected_evaluate_hook()` の呼び出しを、実装したフックに差し替えます。差し替え後は、既存の `official_hooks_test`・`official_generation_integration_test` を通すことを確認します。
+
 ## 未完了
 
 - 実対局の selfplay・evaluate との接続（Issue #69）: 対局データの書き出しと、モデルIDから Engine を生成する既存の口が無いため、本体は未実装です。接続までは CLI は selfplay 段階で失敗します。
