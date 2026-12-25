@@ -1,7 +1,7 @@
 # 履歴つき探索の共有契約 v1（#217）
 
 - 目的: 対局の局面履歴を Runtime から Engine へ読み取り専用で渡す共有 I/F を確定し、千日手・連続王手の裁定を Core に一本化する前提を定めます。
-- 状態: 設計案（第1段階の I/F と第4段階の前段の千日手の純粋関数は実装済み、後続の接続は未実装）
+- 状態: 設計案（第1段階の I/F、第2段階の Runtime からの履歴の受け渡し、第3段階の USI 履歴の構築 `replay_usi_history`、第4段階の前段の千日手の純粋関数は実装済み。探索器への接続は #16 の依存で未実装）
 - 最終確認日: 2026-12-25
 - 承認: 未承認（主担当の判断待ち）
 - 関連: [探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)、[千日手の裁定](../specifications/REPETITION_ADJUDICATION.md)、[Engine Runtime Contract](../specifications/ENGINE_RUNTIME.md)、[AI 実装の接続レビュー](../development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md)
@@ -108,8 +108,8 @@ SearchResult result = engine.search(request);
 | 段階  | 内容                                                                      | 状態                                                                |
 | --- | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | 1   | `SearchHistoryView`、`SearchRequest`、`history_aware()`、既定の互換アダプタ、末尾の一致検査 | 実装済み（[SEARCH_REQUEST_V1](../specifications/SEARCH_REQUEST_V1.md)） |
-| 2   | Runtime から Engine への canonical history の受け渡し                            | 未実装（#217）                                                         |
-| 3   | USI の moves 列から履歴を構築する adapter                                          | 未実装（#217）                                                         |
+| 2   | Runtime から Engine への canonical history の受け渡し                            | 実装済み（`AIBackend::decide(request)`、`run_ai_turn`・`run_engine_turn` の履歴つき経路、`run_headless_match` が履歴を渡す） |
+| 3   | USI の moves 列から履歴を構築する adapter                                          | 履歴の構築 `replay_usi_history` は実装済み。`tools/usi_engine` の探索への接続は未実装（下の「仕様不足（#217）」） |
 | 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 千日手の純粋関数 `adjudicate_repetition_prefix_path` は実装済み（#217）。探索への組み込みは未実装（依存先: #16 AlphaBeta v2、#205 StrategyEngine） |
 | 5   | history-aware な TT の扱い、incremental 化の計測                                 | 未実装（#217）                                                         |
 
@@ -118,6 +118,12 @@ SearchResult result = engine.search(request);
 - テストは `tests/search_request_test.cpp`（CTest 名 `search_request_test`）です。
 - 末尾が一致する履歴、手数だけが違う同一局面、3局面以上の履歴、末尾が一致しない要求（局面・手番・持ち駒の違い、逆順）、空の履歴、`history_aware()` の既定値、既存の override だけの派生クラスの動作を確かめます。
 - `SearchHistoryView::positions` が `span<const Position>` であることと、`SearchRequest` が代入できないことを、コンパイル時に確かめます。
+
+## 検証（第2段階・第3段階）
+
+- テストは `tests/search_history_runtime_test.cpp`（CTest 名 `search_history_runtime_test`）と `tests/search_request_test.cpp` の追加分です。
+- 第2段階: `run_engine_turn(engine, request)` に渡した履歴が、履歴つき `search(request)` へそのまま届くこと。末尾が現在局面と一致しない履歴は拒否されること。レガシー Engine は従来どおり動くこと。対局（`run_headless_match`）では、履歴が 1 手ごとに 1, 2, 3, 4 の長さで伸び、末尾が現在局面と一致すること。
+- 第3段階: `replay_usi_history` が初期局面で始まり現在局面で終わる履歴を作ること。途中の手が合法でなければ `std::invalid_argument` にすること。
 
 ## 検証（第4段階の前段）
 
@@ -150,6 +156,13 @@ SearchResult result = engine.search(request);
 - 各 AI 独自の千日手ルールの作成。
 - Runtime の canonical history を AI から変更可能にすること。
 - 履歴全体を探索ノードごとにコピーすること。
+
+## 仕様不足（#217）
+
+- 第4段階（探索への千日手統合）: 依存先の #16（AlphaBeta v2）と #205（StrategyEngine）の探索器に、履歴を受け取る口と探索の path（stack）の仕様がありません。必要な仕様は、探索器が `SearchHistoryView` の prefix と探索中の子局面の path を持ち、各ノードで `adjudicate_repetition_prefix_path` を呼べる形です。これが決まるまで、探索内の千日手の認識は未実装です。
+- 第3段階（USI の探索への接続）: `tools/usi_engine` の探索（`AlphaBetaSearch::search(position, options)`）は履歴を受け取りません。`replay_usi_history` で作った履歴を渡すには、探索器の入口に履歴を通す仕様（#16 の探索 I/F）が必要です。
+- 第5段階（TT）: 履歴つき結果の TT 格納規則（履歴に依存する終局値を盤面だけの key で保存しない方法）の仕様が無いため、未実装です。
+- 能力のメタデータ名（`history_aware_search`）と Runtime の履歴の保持型（`std::vector<Position>` を `Runtime` のどの層が持つか）は、未決事項のとおり確定していません。
 
 ## 未決事項
 

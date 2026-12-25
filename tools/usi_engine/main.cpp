@@ -238,6 +238,7 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
     options.node_limit = node_limit;
     options.time_limit_ms = time_limit_ms;
 
+    // 未決（#217）: この探索器は履歴を受け取れないため、replay_usi_history の履歴はまだ渡していない。履歴の入口は #16 の探索 I/F で決める
     const kadoka::alpha_beta::SearchResult result = search.search(state.position, options);
     if (!result.best_move) {
         return "resign";

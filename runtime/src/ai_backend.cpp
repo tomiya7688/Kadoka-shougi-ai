@@ -14,6 +14,10 @@ SearchResult NativeEngineBackend::decide(
     return engine_->search(position, limits);
 }
 
+SearchResult NativeEngineBackend::decide(const SearchRequest& request) {
+    return engine_->search(request);
+}
+
 MutualImpasseResponse NativeEngineBackend::respond_to_mutual_impasse_offer(
     const Position& position) {
     return engine_->respond_to_mutual_impasse_offer(position);
