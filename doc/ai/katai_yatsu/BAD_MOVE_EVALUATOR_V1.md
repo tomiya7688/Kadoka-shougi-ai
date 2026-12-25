@@ -121,5 +121,6 @@ Mistake Collector（false negative / false positive の収集）
 ## 関連
 
 - [悪手ラベル生成器 v1](../../training/BAD_MOVE_LABEL_GENERATOR_V1.md)
+- [かたいやつ用 学習 BadMoveEvaluator 仕様 v1](BAD_MOVE_LEARNING_V1.md)
 - [着手選択器（Move Selector）v1](../../training/MOVE_SELECTOR_V1.md)
 - [RiskSearchStrategy v1](../../training/RISK_SEARCH_STRATEGY_V1.md)
