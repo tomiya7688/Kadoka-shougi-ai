@@ -44,6 +44,8 @@ class DefenseMetricsTest(unittest.TestCase):
         self.assertEqual(m["catastrophic_rate"], 0.0)
         self.assertIsNone(m["survival_length"])
         self.assertEqual(m["draw_rate"], 0.0)
+        self.assertEqual(m["loss_rate"], 0.0)
+        self.assertIsNone(m["safe_win_rate"])
 
     # {
     #   "責務": {"test_known_values": "既知の対局記録で 4 指標の期待値を確かめる"},
@@ -124,13 +126,34 @@ class DefenseMetricsTest(unittest.TestCase):
         self.assertEqual(m["major_blunder_rate"], 1.0)
 
     # {
+    #   "責務": {"test_loss_and_safe_win_rate": "敗率と安全な勝ち切り率が手計算の期待値と一致することを確かめる"},
+    #   "処理": ["負け 1 件・勝ち 2 件の対局を作る", "major を含まない勝ちが 1 件であることを確認する",
+    #           "勝ちが 0 件のとき safe_win_rate が None になることを確認する"],
+    #   "戻り値": "なし（unittest の検査）",
+    #   "補足": ["閾値は既定値 major_cp=300（仮の値、実測後に定義。#72）"]
+    # }
+    def test_loss_and_safe_win_rate(self) -> None:
+        games = [
+            {"result": "win", "plies": 50, "eval_drops": [0, 10]},
+            {"result": "win", "plies": 70, "eval_drops": [400]},
+            {"result": "loss", "plies": 30, "eval_drops": []},
+        ]
+        m = dm.defense_metrics(games)
+        self.assertAlmostEqual(m["loss_rate"], 1 / 3)
+        self.assertAlmostEqual(m["safe_win_rate"], 1 / 2)
+        m_none = dm.defense_metrics([{"result": "loss", "plies": 5, "eval_drops": []}])
+        self.assertIsNone(m_none["safe_win_rate"])
+        self.assertEqual(m_none["loss_rate"], 1.0)
+
+    # {
     #   "責務": {"test_report_contains_metric_names": "集計レポートに 4 指標の名前が含まれることを確かめる"},
     #   "処理": ["aggregate_report の文字列に指標名を探す", "不正入力でも ValueError になることを確認する"],
     #   "戻り値": "なし（unittest の検査）"
     # }
     def test_report_contains_metric_names(self) -> None:
         report = dm.aggregate_report(self._known_games())
-        for name in ("major_blunder_rate", "catastrophic_rate", "survival_length", "draw_rate"):
+        for name in ("major_blunder_rate", "catastrophic_rate", "survival_length", "draw_rate",
+                     "loss_rate", "safe_win_rate"):
             with self.subTest(name=name):
                 self.assertIn(name, report)
         self.assertIn("##", report)
