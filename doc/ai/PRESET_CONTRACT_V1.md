@@ -94,13 +94,24 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 - `make_custom_participant` は Preset の組み合わせから、AI Pool（`ParticipantRegistry`）へ登録できる個体（kind は experimental、family は `custom`）を作ります。選んだ config（軽量か重いか）が個体 ID に反映されます。`official-` で始まる名前は拒否します。
 - CLI は `preset_cli list`、`preset_cli show <id> [--heavy]`、`preset_cli compose <name> <id>...` です。内蔵カタログは次の 5 件です。
   - 学習を要しない手法（`learning: none`、対応ゲームは shogi、必要機能は `legal_moves`）: `alpha-beta`、`flat-monte-carlo`、`pure-tabu-search`、`pure-simulated-annealing`。軽量の既定値は既存実装の config 構造体の既定値から写しました。重い config は、既定値の根拠が無いため置いていません（`show <id> --heavy` は拒否されます）。
-  - 学習を要する手法: `mcts-puct`（`learning: trainable`）。契約の確認用に残しています。学習器（#210、#211）に依存するため、他の学習を要する手法の登録は各手法の Issue で追加します（#302）。
+  - 学習を要する手法: `mcts-puct`（`learning: trainable`）。契約の確認用に残しています。重い config は学習器の設定が未決のため置いていません（#302）。学習器（#210、#211）に依存するため、他の学習を要する手法の登録は各手法の Issue で追加します（#302）。
   - 暫定値の扱い: `flat-monte-carlo` の trials などは暫定 preset（#475）の既定値、`pure-simulated-annealing` の calibration_samples は暫定値（#484）です。
 
 ## 未実装（#302）
 
-- GUI の Preset 選択画面と、config ファイルからの Preset 読み込みは未実装です（#302）。
+- GUI の Preset 選択画面は未実装です。GUI の Issue が決まった後に追加します（#302）。
 - 全手法の Preset 登録は、各手法の Issue で順に追加します（#302）。
+- 学習を要する Preset の untrained 状態からの学習開始は、学習器（#210、#211）に依存するため未接続です（#302）。
+
+## 仕様不足（#302）
+
+次の値と形式は仕様が決まっていないため、推測で実装していません（#302）。
+
+- 設定ファイル（config）から Preset を読み込む形式（JSON か、他の形式か）と、置き場所（パスの指定方法）。決まるまで CLI は組み込みカタログだけを使います（#302）。
+- 学習を要しない手法の重い config（例: alpha-beta の深さ、flat-monte-carlo の試行数）の値。既定値の根拠が無いため、現在は重い config を置いていません（#302）。
+- `mcts-puct` の重い config（playouts など）。学習器の設定（#210、#211）で決めます（#302）。
+- GUI の Preset 選択画面の仕様（一覧の表示方法、組合せの操作）。GUI の Issue で決めます（#302）。
+- 学習を要する Preset の学習開始（untrained から学習し、checkpoint を保存する流れ）の接続。学習器（#210、#211）が完了した後に決めます（#302）。
 
 ## 公式 AI との関係
 

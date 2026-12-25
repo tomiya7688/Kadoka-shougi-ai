@@ -775,6 +775,9 @@ if(BUILD_TESTING)
   add_test(NAME preset_cli_show_pure_simulated_annealing COMMAND preset_cli show pure-simulated-annealing)
   set_tests_properties(preset_cli_show_pure_simulated_annealing PROPERTIES
                        PASS_REGULAR_EXPRESSION "\"cooling_rate\":0.95")
+  # 重い config が無い Preset は --heavy を拒否する（#302）
+  add_test(NAME preset_cli_show_heavy_rejected COMMAND preset_cli show flat-monte-carlo --heavy)
+  set_tests_properties(preset_cli_show_heavy_rejected PROPERTIES WILL_FAIL TRUE)
 
   # { 責務: [training_sample_test: 学習sampleのround-trip・不正入力拒否・経路識別・exporterをCTestに登録する], 依存: [kadoka_shogi_training_sample] }
   add_executable(training_sample_test tests/training_sample_test.cpp)

@@ -30,7 +30,8 @@ preset_catalog::PresetCatalog builtin_catalog() {
     ab.required_capabilities = {"legal_moves"};
     ab.learning = ai_package::LearningMode::none;
     ab.config = "{\"depth\":3}";
-    catalog.register_preset({ab, "{\"depth\":8}"});
+    // 重い config（depth 8）は根拠の無い推測値のため置かない。決定は仕様不足として設計書に記録（#302）
+    catalog.register_preset({ab, ""});
     ai_package::PresetManifest mcts;
     mcts.id = "mcts-puct";
     mcts.version = "1";
@@ -38,7 +39,8 @@ preset_catalog::PresetCatalog builtin_catalog() {
     mcts.required_capabilities = {"legal_moves", "position_encoding"};
     mcts.learning = ai_package::LearningMode::trainable;
     mcts.config = "{\"playouts\":200}";
-    catalog.register_preset({mcts, "{\"playouts\":5000}"});
+    // 重い config（playouts 5000）は学習器の設定が決まるまでの推測値のため置かない。決定は学習器の Issue（#210、#211）と仕様不足として記録（#302）
+    catalog.register_preset({mcts, ""});
     // 学習を要しない手法。既定値は既存の config 構造体（FlatMonteCarloConfig など）から写す。
     ai_package::PresetManifest flat;
     flat.id = "flat-monte-carlo";
@@ -82,6 +84,7 @@ preset_catalog::PresetCatalog builtin_catalog() {
 */
 int main(int argc, char** argv) {
     try {
+        // 設定ファイル（config）からの Preset 読み込みは、ファイル形式と置き場所が未決のため未実装（#302）。決定後に追加する
         const auto catalog = builtin_catalog();
         const std::vector<std::string> args(argv + 1, argv + argc);
         if (args.empty()) {
