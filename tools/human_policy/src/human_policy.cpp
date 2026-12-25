@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <stdexcept>
 #include <utility>
@@ -124,6 +125,30 @@ std::optional<std::size_t> assign_mover_level(const bool sente_to_move, const do
                                               const double gote_rating, std::span<const double> boundaries) {
     // 相手の棋力は使わず、着手者本人の対局時点の Rating だけで決める。
     return assign_strength_level(sente_to_move ? sente_rating : gote_rating, boundaries);
+}
+
+std::array<std::vector<MoveLevelEntry>, kLevelCount> assign_moves_to_levels(std::span<const HumanGame> games,
+                                                                            std::span<const double> boundaries) {
+    validate_boundaries(boundaries);
+
+    // 欠損の棋力は NaN にして assign_strength_level に任せ、非有限の値として nullopt で除外させる。
+    const double missing = std::numeric_limits<double>::quiet_NaN();
+    std::array<std::vector<MoveLevelEntry>, kLevelCount> by_level;
+    for (std::size_t game_index = 0; game_index < games.size(); ++game_index) {
+        const HumanGame& game = games[game_index];
+        if (!is_human_vs_human(game))
+            continue;
+        for (std::size_t ply_index = 0; ply_index < game.moves.size(); ++ply_index) {
+            // 平手を前提に、偶数番目の手は先手が指したものとする。
+            const bool sente_to_move = ply_index % 2 == 0;
+            const auto level = assign_mover_level(sente_to_move, game.player_strength_sente.value_or(missing),
+                                                  game.player_strength_gote.value_or(missing), boundaries);
+            if (!level.has_value())
+                continue;
+            by_level[*level].push_back(MoveLevelEntry{game_index, ply_index, *level});
+        }
+    }
+    return by_level;
 }
 
 PolicyMetrics compute_policy_metrics(std::span<const PolicyObservation> observations) {

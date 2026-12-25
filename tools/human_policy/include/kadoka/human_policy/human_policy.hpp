@@ -6,6 +6,7 @@
 // }
 
 #include "kadoka/dataset/dataset_splitter.hpp"
+#include "kadoka/human_policy/human_game.hpp"
 #include "kadoka/move_selector/move_selector.hpp"
 
 #include <array>
@@ -78,6 +79,48 @@ std::optional<std::size_t> assign_strength_level(double rating, std::span<const 
 } */
 std::optional<std::size_t> assign_mover_level(bool sente_to_move, double sente_rating, double gote_rating,
                                               std::span<const double> boundaries);
+
+/* {
+  "責務": { "MoveLevelEntry": "人間棋譜の1手が、着手者本人の棋力帯のデータセットのどこに入るかを保持する" },
+  "フィールド": {
+    "game_index": "渡された棋譜列の中の棋譜の添字",
+    "ply_index": "棋譜の中の手の添字（0始まり。0が先手の初手）",
+    "level_index": "着手者の棋力帯の添字（0がLv1）"
+  },
+  "補足": [
+    "棋譜本体は複製せず、棋譜の添字と手の添字で参照する"
+  ]
+} */
+struct MoveLevelEntry {
+    std::size_t game_index = 0;
+    std::size_t ply_index = 0;
+    std::size_t level_index = 0;
+};
+
+/* {
+  "責務": { "assign_moves_to_levels": "人間棋譜の各手を、着手者本人の対局時点の棋力で棋力帯へ振り分ける。対局者の棋力差による棋譜の除外はしない" },
+  "処理": [
+    "境界値の個数・有限性・昇順を検査する",
+    "is_human_vs_human が偽の棋譜を飛ばす",
+    "手の添字の偶奇で手番を決める（偶数番目の手は先手）",
+    "着手者本人の棋力だけを assign_mover_level へ渡し、割り当てられた手を棋力帯の列へ入れる",
+    "着手者の棋力が欠損（nullopt）または非有限の手は割り当てず飛ばす"
+  ],
+  "引数": {
+    "games": "振り分ける棋譜の列",
+    "boundaries": "同じ情報源の境界値の昇順の列（要素数は kLevelCount - 1）"
+  },
+  "戻り値": { "by_level": "棋力帯ごとのエントリ列（添字が棋力帯の添字。0がLv1）" },
+  "副作用": [ "なし" ],
+  "エラー": { "std::invalid_argument": "境界値の個数・有限性・昇順が不正な場合" },
+  "補足": [
+    "棋譜の先手と後手が別の帯に入る棋譜も除外しない。各手は着手者の帯へ入るため、棋力差のある対局の手も、それぞれの着手者の帯で使われる",
+    "手番を偶数番目＝先手とするのは平手を前提とする。駒落ちの棋譜の扱いは取得元の形式が決まるまで未決（Issue #361）",
+    "手が合法手かは検査しない（Core 側の責務）"
+  ]
+} */
+std::array<std::vector<MoveLevelEntry>, kLevelCount> assign_moves_to_levels(std::span<const HumanGame> games,
+                                                                            std::span<const double> boundaries);
 
 /* {
   "責務": { "PolicyObservation": "1局面の合法手上の方策分布と、人間が実際に指した手の位置を組にする" },

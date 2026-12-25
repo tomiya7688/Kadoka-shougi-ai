@@ -416,6 +416,58 @@ void test_training_use_boundary() {
                                         "duplicate legal moves must be rejected");
 }
 
+// {
+//   責務: [test_mixed_strength_routing: 棋力差のある人間棋譜を除外せず、各手を着手者本人の棋力帯へ振り分けることを検証する],
+//   処理: [1: 先手と後手が別の帯の棋譜の手が、着手者の帯へ入ることを確かめる] [2: 自己対局と着手者の棋力欠損の手が除外されることを確かめる] [3: 不正な境界を拒否する],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違う場合はruntime_error]
+// }
+void test_mixed_strength_routing() {
+    using kadoka::human_policy::assign_moves_to_levels;
+    using kadoka::human_policy::MoveLevelEntry;
+
+    const std::vector<double> boundaries = {1200.0, 1500.0, 1800.0};
+
+    // 先手 Lv1、後手 Lv4 の棋力差のある対局。
+    HumanGame mixed;
+    mixed.origin = GameOrigin::human_vs_human;
+    mixed.human_verified = true;
+    mixed.player_strength_sente = 1000.0;
+    mixed.player_strength_gote = 1900.0;
+    mixed.moves = {"7g7f", "3c3d", "2g2f", "8c8d"};
+
+    // 先手の棋力が欠損した対局。先手の手は除外され、後手の手だけ残る。
+    HumanGame missing_sente;
+    missing_sente.origin = GameOrigin::human_vs_human;
+    missing_sente.human_verified = true;
+    missing_sente.player_strength_gote = 1900.0;
+    missing_sente.moves = {"7g7f", "3c3d"};
+
+    HumanGame self_play = mixed;
+    self_play.origin = GameOrigin::self_play;
+
+    const std::vector<HumanGame> games = {mixed, self_play, missing_sente};
+    const auto by_level = assign_moves_to_levels(games, boundaries);
+
+    const auto same = [](const MoveLevelEntry& actual, std::size_t game, std::size_t ply, std::size_t level) {
+        return actual.game_index == game && actual.ply_index == ply && actual.level_index == level;
+    };
+    require(by_level[0].size() == 2, "sente moves of the mixed game must go to the sente band (Lv1)");
+    require(same(by_level[0][0], 0, 0, 0) && same(by_level[0][1], 0, 2, 0),
+            "sente moves must be assigned by the sente rating only");
+    require(by_level[1].empty() && by_level[2].empty(), "no move must go to the bands without a rating");
+    require(by_level[3].size() == 3,
+            "gote moves of the mixed game and the gote move of the missing game must go to Lv4");
+    require(same(by_level[3][0], 0, 1, 3) && same(by_level[3][1], 0, 3, 3) && same(by_level[3][2], 2, 1, 3),
+            "gote moves must be assigned by the gote rating only");
+
+    expect_throw<std::invalid_argument>(
+        [&] { assign_moves_to_levels(games, std::vector<double>{1500.0, 1200.0, 1800.0}); },
+        "unordered boundaries must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -429,6 +481,7 @@ int main() {
         test_human_game_filter();
         test_training_use_boundary();
         test_gentle_fetch();
+        test_mixed_strength_routing();
     } catch (const std::exception& error) {
         std::cerr << "human_policy_test failed: " << error.what() << '\n';
         return 1;
