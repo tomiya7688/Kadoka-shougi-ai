@@ -640,6 +640,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_ablation_experiment: 要素を一つずつ外す実験条件の作成と、外した時の性能低下量の集計・記録を提供する（#281）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_ablation_experiment tools/ablation_experiment/src/ablation_experiment.cpp)
+
+target_include_directories(kadoka_shogi_ablation_experiment
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ablation_experiment/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_ablation_experiment_test: 条件の作成・低下量の計算と並び・欠測や不正入力の拒否を検証する], 依存: [kadoka_shogi_ablation_experiment] }
+  add_executable(kadoka_ablation_experiment_test tests/ablation_experiment_test.cpp)
+  target_link_libraries(kadoka_ablation_experiment_test PRIVATE kadoka_shogi_ablation_experiment)
+  add_test(NAME kadoka_ablation_experiment_test COMMAND kadoka_ablation_experiment_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
