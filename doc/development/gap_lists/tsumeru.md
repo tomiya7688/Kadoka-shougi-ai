@@ -34,7 +34,7 @@
 
 | 項目                                              | Issue | 設計書                                                                                              | 実装                                                                             | 状態  |
 | ----------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | --- |
-| 詰み証明探索（王手限定 AND/OR、df-pn 比較、不詰・予算切れ・循環の区別）      | #191  | doc/ai/tsumeru_yatsu/MATE_PROOF_SEARCH_V1.md | 参照実装あり（`tools/mate_search`、テスト `kadoka_mate_search_test`）。df-pn 比較と時間計測は未実装 | 部分  |
+| 詰み証明探索（王手限定 AND/OR、df-pn 比較、不詰・予算切れ・循環の区別）      | #191  | doc/ai/tsumeru_yatsu/MATE_PROOF_SEARCH_V1.md | 参照実装あり（`tools/mate_search`、テスト `kadoka_mate_search_test`）。ノード数と経過時間は記録済み。df-pn 比較と比較表は未実装（仕様不足、#191） | 部分  |
 | 必至・詰めろ探索の定義と参照実装（非王手の脅威、全応手検査）                  | #192  | 未作成                                                                                              | 未実装                                                                            | 未達  |
 | 寄せ専用評価器と着手選択 I/F                                | #193  | `doc/training/MOVE_SELECTOR_V1.md`（既存の防御側部品向け。寄せ専用設計ではない）                                        | 未実装。`tools/move_selector/` は既存（防御側。適合時のみ再利用）                                   | 未達  |
 | 専用教師データと学習・失敗収集（正負 unknown、対局単位分割）              | #194  | 未作成。関連: `doc/training/DATASET_REGISTRY_V1.md`、`BLAME_ASSIGNMENT_V1.md`、`MISTAKE_COLLECTOR_V1.md` | 未実装。再利用候補: `tools/dataset_registry/`、`tools/blame/`、`tools/mistake_collector/` | 未達  |
