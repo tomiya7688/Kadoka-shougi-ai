@@ -43,6 +43,17 @@ void sort_descending(std::vector<ScoredMove>& candidates) {
 
 } // namespace
 
+std::vector<ScoredMove> make_scored_moves(std::span<const Move> moves, std::span<const double> scores) {
+    // 学習器の出力は手とスコアが1対1で対応するため、個数が違えば接続が壊れている。
+    if (moves.size() != scores.size())
+        throw std::invalid_argument("make_scored_moves requires the same number of moves and scores");
+    std::vector<ScoredMove> candidates;
+    candidates.reserve(moves.size());
+    for (std::size_t i = 0; i < moves.size(); ++i)
+        candidates.push_back(ScoredMove{moves[i], scores[i]});
+    return candidates;
+}
+
 std::string ArgmaxSelector::name() const {
     return "argmax";
 }

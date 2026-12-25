@@ -395,6 +395,37 @@ void test_method_names_are_stable() {
     require(kadoka::move_selector::NearBestRandomizer(0.1, 0.5, 1).name() == "near_best_randomizer", "randomizer name");
 }
 
+// {
+//   責務: [test_make_scored_moves_pairs_in_order: 接続の口が手とスコアを元の順で組にし、個数の違いを拒否することを確かめる],
+//   処理: [1: 同じ個数の手とスコアを組にし、順序と値を確かめる] [2: 個数が違う場合に invalid_argument になることを確かめる] [3: 非有限値は値を変えずに通し、Selectorが除くことを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_make_scored_moves_pairs_in_order() {
+    const std::vector<Move> moves{make_move(1, 1), make_move(2, 2), make_move(3, 3)};
+    const std::vector<double> scores{0.5, std::numeric_limits<double>::quiet_NaN(), 0.9};
+    const auto candidates = kadoka::move_selector::make_scored_moves(moves, scores);
+    require(candidates.size() == 3, "make_scored_moves must keep every pair");
+    require(same_move(candidates[0].move, moves[0]) && candidates[0].score == 0.5, "first pair must keep order");
+    require(same_move(candidates[2].move, moves[2]) && candidates[2].score == 0.9, "last pair must keep order");
+    require(std::isnan(candidates[1].score), "make_scored_moves must not rewrite scores");
+
+    // 非有限値の手は Selector が除くので、最高点は有限の 0.9 の手になる。
+    ArgmaxSelector argmax;
+    const auto chosen = argmax.select(candidates);
+    require(chosen && same_move(*chosen, moves[2]), "selector must skip NaN produced by the connection");
+
+    bool rejected = false;
+    try {
+        (void)kadoka::move_selector::make_scored_moves(std::span<const Move>(moves.data(), 2), scores);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "mismatched move and score counts must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -415,6 +446,7 @@ int main() {
         test_randomizer_seed_replay();
         test_randomizer_rejects_bad_parameters();
         test_method_names_are_stable();
+        test_make_scored_moves_pairs_in_order();
     } catch (const std::exception& error) {
         std::cerr << "move_selector_test failed: " << error.what() << '\n';
         return 1;
