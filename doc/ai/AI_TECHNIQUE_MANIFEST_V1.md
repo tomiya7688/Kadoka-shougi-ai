@@ -95,9 +95,12 @@
 - 未知の項目は拒否します。そのため、`checkpoint_id` などの具体的な checkpoint を手法の manifest に書くと TM126 になります。
 - 学習の要否と `training_cost` の整合（TM111）、`hardware` の CPU/GPU 対応と variant の整合（TM113、TM114）も検査します。
 
+機械可読な schema は `models/schemas/technique_manifest_v1.schema.json`（JSON Schema 2020-12）です。検査の正本は上の検査コードを持つ検査器で、schema は同じ規則の写しです。`tests/technique_manifest_test.py` が、schema の必須項目と列挙値を検査器の定数と比べて一致を確かめます（#209）。
+
 ```bash
 python3 tools/technique_manifest/technique_manifest.py --examples
 python3 tools/technique_manifest/technique_manifest.py path/to/manifest.json
+python3 -I tests/technique_manifest_test.py
 ```
 
 ## 例の manifest
@@ -141,6 +144,13 @@ python3 tools/technique_manifest/technique_manifest.py path/to/manifest.json
 
 - AI Pool（Issue #4）の登録情報への変換は未実装（依存: #4）です。#4 の登録項目が決まった後に、manifest から登録情報を作る変換を追加します。
 - `role` の値は v1 の初期の一覧です。手法の追加に応じて見直します。#209
+
+## 仕様不足（#209）
+
+- AI Pool（#4）の登録項目が未定です。そのため、manifest から登録情報へ変換する規則と変換器は作っていません。#4 の登録項目が決まるまで、この変換は保留です。
+- 手法の `training_cost` と `inference_cost` の段階（low、medium、high）の境界値が未定です。v1 では段階の目安だけを使い、数値の基準（FLOPs や実行時間）は定めていません。境界値は、実測の計測方法が決まった後に #209 で定めます。
+- 機械可読な schema の正本が未定です。v1 では検査器を正本とし、JSON Schema は写しとして扱います（テストで一致を確かめます）。JSON Schema の検証器による自動検証は、依存の追加を伴うため未導入です。
+- 例の manifest が使う `variants` の名前（`cpu_light`、`gpu_heavy` など）の命名規則が未定です。v1 では例の名前をそのまま使います。
 
 ## 関連
 

@@ -280,5 +280,50 @@ class TechniqueManifestTest(unittest.TestCase):
         self.assertEqual(tm.validate(base), [])
 
 
+class TechniqueManifestSchemaTest(unittest.TestCase):
+    """schema（JSON Schema の写し）と検査の正本の規則が一致することを確かめる。"""
+
+    # {
+    #   "責務": {"_schema": "schema ファイルを読み込む"},
+    #   "処理": ["models/schemas の JSON を読み、オブジェクトとして返す"],
+    #   "戻り値": "schema の辞書"
+    # }
+    @staticmethod
+    def _schema() -> dict:
+        path = tm.REPO / "models" / "schemas" / "technique_manifest_v1.schema.json"
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    # {
+    #   "責務": {"test_required_keys_match_validator": "必須項目が検査の正本の項目と一致することを確かめる"},
+    #   "処理": ["schema の required と検査の TOP_LEVEL_KEYS を比べる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_required_keys_match_validator(self) -> None:
+        schema = self._schema()
+        self.assertEqual(set(schema["required"]), set(tm.TOP_LEVEL_KEYS))
+        self.assertFalse(schema["additionalProperties"])
+
+    # {
+    #   "責務": {"test_enums_match_validator": "列挙値が検査の正本の値と一致することを確かめる"},
+    #   "処理": ["各項目の enum と検査の定数を比べる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_enums_match_validator(self) -> None:
+        props = self._schema()["properties"]
+        self.assertEqual(props["format"]["const"], tm.FORMAT)
+        self.assertEqual(set(props["applicable_games"]["items"]["enum"]), set(tm.VALID_GAMES))
+        self.assertEqual(set(props["information_type"]["enum"]), set(tm.INFORMATION_TYPES))
+        self.assertEqual(set(props["role"]["enum"]), set(tm.ROLES))
+        self.assertEqual(set(props["layer"]["enum"]), set(tm.LAYERS))
+        self.assertEqual(set(props["inference_cost"]["enum"]), set(tm.INFERENCE_COSTS))
+        self.assertEqual(set(props["training_cost"]["enum"]), set(tm.TRAINING_COSTS))
+        variant = props["hardware"]["properties"]["variants"]["items"]["properties"]
+        self.assertEqual(set(variant["device"]["enum"]), set(tm.DEVICES))
+        self.assertEqual(set(variant["size_class"]["enum"]), set(tm.SIZE_CLASSES))
+        self.assertEqual(set(props["stochasticity"]["enum"]), set(tm.STOCHASTICITY))
+        review = props["cross_game_review"]["properties"]
+        self.assertEqual(set(review["status"]["enum"]), set(tm.REVIEW_STATUSES))
+
+
 if __name__ == "__main__":
     unittest.main()
