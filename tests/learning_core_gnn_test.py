@@ -17,6 +17,7 @@ from learning_core.models import (  # noqa: E402
     ModelSpec,
     build_model,
     count_parameters,
+    edge_adjacency,
     grid_adjacency,
 )
 
@@ -92,6 +93,34 @@ class GNNModelTest(unittest.TestCase):
         ratio = n_gnn / n_tr
         self.assertGreaterEqual(ratio, 0.5)
         self.assertLessEqual(ratio, 2.0)
+
+    # {"責務": {"test_edge_adjacency_rows_sum_to_one": "辺の一覧から作った隣接行列の各行の和が 1 になる"}, "処理": ["4 節点の道（0-1-2-3）で行和を確認する"], "戻り値": []}
+    def test_edge_adjacency_rows_sum_to_one(self) -> None:
+        adj = edge_adjacency(4, [(0, 1), (1, 2), (2, 3)])
+        self.assertEqual(tuple(adj.shape), (4, 4))
+        self.assertTrue(torch.allclose(adj.sum(dim=1), torch.ones(4)))
+
+    # {"責務": {"test_edge_adjacency_is_symmetric_with_self_loops": "辺は両向きに入り、自分自身も含む"}, "処理": ["道の辺 (1, 2) の両向きと自己ループの値を確認する", "辺のない組の値が 0 のままか確認する"], "戻り値": []}
+    def test_edge_adjacency_is_symmetric_with_self_loops(self) -> None:
+        adj = edge_adjacency(4, [(0, 1), (1, 2), (2, 3)])
+        self.assertAlmostEqual(float(adj[1, 2]), float(adj[2, 1]))
+        self.assertAlmostEqual(float(adj[1, 2]), 1.0 / 3.0)
+        self.assertAlmostEqual(float(adj[0, 0]), 0.5)
+        self.assertEqual(float(adj[0, 3]), 0.0)
+
+    # {"責務": {"test_edge_adjacency_without_edges_is_identity": "辺が無い時は自己ループだけの単位行列になる"}, "処理": ["空の辺一覧で 3 節点の隣接を作り、単位行列と比べる"], "戻り値": []}
+    def test_edge_adjacency_without_edges_is_identity(self) -> None:
+        adj = edge_adjacency(3, [])
+        self.assertTrue(torch.allclose(adj, torch.eye(3)))
+
+    # {"責務": {"test_edge_adjacency_rejects_bad_input": "節点数が 0 の時と、範囲外の辺の時に ValueError になる"}, "処理": ["節点数 0 を拒否する", "端が範囲外の辺を拒否する"], "戻り値": []}
+    def test_edge_adjacency_rejects_bad_input(self) -> None:
+        with self.assertRaises(ValueError):
+            edge_adjacency(0, [])
+        with self.assertRaises(ValueError):
+            edge_adjacency(3, [(0, 3)])
+        with self.assertRaises(ValueError):
+            edge_adjacency(3, [(-1, 1)])
 
     # {"責務": {"test_kinds_include_gnn": "gnn が種類の一覧と build_model に入っている"}, "処理": ["KINDS に gnn があることを確認する", "未知の種類は ValueError になることを確認する"], "戻り値": []}
     def test_kinds_include_gnn(self) -> None:

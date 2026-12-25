@@ -175,7 +175,27 @@ def grid_adjacency(h: int, w: int) -> torch.Tensor:
 
 
 # {
-#   "責務": {"GNNPV": "マスを節点とするグラフ上でメッセージ伝播し、方策ヘッドと価値ヘッドを持つ"},
+#   "責務": {"edge_adjacency": "任意の節点数と無向の辺の一覧から、自己ループ付きで正規化した隣接行列を作る（駒の利きなど関係グラフの共通の入口）"},
+#   "処理": ["節点の数を検査する", "各辺の両端が範囲内かを検査する", "対称に 1 を置き、自分自身にも 1 を置く", "行ごとの和で割る（D^-1 (A + I)）"],
+#   "引数": {"num_nodes": "節点の数（1 以上）", "edges": "(節点 a, 節点 b) の並び。無向として扱う"},
+#   "戻り値": {"adj": "(num_nodes, num_nodes) の float テンソル。行の和は 1"},
+#   "エラー": {"ValueError": "num_nodes が 1 未満、または辺の端が 0 から num_nodes-1 の外"},
+#   "補足": ["辺の作り方（将棋・チェスの利き、麻雀・テトリスの関係）は、各ゲームの入力面の規約が決まるまで呼び出し側が決める（仕様不足 #266）"]
+# }
+def edge_adjacency(num_nodes: int, edges: Any) -> torch.Tensor:
+    if num_nodes < 1:
+        raise ValueError("節点の数は 1 以上が必要です")
+    adj = torch.eye(num_nodes)
+    for a, b in edges:
+        if not (0 <= a < num_nodes and 0 <= b < num_nodes):
+            raise ValueError(f"辺の端が範囲外です: ({a}, {b})（節点数 {num_nodes}）")
+        adj[a, b] = 1.0
+        adj[b, a] = 1.0
+    return adj / adj.sum(dim=1, keepdim=True)
+
+
+# {
+#   "責務": {"GNNPV":"マスを節点とするグラフ上でメッセージ伝播し、方策ヘッドと価値ヘッドを持つ"},
 #   "フィールド": {"adj": "正規化した隣接行列（固定の buffer）", "embed": "節点の特徴の埋め込み", "messages": "伝播の線形層列", "updates": "更新の層列", "ffns": "節点ごとの 4 倍幅の全結合（Transformer の FFN に対応）", "norms": "層正規化", "policy": "方策ヘッド", "value": "価値ヘッド"},
 #   "補足": ["Transformer と同じ入出力。層の重み数は Transformer の 1 層と同程度になるよう FFN を持つ"]
 # }
