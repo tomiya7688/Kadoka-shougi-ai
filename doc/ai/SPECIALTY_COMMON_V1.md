@@ -19,8 +19,8 @@
 | 参照実装（シーソー・流砂の番人）                                     | 実装済み（既存）                                                  | `piece_symmetry_objective.hpp`・`flow_state.hpp`                   |
 | stateful cache rule（DecisionKey）                     | 実装（今回）                                                    | 下記「DecisionKey」                                                   |
 | cancellation / fallback（候補評価の実行器）                    | 実装（今回）                                                    | 下記「評価実行器」                                                         |
-| replay determinism（履歴の再生で同じ digest になること）            | 未実装（依存: GameHistory からの再生 API と EpisodeState の digest 仕様） | 対局履歴の入口が Core 側で決まっていないため                                         |
-| EpisodeState の digest 仕様（digest の求め方）                | 未実装（依存: EpisodeState を持つ各 AI の状態設計。今回は呼び出し側が値を渡す）         | 状態の種類が AI ごとに違うため                                                 |
+| replay determinism（履歴の再生で同じ digest になること）            | 一部実装（流砂の番人 FlowStateV0::digest。GameHistory からの再生 API は未実装） | 再生 API の入口が Core 側で決まっていないため（依存: GameHistory）                        |
+| EpisodeState の digest 仕様（digest の求め方）                | 一部実装（FlowStateV0 のみ。固定の文字列を fnv1a64 でハッシュ。他 AI は依存: 各 AI の状態設計） | 状態の種類が AI ごとに違うため                                                 |
 | fork / preview_transition（候補先読みで使う一時の状態）             | 未実装（依存: 先読みを使う Objective の要件。v1 の後続）                      | 現行の Objective は1手評価のみ                                             |
 | Planner（候補の選択）への接続・Move Selector 接続                  | 未実装（依存: Move Selector と Participant Registry への接続の決定）     | 選択の本体は既存の Move Selector が担う                                       |
 | example custom Specialty AI                          | 未実装（依存: 上記 Planner 接続）                                    | 接続後に例を作る                                                          |
@@ -50,8 +50,16 @@
 
 - `tests/specialty_test.cpp` の `test_decision_key`: 局面・digest・設定のどれが違っても別の鍵になること、文字列化の形を検査します。
 - `tests/specialty_test.cpp` の `test_evaluate_candidates`: 通常・例外・範囲外・開始前のキャンセル・途中のキャンセルを検査します。
+- `tests/specialty_test.cpp` の `test_flow_state_and_objective`: 同じ履歴を再生した FlowStateV0 は同じ `digest()` になり、履歴が違えば別の値になることを検査します。
 
-## 未解決点
+## FlowStateV0 の digest（#378）
 
-- replay determinism と EpisodeState の digest 仕様は、対局履歴（GameHistory）の入口が決まった後に扱います。
+`FlowStateV0::digest()` は `capture_streak`・`turning_ply`・`ply` を `flow_v0;capture_streak=…;turning_ply=…;ply=…` の固定の形の文字列にし、`fnv1a64` でハッシュした64bitの値を返します。DecisionKey の `episode_digest` に渡せます。他の AI の digest 仕様は未定のため、ここでは流砂の番人だけを定めます。
+
+## 仕様不足（#378）
+
+- replay determinism の再生 API（GameHistory から EpisodeState を作り直す入口）は、対局履歴の入口が決まった後に扱います。依存先: GameHistory（Core 側）。
+- EpisodeState の digest 仕様は、流砂の番人（FlowStateV0）だけを定めました。他の AI の digest は、各 AI の状態設計が決まった後に定めます。依存先: #369 以外の各 AI の状態設計。
+- DecisionKey の API は、別枝（w26）の `make_decision_key` / `decision_key_text` と本枝（w94）の `canonical_decision_key` で形が違います。今回は w94 の形を採用し、w26 は取り込んでいません。API の統一は別の作業で行います。
+- example custom Specialty AI は、Planner と Move Selector への接続の決定後に作ります。
 - example custom Specialty AI は、Planner と Move Selector への接続の決定後に作ります。

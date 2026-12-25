@@ -489,6 +489,16 @@ void test_flow_state_and_objective() {
     // 駒取りでない候補は score 0（confidence は状態の連続で決まる）
     const ObjectiveResult quiet_result = objective.evaluate(candidate_after(black_capture, black_quiet), with_streak);
     expect_near(quiet_result.score, 0.0, "non-capture candidate must score 0");
+
+    // 同じ履歴を再生した状態は同じダイジェストになり、履歴が違えば別のダイジェストになる
+    FlowStateV0 history_a;
+    history_a.on_game_start(black_capture);
+    history_a.on_transition(black_capture, black_take, black_after);
+    FlowStateV0 history_b;
+    history_b.on_game_start(black_capture);
+    history_b.on_transition(black_capture, black_take, black_after);
+    require(history_a.digest() == history_b.digest(), "same replayed history must give the same digest");
+    require(history_a.digest() != fresh.digest(), "different history must give a different digest");
 }
 
 // {
