@@ -111,6 +111,12 @@ Priority Sampler v1 は、低信頼・中信頼・高信頼監査の帯と抽選
 - RelabelRecord と ReevaluationResult の相互変換（依存: 両型の利用箇所の整理）
 - 評価結果の蓄積と、経験からの重み調整（依存: 結果の保存先の設計）
 
+## 作業の起点
+
+- 選んだ枝: `claude/ai-issue-212-cont-1798025683`（#212 の遠隔枝のうち最も新しく、main より先行する枝。先行 2 コミットは共通型・優先度・adapter・試験・本書）。
+- 理由: 同じ Issue の他の枝（nw29、w211n）より後に作られ、共通部品の実装と試験を最も多く含むため。
+- 作業: この枝を worktree `cont/i212` に出し、origin/main を merge しました（すでに最新で差分なし）。
+
 ## 検証
 
 `kadoka_reevaluation_test` は次を確認します。
