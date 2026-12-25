@@ -170,16 +170,16 @@ struct SafetyMetricRule {
   },
   "フィールド": {
     "min_games_champion・min_games_candidate": "判定に必要な最少対局数（既定値は各100局。1以上でなければ検証で拒否） / min_score_rate: 候補の得点率の下限（0以上1以下、既定値は0.5） / min_rating_margin: 候補と公式の rating 差の下限（既定値は0） / safety_rules: 悪化を禁止する安全指標の一覧（既定値は空）",
-    "既定値の根拠": "対局数100局は、得点率0.5の標本比率の標準誤差が約0.05となる規模です。得点率0.5は候補が公式と同等以上であることを求めます。rating 差0は公式を下回る候補を昇格させないことを意味します。"
+    "既定値の根拠": "仮の値（#50）。対局数100局は、得点率0.5の標本比率の標準誤差が約0.05となる規模です。得点率0.5は候補が公式と同等以上であることを求めます。rating 差0は公式を下回る候補を昇格させないことを意味します。本文に数値の指定が無いため、実運用の値は #50 で決めます。"
   }
 }
 */
 struct GateThresholds {
-    std::uint64_t min_games_champion = 100;
-    std::uint64_t min_games_candidate = 100;
-    double min_score_rate = 0.5;
-    double min_rating_margin = 0.0;
-    std::vector<SafetyMetricRule> safety_rules;
+    std::uint64_t min_games_champion = 100; // 仮の値（#50）: 本文に対局数の指定が無いため標準的な規模を置いている
+    std::uint64_t min_games_candidate = 100; // 仮の値（#50）: 公式と同じ規模で候補を比べる想定
+    double min_score_rate = 0.5; // 仮の値（#50）: 候補が公式と同等以上の得点率であることを求める想定
+    double min_rating_margin = 0.0; // 仮の値（#50）: 公式を下回る rating の候補を昇格させない想定
+    std::vector<SafetyMetricRule> safety_rules; // 安全指標は呼び出し側が指定する（既定は空）
 };
 
 /*
