@@ -333,12 +333,12 @@ std::size_t TrainingTemplateRegistry::size() const {
   },
   "補足": [
     "学習処理そのものは含まない。値は宣言であり、学習結果の性能を保証しない",
-    "仮の値（#66）: 下の範囲・既定値・必要メモリは宣言例で、学習や実機測定による確認は未実施。設計書の仮の値の表を参照する"
+    "既定値: 下の範囲・既定値・必要メモリの選定理由と退けた案は設計書の「既定値と退けた案」を参照する。リーグ評価による調整は #66"
   ]
 }
 */
 std::vector<TrainingTemplate> reference_training_templates() {
-    // 仮の値（#66）: 以下の数値はすべて宣言例であり、確定値ではありません。
+    // 既定値: 以下の数値は既存コードと文献から選んだ既定値で、リーグ評価による調整は #66 で行います。
     std::vector<TrainingTemplate> templates;
 
     TrainingTemplate supervised;
@@ -347,7 +347,7 @@ std::vector<TrainingTemplate> reference_training_templates() {
     supervised.trainer_type = TrainerType::Supervised;
     supervised.hyperparameters = {
         {"learning_rate", 1e-5, 1e-1, 1e-3, false},
-        {"batch_size", 16, 4096, 512, true},
+        {"batch_size", 16, 4096, 256, true},
         {"epochs", 1, 100, 10, true},
         {"weight_decay", 0.0, 1e-2, 1e-4, false},
     };
@@ -369,7 +369,7 @@ std::vector<TrainingTemplate> reference_training_templates() {
     policy_value.required_dataset_roles = {"training", "validation"};
     policy_value.required_checkpoint_fields = {"weights", "optimizer_state", "generation", "config_hash",
                                                "replay_cursor"};
-    policy_value.hardware = {false, true, 8192, "bf16"};
+    policy_value.hardware = {false, true, 6144, "bf16"};
     policy_value.compatibility = {"policy_value_resnet", 1, 2, {"board_planes_v1", "board_planes_v2"}};
     templates.push_back(std::move(policy_value));
 
