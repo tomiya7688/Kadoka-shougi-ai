@@ -442,7 +442,25 @@ void selection_rates_count_hits_and_fallbacks() {
     assert(rejected);
 }
 
+// 処理: 合法手が無い局面（詰み）では、観測が無くても select_trend_move が例外で拒否し、DB を変えないことを確かめる。
+void empty_candidates_are_rejected() {
+    // 先手玉 1i が 1a の後手飛車・2h の後手金（2g の後手歩に守られる）で詰んでいる。先手に合法手は無い。
+    const Position mated = Position::from_sfen("k7r/9/9/9/9/9/7p1/7g1/8K b - 1");
+    assert(generate_legal_moves(mated).empty());
+
+    TrendMemory memory;
+    bool rejected = false;
+    try {
+        static_cast<void>(select_trend_move(mated, memory, TrendScope::Global, "", 3));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+    assert(memory.observation_count() == 0);
+}
+
 int main() {
+    empty_candidates_are_rejected();
     latest_observation_is_imitated_not_frequency();
     cold_start_is_random_legal_and_reproducible();
     exact_match_only_uses_the_same_board();

@@ -90,6 +90,7 @@
 ## 完了条件の達成状況（Issue #415）
 
 - [x] 合法性を保つ最新手の記憶（Legality）: `observe` と `select_trend_move` で照合（テスト: `illegal_observation_is_rejected_without_changes`、`illegal_latest_falls_back_to_random_legal_move`）
+- [x] 合法手が無い局面の拒否（テスト: `empty_candidates_are_rejected`）
 - [x] Exact match のみの参照（テスト: `exact_match_only_uses_the_same_board`、`position_key_ignores_ply`）
 - [x] 同一局面の履歴（TrendHistory）（テスト: `history_lists_same_position_in_sequence_order`）
 - [x] 研究指標の純粋関数（テスト: `position_statistics_follow_the_definitions`、`selection_rates_count_hits_and_fallbacks`）
