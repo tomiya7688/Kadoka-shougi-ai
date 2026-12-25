@@ -344,6 +344,15 @@ target_include_directories(kadoka_shogi_move_selector PUBLIC ${CMAKE_CURRENT_SOU
 
 target_link_libraries(kadoka_shogi_move_selector PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_present_reasoner: 現在局面と合法手だけから静的に判断する推論器（未来局面を生成しない）を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_present_reasoner tools/present_reasoner/src/present_reasoner.cpp)
+
+add_dependencies(kadoka_shogi_present_reasoner kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_present_reasoner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/present_reasoner/include)
+
+target_link_libraries(kadoka_shogi_present_reasoner PUBLIC kadoka_shogi_core)
+
 # { 責務: [kadoka_shogi_bad_move_evaluator: 合法手ごとの badness / risk / collapse を返す交換可能な悪手評価I/Fと安全手選択helperを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_bad_move_evaluator tools/bad_move_evaluator/src/bad_move_evaluator.cpp)
 
@@ -462,6 +471,17 @@ if(BUILD_TESTING)
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
+
+  # { 責務: [present_reasoner_test: 現在局面だけの推論器の入力検査・素材評価・行動選択・段数の範囲を検証する], 依存: [kadoka_shogi_present_reasoner] }
+  add_executable(present_reasoner_test tests/present_reasoner_test.cpp)
+  target_link_libraries(present_reasoner_test PRIVATE kadoka_shogi_present_reasoner)
+  add_test(NAME present_reasoner_test COMMAND present_reasoner_test)
+
+  # { 責務: [present_only_audit: 現在局面だけの推論器のソースに後続局面・探索・未来情報の参照が無いことを検査する（PresentOnlyViolation=0）], 依存: [Python3] }
+  add_test(
+    NAME present_only_audit
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_present_only.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
