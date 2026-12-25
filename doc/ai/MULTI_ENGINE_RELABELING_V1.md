@@ -17,6 +17,7 @@ RelabelRecordは以下をまとめて返します。
 - 評価前のdataset ID、revision、sample ID、SFEN、観測着手、観測評価値
 - 各評価個体のParticipantId、model version、config hash
 - 評価時点のrating snapshot（呼び出し側が渡した場合のみ。未評価個体はempty）
+- 方策・価値・行動価値（`RelabelAuxiliaryOutput`。現行の評価経路では記録されず、未記録はnullopt。依存先、#8）
 - record単位で共通の要求SearchLimits（backendでの遵守は保証しない）
 - 成功時のTurnStatus、SearchResult、決定時間
 - backend例外または違法手のエラー
@@ -45,7 +46,7 @@ RelabelRecordは以下をまとめて返します。
 
 ## 単一sampleの完了確認
 
-kadoka_relabeler_testは異なる2個のAI出力、元ラベルとprovenanceの保持、途中AI失敗後の継続、重複個体と不足・未設定入力の拒否を検査します。
+kadoka_relabeler_testは異なる2個のAI出力、元ラベルとprovenanceの保持、途中AI失敗後の継続、重複個体と不足・未設定入力の拒否、全個体失敗時の元サンプル保持、方策・価値・Qの未記録既定と数値検査を検査します。
 
 ## 完了条件の対応
 
@@ -58,16 +59,20 @@ kadoka_relabeler_testは異なる2個のAI出力、元ラベルとprovenanceの�
 
 ## 未対応の項目と依存先
 
-- policy/value/Q の記録: 未対応、#8。現行の `shogi::SearchResult`（engine/include/kadoka/engine.hpp）は best_move・score_cp・nodes・depth・info・action のみを持ち、policy/value/Q を返さない。記録するには engine 側の SearchResult 拡張が必要で、依存先は engine の SearchResult 拡張（Issue番号は未確定のため #8 で追跡する）。
+- policy/value/Q の記録: 接続の口のみ実装、値は未記録、#8。現行の `shogi::SearchResult`（engine/include/kadoka/engine.hpp）は best_move・score_cp・nodes・depth・info・action のみを持ち、policy/value/Q を返さない。依存先は engine の SearchResult 拡張（Issue番号は未確定のため #8 で追跡する）。
+  - 口: `RelabelAuxiliaryOutput`（方策の着手と確率、value、q）を `RelabelEvaluation::auxiliary` に任意で持つ。既定は未記録（nullopt）。
+  - 検査: `validate_auxiliary_output` が、有限値、方策着手の非空と重複なし、確率の範囲（0以上1以下）、確率合計の上限（1 + 許容誤差）を検査する。許容誤差 1e-6 は仮の値（#8）。
+  - 接続規則（engine 拡張が入った時）: (1) engine の SearchResult 拡張から `RelabelAuxiliaryOutput` を作る変換を1つの純粋関数にまとめる。(2) 変換結果は必ず `validate_auxiliary_output` を通してから `auxiliary` に入れる。(3) 方策の着手が局面で合法かの検査は、この変換側で行う（#8）。(4) 拡張が無い backend の結果は未記録のまま残し、偽の値で埋めない。
 - 学習を伴う再評価の実測: 未実行、#8。runner（tools/heavy_job/run_heavy_slot.sh）は main に未着のため、学習・重い推論は runner が main に入った後に 1 件ずつ・1 コア固定（taskset -c 0 nice -n 19）で実行する。runner 未着。
 
 ## 既定値と退けた案
 
-仕様が未定だった値は次のとおり定めます。
+仕様が未定だった値は次のとおり定めます。以下の数値は Issue 本文に無いため、仮の値（#8）です。
 
-- 探索制限 `SearchLimits`: 既定は全項目 `nullopt`（時間・ノード・深さの制限なし）。呼び出し側が必ず指定する前提のため、既定で固定の制限を入れると評価条件が暗黙になり再現性を損なうので退けました。固定の既定時間（例 1秒）は、評価条件が暗黙になるため退けました。
-- rating snapshot: 既定は `nullopt`（未評価）。評価時点のratingを持たない個体を偽の値で埋めないためです。0や仮のratingで埋める案は、比較時に誤った値として使われうるので退けました。
-- 決定時間 `decision_time`: 既定は0。backend未実行時の値であり、実行時間は成功した評価の値だけを有効とします。
+- 探索制限 `SearchLimits`: 既定は全項目 `nullopt`（時間・ノード・深さの制限なし）、仮の値（#8）。呼び出し側が必ず指定する前提のため、既定で固定の制限を入れると評価条件が暗黙になり再現性を損なうので退けました。固定の既定時間（例 1秒）は、評価条件が暗黙になるため退けました。
+- rating snapshot: 既定は `nullopt`（未評価）、仮の値（#8）。評価時点のratingを持たない個体を偽の値で埋めないためです。0や仮のratingで埋める案は、比較時に誤った値として使われうるので退けました。
+- 決定時間 `decision_time`: 既定は0、仮の値（#8）。backend未実行時の値であり、実行時間は成功した評価の値だけを有効とします。
+- 方策・価値・Q（`auxiliary`）: 既定は未記録（nullopt）、仮の値（#8）。engine 側に値が無いものを 0 で埋めると、学習や比較で誤った値として使われうるので退けました。
 - 元サンプルの置換: 行わない。上書き案は元ラベルを失うため退けました。追記のみとします。
 - 失敗した個体: 結果を捨てず `failed` で残す。全体を失敗させる案は、他AIの結果を失うため退けました。
 

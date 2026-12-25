@@ -1,5 +1,6 @@
 #include "kadoka/relabel/relabeler.hpp"
 
+#include <cmath>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -86,6 +87,37 @@ RelabelRecord evaluate_relabel_sample(const RelabelSource& source, std::span<con
         record.evaluations.push_back(std::move(evaluation));
     }
     return record;
+}
+
+// {
+//   責務: [validate_auxiliary_output: 方策・価値・Qの数値を記録前に検査する],
+//   処理: [1: 価値とQを検査する] [2: 方策の着手名と確率を検査する] [3: 方策確率の合計を検査する],
+//   引数: [output: 検査する追加情報],
+//   戻り値: [],
+//   エラー: [契約違反はstd::invalid_argumentで通知する]
+// }
+void validate_auxiliary_output(const RelabelAuxiliaryOutput& output) {
+    // 許容誤差は仮の値（#8）。浮動小数点の丸めで合計が1をわずかに超える場合を許すための値。
+    constexpr double kProbabilitySumTolerance = 1e-6;
+
+    if (output.value && !std::isfinite(*output.value))
+        throw std::invalid_argument("auxiliary value must be finite");
+    if (output.q && !std::isfinite(*output.q))
+        throw std::invalid_argument("auxiliary q must be finite");
+
+    std::set<std::string> moves;
+    double sum = 0.0;
+    for (const RelabelPolicyEntry& entry : output.policy) {
+        if (entry.move_usi.empty())
+            throw std::invalid_argument("policy move must not be empty");
+        if (!moves.insert(entry.move_usi).second)
+            throw std::invalid_argument("policy moves must be unique");
+        if (!std::isfinite(entry.probability) || entry.probability < 0.0 || entry.probability > 1.0)
+            throw std::invalid_argument("policy probability must be a finite value in [0, 1]");
+        sum += entry.probability;
+    }
+    if (sum > 1.0 + kProbabilitySumTolerance)
+        throw std::invalid_argument("policy probabilities must not sum to more than 1");
 }
 
 } // namespace kadoka::relabel

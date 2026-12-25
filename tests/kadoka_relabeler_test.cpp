@@ -4,6 +4,7 @@
 #include "kadoka/runtime/player_api.hpp"
 
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -213,6 +214,47 @@ int main() {
         auto missing_backend = evaluators;
         missing_backend[1].backend = nullptr;
         expect_invalid(source, missing_backend);
+
+        // 方策・価値・Qは未記録が既定で、記録時は数値の契約を満たす必要がある（#8）。
+        check(!all_failed.evaluations[0].auxiliary && !all_failed.evaluations[1].auxiliary,
+              "auxiliary output should default to unrecorded");
+
+        const auto expect_invalid_output = [](const relabel::RelabelAuxiliaryOutput& output, const char* message) {
+            try {
+                relabel::validate_auxiliary_output(output);
+            } catch (const std::invalid_argument&) {
+                return;
+            }
+            throw std::runtime_error(message);
+        };
+        relabel::RelabelAuxiliaryOutput valid;
+        valid.policy = {{"7g7f", 0.6}, {"2g2f", 0.4}};
+        valid.value = 0.52;
+        valid.q = -0.1;
+        relabel::validate_auxiliary_output(valid);
+        relabel::validate_auxiliary_output(relabel::RelabelAuxiliaryOutput{});
+
+        auto nan_value = valid;
+        nan_value.value = std::numeric_limits<double>::quiet_NaN();
+        expect_invalid_output(nan_value, "non-finite value should be rejected");
+        auto inf_q = valid;
+        inf_q.q = std::numeric_limits<double>::infinity();
+        expect_invalid_output(inf_q, "non-finite q should be rejected");
+        auto empty_move = valid;
+        empty_move.policy[0].move_usi.clear();
+        expect_invalid_output(empty_move, "empty policy move should be rejected");
+        auto duplicate_move = valid;
+        duplicate_move.policy[1].move_usi = "7g7f";
+        expect_invalid_output(duplicate_move, "duplicate policy move should be rejected");
+        auto negative_probability = valid;
+        negative_probability.policy[0].probability = -0.1;
+        expect_invalid_output(negative_probability, "negative probability should be rejected");
+        auto over_one_probability = valid;
+        over_one_probability.policy[0].probability = 1.5;
+        expect_invalid_output(over_one_probability, "probability above one should be rejected");
+        auto over_sum = valid;
+        over_sum.policy[1].probability = 0.5;
+        expect_invalid_output(over_sum, "probability sum above one should be rejected");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
