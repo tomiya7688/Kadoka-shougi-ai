@@ -161,7 +161,7 @@ class ScriptPlayerTransport final {
       "処理": ["通信口の所有権を受け取る", "応答時間制限を保存する"],
       "引数": {
         "channel": "相手との通信口。null は許可しない",
-        "response_timeout": "1手の応答を待つ最大時間。既定は 5000 ms（PersistentProcessBackendConfig と同じ）"
+        "response_timeout": "1手の応答を待つ最大時間。既定は 5000 ms（PersistentProcessBackendConfig と同じ。仮の値（#65））"
       },
       "エラー": { "std::invalid_argument": "channel が null の時" }
     }

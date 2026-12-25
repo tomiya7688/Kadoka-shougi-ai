@@ -176,14 +176,25 @@ Game 向けの公開 Player API v1（Issue #84）を、持続型のスクリプ�
 - 1手ごとに、見える情報だけの `PlayerObservation` を JSON 1行で送る。送るのは局面・手番・持ち時間などの観察情報だけで、合法手の一覧、王手フラグ、千日手の履歴、game ID は送らない。
 - 応答行を `PlayerAction` として読み、`apply_player_action()` で合法性を判定する。Script AI が必要とする盤面・合法手・履歴は、AI 側が自前で保持する。
 - `ActionResult` を相手へ通知する。不正な手は `illegal` として通知し、Runtime の `Position` を変えず、同じ局面で再要求できる。
-- 応答時間は `response_timeout`（既定 5000 ms、`PersistentProcessBackendConfig` と同じ）で制限する。超過は `Timeout`、送信失敗・EOF は `ChannelClosed`、PlayerAction として解釈できない行は `MalformedAction` として、`Error` の結果に写す。
+- 応答時間は `response_timeout`（既定 5000 ms、`PersistentProcessBackendConfig` と同じ。仮の値（#65））で制限する。超過は `Timeout`、送信失敗・EOF は `ChannelClosed`、PlayerAction として解釈できない行は `MalformedAction` として、`Error` の結果に写す。
 - 子プロセスの起動は POSIX（fork/exec とパイプ）で行う。Windows の子プロセス通信は未対応で、構築時に例外を投げる。Windows 対応は Issue #65 の後続で扱う。
 
 退けた案: 合法手一覧や王手フラグを observation に含める案は、#84 の「見える情報だけ」に反するため退けた。AI 内部の SearchLimits を公開 Player API に含める案も、公開 API を AI 内部から分離する原則に反するため退けた。
 
-テストは `tests/script_player_transport_test.cpp`（CTest 名 `script_player_transport_test`）で、observation に禁止語（legal・check・repetition・game_id・search）が含まれないこと、不正な手で盤面が変わらないこと、Timeout・ChannelClosed・MalformedAction の写像を検証する。
+テストは `tests/script_player_transport_test.cpp`（CTest 名 `script_player_transport_test`）で、observation に禁止語（legal・repetition・game_id・search）が含まれないこと、不正な手で盤面が変わらないこと、Timeout・ChannelClosed・MalformedAction の写像を検証する。テストは `assert` を使うため、NDEBUG を定義しない構成（Debug）で実行する。
 
-未実装（依存先）: Script AI の実際の起動設定（パッケージ sandbox 方針）、Model Hub 管理、対局履歴の最終出力は本 Issue の非対象で、それぞれの親ページの責務とする。
+#### 接続規則（対局側が守ること）
+
+対局側（Runtime の対局ループ、将来の Script アダプタ）は、1手ごとに `ScriptPlayerTransport::request_action()` を1回呼び、結果を次のとおり扱う。
+
+- `Accepted`: `next_position` を正規の局面として採用し、手番を進める。
+- `Illegal`: 局面と手番を変えず、同じ局面で `request_action()` を再度呼ぶ。再要求の上限回数は未決定（#65）。
+- `Resigned`: 対局を投了で終える。
+- `Error`: `error_kind` で原因を分ける。どの原因をどの対局結果（負け、中断など）にするかは未決定（#65）。`Error` の時は `ActionResult` を通知しない（送信失敗を除く。現行の挙動）。
+- 入力の `Position` は転送が変更しない。採用するかどうかは対局側が決める。
+- 子プロセスの実行ファイルと引数は、パッケージ sandbox 方針が決まるまで未決定（#65）。現時点では `ProcessScriptPlayerChannel` を対局側が直接構築し、停止もその所有者が行う。
+
+未実装（依存先）: Script AI の実際の起動設定（パッケージ sandbox 方針）、Model Hub 管理、対局履歴の最終出力は本 Issue の非対象で、それぞれの親ページの責務とする。上の接続規則は、依存先が決まるまで対局側の受け口として固定する。
 
 ## 権威の規則
 
