@@ -1,7 +1,7 @@
 # 再評価の共通部品 v1（ゲーム横断）
 
 - 目的: 不確実性・Active Learning・Multi-engine Relabelingを、ゲームに依存しない共通部品として定めます。
-- 状態: v1 仕様（共通の型・優先度・将棋adapter・勝敗以外の得点と確率分布の汎用adapter・リーグ結果からの重み調整の仕組みは実装済み。盤面からの入力抽出、結果の蓄積、実測による既定値の見直しは未実装）
+- 状態: v1 仕様（共通の型・優先度・将棋adapter・勝敗以外の得点と確率分布の汎用adapter・リーグ結果からの重み調整の仕組みと、リーグ対局TSVからの観測の組み立ては実装済み。盤面からの入力抽出、結果の蓄積、実測による既定値の見直しは未実装）
 - 親Issue: #205 / Issue: #212
 - 最終確認日: 2026-12-25
 
@@ -104,7 +104,18 @@ Priority Sampler v1 は、低信頼・中信頼・高信頼監査の帯と抽選
 
 重みは `tune_priority_weights`（`kadoka/reevaluation/weight_tuning.hpp`、ライブラリ `kadoka_reevaluation`）で、リーグ対局の結果から調整します。既定の重みは 0.5・0.5 のままで、調整するかどうかは観測数で決まります。
 
-入力は `LeagueReevaluationObservation` です。
+入力は `LeagueReevaluationObservation` です。リーグ対局の結果は `build_league_observations_from_tsv`（`kadoka/reevaluation/league_observation.hpp`、#212）で、対局ごとの TSV から組み立てます。
+
+TSV の 1 行目は次の列名と完全一致させます（列順も固定）。2 行目以降は 1 対局 1 行です。
+
+`game`・`dataset_id`・`dataset_revision`・`sample_id`・`confidence`・`uncertainty`・`engine_disagreement`・`evidence_count`・`outcome`
+
+- `engine_disagreement` の空欄は「不一致が未提供」を表します。
+- `outcome` は `win` か `loss` のみです。`loss` は元ラベルに基づく判断が負けた対局を表します。
+- 同じ SampleKey と同じ根拠の値を持つ行を 1 つの観測にまとめ、対局数と負け数を数えます。根拠が 1 つでも違えば別の観測になります。
+- 1 行目だけの入力は空の観測一覧になります。空の文字列は拒否します。
+
+負け数が対局数を超える観測は、1 対局 1 行の形式では作られません。その検査は `tune_priority_weights` の契約検査が担います。
 
 - `evidence`: 再評価の依頼時点の信頼度根拠
 - `league_games` / `league_losses`: その元ラベルが使われたリーグ対局数と、そのうち元ラベルに基づく判断が負けた対局数（1以上・負け数は対局数以下）
@@ -139,7 +150,7 @@ Priority Sampler v1 は、低信頼・中信頼・高信頼監査の帯と抽選
 - 盤面・隠れ情報から、Tetris の得点入力と Mahjong の確率分布を作る部分（依存: #217 の盤面特徴量と各ゲームの入力定義）
 - Priority Sampler と本書の優先度I/Fの統合（依存: 重みの調整方法）
 - RelabelRecord と ReevaluationResult の相互変換（依存: 両型の利用箇所の整理）
-- 評価結果の蓄積と、リーグ対局データからの観測の組み立て（依存: 結果の保存先の設計）
+- 評価結果の蓄積（依存: 結果の保存先の設計）
 - リーグ結果の実測による既定値（`min_observations`・`grid_steps`・`min_weight`）の見直し（依存: リーグ対局データ。学習の実測は本作業の範囲外）
 
 ## 作業の起点
