@@ -520,12 +520,13 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
-# { 責務: [kadoka_shogi_fuzzy_logic: membership・min/max演算・Mamdani/Sugeno推論と特徴仕様（FeatureSpec）の正規化・先後視点変換を局面非依存の純粋関数として提供する（長老ピヨル #440 の核）], 依存: [標準ライブラリのみ] }
+# { 責務: [kadoka_shogi_fuzzy_logic: membership・min/max演算・Mamdani/Sugeno推論と特徴仕様（FeatureSpec）の正規化・先後視点変換・規則構造の検査を局面非依存の純粋関数として提供する（長老ピヨル #440 の核）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_fuzzy_logic
             tools/fuzzy_logic/src/fuzzy_logic.cpp
             tools/fuzzy_logic/src/feature_spec.cpp
             tools/fuzzy_logic/src/firing_log.cpp
-            tools/fuzzy_logic/src/rule_audit.cpp)
+            tools/fuzzy_logic/src/rule_audit.cpp
+            tools/fuzzy_logic/src/rule_structure.cpp)
 
 target_include_directories(kadoka_shogi_fuzzy_logic
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzzy_logic/include)
@@ -550,6 +551,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_fuzzy_rule_audit_test tests/fuzzy_rule_audit_test.cpp)
   target_link_libraries(kadoka_fuzzy_rule_audit_test PRIVATE kadoka_shogi_fuzzy_logic)
   add_test(NAME kadoka_fuzzy_rule_audit_test COMMAND kadoka_fuzzy_rule_audit_test)
+
+  # { 責務: [kadoka_fuzzy_rule_structure_test: 空と1件の規則集合、前件の順序・重複・重みに依らない重複、同一前件の競合候補、NaN の後件、指摘の並び順を検証する], 依存: [kadoka_shogi_fuzzy_logic] }
+  add_executable(kadoka_fuzzy_rule_structure_test tests/fuzzy_rule_structure_test.cpp)
+  target_link_libraries(kadoka_fuzzy_rule_structure_test PRIVATE kadoka_shogi_fuzzy_logic)
+  add_test(NAME kadoka_fuzzy_rule_structure_test COMMAND kadoka_fuzzy_rule_structure_test)
 endif()
 
 if(BUILD_TESTING)
