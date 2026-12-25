@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "kadoka-ai-technique-manifest-v1",
+  "title": "AI手法 Manifest v1",
+  "description": "AI手法カタログ（doc/ai/AI_TECHNIQUE_CATALOG_V1.md）の各手法に付ける共通メタデータ。Issue #209 で定める。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "technique_id",
+    "applicable_games",
+    "information_type",
+    "role",
+    "layer",
+    "training_required",
+    "inference_cost",
+    "training_cost",
+    "hardware",
+    "deterministic",
+    "supports_confidence",
+    "supports_checkpoint",
+    "input_adapters",
+    "output_contract",
+    "known_strengths",
+    "failure_modes",
+    "source",
+    "kind",
+    "cross_game_review_status"
+  ],
+  "properties": {
+    "technique_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*@[A-Za-z0-9._-]+$",
+      "description": "family.technique@version。ai_technique::is_valid_technique_id と同じ形式。"
+    },
+    "applicable_games": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["shougi", "othello", "mahjong", "chess", "tetris"] },
+      "description": "この手法を使えるゲーム。ゲーム固有の盤面実装は含まない。"
+    },
+    "information_type": {
+      "enum": ["perfect", "imperfect", "stochastic"],
+      "description": "完全情報、不完全情報、確率的のいずれか。"
+    },
+    "role": {
+      "enum": ["policy", "value", "q", "search", "evaluator", "trainer", "router", "orchestrator"],
+      "description": "手法が担う役割。"
+    },
+    "layer": {
+      "enum": ["raw", "integrated", "full", "any"],
+      "description": "Raw / Integrated / Full Package のどこに使えるか。"
+    },
+    "training_required": {
+      "type": "boolean",
+      "description": "学習が必要かどうか。判定規則はカタログ 2.2 に従う。"
+    },
+    "inference_cost": {
+      "enum": ["low", "medium", "high"],
+      "description": "1手の決定にかかる計算量の目安。"
+    },
+    "training_cost": {
+      "enum": ["none", "low", "medium", "high"],
+      "description": "学習にかかる計算量の目安。学習不要なら none。"
+    },
+    "hardware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu", "gpu"],
+      "properties": {
+        "cpu": { "type": "boolean", "description": "CPU だけで動くか。" },
+        "gpu": { "enum": ["none", "optional", "required"], "description": "GPU の要件。" }
+      }
+    },
+    "deterministic": {
+      "type": "boolean",
+      "description": "同じ入力と seed で同じ結果を返すか。"
+    },
+    "supports_confidence": {
+      "type": "boolean",
+      "description": "Decision の confidence を返すか。"
+    },
+    "supports_checkpoint": {
+      "type": "boolean",
+      "description": "checkpoint の保存と再開に対応するか。"
+    },
+    "input_adapters": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "必要な Game Adapter の機能名（legal_moves、apply など）。"
+    },
+    "output_contract": {
+      "type": "string",
+      "minLength": 1,
+      "description": "出力の契約名。例: Decision、Metrics。"
+    },
+    "known_strengths": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "得意な場面。"
+    },
+    "failure_modes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "失敗しやすい場面。"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project", "experiments"],
+      "properties": {
+        "project": { "type": "string", "minLength": 1, "description": "最初に作ったプロジェクト名。" },
+        "experiments": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^#[0-9]+$" },
+          "description": "根拠になった Issue または experiment の番号（例: #214）。"
+        }
+      }
+    },
+    "kind": {
+      "enum": ["classical", "external", "experimental"],
+      "description": "classical は古典手法、external は外部由来、experimental は学習の個体の既定値。"
+    },
+    "cross_game_review_status": {
+      "enum": ["未確認", "採用", "不採用", "保留"],
+      "description": "横展開 Review（#77）の状態。移植先のリーグ評価を通すまで採用にしない。"
+    }
+  }
+}

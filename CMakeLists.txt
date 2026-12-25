@@ -186,10 +186,12 @@ endif()
 
 # { 責務: [kadoka_shogi_best_manifest: 3層構成manifestと競技個体Registryを提供する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_best_manifest tools/kadoka_best/src/manifest.cpp
-                                       tools/kadoka_best/src/participant_registry.cpp)
+                                       tools/kadoka_best/src/participant_registry.cpp
+                                       tools/kadoka_best/src/technique_registration.cpp)
 add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
+target_include_directories(kadoka_shogi_best_manifest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
 
 # { 責務: [kadoka_shogi_dataset_registry: 出自と用途を検証してDataset recordを保存する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_dataset_registry tools/dataset_registry/src/dataset_registry.cpp)
@@ -723,6 +725,19 @@ if(BUILD_TESTING)
   add_executable(kadoka_participant_registry_test tests/kadoka_participant_registry_test.cpp)
   target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
   add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
+  # { 責務: [kadoka_technique_registration_test: AI手法の共通Pool登録I/Fを検証する], 依存: [kadoka_shogi_best_manifest] }
+  add_executable(kadoka_technique_registration_test tests/kadoka_technique_registration_test.cpp)
+  target_link_libraries(kadoka_technique_registration_test PRIVATE kadoka_shogi_best_manifest)
+  add_test(NAME kadoka_technique_registration_test COMMAND kadoka_technique_registration_test)
+
+  # { 責務: [kadoka_ai_technique_contract_test: Strategy / Trainer 共通契約と検査関数をCTestで検証する], 依存: [ヘッダのみ（tools/ai_technique/include）] }
+  add_executable(kadoka_ai_technique_contract_test tests/kadoka_ai_technique_contract_test.cpp)
+  target_include_directories(kadoka_ai_technique_contract_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+  add_test(NAME kadoka_ai_technique_contract_test COMMAND kadoka_ai_technique_contract_test)
+  # Manifest v1 の例を schema に照らして検査する（Issue #209）。
+  add_test(NAME kadoka_ai_technique_manifest_check COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/check_manifest.py)
+  # Manifest から共通 Pool 登録の基本項目を作る入口を検証する（Issue #205）。
+  add_test(NAME kadoka_ai_technique_manifest_registration_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/ai_technique_manifest_registration_test.py)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
