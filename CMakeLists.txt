@@ -707,6 +707,20 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_merry_slime_diagnosis_test COMMAND kadoka_merry_slime_diagnosis_test)
 endif()
 
+# { 責務: [kadoka_shogi_strategy_engine: StrategyEngine（Game Adapter・Strategy・Manifest の登録と契約検査）と、将棋の Game Adapter・ユキムラ（#305）・メリースライムの専門AI実行器（#443）への接続を提供する（Issue #210）], 依存: [kadoka_shogi_core] [kadoka_shogi_yukimura] [kadoka_shogi_merry_slime] [kadoka_shogi_search_family（テストのみ）] }
+add_library(kadoka_shogi_strategy_engine tools/strategy_engine/src/shogi_connection.cpp)
+
+target_include_directories(kadoka_shogi_strategy_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/strategy_engine/include ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+
+target_link_libraries(kadoka_shogi_strategy_engine PUBLIC kadoka_shogi_core kadoka_shogi_yukimura kadoka_shogi_merry_slime)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_strategy_engine_test: 登録・識別・契約違反の拒否、将棋の合法手と ExpertManifest の変換、ユキムラの時間制限つき決定、専門AI実行器の型への接続を検証する], 依存: [kadoka_shogi_strategy_engine] [kadoka_shogi_search_family] }
+  add_executable(kadoka_strategy_engine_test tests/strategy_engine_test.cpp)
+  target_link_libraries(kadoka_strategy_engine_test PRIVATE kadoka_shogi_strategy_engine kadoka_shogi_search_family)
+  add_test(NAME kadoka_strategy_engine_test COMMAND kadoka_strategy_engine_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty

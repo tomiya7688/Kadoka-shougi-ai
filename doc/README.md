@@ -103,6 +103,7 @@
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                              | 探索木の保存と再読込の形式                                        |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                                | 交換可能な評価関数を使う、反復深化つきαβ探索                              |
 | [探索ファミリの共通設定と停止条件 v1](ai/tree/SEARCH_FAMILY_V1.md)                        | 4探索ファミリの共通の計算予算・停止条件・信頼度、Strategy への包みと仮の既定値（一部実装） |
+| [StrategyEngine・Game Adapter・Manifest の接続 v1](ai/STRATEGY_ENGINE_V1.md)                                | 将棋の Game Adapter・ユキムラの Strategy 包み・Manifest 変換・専門AI実行器への接続（一部実装、#210） |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [雪の村の死神ユキムラ v1](ai/YUKIMURA_V1.md) | 疎特徴NNUE（整数・差分更新）と時間帯別αβの公式AI（Issue #305） |
