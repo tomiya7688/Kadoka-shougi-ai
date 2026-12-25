@@ -161,6 +161,16 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_ant_colony: 合法手を餌に写した物理世界のアリの集団が最も多く集まった餌の手を選ぶ名前なしAIの Engine と世代交代の記録を提供する（Issue #324）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_ant_colony tools/ant_colony/src/ant_colony.cpp)
+set_target_properties(kadoka_shogi_ant_colony PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_ant_colony kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_ant_colony PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ant_colony/include)
+
+target_link_libraries(kadoka_shogi_ant_colony PUBLIC kadoka_shogi_core)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -1031,6 +1041,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [ant_colony_test: アリの巣の餌対応、件数、決定性、中断、遺伝子の読書き、世代交代の範囲を検証する（Issue #324）], 依存: [kadoka_shogi_ant_colony] }
+  add_executable(ant_colony_test tests/ant_colony_test.cpp)
+  target_link_libraries(ant_colony_test PRIVATE kadoka_shogi_ant_colony)
+  add_test(NAME ant_colony_test COMMAND ant_colony_test)
+  if(MSVC)
+    target_compile_options(ant_colony_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(ant_colony_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [pure_flat_monte_carlo_match_test: Flat Monte Carlo の Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_flat_monte_carlo_league] [kadoka_shogi_alpha_beta] }
