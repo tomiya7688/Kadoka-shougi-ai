@@ -178,11 +178,48 @@ hash の規則は #208 の設計書（`doc/ai/GAME_AI_CONTRACT_V1.md`）の「�
 - example: `models/examples/technique_manifests/` の3件（alpha_beta_search、pure_cma_es、flat_monte_carlo）です。
 - 試験: `tests/technique_manifest_test.py`（23件）が、例の有効性、検査コードごとの拒否、schema と検査器の列挙値の一致、schema の条件規則の存在、設定 hash を確かめます。
 
+### 決定: manifest の正の schema
+
+manifest の正は、本書の形式（`models/schemas/technique_manifest_v1.schema.json`、`kadoka.technique_manifest.v1`）です。#205 の形式（`doc/ai/schemas/`）は、既存の `to_registration` への入力としてだけ残し、項目を増やしません。本書の形式からの変換を実装して試験が通ったら、#205 の形式の schema、例、`check_manifest.py` は廃止します。#209
+
+#### 比較
+
+| 観点 | (a) 本書の形式を正にする（採用） | (b) #205 の形式を正にする | (c) 統合した新しい版を作る |
+| ---- | ---- | ---- | ---- |
+| 既存設計との整合 | #209 の目的（ライセンスと出典、light/heavy の variant、Adapter capabilities）を今の項目で満たします。`family` と `learning` の追加が必要です | 登録に使う識別子はそのまま使えます。`license` と variant の項目がなく、#209 の目的を満たすには結局 schema を広げます | 両方を満たせますが、全項目の対応表を決めるまで実装できません |
+| 既存試験への影響 | 必須項目を足す時に、例3件と `tests/technique_manifest_test.py` を直します。登録の試験は変換の実装時に入力を置き換えます | 登録の試験は変わりません。本書の形式の試験（23件）と例は、別の変換層の入力に格下げになります | 両方の例と試験を書き直します |
+| #205 の決定との整合 | カタログ 1.2 は Manifest の JSON Schema を #209 の担当とし、4.10 はその先行分です。整合します | 先行分を正にするため、担当の分け方を変えます | 担当の分け方は保てますが、登録の停止が続きます |
+
+#### 理由
+
+- カタログは Manifest の schema を対象外にして #209 に任せています。4.10 は「#209 の先行分」です。
+- 本書の形式も #205 の形式も main には未反映です。公開した版がないため、v1 のまま項目を足せます。
+- 変換を止めている不足は、`family` と学習の区別です。版を増やさなくても、項目の追加で解消できます。
+
+#### 追加する項目と変換の規則（実装は未着手）
+
+- `family`（必須）: 文字列で、形式は `technique_id` と同じ `^[a-z][a-z0-9_]*$` です。manifest の作者が書き、`role` などから推測しません。
+- `learning`（必須）: 真偽値で、判定はカタログ 2.2 に従います。`training_required` からは導きません（学習済みの固定モデルは Reference で、学習の個体ではありません）。
+- 登録の `technique_id` は `family.technique_id@version` です。本書の `technique_id` と `version` は、この形式の文字の条件を満たします。
+- 学習の個体かどうかは `learning` で決めます。checkpoint 対応は `checkpoint_support.supported` を使います。`learning` が true で非対応なら拒否します。`layer` の扱いは今の変換と同じです。
+- `kind` は manifest に足しません。`to_participant` が `technique_class` から決めるためです。Pure と Reference は、今と同じく呼び出し側が指定します。
+- #205 の形式だけが持つ値は、本書の形式に足します。`applicable_games` の `mahjong` と `chess`、`role` の `value`、`q`、`router`、`orchestrator` です。#205 の `shougi`、`evaluator`、`trainer` は、本書の `shogi`、`evaluation`、`training_method` に当たります。
+- #205 の形式から本書の形式への自動変換は作りません。`license` や variant は元の情報がないためです。
+
+#### 退けた案
+
+- (b): #209 の目的の項目が欠けます。別の変換層を置くと、2つの形式を保守し続けます。
+- (c): 不足は項目の追加で足りるため、新しい版は作りません。統合の仕様を待つと、変換の停止が続きます。
+
+#### この決定で決めないこと
+
+- 横展開 Review の状態です。本書の `not_reviewed`、`in_review`、`reviewed` は、カタログ 4.7 の採用・不採用・保留を表せません。4.7 の判定を manifest に書く形は未決です。登録の変換はこの項目を使わないため、変換の実装は止めません。#209
+
 ### 残り（未完了）
 
 - 登録情報（TechniqueRegistration）への変換は部分完了です。#205 の形式の manifest からの変換は上の「登録情報への変換」のとおり実装しました。次は残ります。
   - 本書の形式からの変換: #205 の登録は `family.technique@version` の識別子、学習の個体の区別（`kind`）、checkpoint 対応の項目を使います。本書の形式は `technique_id` に family がなく、`kind` もありません。family を `role` などから推測して埋めることはしません。
-  - 2つの manifest の形式の統一: #205 の形式（`doc/ai/schemas/`）と本書の形式（`models/schemas/`）は項目が一致しません。どちらを正とするかは未決です。
+  - 2つの manifest の形式の統一: #205 の形式（`doc/ai/schemas/`）と本書の形式（`models/schemas/`）は項目が一致しません。正は本書の形式に決めました（下の「決定: manifest の正の schema」）。本書の形式への項目追加と変換の実装が残っています。
   - Pure と Reference の区別（カタログの 4.11）: 未決のため、変換は導きません。呼び出し側が `technique_class` を指定します。
   - `layer` が `any` の manifest は登録できません。共通 Pool の層は raw・integrated・full だけです。
   - Reference の checkpoint: C++ の `to_participant` は pure・reference の checkpoint を拒否します。変換も同じ規則にしています。学習済みの固定モデルを持つ Reference の扱いは未決です（カタログの 4.11）。

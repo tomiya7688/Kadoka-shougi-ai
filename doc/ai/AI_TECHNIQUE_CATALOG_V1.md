@@ -357,7 +357,7 @@ Issue #205 の完了条件のうち、次は子 Issue の実装が必要で、�
 | checkpoint の識別子 | 既存 `tools/reference_trainer` の `Trainer` を基底にするか | #211（カタログ 7 の 2） |
 | 分類の判定（学習の有無）の実測 | 学習と対局評価の結果 | #211、#214 |
 | Pure と Reference の区別（Manifest から `TechniqueClass` を作る） | Manifest に Pure・Reference を区別する項目がない。`kind` は classical・external・experimental だけで、2.2 の学習判定（対局結果で更新されるか）を表せない。4.12 では `is_learning` だけを返す | #209（Manifest の項目）、#211 |
-| Manifest の2つの形式 | 本カタログの schema（4.10）と [AI Technique Manifest v1](AI_TECHNIQUE_MANIFEST_V1.md) の schema は項目が一致しない。どちらを正とするかを決めていない。変換は 4.10 の形式だけに対応する | #209 |
+| Manifest の2つの形式 | 本カタログの schema（4.10）と [AI Technique Manifest v1](AI_TECHNIQUE_MANIFEST_V1.md) の schema は項目が一致しない。正は AI Technique Manifest v1 の形式に決めた（同書の「決定: manifest の正の schema」）。項目の追加と変換は未実装で、今の変換は 4.10 の形式だけに対応する | #209 |
 | Reference の checkpoint | C++ の `to_participant` は pure・reference に checkpoint を許さないが、2.2 は学習済みの固定モデルを Reference に含める。規則の食い違い | #211、#208 |
 | Manifest の `layer: any` | 共通 Pool の `LayerType` は raw・integrated・full だけ。4.12 では拒否する | #208、#209 |
 | #77 の記録テンプレートへの書き込み（4.7） | #77 の記録テンプレートの確定と、#214 の experiment 記録形式 | #77、#214 |
