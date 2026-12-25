@@ -447,6 +447,18 @@ endif()
 
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
 
+# { 責務: [kadoka_episode_memory: 短期・長期のエピソード記憶を検索キーと適用条件に分けて保持し、類似度・有用度・未知相手の信頼度ゲートで寄与を決め、結果・再評価・反例で調整する], 依存: [] }
+add_library(kadoka_episode_memory tools/episode_memory/src/episode_memory.cpp)
+
+target_include_directories(kadoka_episode_memory PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/episode_memory/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_episode_memory_test: 類似度検索・適用条件・未知相手のゲート・有用度更新・再評価・反例・寄与集約・容量と終了時の整理を検証する], 依存: [kadoka_episode_memory] }
+  add_executable(kadoka_episode_memory_test tests/kadoka_episode_memory_test.cpp)
+  target_link_libraries(kadoka_episode_memory_test PRIVATE kadoka_episode_memory)
+  add_test(NAME kadoka_episode_memory_test COMMAND kadoka_episode_memory_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
   add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
