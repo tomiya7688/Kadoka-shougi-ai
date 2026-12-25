@@ -152,3 +152,45 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 - Dataset Registry 連携、train/validation/benchmark/league_eval の混入防止試験（依存先）
 - 固定局面 benchmark とリーグ A/B 昇格ゲート（依存先）
 - `decision_confidence` の統合（上記の退けた案の扱い）
+
+## 仕様不足（#16）
+
+### 決定: 探索 I/F（2026-12-25）
+
+探索 I/F は、次の2層に決めます。この節は決定の記録で、`RootSearcher` は未実装です（#16）。
+
+1. 対局実行との接続は、既存の `shogi::Engine::search(const shogi::SearchRequest&)`（#217）だけを使います。新しい対局用 I/F は作らず、`Engine` と `SearchResult` は変えません。木探索（UCT・PUCT、#45）を単独で対局させる場合は、その探索器が `Engine` を実装し、探索ループと逆伝播を自分で持ちます。このため Merry Slime の実装を待たずに接続できます。
+2. Merry Slime の内部で探索器を差し替える境界は、根の候補をまとめて返す `RootSearcher` にします。現在の `RootScorer`（1手ずつ評価）は残し、`RootScorer` の列を順に呼ぶアダプタを `RootSearcher` の最初の実装にします。予算を根の手の間で配分する探索（木探索、反復深化の MultiPV）は、`RootSearcher` を直接実装します。
+
+#### `RootSearcher` の契約
+
+| 区分 | 内容 |
+| --- | --- |
+| 入力 | 局面、`SearchLimits`、読み取り専用の履歴（`search_impl` と同じく空でもよい）、根の合法手の列（Core の生成順）、中断旗 |
+| 出力 | 状態（`Complete` または `Aborted`）、根の候補の列、探索ノード数 |
+| 根の候補 | 手、`score_fusion::FusionInput`（根の手番視点の value・scale・weight・confidence）、境界種別（exact・lower・upper・estimate）、完了した深さ、ノード数（任意）、PV |
+| 識別 | `name()` が部品名と版を返し、設定 hash に含めます |
+
+- 候補は入力の合法手だけで、重複しません。返さない手は欠損として扱います。
+- 中断した反復の値は混ぜません。`Aborted` の場合は、最後に完了した反復の候補だけを返します（無ければ空です）。空の場合の fallback は Engine 側が決めます。
+- 中断は、`SearchLimits` と中断旗で伝えます。停止理由の記録は Engine 側の telemetry が持ちます。
+- 合法性と千日手の規則は Core が正本です。根の規則値は、これまでどおり Engine 側で探索器より優先します。探索木の内部の履歴は、入力の履歴に探索経路を足して扱います（#217）。
+- 事前確率（定跡・ML policy）は、引き続き `PriorProvider` を使います。
+- 尺度が違う値（UCT・PUCT の平均価値は `[-1, 1]`、αβ は cp 相当）は、版つきの校正で scale を定めるまで同じ統合に入れません。境界が lower・upper の値は、点推定として扱いません。
+
+#### 比較した案
+
+| 案 | 根拠 | 既存契約との整合 | #217 への依存 | #208 への依存 | 判定 |
+| --- | --- | --- | --- | --- | --- |
+| A: `Engine` と `RootScorer` だけを使う | 追加の型が要りません | 変更なし | 使います | なし | 退けます |
+| B: 外側は `Engine`、内側に `RootSearcher` | Root MultiPV contract と Stop semantics の要求を満たします | 共有契約は変更なし | 使います（main に取り込み済みの `SearchRequest`） | なし | 採用 |
+| C: 共有の `Engine`・`SearchResult` に根の候補列を足す | 全探索 AI が同じ詳細結果を返せます | 全 Engine に影響します | 使います | なし | 退けます |
+| D: #208 の `Strategy::rank` を使う | ゲーム横断で差し替えられます | 将棋の Adapter が必要です | 履歴は Adapter 側に持つ必要があります | あり（main に未取り込み） | 退けます |
+
+退けた理由は次のとおりです。
+
+- A: `RootScorer` は1手ずつ呼ぶため、木探索のように根の手の間で予算を配分できません。境界種別、完了した深さ、PV も返せず、confidence や統合の要求を満たせません。
+- C: 本書の「外部の既存 `SearchResult` は互換維持し、詳細結果は telemetry または extended result」という方針に反します。
+- D: `Strategy::rank` は順位表（手、score、confidence）だけで、境界種別、深さ、PV を持ちません。#208 の確定を待つと依存が増えます。将棋の Adapter ができた後で、`Engine` を `Strategy` に包むことはできます。
+
+#443 の `Evidence`（proof・cost・version）は、この決定に含めません。必要になった時は根の候補に項目を足し、対局実行との接続は変えません（#443）。
