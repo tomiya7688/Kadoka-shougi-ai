@@ -2,7 +2,7 @@
 
 - 目的: アンサンブルの強さに加えて、メンバー間の誤りの相関と一意正解の寄与を純粋関数で測る
 - 状態: 一部実装（指標の計算のみ。変種の生成と直列化は未実装。依存: 学習データの variant 生成、Issue #262）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -57,6 +57,17 @@ Issue #262 は、異なる loss・data・opponent・style を与えたメンバ�
 - variant の生成（bootstrap datasets、opponent-specialized、opening/style-specialized、architecture diversity）。依存: 学習データ生成と学習パイプライン。disagreement regularization の純粋部分（予測不一致率と多様性を入れた損失）は [Diversity-Regularized Ensemble v1](../ai/ENSEMBLE_DIVERSITY_REGULARIZER_V1.md) で実装済み（#262）
 - 直列化と版管理。依存: 利用先が決まった後の形式決定
 - 対局内容に基づく指標（move agreement など）。依存: 対局結果の記録形式
+
+## 仕様不足（#262）
+
+次の項目は仕様が決まっていません。推測では決めず、学習基盤と対局評価の設計が決まった後に決めます。
+
+- bootstrap datasets: 再標本の件数（元と同じ件数か）、乱数の種の管理、乱数生成器の選び方。`std::uniform_int_distribution` などは処理系で結果が変わるため、再現性の方式を決める必要があります。
+- opponent-specialized: 相手の一覧、棋力帯の区切り、メンバーへの割り当て比率が未定です。
+- opening/style-specialized: 戦型の分類の定義と、分類器の出所が未定です。
+- architecture diversity: 候補の構成一覧と、比較の基準（精度か多様性か）が未定です。
+- 各 variant の比較基準: ensemble strength と unique-win contribution のどちらを優先するか、採用の閾値が未定です。
+- 予測分布の差による多様性指標（Jensen-Shannon や total variation 等）を入れるかどうか。
 
 ## 検証
 

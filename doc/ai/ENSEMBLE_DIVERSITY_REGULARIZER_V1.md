@@ -1,7 +1,7 @@
 # Diversity-Regularized Ensemble v1（純粋部分）
 
 - 状態: v1 仕様（純粋部分のみ実装、Issue #262）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -20,7 +20,8 @@ Issue #262 は、同じdataset・architecture・seed違いだけのアンサン�
 - 実際のメンバー学習（bootstrap、対局相手別、戦型別、構成別の学習）は未実装です（依存: 学習基盤）。（#262）
 - 対局評価による ensemble strength、unique-win contribution の測定は未実装です（依存: 対局評価）。（#262）
 - 予測分布の差（Jensen-Shannon や total variation 等）による多様性指標は未実装です。本版は予測ラベルの一致だけを扱います。（#262）
-- pairwise error correlation は未実装です。正解との比較が必要なため、対局評価と合わせて扱います。（#262）
+- pairwise error correlation（誤り相関）と一意正解の寄与は、正誤の入力から測る `ENSEMBLE_DIVERSITY_METRICS.md` の指標で実装済みです（#262）。本版の損失は予測不一致率だけを使います。
+- 対局内容に基づく指標（move agreement など）は未実装です。依存: 対局結果の記録形式（#262）
 
 ## 既存実装との関係
 
