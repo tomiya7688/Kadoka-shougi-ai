@@ -110,7 +110,7 @@ SearchResult result = engine.search(request);
 | 1   | `SearchHistoryView`、`SearchRequest`、`history_aware()`、既定の互換アダプタ、末尾の一致検査 | 実装済み（[SEARCH_REQUEST_V1](../specifications/SEARCH_REQUEST_V1.md)） |
 | 2   | Runtime から Engine への canonical history の受け渡し                            | 実装済み（`AIBackend::decide(request)`、`run_ai_turn`・`run_engine_turn` の履歴つき経路、`run_headless_match` が履歴を渡す） |
 | 3   | USI の moves 列から履歴を構築する adapter                                          | 履歴の構築 `replay_usi_history` は実装済み。`tools/usi_engine` の探索への接続は未実装（下の「仕様不足（#217）」） |
-| 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 千日手の純粋関数 `adjudicate_repetition_prefix_path` は実装済み（#217）。探索への組み込みは未実装（依存先: #16 AlphaBeta v2、#205 StrategyEngine） |
+| 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 千日手の純粋関数 `adjudicate_repetition_prefix_path` は実装済み（#217）。`tools/pure_best_first_search` は `search(SearchRequest)` で履歴を使い、千日手・連続王手を探索内で裁定済み（`tests/pure_best_first_core_test.cpp`）。#16 AlphaBeta v2 と #205 StrategyEngine への組み込みは未実装（依存先: #16、#205） |
 | 5   | history-aware な TT の扱い、incremental 化の計測                                 | 未実装（#217）                                                         |
 
 ## 検証（第1段階）
@@ -159,7 +159,7 @@ SearchResult result = engine.search(request);
 
 ## 仕様不足（#217）
 
-- 第4段階（探索への千日手統合）: 依存先の #16（AlphaBeta v2）と #205（StrategyEngine）の探索器に、履歴を受け取る口と探索の path（stack）の仕様がありません。必要な仕様は、探索器が `SearchHistoryView` の prefix と探索中の子局面の path を持ち、各ノードで `adjudicate_repetition_prefix_path` を呼べる形です。これが決まるまで、探索内の千日手の認識は未実装です。
+- 第4段階（探索への千日手統合）: `tools/pure_best_first_search` では統合済みです。依存先の #16（AlphaBeta v2）と #205（StrategyEngine）の探索器に、履歴を受け取る口と探索の path（stack）の仕様がありません。必要な仕様は、探索器が `SearchHistoryView` の prefix と探索中の子局面の path を持ち、各ノードで `adjudicate_repetition_prefix_path` を呼べる形です。これが決まるまで、探索内の千日手の認識は未実装です。
 - 第3段階（USI の探索への接続）: `tools/usi_engine` の探索（`AlphaBetaSearch::search(position, options)`）は履歴を受け取りません。`replay_usi_history` で作った履歴を渡すには、探索器の入口に履歴を通す仕様（#16 の探索 I/F）が必要です。
 - 第5段階（TT）: 履歴つき結果の TT 格納規則（履歴に依存する終局値を盤面だけの key で保存しない方法）の仕様が無いため、未実装です。
 - 能力のメタデータ名（`history_aware_search`）と Runtime の履歴の保持型（`std::vector<Position>` を `Runtime` のどの層が持つか）は、未決事項のとおり確定していません。
