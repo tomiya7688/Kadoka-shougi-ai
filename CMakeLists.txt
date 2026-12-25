@@ -417,6 +417,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
+# { 責務: [kadoka_privileged_distill: 学習時専用の項目を生徒の入力から分け、教師の目標の出所を記録し、生徒との KL 損失を計算する（学習・Core への接続は未実装）], 依存: [] }
+add_library(kadoka_privileged_distill tools/privileged_distill/src/privileged_distill.cpp)
+
+target_include_directories(kadoka_privileged_distill PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/privileged_distill/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_privileged_distill_test: 学習時専用項目の除去・混入検出・目標の検査・KL 損失の値と拒否条件を検証する], 依存: [kadoka_privileged_distill] }
+  add_executable(kadoka_privileged_distill_test tests/kadoka_privileged_distill_test.cpp)
+  target_link_libraries(kadoka_privileged_distill_test PRIVATE kadoka_privileged_distill)
+  add_test(NAME kadoka_privileged_distill_test COMMAND kadoka_privileged_distill_test)
+endif()
+
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 
