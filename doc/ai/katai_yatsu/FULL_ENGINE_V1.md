@@ -2,7 +2,7 @@
 
 - 目的: 公式AI「かたいやつ」の Full Engine の統合点（設定値・着手選択・manifest 生成）を定め、依存せずに作れる部分を実装の範囲として明記します。
 - 状態: 一部実装（統合点・設定検査・manifest 生成・テスト済み、CMake に登録済み）。同じ kadoka_shogi_katai 内に、1局対局の核（`katai_game`）と Risk Search の変換（`katai_risk`）も入りました（[KATAI_ENGINE_V1](KATAI_ENGINE_V1.md)）。ただし Full Engine への組込みは未実装です。risk・fusion の組込みは #199 の仕様（未決）待ち、探索・USI・league 登録は依存先待ちです（各節の「依存」を参照）。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 親ページ: [かたいやつ用 Badness / Risk 評価I/F v1](BAD_MOVE_EVALUATOR_V1.md)
 - 関連Issue: #200（本体）、#15（評価I/F）、#199（Katai 用 Score Fusion）、#498（接続仕様レビュー）
 
@@ -96,11 +96,12 @@ Position
 
 今回の deterministic smoke は、参照評価器を `startpos` に当てた決定性（同じ入力で同じ手）と、全候補危険時・信頼度不足時の fallback の検査までです。Full Engine 経由で1局を指す smoke ではありません。
 
-### 仕様不足で飛ばした項目
+### 仕様不足（#200）
 
 - Katai 用 Score Fusion（#199）: 欠損 head（risk・collapse）を「安全」と誤認しない具体規則、同点の扱い、catastrophe gate の閾値が Issue と設計書に無いため、未実装です。`tools/score_fusion/` の汎用加重平均は既存のまま、Katai 用の組み方は決めていません。
 - USI 統合・時間制御・league 登録: #498 の接続仕様の承認待ちのため、未実装です。
 - AI Package の artifact 生成: 生成手順が設計書に無いため、未実装です（manifest 生成は済み）。
+- 勝機検証（強制勝ち・証明勝ちと推定攻撃の区別）: Issue の「勝機検証」が、Core の評価値と #379 の辞書順目的関数に依存するため、未実装です。
 
 ## 検証
 
