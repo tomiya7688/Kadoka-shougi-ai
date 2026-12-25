@@ -263,5 +263,95 @@ int main() {
         assert(error->find("stage 0") != std::string::npos);
     }
 
+    {
+        // ratio 2: intrinsic 8 本、ghost 8 本。ghost g は intrinsic g から作る（Issue #401）
+        const GhostModuleSpec spec{.in_channels = 32, .out_channels = 16, .ratio = 2, .cheap_kernel = 3};
+        const std::vector<GhostFeatureSlot> slots = ghost_feature_plan(spec);
+        assert(slots.size() == spec.out_channels);
+        for (std::uint32_t i = 0; i < 8; ++i) {
+            assert(slots[i].kind == GhostFeatureKind::Intrinsic);
+            assert(slots[i].source_intrinsic == i);
+            assert(slots[i].ghost_ordinal == 0);
+        }
+        for (std::uint32_t g = 0; g < 8; ++g) {
+            const GhostFeatureSlot& slot = slots[8 + g];
+            assert(slot.kind == GhostFeatureKind::Ghost);
+            assert(slot.ghost_ordinal == g);
+            assert(slot.source_intrinsic == g);
+        }
+    }
+
+    {
+        // ratio 3, out 10: intrinsic 4 本、ghost 6 本。intrinsic 1 本から ghost 2 本まで（Issue #401）
+        const GhostModuleSpec spec{.in_channels = 8, .out_channels = 10, .ratio = 3, .cheap_kernel = 5};
+        const std::vector<GhostFeatureSlot> slots = ghost_feature_plan(spec);
+        const std::vector<std::uint32_t> expected_sources{0, 0, 1, 1, 2, 2};
+        for (std::uint32_t g = 0; g < 6; ++g) {
+            assert(slots[4 + g].kind == GhostFeatureKind::Ghost);
+            assert(slots[4 + g].source_intrinsic == expected_sources[g]);
+        }
+    }
+
+    {
+        // ratio 4, out 7: intrinsic 2 本、ghost 5 本。ratio - 1 = 3 本を超えて割り当てない（Issue #401）
+        const GhostModuleSpec spec{.in_channels = 8, .out_channels = 7, .ratio = 4, .cheap_kernel = 3};
+        const std::vector<GhostFeatureSlot> slots = ghost_feature_plan(spec);
+        assert(slots.size() == 7);
+        assert(slots[0].kind == GhostFeatureKind::Intrinsic);
+        assert(slots[1].kind == GhostFeatureKind::Intrinsic);
+        assert(slots[2].source_intrinsic == 0);
+        assert(slots[4].source_intrinsic == 0);
+        assert(slots[5].source_intrinsic == 1);
+        assert(slots[6].source_intrinsic == 1);
+    }
+
+    // 全組み合わせで、本数・番号の範囲・ghost の割り当て上限（ratio - 1）を確かめる（Issue #401）
+    for (const std::uint32_t ratio : {1u, 2u, 3u, 4u}) {
+        for (const std::uint32_t kernel : {3u, 5u}) {
+            for (std::uint32_t out = 1; out <= 33; ++out) {
+                const GhostModuleSpec spec{
+                    .in_channels = 16, .out_channels = out, .ratio = ratio, .cheap_kernel = kernel};
+                const GhostModuleCost cost = ghost_module_cost(spec);
+                const std::vector<GhostFeatureSlot> slots = ghost_feature_plan(spec);
+                assert(slots.size() == out);
+
+                std::vector<std::uint32_t> ghosts_per_intrinsic(cost.intrinsic_channels, 0);
+                std::uint32_t intrinsic_count = 0;
+                std::uint32_t ghost_count = 0;
+                for (std::size_t n = 0; n < slots.size(); ++n) {
+                    const GhostFeatureSlot& slot = slots[n];
+                    if (slot.kind == GhostFeatureKind::Intrinsic) {
+                        // 先頭から intrinsic が並び、番号は出現順と一致する（#401）
+                        assert(n < cost.intrinsic_channels);
+                        assert(slot.source_intrinsic == n);
+                        ++intrinsic_count;
+                    } else {
+                        assert(n >= cost.intrinsic_channels);
+                        assert(slot.ghost_ordinal == ghost_count);
+                        assert(slot.source_intrinsic < cost.intrinsic_channels);
+                        ++ghosts_per_intrinsic[slot.source_intrinsic];
+                        ++ghost_count;
+                    }
+                }
+                assert(intrinsic_count == cost.intrinsic_channels);
+                assert(ghost_count == cost.ghost_channels);
+                for (const std::uint32_t count : ghosts_per_intrinsic) {
+                    assert(count <= ratio - 1);
+                }
+            }
+        }
+    }
+
+    {
+        // 形状が違反なら例外を投げる（Issue #401）
+        bool thrown = false;
+        try {
+            static_cast<void>(ghost_feature_plan(GhostModuleSpec{.in_channels = 4, .out_channels = 4, .ratio = 9}));
+        } catch (const std::invalid_argument&) {
+            thrown = true;
+        }
+        assert(thrown);
+    }
+
     return 0;
 }

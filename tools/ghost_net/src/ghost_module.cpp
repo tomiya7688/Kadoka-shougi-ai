@@ -112,6 +112,35 @@ GhostModuleCost ghost_module_cost(const GhostModuleSpec& spec) {
     return cost;
 }
 
+std::vector<GhostFeatureSlot> ghost_feature_plan(const GhostModuleSpec& spec) {
+    if (const auto error = ghost_module_spec_error(spec)) {
+        throw std::invalid_argument(*error);
+    }
+
+    // 本数は ghost_module_cost と同じ規則で求め、計算の食い違いを防ぐ（Issue #401）
+    const GhostModuleCost cost = ghost_module_cost(spec);
+    std::vector<GhostFeatureSlot> slots;
+    slots.reserve(spec.out_channels);
+
+    for (std::uint32_t i = 0; i < cost.intrinsic_channels; ++i) {
+        GhostFeatureSlot slot;
+        slot.kind = GhostFeatureKind::Intrinsic;
+        slot.source_intrinsic = i;
+        slot.ghost_ordinal = 0;
+        slots.push_back(slot);
+    }
+
+    // ratio 1 では ghost が 0 本のため、除算の分母 ratio - 1 は ghost があるときだけ使う
+    for (std::uint32_t g = 0; g < cost.ghost_channels; ++g) {
+        GhostFeatureSlot slot;
+        slot.kind = GhostFeatureKind::Ghost;
+        slot.source_intrinsic = g / (spec.ratio - 1);
+        slot.ghost_ordinal = g;
+        slots.push_back(slot);
+    }
+    return slots;
+}
+
 double ghost_utility(double full_score, double intrinsic_only_score) {
     return full_score - intrinsic_only_score;
 }

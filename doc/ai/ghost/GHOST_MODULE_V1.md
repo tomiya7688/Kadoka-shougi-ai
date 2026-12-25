@@ -1,8 +1,8 @@
 # Ghost Module v1
 
 - 目的: おばけのゆゆる君（#401）の Ghost Module の形状とコストを、学習なしで計算できる部品として定義します。
-- 状態: v1 部品（学習・Board-GhostNet 本体は未実装。effective rank、GhostBottleneck v0 のコスト計算、Board-GhostNet の連結検査を追加）
-- 最終確認日: 2026-12-24
+- 状態: v1 部品（学習・Board-GhostNet 本体は未実装。特徴の生成規則と種別の型、effective rank、GhostBottleneck v0 のコスト計算、Board-GhostNet の連結検査を含む）
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -26,6 +26,15 @@ Board-GhostNet を組む開発者向けの仕様です。`ghost_module_spec_erro
 - dense 基準（同じ入出力の 1x1 conv）の重み数は `in * out` です。
 - 積和数は重み数に盤面 81 マスを掛けた値です。バイアスは数えません。
 - FLOPs だけで軽量性は判定しません。wall-clock は GTX1080 と CPU の benchmark で測ります（未実装、#401）。
+
+## 特徴の生成規則（#401）
+
+- `ghost_feature_plan` は出力チャンネルごとに `GhostFeatureSlot`（種別、元の intrinsic 番号、ghost の番号）を返す純粋関数です。学習には依存しません。
+- 出力の並びは、先頭に intrinsic（`intrinsic_channels` 本）、続けて ghost（`ghost_channels` 本）です。
+- intrinsic 1 本から `ratio - 1` 本の ghost を作る規則です。ghost 番号 `g` の元は `g / (ratio - 1)` です。ratio 1 では ghost が 0 本です。
+- `ceil` の切り上げで余った枠は末尾で切り詰めます。`ghost_channels <= intrinsic_channels * (ratio - 1)` が常に成り立つため、元の番号は intrinsic の範囲に収まります。
+- 何が ghost かは手で決めません。この規則は本数と対応だけを定め、cheap op（depthwise）の重みは学習で決めます。
+- 試験: `tests/ghost_net_test.cpp` で ratio 1 から 4、カーネル 3 と 5、出力 1 から 33 の組み合わせについて、本数、番号の範囲、ratio - 1 の上限を確かめます。
 
 ## GhostUtility
 
@@ -61,5 +70,7 @@ Board-GhostNet を組む開発者向けの仕様です。`ghost_module_spec_erro
 
 - BoardGhostNet 本体（stem の実装、Policy/WDL Value の接続）: 学習基盤（Trainer・Policy/WDL Value）に依存します（#401）。
 - GhostBottleneck の学習済み動作、spatial depthwise と SE: 仕様不足（#401）のため未定義です。
+- cheap op の種類（shift 系、線形チャンネル変換、grouped）: Issue の research 項目で、v0 の仕様が無いため未定義です（#401）。v0 は depthwise 3x3 と 5x5 のみです。
+- ratio 2 から 4 の既定値 2 と cheap op の既定 3x3: 実測前の暫定値です（#401）。
 - Raw/Integrated/Full の評価、intrinsic-only の推論切替、Yuyuru Dashboard: 推論経路と UI に依存します（#401）。
 - GTX1080・CPU の benchmark、Lyrical・Propeller との matched comparison: 学習済みモデルに依存します（#401）。

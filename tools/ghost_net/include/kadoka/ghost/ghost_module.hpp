@@ -88,6 +88,58 @@ struct GhostModuleCost {
 
 /*
 {
+  "責務": { "GhostFeatureKind": "出力チャンネル 1 本が intrinsic（primary conv の出力）か ghost（cheap op の出力）かを区別する（#401）" },
+  "値": {
+    "Intrinsic": "primary conv（1x1）が直接作る特徴。intrinsic-only の評価ではこれだけを使う",
+    "Ghost": "intrinsic 特徴から depthwise の cheap op で作る特徴"
+  },
+  "補足": ["intrinsic の本数は ghost_module_cost の intrinsic_channels と一致する（#401）"]
+}
+*/
+enum class GhostFeatureKind : std::uint8_t {
+    Intrinsic,
+    Ghost,
+};
+
+/*
+{
+  "責務": { "GhostFeatureSlot": "Ghost Module の出力チャンネル 1 本が、どの intrinsic 特徴から生成されるかを表す（#401）" },
+  "フィールド": {
+    "kind": "intrinsic か ghost か",
+    "source_intrinsic": "この出力の元になる intrinsic 特徴の番号（0 から intrinsic_channels - 1）。intrinsic のときは自分自身の番号",
+    "ghost_ordinal": "ghost のときの cheap op 出力の番号（0 から ghost_channels - 1）。intrinsic のときは 0"
+  },
+  "補足": ["出力チャンネルの並びは、先頭に intrinsic、続けて ghost の順（#401 の v0）"]
+}
+*/
+struct GhostFeatureSlot {
+    GhostFeatureKind kind{GhostFeatureKind::Intrinsic};
+    std::uint32_t source_intrinsic{0};
+    std::uint32_t ghost_ordinal{0};
+};
+
+/*
+{
+  "責務": { "ghost_feature_plan": "Ghost Module の各出力チャンネルが、どの intrinsic 特徴から生成されるかの規則を返す（学習なし、#401）" },
+  "処理": [
+    "ghost_module_spec_error で形状を検査し、違反なら std::invalid_argument を投げる",
+    "出力の先頭 intrinsic_channels 本を Intrinsic とし、source_intrinsic を自分の番号にする",
+    "残りの ghost_channels 本を Ghost とし、ghost_ordinal を 0 から順に振る",
+    "Ghost の source_intrinsic を ghost_ordinal / (ratio - 1) で求める（intrinsic 1 本から ratio - 1 本の ghost を作る規則）"
+  ],
+  "引数": { "spec": "規則を求める Ghost Module の形状" },
+  "戻り値": { "slots": "出力チャンネル順の GhostFeatureSlot の列。長さは out_channels" },
+  "補足": [
+    "ratio 1 では ghost が無く、全て Intrinsic になる（#401）",
+    "ghost_channels <= intrinsic_channels * (ratio - 1) が常に成り立つため、source_intrinsic は intrinsic の範囲に収まる（ceil の切り上げ分は末尾で切り詰める）",
+    "何が ghost かを手で決めず、規則は本数と対応だけを定める。cheap op の重みは学習で決める前提（#401）"
+  ]
+}
+*/
+[[nodiscard]] std::vector<GhostFeatureSlot> ghost_feature_plan(const GhostModuleSpec& spec);
+
+/*
+{
   "責務": { "ghost_utility": "ghost 特徴が棋力へ寄与する量 GhostUtility を、full と intrinsic-only の評価の差として返す" },
   "処理": ["full_score から intrinsic_only_score を引いた値を返す"],
   "引数": {
