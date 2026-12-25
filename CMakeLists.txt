@@ -314,6 +314,11 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
+# { 責務: [kadoka_shogi_court: Worker・Explainer・Criticの敵対的審理と判決・記録を提供する], 依存: [] }
+add_library(kadoka_shogi_court tools/court/src/court.cpp)
+
+target_include_directories(kadoka_shogi_court PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/court/include)
+
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
                                    tools/relabeler/src/relabeler.cpp)
@@ -743,6 +748,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+
+  # { 責務: [kadoka_court_test: 司法裁判所の判決・差戻し・予算切れ・上訴・判例の境界を検証する], 依存: [kadoka_shogi_court] }
+  add_executable(kadoka_court_test tests/kadoka_court_test.cpp)
+  target_link_libraries(kadoka_court_test PRIVATE kadoka_shogi_court)
+  add_test(NAME kadoka_court_test COMMAND kadoka_court_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
