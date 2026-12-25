@@ -640,6 +640,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_rinne_library: 図書委員のリンネの永続Libraryの最小部品（版付きentry・品質審査・exact retrieval・revision履歴・snapshot identity・保存と読込）と Active Research Scheduler の純粋関数（ResearchPriority・調査順位・LibraryGain/SearchGain）と自己確認防止の判定（由来の分離・学習候補の採用除外・held-out分割）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_rinne_library tools/rinne_library/src/rinne_library.cpp tools/rinne_library/src/research_scheduler.cpp tools/rinne_library/src/self_confirmation.cpp)
+
+target_include_directories(kadoka_shogi_rinne_library PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/rinne_library/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_rinne_library_test: 品質審査・top-K・exact retrieval・矛盾の履歴・snapshot と保存読込を検証する], 依存: [kadoka_shogi_rinne_library] }
+  add_executable(kadoka_rinne_library_test tests/rinne_library_test.cpp)
+  target_link_libraries(kadoka_rinne_library_test PRIVATE kadoka_shogi_rinne_library)
+  add_test(NAME kadoka_rinne_library_test COMMAND kadoka_rinne_library_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
