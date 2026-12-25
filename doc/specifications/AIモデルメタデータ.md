@@ -48,7 +48,7 @@ metadataには重み、dataset、secret、端末固有の絶対パスを入れ�
 
 ## 検証と型の規則
 
-検査は `tools/family_metadata/script/validate_metadata.py` が行います。CI では `--game shogi` を付けて `models/examples/family_metadata.json` を検査します。単体テストは `tests/family_metadata_test.py` です。
+検査は `tools/family_metadata/script/validate_metadata.py` が行います。CI では `--game shogi` と `--manifest models/examples/model_manifest_v1.json` を付けて `models/examples/family_metadata.json` を検査します。単体テストは `tests/family_metadata_test.py` です。
 
 | 項目                                                                                                              | 型・規則                                                      | エラーコード          |
 | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | --------------- |
