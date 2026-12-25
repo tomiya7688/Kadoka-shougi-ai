@@ -51,6 +51,16 @@ Parser、Preprocess、Split、Trainer、Selector の5段階を、部品・設定
 
 同じ manifest と同じ実装からは、同じ `run_digest` が得られます。テストは、保存した manifest を読み直して実行しても同じ記録になることを確かめます。
 
+## 段階の接続規則
+
+未実装の具体段階（Parser・Preprocess・Split・Trainer・Selector）は、`StepFunction` を `run_pipeline` へ差し込む形で接続します。接続の規則は次のとおりです。
+
+- 入力: 各段階は `StepInput` を受け取ります。`seed` は manifest の値を全段階で共通に使います。`upstream` は `kStepOrder` で先行する段階の出力だけを、段階名をキーにして渡します。先頭の `parser` は空の `upstream` を受け取ります。
+- 後続の段階は、直前の段階だけでなく先行する全段階の出力を参照できます。どの段階の出力を使うかは、各段階の実装が決めます。
+- 出力: 文字列で返します。空の出力は拒否されます。出力の形式（学習済みモデル、分割結果など）は、各段階の実装を作る Issue（#11 #41 #42 #43 #44）で決めます。この Issue では形式を固定しません。
+- 実装の過不足: 5段階のすべてに実装が必要で、`kStepOrder` に無い名前の実装は拒否されます。
+- 記録: 段階ごとに `component_id`・`config_hash`・出力を残します。全体の `run_digest` は、段階名と `config_hash` の組をキーにして出力を `compute_config_hash` で hash した値です。
+
 ## 既定値と退けた案
 
 - 段階の順序は固定にしました。任意の順序や段階の追加・省略は、設計の変更として扱います。

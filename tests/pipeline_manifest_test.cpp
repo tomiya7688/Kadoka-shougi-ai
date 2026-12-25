@@ -227,6 +227,44 @@ void test_runner_reproducible() {
 
 /*
 {
+  "責務": "test_saved_manifest_reproduces_run: 保存して読み直したmanifestの実行が、元の実行と同じ記録になることを検証する",
+  "処理": [
+    "1: 元のmanifestで実行し、記録を得る",
+    "2: manifestをファイルへ保存し、読み直す",
+    "3: 読み直したmanifestで実行し、段階ごとの出力・hash・全体digestが元の記録と一致することを確認する"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "一時ディレクトリにファイルを作成し、終了時に削除する"
+}
+*/
+void test_saved_manifest_reproduces_run() {
+    const pipeline::PipelineManifest manifest = sample_manifest(11, "4");
+    const auto implementations = deterministic_implementations("saved");
+    const pipeline::RunRecord original = pipeline::run_pipeline(manifest, implementations);
+
+    const auto path = std::filesystem::temp_directory_path() / "kadoka_pipeline_manifest_reproduce_test.json";
+    pipeline::save_manifest(path, manifest);
+    const pipeline::PipelineManifest loaded = pipeline::load_manifest(path);
+    std::filesystem::remove(path);
+
+    const pipeline::RunRecord replayed = pipeline::run_pipeline(loaded, implementations);
+    expect(replayed.pipeline_id == original.pipeline_id, "読み直した後の pipeline_id が元の記録と一致しません");
+    expect(replayed.seed == original.seed, "読み直した後の seed が元の記録と一致しません");
+    expect(replayed.run_digest == original.run_digest, "読み直した manifest の digest が元の記録と一致しません");
+    expect(replayed.steps.size() == original.steps.size(), "読み直した後の段階数が元の記録と一致しません");
+    for (std::size_t index = 0; index < original.steps.size(); ++index) {
+        expect(replayed.steps[index].step == original.steps[index].step, "読み直した後の段階名が一致しません");
+        expect(replayed.steps[index].component_id == original.steps[index].component_id,
+               "読み直した後の部品識別子が一致しません");
+        expect(replayed.steps[index].config_hash == original.steps[index].config_hash,
+               "読み直した後の config_hash が一致しません");
+        expect(replayed.steps[index].output == original.steps[index].output, "読み直した後の出力が一致しません");
+    }
+}
+
+/*
+{
   "責務": "test_runner_rejects_bad_implementations: 実装の過不足と空の出力を拒否することを検証する",
   "処理": [
     "1: 未実装の段階がある場合を拒否する",
@@ -263,6 +301,7 @@ int main() {
     test_manifest_round_trip();
     test_manifest_rejects_invalid();
     test_runner_reproducible();
+    test_saved_manifest_reproduces_run();
     test_runner_rejects_bad_implementations();
     return 0;
 }
