@@ -26,7 +26,7 @@ namespace kadoka::shogi::training {
 //   責務: [validate_katai_recipe: かたいやつ用recipeの区分名と重みを検証する]
 //   引数: [recipe: 検証対象]
 //   戻り値: [void]
-//   エラー: [未知の区分名・重みが負または非有限・全て0ならinvalid_argument]
+//   エラー: [未知の区分名・同じ区分の重複・重みが負または非有限・全て0ならinvalid_argument]
 // }
 void validate_katai_recipe(const std::vector<DatasetRecipeWeight>& recipe);
 

@@ -35,14 +35,19 @@ std::vector<DatasetRecipeWeight> default_katai_recipe() {
 //   責務: [validate_katai_recipe: かたいやつ用recipeの区分名と重みを検証する]
 //   引数: [recipe: 検証対象]
 //   戻り値: [void]
-//   エラー: [未知の区分名・負または非有限の重み・全て0でinvalid_argument]
+//   エラー: [未知の区分名・同じ区分の重複・負または非有限の重み・全て0でinvalid_argument]
 // }
 void validate_katai_recipe(const std::vector<DatasetRecipeWeight>& recipe) {
     const auto& categories = katai_categories();
     double total = 0.0;
+    std::vector<std::string> seen;
     for (const auto& item : recipe) {
         if (std::find(categories.begin(), categories.end(), item.dataset_id) == categories.end())
             throw std::invalid_argument("unknown katai category: " + item.dataset_id);
+        // 重複する区分は重みが二重に数えられるため拒否する（#70）
+        if (std::find(seen.begin(), seen.end(), item.dataset_id) != seen.end())
+            throw std::invalid_argument("duplicate katai category: " + item.dataset_id);
+        seen.push_back(item.dataset_id);
         if (!std::isfinite(item.weight) || item.weight < 0.0)
             throw std::invalid_argument("katai weight must be finite and non-negative: " + item.dataset_id);
         total += item.weight;

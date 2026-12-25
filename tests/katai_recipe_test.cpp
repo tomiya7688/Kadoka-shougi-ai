@@ -60,6 +60,9 @@ int main() {
     // 不正入力
     assert_invalid([] { (void)configure_katai_recipe({{"blunder", -1.0}}); });
     assert_invalid([] { (void)configure_katai_recipe({{"unknown", 1.0}}); });
+    auto duplicated = defaults;
+    duplicated.push_back(DatasetRecipeWeight{"blunder", "draft-1", 1.0});
+    assert_invalid([&] { validate_katai_recipe(duplicated); });
     assert_invalid([] { (void)configure_katai_recipe({{"blunder", std::numeric_limits<double>::quiet_NaN()}}); });
     assert_invalid([] {
         (void)configure_katai_recipe({{"blunder", 0.0}, {"punished", 0.0}, {"king_safety", 0.0}, {"collapse", 0.0}});
