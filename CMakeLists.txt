@@ -1108,13 +1108,14 @@ if(BUILD_TESTING)
   add_test(NAME reference_trainer_test COMMAND reference_trainer_test)
 endif()
 
-# { 責務: [kadoka_shogi_trainer: 学習器の共通Trainer I/F（train・evaluate・checkpoint hook・TrainingConfig）と参照実装を提供する（Issue #43）], 依存: [kadoka_rule_check] }
-add_library(kadoka_shogi_trainer tools/trainer/src/reference_trainer.cpp)
+# { 責務: [kadoka_shogi_trainer: 学習器の共通Trainer I/F（train・evaluate・checkpoint hook・TrainingConfig）と参照実装、既存の LinearSgdTrainer への接続を提供する（Issue #43）], 依存: [kadoka_rule_check] [kadoka_shogi_reference_trainer] }
+add_library(kadoka_shogi_trainer tools/trainer/src/reference_trainer.cpp tools/trainer/src/linear_sgd_adapter.cpp)
 add_dependencies(kadoka_shogi_trainer kadoka_rule_check)
 target_include_directories(kadoka_shogi_trainer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trainer/include)
+target_link_libraries(kadoka_shogi_trainer PUBLIC kadoka_shogi_reference_trainer)
 
 if(BUILD_TESTING)
-  # { 責務: [trainer_api_test: Trainer I/F・TrainingConfig・hook・参照実装の検証をCTestに登録する（Issue #43）], 依存: [kadoka_shogi_trainer] }
+  # { 責務: [trainer_api_test: Trainer I/F・TrainingConfig・hook・参照実装・LinearSgdAdapter の接続の検証をCTestに登録する（Issue #43）], 依存: [kadoka_shogi_trainer] }
   add_executable(trainer_api_test tests/trainer_api_test.cpp)
   target_link_libraries(trainer_api_test PRIVATE kadoka_shogi_trainer)
   add_test(NAME trainer_api_test COMMAND trainer_api_test)
