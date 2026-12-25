@@ -2,7 +2,7 @@
 
 - 状態: 現行
 - 目的: 作業内容に応じて、対象ソース・テスト・文書・検証方法を最小限に絞るためのルートを示します。
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 > **日本語正本**: 本ページは日本語の正本（canonical document）です。
 
@@ -48,9 +48,10 @@ CLI/USIと外部アダプタ。
 
 ## engines
 
-具体的なAI、探索、評価、学習の実装。
+具体的なAI、探索、評価、学習の実装（AI Package の境界）。
 
-- ソース: 存在する場合は `engines/`
+- ソース: `ai_package/`。`engines/` ディレクトリは未作成のため、AI 実装の配置は未確定です（配置の確定は [#203](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/203) などの Issue に従います）。
+- 境界: AI Package は Core と Runtime の公開契約だけを使います。Runtime / Core から AI Package への逆依存は持ちません（[Runtime / Core / Adapter 依存境界](RUNTIME_CORE_ADAPTER_BOUNDARY.md)）。
 - 契約: エンジンのインターフェース + `SearchLimits` / `SearchResult`
 - 検証: 固定SFENと、該当する場合は固定の制限・シード。広範囲の自己対局の前に、同一の入力で決定的な出力を比較する。
 - 性能: 同一の入力で、探索・評価のホットパスをベンチマークする。

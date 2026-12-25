@@ -1,4 +1,4 @@
-# Kadoka Shougi AI: agent entrypoint
+# Kadoka Shougi AI: エージェント入口
 
 作業の正本は依頼・Issue、仕様、実装とテストです。このファイルは入口だけを示します。
 
