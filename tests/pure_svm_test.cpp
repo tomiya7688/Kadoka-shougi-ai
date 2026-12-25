@@ -141,6 +141,11 @@ void test_linear_svr_fits_and_is_deterministic() {
     assert(report.sweeps >= 1);
     assert(first.inference_terms() == 2);
     assert(mean_squared_error(first, rows, targets) < 0.01);
+    assert(first.feature_schema == "pure_svm_board_v1");
+    assert(first.preset.kernel == preset.kernel);
+    assert(first.preset.c == preset.c);
+    assert(first.preset.epsilon == preset.epsilon);
+    assert(first.preset.seed == preset.seed);
 
     const SvmModel second = train_svr(rows, targets, preset);
     assert(first.weights == second.weights);

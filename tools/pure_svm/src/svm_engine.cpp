@@ -117,7 +117,7 @@ double successor_root_value(std::vector<Position>& path, Color root, const SvmMo
     if (terminal.status != TerminalPositionStatus::Ongoing) {
         return terminal_root_value(terminal, root, terminal_value);
     }
-    if (path.size() >= 13) {
+    if (path.size() >= 13) { // 仮の値（#479）: 千日手判定を省く下限の局面数
         const std::optional<double> repeated =
             repetition_root_value(adjudicate_repetition(path).status, root, terminal_value);
         if (repeated) {

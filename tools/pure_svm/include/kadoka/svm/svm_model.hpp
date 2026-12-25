@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace kadoka::shogi::svm {
@@ -138,7 +139,9 @@ class FeatureStandardizer {
     "weights": "線形核の重み（標準化空間）",
     "support_vectors": "RBF の support vector（標準化空間）",
     "dual_coefs": "RBF の双対係数。support_vectors と同じ順",
-    "gamma": "RBF の幅"
+    "gamma": "RBF の幅",
+    "preset": "学習に使った設定の写し。checkpoint の再現と記録に使う（#479）",
+    "feature_schema": "学習に使った特徴 schema の名前。v1 は pure_svm_board_v1（#479）"
   },
   "補足": ["学習後は値を変えない。対局中の checkpoint は固定する（#479）"]
 }
@@ -151,6 +154,8 @@ struct SvmModel {
     std::vector<std::vector<double>> support_vectors{};
     std::vector<double> dual_coefs{};
     double gamma{0.0};
+    SvmPreset preset{};
+    std::string feature_schema{};
 
     /*
     {

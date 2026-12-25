@@ -149,7 +149,7 @@ std::size_t validate_rows(const std::vector<std::vector<double>>& rows, const st
   "責務": { "fit": "学習行から列ごとの平均と尺度を求める" },
   "処理": [
     "列ごとに平均を求め、その平均からの二乗和で母標準偏差を求める",
-    "標準偏差が 1e-12 以下の列は尺度を 1 にする。定数列は標準化後に 0 になる"
+    "標準偏差が 1e-12 以下の列は尺度を 1 にする（仮の値（#479））。定数列は標準化後に 0 になる"
   ],
   "引数": { "rows": "学習行。各行の次元は同じで、空でないこと" },
   "副作用": { "状態": "mean_ と scale_ を置き換える" },
@@ -192,7 +192,7 @@ void FeatureStandardizer::fit(const std::vector<std::vector<double>>& rows) {
     std::vector<double> scale(dimension, 1.0);
     for (std::size_t k = 0; k < dimension; ++k) {
         const double deviation = std::sqrt(variance[k] / count);
-        if (deviation > 1e-12) {
+        if (deviation > 1e-12) { // 仮の値（#479）: 定数列とみなす標準偏差の閾値
             scale[k] = deviation;
         }
     }
@@ -344,6 +344,8 @@ SvmModel train_svr(const std::vector<std::vector<double>>& rows, const std::vect
 
     SvmModel model;
     model.kernel = preset.kernel;
+    model.preset = preset;
+    model.feature_schema = "pure_svm_board_v1";
     model.standardizer.fit(rows);
     model.gamma = preset.gamma;
 
