@@ -1,0 +1,74 @@
+name: Release artifacts (Linux)
+
+# Linux の配布成果物（tar.gz）を作り、SHA-256 の checksum と GitHub Artifact Attestation（OIDC による keyless、署名者は CI の workflow）を付与して、CI 内で検証する。Authenticode・Developer ID の署名は含まない（証明書待ち。#152）。GitHub Release への公開は行わない。
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Install into staging directory
+        run: cmake --install build --config Release --prefix build/stage
+
+      - name: Package archive
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          # 再現性のため、ファイル順・所有者・時刻・gzip の時刻を固定する。
+          epoch="$(git log -1 --format=%ct)"
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${epoch}" \
+            --transform 's,^stage,KadokaShougiAI-linux-x86_64,' \
+            -C build -cf - stage | gzip -n > dist/KadokaShougiAI-linux-x86_64.tar.gz
+          test -s dist/KadokaShougiAI-linux-x86_64.tar.gz
+
+      - name: Write SHA-256 checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum KadokaShougiAI-linux-x86_64.tar.gz > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - name: Attest archive and checksum manifest
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/KadokaShougiAI-linux-x86_64.tar.gz
+            dist/SHA256SUMS
+
+      - name: Verify attestations in CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh attestation verify dist/KadokaShougiAI-linux-x86_64.tar.gz --repo "$GITHUB_REPOSITORY"
+          gh attestation verify dist/SHA256SUMS --repo "$GITHUB_REPOSITORY"
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kadoka-linux-distribution
+          path: dist
+          if-no-files-found: error
+          retention-days: 30

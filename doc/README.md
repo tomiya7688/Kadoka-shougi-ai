@@ -230,6 +230,7 @@
 | [1.0.0 手動リリース確認チェックリスト](release/1.0.0-manual-checklist.md)                  | RC成果物を手動で確認する手順                    |
 | [リリース前E2E検査](release/RELEASE_E2E.md)                                        | 配布成果物を検査し release blocker を判定する    |
 | [リリース前E2E検査の実行手順](release/RELEASE_E2E_RUNBOOK.md)                           | 配布成果物の検査を実行し報告を保存する手順              |
+| [配布成果物の checksum と Artifact Attestation](release/ARTIFACT_ATTESTATION.md)   | Linux 配布物の SHA-256 と attestation の検証手順（#152） |
 | 文書                                                                          | 何が分かるか                             |
 | --------------------------------------------------------------------------- | ---------------------------------- |
 | [実装からPRマージまで](development/PR_WORKFLOW.md)                                   | 実装からPRマージまでの手順と完了条件                |
