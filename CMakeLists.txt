@@ -674,6 +674,39 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_merry_slime: 賢者メリースライムの専門AI根評価（RootEvidence/ExpertSpec）と、候補手ごとの証拠を選択・統合する純粋関数、探索予算の専門AIへの配分関数、局面診断（PositionDiagnosis）、専門AIの実行器（ExpertRunner）、着手確定（MoveSelector）を提供する（Issue #443）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_merry_slime
+  tools/merry_slime/src/evidence_fusion.cpp
+  tools/merry_slime/src/budget_plan.cpp
+  tools/merry_slime/src/position_diagnosis.cpp
+  tools/merry_slime/src/expert_runner.cpp
+  tools/merry_slime/src/move_selector.cpp
+)
+
+target_include_directories(kadoka_shogi_merry_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/merry_slime/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_merry_slime_fusion_test: 検証済み証明の優先・矛盾証明・境界の非点推定・視点の反転・タイムアウトと異尺度の除外・全失敗のfallback・決定性・不正入力を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_fusion_test tests/merry_slime_fusion_test.cpp)
+  target_link_libraries(kadoka_merry_slime_fusion_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_fusion_test COMMAND kadoka_merry_slime_fusion_test)
+
+  # { 責務: [kadoka_merry_slime_budget_test: 残り予算の予約・重みに比例した配分・ノードの切り捨て・使用量の差し引きと予約超過の拒否・不正入力（取消不可・識別子重複を含む）の拒否を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_budget_test tests/merry_slime_budget_test.cpp)
+  target_link_libraries(kadoka_merry_slime_budget_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_budget_test COMMAND kadoka_merry_slime_budget_test)
+
+  # { 責務: [kadoka_merry_slime_runner_test: 専門AIの実行器の宣言順・時間とノードの超過・例外・未登録・出力の不整合・不正な登録と、着手確定の期限切れ時の復帰を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_runner_test tests/merry_slime_runner_test.cpp)
+  target_link_libraries(kadoka_merry_slime_runner_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_runner_test COMMAND kadoka_merry_slime_runner_test)
+
+  # { 責務: [kadoka_merry_slime_diagnosis_test: 局面診断の合法手数・利用可能時間・点推定の上位差（相手視点の反転と手ごとの最深値）・証明の有無・異尺度と非有限値の除外・不正入力の拒否を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_diagnosis_test tests/merry_slime_diagnosis_test.cpp)
+  target_link_libraries(kadoka_merry_slime_diagnosis_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_diagnosis_test COMMAND kadoka_merry_slime_diagnosis_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
