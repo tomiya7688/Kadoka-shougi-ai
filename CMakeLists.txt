@@ -526,6 +526,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
+  # { 責務: [kadoka_trend_machine_test: Trend Machine の最新手・完全一致・相手別・不正観測の拒否・合法性fallback・replay・Engine を検証する], 依存: [kadoka_shogi_trend_machine] }
+  add_executable(kadoka_trend_machine_test tests/trend_machine_test.cpp)
+  target_link_libraries(kadoka_trend_machine_test PRIVATE kadoka_shogi_trend_machine)
+  add_test(NAME kadoka_trend_machine_test COMMAND kadoka_trend_machine_test)
+
   # { 責務: [kadoka_pure_simulated_annealing_test: Simulated Annealingの停止・近傍・温度0・冷却・校正・予算・最良の独立性・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_simulated_annealing] }
   add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
@@ -585,6 +590,12 @@ target_link_libraries(kadoka_population_dataset PRIVATE kadoka_shogi_population)
 # { 責務: [kadoka_population_match: 酒酔いアメーバの変種を駒価値の基準と対局させ、League 指標を出す外部コマンド], 依存: [kadoka_shogi_population] }
 add_executable(kadoka_population_match tools/population/app/match_main.cpp)
 target_link_libraries(kadoka_population_match PRIVATE kadoka_shogi_population)
+
+# { 責務: [kadoka_shogi_trend_machine: 相手の着手を append-only に観測し、完全一致局面の最新手を指す Trend Machine の DB・選択・Engine・Registry 個体を提供する（Issue #415）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_trend_machine tools/trend_machine/src/trend_machine.cpp)
+target_include_directories(kadoka_shogi_trend_machine
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trend_machine/include)
+target_link_libraries(kadoka_shogi_trend_machine PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
 
 # { 責務: [kadoka_shogi_pure_tabu_search: 根手を状態とするTabu Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search.cpp
