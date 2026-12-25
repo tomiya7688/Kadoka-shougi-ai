@@ -81,7 +81,7 @@
 
 ### 決定: DecisionLimits の規則（#208）
 
-`DecisionLimits` は、AI 手法の共通契約（#205 の `AI_TECHNIQUE_CATALOG_V1` と `contract.hpp`。本書の更新時点では main に未取り込み）の、1 手の決定に与える制限です。`time_limit`、`node_limit`、`depth_limit` を持ち、未指定は上限なしです。#205・#209 の `TechniqueRegistration` への変換が待っていた、設定 hash の正規化規則を次のとおり決めます。正規化の関数（`DecisionLimits`、`limits_config_map`、`search_config_map`、`canonical_config_json`）は `game_ai_contract.hpp` に実装済みです。SHA-256 の計算は含みません。hash は #205 の `compute_config_hash` で計算し、その接続は #205 の完了後に行います。
+`DecisionLimits` は、AI 手法の共通契約（#205 の `AI_TECHNIQUE_CATALOG_V1` と `contract.hpp`。本書の更新時点では main に未取り込み）の、1 手の決定に与える制限です。`time_limit_ms`、`node_limit`、`depth_limit` を持ち、未指定は上限なしです。#205・#209 の `TechniqueRegistration` への変換が待っていた、設定 hash の正規化規則を次のとおり決めます。正規化の関数（`DecisionLimits`、`limits_config_map`、`search_config_map`、`canonical_config_json`）は `game_ai_contract.hpp` に実装済みです。SHA-256 の計算は含みません。hash は #205 の `compute_config_hash` で計算し、その接続は #205 の完了後に行います。
 
 #### 決定（案 B）
 
