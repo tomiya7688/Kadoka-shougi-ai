@@ -42,6 +42,7 @@
         <label for="template-select">学習テンプレート</label>
         <select id="template-select" data-testid="template-select"></select>
         <p id="template-note" class="muted" data-testid="template-note"></p>
+        <p id="recommended-settings" class="muted" data-testid="recommended-settings">推奨の前処理: Parser は Kadoka Core 標準形式（BoardState JSONL と GameAux JSONL）を自動で選ぶので設定は不要です。局面の負例は、選んだプリセットの上限で等間隔に抜き出します（Issue #98）。</p>
         <details class="details">
           <summary>詳細: モデルIDを変える</summary>
           <label for="model-id-input">モデルID（省略すると自動）</label>

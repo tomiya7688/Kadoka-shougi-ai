@@ -24,6 +24,11 @@
 | 配信とAPI | `tools/ui_server/serve.py`                                                     | 静的配信と `/api/ai_create/`。子プロセスで `kadoka_ai_create` を実行 |
 | 作成処理   | `tools/ai_creation/`（ライブラリ `kadoka_shogi_ai_creation`、コマンド `kadoka_ai_create`） | 走査、プリセット、学習、checkpoint保存、Registry登録                   |
 
+## 推奨の前処理（Issue #98）
+
+- Parser は Kadoka Core 標準形式（BoardState JSONL と GameAux JSONL）を自動で選びます。利用者に Parser の設定は求めません。画面では `recommended-settings` の案内文で、この推奨を示します。
+- 局面の負例は、選んだプリセットの上限（局面ごとの負例の上限）で等間隔に抜き出します。上限を変える操作は、この画面には置きません（全高度パラメータは非対象）。
+
 ## 学習の内容
 
 - 取り込んだ各局面で、実際に指された手（GameAuxの受理された手）を目標 1、他の合法手を目標 0 として、線形の指し手評価（6特徴量）を学習します。負例は局面ごとに等間隔で上限件数まで選び、同じ入力から同じ結果になります。
