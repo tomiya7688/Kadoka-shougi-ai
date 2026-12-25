@@ -689,6 +689,20 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_seesaw_test PRIVATE kadoka_shogi_seesaw)
   add_test(NAME kadoka_seesaw_test COMMAND kadoka_seesaw_test)
 endif()
+# { 責務: [kadoka_shogi_symmetry: 将棋盤のルール上正当な対称変換（左右反転・上下反転+入替え・180度回転+入替え）の検査、局面・指し手・出力の写し、symmetry consistency error を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_symmetry tools/symmetry/src/board_symmetry.cpp)
+
+target_include_directories(kadoka_shogi_symmetry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/symmetry/include)
+
+target_link_libraries(kadoka_shogi_symmetry PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_symmetry_test: 成立する対称変換の集合・マス写し・局面変換・不正な変換と宣言の拒否・サンプル変換・ランダム局面での合法手の1対1対応と整合誤差を検証する], 依存: [kadoka_shogi_symmetry] }
+  add_executable(kadoka_symmetry_test tests/symmetry_test.cpp)
+  target_link_libraries(kadoka_symmetry_test PRIVATE kadoka_shogi_symmetry)
+  add_test(NAME kadoka_symmetry_test COMMAND kadoka_symmetry_test)
+endif()
+
 # { 責務: [kadoka_shogi_fear_lab: 恐れ（逃げ恥 #376）の Courage ablation・Pure / Reference 参照実装・Fear ベンチマークを提供する], 依存: [kadoka_shogi_specialty] [kadoka_shogi_risk_search] }
 add_library(kadoka_shogi_fear_lab tools/fear_lab/src/courage_ablation.cpp tools/fear_lab/src/pure_reference.cpp
                                   tools/fear_lab/src/fear_benchmark.cpp)
