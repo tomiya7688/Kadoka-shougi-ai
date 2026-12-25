@@ -2,7 +2,7 @@
 
 - 目的: Issue #369 のシーソー（盤面の左右対称性を追求する公式AI）の仕様と、完了条件ごとの達成状況を定めます。
 - 状態: v1 実装（一部未達あり。達成状況は後述）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -79,27 +79,46 @@
 
 ## 完了条件の達成状況（Issue #369）
 
-| No. | 完了条件                           | 状態        | 根拠                                                                                                     |
-| --- | ------------------------------ | --------- | ------------------------------------------------------------------------------------------------------ |
-| 1   | LR MirrorTransform             | 達成        | `mirror_square`・`mirror_lr`。`mirror_lr` の2回適用の一致を試験                                                    |
-| 2   | ownership-aware piece symmetry | 達成        | `piece`・`ownership` 成分。試験あり                                                                            |
-| 3   | shape symmetry                 | 達成        | `shape` 成分（成り・馬・龍を抽象化）                                                                                 |
-| 4   | control/mobility symmetry      | 達成        | `control`（利きマップ）・`mobility`（筋別可動手数）成分                                                                  |
-| 5   | composite normalization        | 達成        | 重みの正規化平均。`validate_symmetry_weights` で不正値を拒否                                                           |
-| 6   | RepairGain                     | 達成        | `repair_gain`・残存非対称度。軌跡に記録                                                                             |
-| 7   | 1-ply selector                 | 達成        | `select_seesaw_move`（depth = 1）。同点の扱いを試験                                                               |
-| 8   | multi-ply symmetry search      | 達成（深さ2まで） | depth = 2、`Expected`・`WorstCase`、割引。3手以上は仕様外                                                           |
-| 9   | anti-symmetry exploiter        | 部分        | 合成値を最も下げる1手の選択と戦術ラベルの記録は達成。one-wing 攻撃・犠牲・強制王手列の探索は未実装（後述）                                             |
-| 10  | Pure/Reference registration    | 達成        | 6件の登録表と `ParticipantRegistry` への登録。重複拒否を試験                                                             |
-| 11  | #323 overlay                   | 部分        | overlay JSON（81マス・成分・RepairGain・選んだ手）は達成。描画は #323 の League GUI が未実装のため未達                               |
-| 12  | benchmark                      | 部分        | 対称性・RepairGain・残存非対称度・中央の手・回復手数・強制性・多様性は達成。Rating と anti-exploiter の他AIとの対局成績は、League 対局の実行基盤が必要なため未実装 |
-| 13  | mirror-match experiment        | 達成        | `play_seesaw_match`。同じ入力で同じ軌跡になることを試験                                                                  |
+| No. | 完了条件                           | 状態        | 根拠                                                                                                   |
+| --- | ------------------------------ | --------- | ---------------------------------------------------------------------------------------------------- |
+| 1   | LR MirrorTransform             | 達成        | `mirror_square`・`mirror_lr`。`mirror_lr` の2回適用の一致を試験                                                  |
+| 2   | ownership-aware piece symmetry | 達成        | `piece`・`ownership` 成分。試験あり                                                                          |
+| 3   | shape symmetry                 | 達成        | `shape` 成分（成り・馬・龍を抽象化）                                                                               |
+| 4   | control/mobility symmetry      | 達成        | `control`（利きマップ）・`mobility`（筋別可動手数）成分                                                                |
+| 5   | composite normalization        | 達成        | 重みの正規化平均。`validate_symmetry_weights` で不正値を拒否                                                         |
+| 6   | RepairGain                     | 達成        | `repair_gain`・残存非対称度。軌跡に記録                                                                           |
+| 7   | 1-ply selector                 | 達成        | `select_seesaw_move`（depth = 1）。同点の扱いを試験                                                             |
+| 8   | multi-ply symmetry search      | 達成（深さ2まで） | depth = 2、`Expected`・`WorstCase`、割引。3手以上は仕様外                                                         |
+| 9   | anti-symmetry exploiter        | 部分        | 合成値を最も下げる1手の選択と戦術ラベルの記録は達成。強制王手列・犠牲の探索は未実装（依存: Core 探索 #217）（後述）                                     |
+| 10  | Pure/Reference registration    | 達成        | 6件の登録表と `ParticipantRegistry` への登録。重複拒否を試験                                                           |
+| 11  | #323 overlay                   | 部分        | overlay JSON（81マス・成分・RepairGain・選んだ手）は達成。描画は未実装（依存: League GUI #323）                                 |
+| 12  | benchmark                      | 部分        | 対称性・RepairGain・残存非対称度・中央の手・回復手数・強制性・多様性は達成。Rating と対 exploiter の成績は未実装（依存: League 対局・Rating 保存 #323） |
+| 13  | mirror-match experiment        | 達成        | `play_seesaw_match`。同じ入力で同じ軌跡になることを試験                                                                |
+| 14  | 予算・取消・seed の入出力                | 未実装       | シーソーは決定的で乱数を使わないため seed は不要。予算と取消は時間制御の仕様に依存する（依存: TIME_CONTROL_V1、Core の取消 API）                     |
+
+### 未実装（依存）の一覧
+
+- 強制王手列・犠牲の探索（依存: Core 探索 #217）。現状は1手先の合成値最小化と戦術ラベルまで。
+- overlay の描画（依存: League GUI #323）。データ契約は `build_symmetry_overlay_json` で完了。
+- Rating と対 exploiter の成績（依存: League 対局・Rating 保存 #323）。`play_seesaw_match` と `run_seesaw_benchmark` が入力の軌跡を出す。
+- 予算・取消（依存: TIME_CONTROL_V1）。`select_seesaw_move` は時間制御を受けず、合法手が無い時は `no_legal_moves` を返す。
 
 ### 部分・未達の理由
 
 - 9: 現在の exploiter は1手先の最小化です。犠牲や強制王手の列を読む探索は、探索器（#217 の Core 探索）の上に別途設計が必要です。戦術ラベルで観測できる範囲に留めています。
 - 11: overlay のデータ契約までを本 Issue の範囲とします。描画は #323 の仕様と GUI 実装に従います。
 - 12: Rating とシーソー対他AIの成績は、League の対局結果と Rating 保存（#323 系・`kadoka/league`）を前提にします。本 Issue の対局実験は、その入力を作るための軌跡を出します。
+
+## 仕様不足（#369）
+
+Issue #369 の本文から実装の既定値を決められなかった点を以下に記録します。推測では決めず、既定値は設定として持ち、実測後に定義します。
+
+- 持駒の評価: 「必要に応じて評価」とあり、持駒の左右差を合成値へ入れる重みと式が未定です。現状は piece・ownership に含めず、材料の比較（生存条件）でのみ使います。
+- 合成値の重み初期値: 成分の重みの根拠は未定です。既定値は設定化し、#428 の採用条件（同一条件の未学習評価で改善）で実測してから定めます。
+- 修復率・対称性の採用閾値: 「閾値は実測後に定義する」とあり、数値が未確定です。
+- 予算・取消: 時間制御の仕様（TIME_CONTROL_V1）と Core の取消 API が未確定のため未実装です（依存先を上の一覧に記録）。
+- 強制王手列の探索範囲: Core 探索（#217）の仕様が未確定のため、深さ・枝刈りの基準は未定です。
+- 「内部型・設定は提案」: 型と設定の名前は本文書の実装に従い、正式な契約は未確定です。
 
 ## 検証
 

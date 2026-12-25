@@ -13,7 +13,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -331,6 +333,58 @@ void test_one_ply_selector() {
     require(near(chosen_total, best), "the selected move must maximize the composite symmetry");
     require(near(first.repair_gain, chosen_total - measure_symmetry(position, config.weights).total),
             "choice repair gain must match the composite difference");
+}
+
+/*
+{
+  "責務": {
+    "test_tie_break_order": "合成値が最大の手が複数あるとき、生成順で先の手を選ぶことを検証する"
+  },
+  "処理": [
+    "1: 合法手ごとの合成値を生成順に求め、最大値と一致する最初の手を期待値とする",
+    "2: select_seesaw_move が期待値と同じ手を返すことを検査する"
+  ],
+  "引数": [
+    "なし"
+  ],
+  "戻り値": [
+    "なし"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "検査失敗で std::runtime_error"
+  ]
+}
+*/
+void test_tie_break_order() {
+    using kadoka::specialty::seesaw::measure_symmetry;
+    using kadoka::specialty::seesaw::select_seesaw_move;
+
+    const Position position = after_usi(Position::startpos(), "7g7f");
+    SeesawPolicyConfig config;
+    config.preset = SeesawPreset::PureSymmetry;
+
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
+    double best = -std::numeric_limits<double>::infinity();
+    std::vector<double> totals;
+    totals.reserve(legal.size());
+    for (const Move& move : legal) {
+        totals.push_back(measure_symmetry(position.after_move(move), config.weights).total);
+        best = std::max(best, totals.back());
+    }
+    /* 生成順で最初に最大値を取る手が期待値（同点は先の手） */
+    std::size_t expected = 0;
+    while (expected < totals.size() && totals[expected] != best)
+        ++expected;
+    require(expected < legal.size(), "a best move must exist among legal moves");
+
+    const SeesawChoice choice = select_seesaw_move(position, config);
+    require(choice.move.has_value(), "a legal move must be chosen");
+    require(choice.move->from == legal[expected].from && choice.move->to == legal[expected].to &&
+                choice.move->is_drop() == legal[expected].is_drop(),
+            "ties must resolve to the earliest move in generation order");
 }
 
 /*
@@ -712,6 +766,8 @@ int main() {
         test_weights_and_repair();
         current = "one_ply";
         test_one_ply_selector();
+        current = "tie_break";
+        test_tie_break_order();
         current = "piece_ref";
         test_piece_only_reference();
         current = "presets";
