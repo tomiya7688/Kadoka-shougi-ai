@@ -526,6 +526,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
+  # { 責務: [kadoka_akizawa_aina_test: 箱の状態・逃走の数え方・合法fallback・予算切れ・決定性・終局・登録を検証する], 依存: [kadoka_shogi_akizawa_aina] }
+  add_executable(kadoka_akizawa_aina_test tests/akizawa_aina_test.cpp)
+  target_link_libraries(kadoka_akizawa_aina_test PRIVATE kadoka_shogi_akizawa_aina)
+  add_test(NAME kadoka_akizawa_aina_test COMMAND kadoka_akizawa_aina_test)
+
   # { 責務: [kadoka_pure_simulated_annealing_test: Simulated Annealingの停止・近傍・温度0・冷却・校正・予算・最良の独立性・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_simulated_annealing] }
   add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
@@ -596,6 +601,13 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 # { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
+
+# { 責務: [kadoka_shogi_akizawa_aina: 箱入り娘の箱状態・逃走自由度・攻撃資源の特徴量と、隣の席の秋沢愛菜の根手探索とRegistry個体を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_akizawa_aina tools/akizawa_aina/src/box_features.cpp
+                                      tools/akizawa_aina/src/akizawa_engine.cpp)
+target_include_directories(kadoka_shogi_akizawa_aina
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/akizawa_aina/include)
+target_link_libraries(kadoka_shogi_akizawa_aina PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
 
 # { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp
