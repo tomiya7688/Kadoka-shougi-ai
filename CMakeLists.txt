@@ -1256,6 +1256,21 @@ if(BUILD_TESTING)
   add_test(NAME mei_core_test COMMAND mei_core_test)
 endif()
 
+# { 責務: [kadoka_shogi_mahiru_houkisei: 真昼のほうき星の結果分布（勝ち・引き分け・負けの離散分布と平均・勝率・分散・CVaR・分位点）、局面文脈に応じたリスク方針と強制結果を優先する着手選択、校正指標（Brier・ECE・分位点カバレッジ）、リーグ結果から方針を選ぶ手動更新の入口を純粋関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(
+  kadoka_shogi_mahiru_houkisei tools/mahiru_houkisei/src/distribution.cpp tools/mahiru_houkisei/src/risk_policy.cpp
+                               tools/mahiru_houkisei/src/calibration.cpp)
+
+target_include_directories(kadoka_shogi_mahiru_houkisei
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mahiru_houkisei/include)
+
+if(BUILD_TESTING)
+  # { 責務: [mahiru_houkisei_test: 同平均の分布の区別、優勢・互角・劣勢・終盤の方針、強制結果の優先、同点と trace、不正入力の拒否、リーグ結果からの方針選択、校正指標と分位点カバレッジを検査する], 依存: [kadoka_shogi_mahiru_houkisei] }
+  add_executable(mahiru_houkisei_test tests/mahiru_houkisei_test.cpp)
+  target_link_libraries(mahiru_houkisei_test PRIVATE kadoka_shogi_mahiru_houkisei)
+  add_test(NAME mahiru_houkisei_test COMMAND mahiru_houkisei_test)
+endif()
+
 # { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
 add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp
                                          tools/dynamic_machine/src/dynamic_machine.cpp)
