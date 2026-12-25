@@ -335,6 +335,18 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_shogi_position_archive: 珍しい・不一致・弱点の局面を登録し、優先度順にbranch rollout起点を選ぶ], 依存: [] }
+add_library(kadoka_shogi_position_archive tools/position_archive/src/position_archive.cpp)
+
+target_include_directories(kadoka_shogi_position_archive
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/position_archive/include)
+
+# { 責務: [kadoka_shogi_archive_relabel_bridge: archiveの保存局面を再評価の入力RelabelSourceへ変換する], 依存: [kadoka_shogi_position_archive] [kadoka_shogi_relabeler] }
+add_library(kadoka_shogi_archive_relabel_bridge tools/position_archive/src/relabel_bridge.cpp)
+
+target_link_libraries(kadoka_shogi_archive_relabel_bridge PUBLIC kadoka_shogi_position_archive
+                                                          kadoka_shogi_relabeler)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -403,6 +415,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
   target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
   add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+
+  # { 責務: [kadoka_position_archive_test: 登録条件・統合・優先度・rollout起点選択を検証する], 依存: [kadoka_shogi_position_archive] }
+  add_executable(kadoka_position_archive_test tests/kadoka_position_archive_test.cpp)
+  target_link_libraries(kadoka_position_archive_test PRIVATE kadoka_shogi_position_archive)
+  add_test(NAME kadoka_position_archive_test COMMAND kadoka_position_archive_test)
+
+  # { 責務: [kadoka_archive_relabel_bridge_test: archiveからRelabelSourceへの変換と優先度順の選択を検証する], 依存: [kadoka_shogi_archive_relabel_bridge] }
+  add_executable(kadoka_archive_relabel_bridge_test tests/kadoka_archive_relabel_bridge_test.cpp)
+  target_link_libraries(kadoka_archive_relabel_bridge_test PRIVATE kadoka_shogi_archive_relabel_bridge)
+  add_test(NAME kadoka_archive_relabel_bridge_test COMMAND kadoka_archive_relabel_bridge_test)
 endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
