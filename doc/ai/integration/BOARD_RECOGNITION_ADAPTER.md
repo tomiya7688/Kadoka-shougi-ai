@@ -1,4 +1,4 @@
-# Board Recognition Adapter
+# 盤面認識アダプタ（Board Recognition Adapter）
 
 - 状態: v1 仕様
 - 最終確認日: 2026-12-05
@@ -109,7 +109,7 @@ pipelineはrecognition前に:
 
 を検証する。
 
-## capture failure
+## キャプチャ失敗（capture failure）
 
 ```cpp
 enum class ObservationCaptureFailure {
@@ -157,7 +157,7 @@ public:
 
 このrepositoryの共通I/Fは特定認識手法を要求しない。
 
-## recognition result
+## 認識結果（recognition result）
 
 成功時:
 
@@ -194,7 +194,7 @@ pipelineはSFEN内部の手番と一致することを検証する。
 visible clockはPlayer APIと同じ `PlayerClock` を使用する。
 認識できない時間fieldは `nullopt` として表現できる。
 
-## recognition failure
+## 認識失敗（recognition failure）
 
 ```cpp
 enum class BoardRecognitionFailure {
@@ -211,7 +211,7 @@ enum class BoardRecognitionFailure {
 「画像取得できなかった」と「画像は取得できたが盤面を認識できなかった」を
 別statusとして扱う。
 
-## confidence
+## 信頼度（confidence）
 
 ```cpp
 struct RecognitionConfidence {
@@ -231,7 +231,7 @@ confidenceは共通の数値範囲を持つが、異なるrecognizer間で同じ
 同じ統計的意味を持つことまでは保証しない。
 各認識モデルは必要に応じてcalibration方法を別途metadataで定義する。
 
-## acceptance policy
+## 受理方針（acceptance policy）
 
 ```cpp
 struct RecognitionAcceptancePolicy {
@@ -306,7 +306,7 @@ pipeline resultはgeneric statusに加えて:
 
 など別々の回復処理を行える。
 
-## normalized state validation
+## 正規化した状態の検証（normalized state validation）
 
 `validate_observed_game_state()` はAPI経路と画面認識経路で共有する。
 
