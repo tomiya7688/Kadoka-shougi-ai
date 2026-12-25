@@ -153,6 +153,16 @@ target_include_directories(kadoka_shogi_pure_flat_monte_carlo
 
 target_link_libraries(kadoka_shogi_pure_flat_monte_carlo PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
 
+# { 責務: [kadoka_shogi_egoguitar: エゴギターマシーンの Gumbel 根選抜と Sequential Halving を提供する（Issue #312）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_egoguitar tools/egoguitar/src/gumbel_root.cpp tools/egoguitar/src/tuning.cpp)
+set_target_properties(kadoka_shogi_egoguitar PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_egoguitar kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_egoguitar PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/egoguitar/include)
+
+target_link_libraries(kadoka_shogi_egoguitar PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo_league: Flat Monte Carlo 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #475）], 依存: [kadoka_shogi_pure_flat_monte_carlo] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
 add_library(kadoka_shogi_pure_flat_monte_carlo_league tools/pure_flat_monte_carlo/src/flat_monte_carlo_league.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1022,6 +1032,24 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+  add_executable(egoguitar_gumbel_test tests/egoguitar_gumbel_test.cpp)
+  target_link_libraries(egoguitar_gumbel_test PRIVATE kadoka_shogi_egoguitar)
+  add_test(NAME egoguitar_gumbel_test COMMAND egoguitar_gumbel_test)
+  if(MSVC)
+    target_compile_options(egoguitar_gumbel_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(egoguitar_gumbel_test PRIVATE -UNDEBUG)
+  endif()
+
+  add_executable(egoguitar_tuning_test tests/egoguitar_tuning_test.cpp)
+  target_link_libraries(egoguitar_tuning_test PRIVATE kadoka_shogi_egoguitar)
+  add_test(NAME egoguitar_tuning_test COMMAND egoguitar_tuning_test)
+  if(MSVC)
+    target_compile_options(egoguitar_tuning_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(egoguitar_tuning_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
