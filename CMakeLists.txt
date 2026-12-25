@@ -125,6 +125,17 @@ target_include_directories(kadoka_shogi_pure_best_first
 
 target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
                                                           kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_kirari_policy: 川のおばけ きらりちゃんの軽量 Policy（局面と直近遷移の入力、未学習の 1 隠れ層、合法手からの選択、Registry 登録）を提供する（Issue #469）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_kirari_policy tools/kirari_policy/src/kirari_policy.cpp
+                                       tools/kirari_policy/src/kirari_participant.cpp
+                                       tools/kirari_policy/src/flow_features.cpp)
+set_target_properties(kadoka_shogi_kirari_policy PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+add_dependencies(kadoka_shogi_kirari_policy kadoka_rule_check)
+target_include_directories(kadoka_shogi_kirari_policy
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kirari_policy/include)
+target_link_libraries(kadoka_shogi_kirari_policy PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
+
 add_library(kadoka_shogi_pure_thompson tools/pure_thompson/src/thompson_sampling.cpp
                                        tools/pure_thompson/src/thompson_engine.cpp)
 set_target_properties(kadoka_shogi_pure_thompson PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1015,6 +1026,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_pure_best_first_match_test tests/pure_best_first_match_test.cpp)
   target_link_libraries(kadoka_pure_best_first_match_test PRIVATE kadoka_shogi_pure_best_first kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_pure_best_first_match_test COMMAND kadoka_pure_best_first_match_test)
+  # { 責務: [kadoka_kirari_policy_test: 軽量 Policy の入力幅・履歴の欠損と窓・先後反転・同点・合法性・中断・終局・Registry 登録・固定対局 1 局を検証する], 依存: [kadoka_shogi_kirari_policy] [kadoka_shogi_runtime] }
+  add_executable(kadoka_kirari_policy_test tests/kirari_policy_test.cpp)
+  target_link_libraries(kadoka_kirari_policy_test PRIVATE kadoka_shogi_kirari_policy kadoka_shogi_runtime)
+  add_test(NAME kadoka_kirari_policy_test COMMAND kadoka_kirari_policy_test)
+
+  # { 責務: [kadoka_kirari_flow_test: 川のおばけ きらりちゃんの戦局の流れ特徴量（利きの増減・履歴の欠損・窓・正規化）を検証する（Issue #469, #498）], 依存: [kadoka_shogi_kirari_policy] }
+  add_executable(kadoka_kirari_flow_test tests/kirari_flow_test.cpp)
+  target_link_libraries(kadoka_kirari_flow_test PRIVATE kadoka_shogi_kirari_policy)
+  add_test(NAME kadoka_kirari_flow_test COMMAND kadoka_kirari_flow_test)
+
   add_executable(pure_thompson_test tests/pure_thompson_test.cpp)
   target_link_libraries(pure_thompson_test PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_pure_thompson_league)
   add_test(NAME pure_thompson_test COMMAND pure_thompson_test)
