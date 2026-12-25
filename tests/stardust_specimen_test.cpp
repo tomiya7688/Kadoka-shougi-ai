@@ -6,10 +6,12 @@
 #include "kadoka/stardust/stardust_engine.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -443,6 +445,39 @@ void test_archive_json_round_trip() {
            "a cells array with the wrong length must be rejected");
 }
 
+/*
+{
+  "責務": "test_cancel_flag: 取消しフラグが立つと探索が打ち切られ、立っていなければ完了することを検証する（#556）",
+  "処理": [
+    "1: フラグが false の時は探索が完了し、stop=completed になることを確かめる",
+    "2: フラグを true にすると、ノードを使わずに打ち切り、stop=cancelled と合法手を返すことを確かめる"
+  ],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "検証が失敗した時" }
+}
+*/
+void test_cancel_flag() {
+    const Position start = Position::startpos();
+    const auto legal = kadoka::shogi::generate_legal_moves(start);
+    StardustOptions options;
+    options.cancel_flag = std::make_shared<std::atomic<bool>>(false);
+    StardustSpecimenEngine engine{SpecimenArchive{}, options};
+
+    const SearchResult running = engine.search(start, SearchLimits{});
+    expect(running.info.find("stop=completed") != std::string::npos,
+           "a cleared cancel flag must let the search complete");
+
+    options.cancel_flag->store(true);
+    StardustSpecimenEngine cancelled_engine{SpecimenArchive{}, options};
+    const SearchResult cancelled = cancelled_engine.search(start, SearchLimits{});
+    expect(cancelled.info.find("stop=cancelled") != std::string::npos,
+           "a set cancel flag must stop the search with stop=cancelled");
+    expect(is_legal_move(legal, cancelled.best_move), "a cancelled search must still return a legal move");
+    expect(cancelled.nodes == 0u, "a cancel set before the search must stop before the first node");
+}
+
 } // namespace
 
 int main() {
@@ -453,6 +488,7 @@ int main() {
         test_archive_replacement_and_fallback();
         test_engine_adapter();
         test_invalid_limits_and_time_budget();
+        test_cancel_flag();
         test_options_and_registry();
         test_archive_json_round_trip();
     } catch (const std::exception& error) {

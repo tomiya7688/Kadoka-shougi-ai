@@ -12,7 +12,9 @@
 #include "kadoka/engine.hpp"
 #include "kadoka/stardust/specimen_archive.hpp"
 
+#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -28,7 +30,8 @@ inline constexpr const char* kStardustSpecimenId = "stardust_specimen";
   "フィールド": {
     "minimax_depth": "根手の評価に使う固定深さ（1以上）。search の depth_limit があればそれを使う",
     "default_node_limit": "search の node_limit が無い時のノード数の上限（1以上、暫定値 #556）",
-    "opponent": "対局相手の識別子。空なら相手を区別せず全体の品質で選ぶ"
+    "opponent": "対局相手の識別子。空なら相手を区別せず全体の品質で選ぶ",
+    "cancel_flag": "外から取消しを求めるフラグ（null なら取消しを使わない）。true にすると探索は打ち切られ、info の stop が cancelled になる（#556）"
   }
 }
 */
@@ -36,6 +39,8 @@ struct StardustOptions {
     int minimax_depth = 2;
     std::int64_t default_node_limit = 20000; /* 暫定値 #556 */
     std::string opponent{};
+    // 取消しフラグ。探索の外のスレッドから store(true) して止める（#556）
+    std::shared_ptr<std::atomic<bool>> cancel_flag{};
 };
 
 /*

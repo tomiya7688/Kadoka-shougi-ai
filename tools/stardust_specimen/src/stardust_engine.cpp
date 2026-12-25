@@ -3,6 +3,7 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -23,7 +24,9 @@ namespace {
     "node_limit": "ノード数の上限",
     "nodes": "使ったノード数",
     "deadline": "時間上限の時刻（空なら時間制限なし）",
-    "exhausted": "上限に達したか"
+    "exhausted": "上限に達したか（取消しを含む）",
+    "cancel": "外からの取消しフラグ（null なら取消しを使わない）（#556）",
+    "cancelled": "取消しにより打ち切ったか（#556）"
   }
 }
 */
@@ -32,6 +35,8 @@ struct SearchBudget {
     std::uint64_t nodes = 0;
     std::optional<std::chrono::steady_clock::time_point> deadline{};
     bool exhausted = false;
+    const std::atomic<bool>* cancel = nullptr; // 取消しフラグ（#556）
+    bool cancelled = false;                    // 取消しで打ち切ったか（#556）
 };
 
 /*
@@ -84,7 +89,8 @@ class StrategyEvaluator final : public alpha_beta::Evaluator {
   "責務": "negamax: 固定深さのminimaxで局面の手番側の評価を求める（αβ剪定なし）",
   "処理": [
     "1: 上限に達していれば打ち切る",
-    "2: ノードを数え、時間上限を毎ノード確かめる（時間 0 なら最初のノードで打ち切る）",
+    "2: 取消しフラグが立っていれば打ち切る（#556）",
+    "3: ノードを数え、時間上限を毎ノード確かめる（時間 0 なら最初のノードで打ち切る）",
     "3: 合法手が無ければ詰み点を返す",
     "4: 深さ0なら評価関数の値を返す",
     "5: 子の値の最大を返す"
@@ -101,6 +107,12 @@ int negamax(const shogi::Position& position, int depth, int ply, const alpha_bet
         return 0;
     }
     if (budget.nodes >= budget.node_limit) {
+        budget.exhausted = true;
+        return 0;
+    }
+    // 取消しフラグが立っていれば、予算切れと同じく打ち切る（#556）
+    if (budget.cancel && budget.cancel->load()) {
+        budget.cancelled = true;
         budget.exhausted = true;
         return 0;
     }
@@ -243,6 +255,7 @@ shogi::SearchResult StardustSpecimenEngine::search(const shogi::Position& positi
     const int depth = has_depth ? static_cast<int>(*limits.depth_limit) : options_.minimax_depth;
 
     SearchBudget budget;
+    budget.cancel = options_.cancel_flag.get();
     budget.node_limit = has_node ? *limits.node_limit : static_cast<std::uint64_t>(options_.default_node_limit);
     if (limits.time_limit) {
         budget.deadline = std::chrono::steady_clock::now() + *limits.time_limit;
@@ -268,12 +281,15 @@ shogi::SearchResult StardustSpecimenEngine::search(const shogi::Position& positi
     if (best_index) {
         out.best_move = root_moves[*best_index];
         out.score_cp = best_score;
-        out.info = make_info(choice, choice.difficulty, budget.exhausted ? "budget_exhausted" : "completed");
+        // 取消しは予算切れと区別して書く（#556）
+        const char* stop = budget.cancelled ? "cancelled" : (budget.exhausted ? "budget_exhausted" : "completed");
+        out.info = make_info(choice, choice.difficulty, stop);
     } else {
         // 評価が1つも終わらなかった時は、合法手の先頭を返す（合法fallback）
         out.best_move = root_moves.front();
         out.score_cp = 0;
-        out.info = make_info(choice, choice.difficulty, "fallback");
+        // 取消しで1つも終わらなかった時は cancelled、そうでなければ fallback と書く（#556）
+        out.info = make_info(choice, choice.difficulty, budget.cancelled ? "cancelled" : "fallback");
     }
     return out;
 }
