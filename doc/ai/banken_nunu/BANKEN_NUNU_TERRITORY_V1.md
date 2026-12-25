@@ -2,7 +2,7 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（一部は仮の値で、実測後に定義します）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-25
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
@@ -140,7 +140,7 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 
 - 定跡の行は `局面の識別子 TAB SFEN TAB USI TAB 信頼度 TAB 重み` です。USI は SFEN の局面で合法手か確かめ、違えば失敗します。
 - 失敗は標準エラーと終了コード 1 です。項目数の誤り・範囲外の値・不明な用途は失敗にします。
-- 登録の対応は次のとおりです。Recipe の `source_type` は外部データを含めば `external`、無ければ `self_play`（リーグは自己生成として扱う）。`dataset_id` は設定 hash の先頭 16 桁（表示用の長さ。仮の値: #202）。生成元・対戦相手は空です。Package の `model_id` は機械 ID、`source_kind` は `user_trained`、`artifact_sha256` はパッケージ JSON のハッシュです。
+- 登録の対応は次のとおりです。Recipe の `source_type` は外部データを含めば `external`、無ければ `self_play`（リーグは自己生成として扱う）。`dataset_id` は設定 hash の先頭 16 桁（表示長は #511 で確定。理由は「決定事項と退けた案」）。生成元・対戦相手は空です。Package の `model_id` は機械 ID、`source_kind` は `user_trained`、`artifact_sha256` はパッケージ JSON のハッシュです。
 
 ## 状態名と用語の決定（#202 の矛盾）
 
@@ -156,7 +156,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 1   | OpeningTerritory / TerritoryTracker の I/F     | `banken_nunu_territory.py`                                                                                                                                                                                                                   |
 | 2   | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み |
 | 3   | anchor-start / deviation self-play 生成計画       | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは runner に無く未接続）                                      |
-| 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                   |
+| 4   | Territory Dataset Recipe / provenance         | 依存しない部分: `territory_dataset.py`（provenance の検査・採用判定・逸脱 bucket・Recipe の定義。#511）。本体の残り: `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`、同一棋譜の上限・マニフェスト（この main に未取り込み。#202） |
 | 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                               |
 | 7   | Full Engine / fallback 統合                     | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録）                                                                                                                                                                                              |
@@ -169,6 +169,44 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
+
+## 分割 4 の残件（#511）
+
+- 承認の記録: 実装済みです（#511。下の「外部データの承認の記録」）。
+- 責務: 共有 Dataset Pool（#197）を使う時も番犬の Recipe を独立させる手順を定め、外部データの承認を誰がどう記録するかを決めます（#511。下の「共有 Dataset Pool を使う時の手順」と「決定事項と退けた案」で決定済み）。
+- 依存先: 分割 4 の本体（#202 の分割 4 のブランチにある `territory_dataset.py` の登録用の辞書 `recipe_dataset_values`、`registry_bridge.py` の `register_recipe`、同一棋譜の上限、マニフェスト）は、この main には未取り込みです。そのため、登録への接続は本体の取り込み後に行います（未実装。#202 の分割 4）。承認の部品は本体に依存しません（#511）。
+- Pool 側の承認検査: 共有 Dataset Pool（#197）の検査は #197 の実装に依存するため、この main では実装できません（未実装。#197）。
+
+### Territory Dataset の Recipe と provenance（依存しない部分を実装済み）
+
+- 部品: `tools/banken_nunu/territory_dataset.py`（試験: `tests/banken_nunu/territory_dataset_test.py`）。#202 の分割 4 の本体と同じ名前ですが、この部品は依存しない部分だけを持ちます。取り込み時は同じファイルとして統合します（#202）。
+- 含むもの: `PROVENANCE_KEYS` の検査（`parse_provenance`）、保存用の辞書（`provenance_to_dict`）、採用判定（`is_admissible_for_specialist`。外部データは `ExternalApproval` があった時だけ採用）、逸脱の分類（`classify_deviation`）、設定 hash（`config_hash`）、Recipe の定義（`TerritoryRecipe`。構成の不整合を `__post_init__` で拒否）、`build_recipe`。
+- Recipe の `dataset_id` は生成設定 hash の先頭 16 桁です（`DATASET_ID_LENGTH`。#511 で決定。理由は「決定事項と退けた案」）。
+- 含まないもの（依存先の未取り込み。#202 の分割 4）: 登録用の 13 項目の辞書、`registry_bridge.py` による `dataset-add`、同一棋譜の上限、マニフェスト。
+- 逸脱の分類の定義は暫定です（#202）。閾値や割合は持ちません。
+
+### 外部データの承認の記録（実装済み）
+
+- 部品: `tools/banken_nunu/external_approval.py`（試験: `tests/banken_nunu/external_approval_test.py`）。
+- 記録する値: `ExternalApproval(approver_id, approved_at)`。`approver_id` は承認者の不透明な ID（空白と @ を含まない。氏名やメールアドレスは使わない）、`approved_at` はタイムゾーン付きの ISO 8601 の日時です。
+- 既定: 承認は無い状態です。外部データを含む Recipe は `require_external_approval` で拒否します。承認を自動で作る経路は作りません。承認は人が行い、呼び出し側が `ExternalApproval` を渡します。
+- 保存: `write_external_approval_record` が `<保存先>/<dataset_id>.approval.json` に dataset_id・承認者の ID・承認日時を書きます。同じ内容は再書込みせず、違う内容への上書きは失敗します。
+- 登録の項目（C++ の DatasetMetadata の 13 項目）は変えません。承認の記録は登録の行に入れず、別ファイルで残します。
+
+### 共有 Dataset Pool を使う時の手順（Recipe を独立させる）
+
+1. 番犬の Recipe は、縄張りの provenance だけから作ります。他の Recipe の record を混ぜません。
+2. 番犬の Dataset を `dataset-add` で登録します。dataset_id は番犬の生成設定 hash の先頭 16 桁です（16 桁に確定。#511）。同じ内容は `exists`、同じ ID で内容が違えば失敗します。
+3. Pool（#197）は番犬の Dataset を参照するだけです。Pool 側へ入れる時は dataset_id と digest で指定し、番犬の Recipe の records は書き換えません。
+4. Pool から外部の出所を参照する時は、承認の記録（`<dataset_id>.approval.json`）が無ければ使いません。Pool 側の検査は #197 で実装します（未実装）。
+
+### 決定事項と退けた案
+
+- 承認の保存先: 別ファイル（JSON）を採ります。退けた案は DatasetMetadata に承認の項目を足すことです。C++ の登録形式と `dataset-add` の 13 項目を変えることになり、既存の Registry の試験に影響するためです。
+- 承認者の表記: 不透明な ID を採ります。退けた案は氏名やメールアドレスです（個人情報を記録しないため）。
+- 既定の承認: 手動の承認だけにします。退けた案は外部データを自動で承認することです。ライセンスが確認できない外部データを黙って使うことになるためです。
+- Pool との関係: 番犬の Recipe は独立させ、参照だけにします。退けた案は Pool の共有 Recipe へ番犬の record を混ぜることです。縄張りの検査と provenance が崩れるためです。
+- dataset_id の表示長: 先頭 16 桁（64 bit）に確定します（#511）。理由は次の 3 つです。(a) 同じ Registry 内で 16 桁の衝突は実用上起きにくい。(b) 万一衝突しても `dataset-add` は同じ ID で内容が違えば失敗するため、既存の Dataset を黙って上書きしない（#511）。(c) 完全な生成設定 hash は provenance の `config_hash`（64 桁）に残るため、表示を短くしても識別は失われない（#511）。退けた案は全 64 桁（ID と表示が長すぎる）と 8 桁（衝突が増える）です。この決定は Recipe 本体（#202 の分割 4）を取り込んだ時に、同じ長さで実装します（#202）。
 
 ## 未確定の点
 

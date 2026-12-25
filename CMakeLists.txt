@@ -769,6 +769,14 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_territory_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
 
+  # 番犬ヌーヌーの外部データ承認の記録の検査（#511）
+  add_test(NAME banken_nunu_external_approval_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/external_approval_test.py)
+
+  # 番犬ヌーヌーの Territory Dataset の Recipe と provenance の検査（#511）
+  add_test(NAME banken_nunu_territory_dataset_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/territory_dataset_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)
