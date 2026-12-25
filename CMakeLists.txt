@@ -628,6 +628,10 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
 endif()
 
+# { 責務: [kadoka_banken_nunu_bridge: 定跡TSVから候補手の供給源を作り、標準入力の問い合わせに答える外部コマンド（#509）], 依存: [kadoka_shogi_core] [kadoka_shogi_opening_provider] }
+add_executable(kadoka_banken_nunu_bridge tools/banken_nunu/bridge/bridge.cpp)
+target_link_libraries(kadoka_banken_nunu_bridge PRIVATE kadoka_shogi_core kadoka_shogi_opening_provider)
+
 # { 責務: [kadoka_shogi_score_fusion: ML評価と手書き評価を候補手スコアへ統合する交換可能なFusionを提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_score_fusion tools/score_fusion/src/score_fusion.cpp)
 
@@ -768,6 +772,11 @@ if(BUILD_TESTING)
   # 番犬ヌーヌーの Opening Territory / TerritoryTracker の検査（#508）
   add_test(NAME banken_nunu_territory_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
+
+  # 番犬ヌーヌーの定跡 bridge（opening）の検査（#509）
+  add_test(NAME banken_nunu_bridge_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_bridge_test.py
+                   $<TARGET_FILE:kadoka_banken_nunu_bridge>)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
