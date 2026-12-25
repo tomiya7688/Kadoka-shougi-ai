@@ -773,6 +773,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_model_version_policy_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/model_version_policy_test.py)
 
+  # 番犬ヌーヌーの Package（package.py）の I/F・検査・保存と版の判定への接続の検査（#515）
+  add_test(NAME banken_nunu_package_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/package_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)
