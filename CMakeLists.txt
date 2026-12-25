@@ -354,6 +354,25 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_latent_jepa: JEPA型潜在表現予測の線形版（エンコーダ・予測器・EMA教師・分散共分散正則化）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_latent_jepa tools/latent_jepa/src/jepa_core.cpp)
+
+target_include_directories(kadoka_shogi_latent_jepa PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
+
+# { 責務: [kadoka_shogi_latent_jepa_provenance: JEPA型予測器の独立学習 recipe を正規化し、設定 hash と seed の記録を作る], 依存: [kadoka_shogi_latent_jepa, kadoka_shogi_dataset_transformer（sha256_hex）] }
+add_library(kadoka_shogi_latent_jepa_provenance tools/latent_jepa/src/jepa_provenance.cpp)
+target_link_libraries(kadoka_shogi_latent_jepa_provenance PUBLIC kadoka_shogi_latent_jepa kadoka_shogi_dataset_transformer)
+target_include_directories(kadoka_shogi_latent_jepa_provenance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
+
+# { 責務: [kadoka_shogi_latent_jepa_root_choice: JEPA型予測の探索で使う根手の選択（平均最大・合法fallback）と停止判定（ノード数・時間・取消）を純粋関数で提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_latent_jepa_root_choice tools/latent_jepa/src/jepa_root_choice.cpp)
+target_include_directories(kadoka_shogi_latent_jepa_root_choice PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
+
+# { 責務: [kadoka_shogi_latent_jepa_features: Core の局面と合法手から、JEPA型予測器の観測と行動の特徴ベクトルを作る], 依存: [kadoka_shogi_core（局面・合法手生成）] }
+add_library(kadoka_shogi_latent_jepa_features tools/latent_jepa/src/jepa_features.cpp)
+target_link_libraries(kadoka_shogi_latent_jepa_features PUBLIC kadoka_shogi_core)
+target_include_directories(kadoka_shogi_latent_jepa_features PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -462,6 +481,26 @@ if(BUILD_TESTING)
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
+
+  # { 責務: [latent_jepa_test: 潜在予測器の構成検査・勾配検査・EMA追従・崩壊ablation・決定性を検証する], 依存: [kadoka_shogi_latent_jepa] }
+  add_executable(latent_jepa_test tests/latent_jepa_test.cpp)
+  target_link_libraries(latent_jepa_test PRIVATE kadoka_shogi_latent_jepa)
+  add_test(NAME latent_jepa_test COMMAND latent_jepa_test)
+
+  # { 責務: [latent_jepa_provenance_test: recipe の正規化・設定 hash・seed の記録・照合と不正 recipe の拒否を検証する], 依存: [kadoka_shogi_latent_jepa_provenance] }
+  add_executable(latent_jepa_provenance_test tests/latent_jepa_provenance_test.cpp)
+  target_link_libraries(latent_jepa_provenance_test PRIVATE kadoka_shogi_latent_jepa_provenance)
+  add_test(NAME latent_jepa_provenance_test COMMAND latent_jepa_provenance_test)
+
+  # { 責務: [latent_jepa_root_choice_test: 根手の選択（平均最大・同点・合法fallback・不正入力）と探索の停止判定（取消・ノード数・時間）を検証する], 依存: [kadoka_shogi_latent_jepa_root_choice] }
+  add_executable(latent_jepa_root_choice_test tests/latent_jepa_root_choice_test.cpp)
+  target_link_libraries(latent_jepa_root_choice_test PRIVATE kadoka_shogi_latent_jepa_root_choice)
+  add_test(NAME latent_jepa_root_choice_test COMMAND latent_jepa_root_choice_test)
+
+  # { 責務: [latent_jepa_features_test: 観測と行動の特徴ベクトルの次元・位置・持ち駒・打ち駒・成り・不正な手の拒否を検証する], 依存: [kadoka_shogi_latent_jepa_features] }
+  add_executable(latent_jepa_features_test tests/latent_jepa_features_test.cpp)
+  target_link_libraries(latent_jepa_features_test PRIVATE kadoka_shogi_latent_jepa_features)
+  add_test(NAME latent_jepa_features_test COMMAND latent_jepa_features_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
