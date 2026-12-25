@@ -32,6 +32,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_parallel_slots.py\"; rc=$?; if [ $rc -eq 49 ] || [ $rc -eq 127 ]; then python \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_parallel_slots.py\"; rc=$?; fi; exit $rc",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }
