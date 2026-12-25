@@ -251,6 +251,47 @@ class KataiProfileTest(unittest.TestCase):
         failed = [c["name"] for c in result["checks"] if not c["passed"]]
         self.assertIn("safety:catastrophic_false_negative_rate", failed)
 
+    # {
+    #   "責務": "league の rating store 文書から最新 Rating を取り出す振る舞いを確かめる",
+    #   "補足": ["文書は tools/ai_league の書式（tab 区切り、LF 終端）に合わせて手で作る"]
+    # }
+    def test_league_elo_uses_latest_rating_of_participant(self) -> None:
+        doc = (
+            "kadoka.rating_store.v1\n"
+            "P\tkatai\n"
+            "P\tother\n"
+            "P\tidle\n"
+            "G\t1\tkatai\tother\tblack_win\t1516.0\t340.0\t1484.0\t340.0\n"
+            "G\t2\tother\tkatai\tdraw\t1490.5\t339.0\t1510.25\t338.5\n"
+        )
+        self.assertEqual(kp.league_elo(doc, "katai"), 1510.25)
+        self.assertEqual(kp.league_elo(doc, "other"), 1490.5)
+        self.assertEqual(kp.league_elo(doc, "idle"), 1500.0)
+
+    # {
+    #   "責務": "league の rating store 文書の形式・連番・参加者の不備を拒否する",
+    #   "補足": ["拒否は ValueError で行い、欠けた値を既定の Rating に置き換えない（参加者不在の場合を除く）"]
+    # }
+    def test_league_elo_rejects_bad_documents(self) -> None:
+        good_line = "G\t1\tkatai\tother\tblack_win\t1516.0\t340.0\t1484.0\t340.0\n"
+        bad_docs = {
+            "unknown header": "kadoka.rating_store.v2\nP\tkatai\n",
+            "no final LF": "kadoka.rating_store.v1\nP\tkatai",
+            "blank line": "kadoka.rating_store.v1\nP\tkatai\n\n",
+            "sequence gap": "kadoka.rating_store.v1\nP\tkatai\nP\tother\nG\t2\tkatai\tother\tdraw\t1500\t350\t1500\t350\n",
+            "unknown result": "kadoka.rating_store.v1\nP\tkatai\nP\tother\nG\t1\tkatai\tother\twin\t1500\t350\t1500\t350\n",
+            "nan rating": "kadoka.rating_store.v1\nP\tkatai\nP\tother\nG\t1\tkatai\tother\tdraw\tnan\t350\t1500\t350\n",
+            "short G row": "kadoka.rating_store.v1\nP\tkatai\nP\tother\nG\t1\tkatai\tother\tdraw\n",
+            "unknown row": "kadoka.rating_store.v1\nP\tkatai\nX\tfoo\n",
+        }
+        for label, text in bad_docs.items():
+            with self.subTest(label=label):
+                with self.assertRaises(ValueError):
+                    kp.league_elo(text, "katai")
+        # 参加者が文書に無い場合も既定値にせず拒否する
+        with self.assertRaises(ValueError):
+            kp.league_elo("kadoka.rating_store.v1\nP\tkatai\n" + good_line, "missing")
+
 
 if __name__ == "__main__":
     unittest.main()

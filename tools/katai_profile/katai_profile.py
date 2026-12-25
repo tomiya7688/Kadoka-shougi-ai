@@ -71,6 +71,9 @@ LABEL_METRICS = (
 )
 # 昇格の根拠にできる指標。勝率は単独では根拠にしない
 IMPROVEMENT_METRICS = ("elo", "survival_length")
+# league の rating store 文書の形式名と、参加者の初期 Rating（tools/ai_league の RatingStore と同じ値）
+LEAGUE_RATING_FORMAT = "kadoka.rating_store.v1"
+LEAGUE_INITIAL_RATING = 1500.0
 # 安全規則に必ず含める指標（重大悪手の増加と catastrophic の増加を昇格させない）
 REQUIRED_SAFETY_RULES = ("major_blunder_rate", "catastrophic_rate")
 
@@ -288,6 +291,72 @@ def label_rates(records: list[dict[str, Any]], metric_names: tuple[str, ...]) ->
             if flag:
                 counts[name] += 1
     return {name: counts[name] / len(records) for name in metric_names}
+
+
+# {
+#   "責務": "AIリーグの rating store 文書（kadoka.rating_store.v1）から、参加者の最新 Rating を Elo として取り出す",
+#   "処理": ["ヘッダーと末尾の改行を確認する", "P 行と G 行を tab 区切りで読む", "G 行の連番・結果・数値を検査する",
+#           "参加者が最後に関わった G 行の更新後 Rating を求める", "G 行が無い参加者は初期 Rating 1500 とする"],
+#   "引数": {
+#     "serialized": "rating store の文書（UTF-8 文字列）",
+#     "participant_id": "取り出す参加者の ID（空でない文字列）"
+#   },
+#   "戻り値": "参加者の最新 Rating（float）。指標 dict の elo にそのまま入れられる",
+#   "エラー": "形式が不正、参加者が文書に無い、数値が有限でない場合 ValueError",
+#   "補足": ["保存済みの更新後 Rating をそのまま使い、対局を再生して検証しない（検証は C++ の deserialize_rating_store が行う）",
+#           "league の対局結果の永続化と Scheduler は対象外（依存: LEAGUE_RATING_STORE_V1 の出力）",
+#           "初期 Rating 1500 は tools/ai_league の RatingStore の既定値と同じ"]
+# }
+def league_elo(serialized: str, participant_id: str) -> float:
+    if not isinstance(serialized, str) or not isinstance(participant_id, str) or not participant_id:
+        raise ValueError("serialized は文字列、participant_id は空でない文字列である必要があります")
+    header = LEAGUE_RATING_FORMAT + "\n"
+    if not serialized.startswith(header):
+        raise ValueError("未知の rating store 形式です（ヘッダーが一致しません）")
+    if not serialized.endswith("\n"):
+        raise ValueError("rating store は LF で終わる必要があります")
+
+    known = False
+    rating: float | None = None
+    last_sequence = 0
+    for line in serialized[len(header) :].split("\n")[:-1]:
+        line = line[:-1] if line.endswith("\r") else line
+        if not line:
+            raise ValueError("rating store に空行があります")
+        fields = line.split("\t")
+        if fields[0] == "P":
+            if len(fields) != 2 or not fields[1]:
+                raise ValueError(f"P 行の形式が不正です: {line!r}")
+            if fields[1] == participant_id:
+                known = True
+        elif fields[0] == "G":
+            if len(fields) != 9:
+                raise ValueError(f"G 行の項目数が不正です: {line!r}")
+            try:
+                sequence = int(fields[1])
+                black_rating = float(fields[5])
+                white_rating = float(fields[7])
+            except ValueError as exc:
+                raise ValueError(f"G 行の数値が不正です: {line!r}") from exc
+            if sequence != last_sequence + 1:
+                raise ValueError(f"G 行の連番が飛んでいます: {sequence}")
+            last_sequence = sequence
+            if fields[4] not in ("black_win", "draw", "white_win"):
+                raise ValueError(f"G 行の結果が不正です: {fields[4]!r}")
+            if not (_is_finite_number(black_rating) and _is_finite_number(white_rating)):
+                raise ValueError(f"G 行の Rating が有限の数ではありません: {line!r}")
+            if fields[2] == participant_id:
+                rating = black_rating
+                known = True
+            elif fields[3] == participant_id:
+                rating = white_rating
+                known = True
+        else:
+            raise ValueError(f"未知の行種別です: {fields[0]!r}")
+
+    if not known:
+        raise ValueError(f"rating store に参加者がありません: {participant_id!r}")
+    return LEAGUE_INITIAL_RATING if rating is None else float(rating)
 
 
 # {
