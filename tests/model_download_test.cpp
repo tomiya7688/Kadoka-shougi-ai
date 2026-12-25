@@ -218,6 +218,35 @@ void test_hex_validation() {
 /*
 {
   "責務": {
+    "test_source_allowlist": "出典の許可判定が完全一致だけを許し、空の一覧と不正な識別子を拒否することを確かめる"
+  },
+  "処理": [
+    "1: 空の一覧では許可されないことを確かめる",
+    "2: 完全一致は許可し、前方一致・大文字違いは拒否することを確かめる",
+    "3: 空の識別子と上限超えの識別子を拒否することを確かめる"
+  ],
+  "副作用": [
+    "なし（純粋な判定のみ）"
+  ]
+}
+*/
+void test_source_allowlist() {
+    const std::vector<std::string> allowed{"hub://models/alpha/v1"};
+    check(!mr::is_source_reference_allowed("hub://models/alpha/v1", {}), "empty allowlist must deny everything");
+    check(mr::is_source_reference_allowed("hub://models/alpha/v1", allowed), "exact match must be allowed");
+    check(!mr::is_source_reference_allowed("hub://models/alpha", allowed), "prefix must not be allowed");
+    check(!mr::is_source_reference_allowed("hub://models/alpha/v1/extra", allowed), "longer string must not be allowed");
+    check(!mr::is_source_reference_allowed("HUB://models/alpha/v1", allowed), "case difference must be rejected");
+    check(!mr::is_source_reference_allowed("", {""}), "empty reference must be rejected even if listed");
+    check(!mr::is_source_reference_allowed(std::string(4097, 'a'), {std::string(4097, 'a')}),
+          "reference over 4096 bytes must be rejected even if listed");
+    check(mr::is_source_reference_allowed(std::string(4096, 'a'), {std::string(4096, 'a')}),
+          "reference of exactly 4096 bytes must be allowed when listed");
+}
+
+/*
+{
+  "責務": {
     "make_request": "検証対象の取得要求を作る"
   },
   "処理": [
@@ -611,6 +640,7 @@ int main() {
         TestDirectory directory;
         test_sha256_known_vectors(directory.path);
         test_hex_validation();
+        test_source_allowlist();
         test_successful_chunked_download(directory.path);
         test_retry_after_transient_failure(directory.path);
         test_hash_mismatch_is_retried(directory.path);

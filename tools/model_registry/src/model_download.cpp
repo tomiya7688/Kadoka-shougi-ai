@@ -559,6 +559,35 @@ bool is_sha256_hex_lower(const std::string_view value) noexcept {
 /*
 {
   "責務": {
+    "is_source_reference_allowed": "出典識別子が許可一覧に完全一致するかを判定する"
+  },
+  "処理": [
+    "1: 出典識別子が空、または上限を超えるなら拒否する",
+    "2: 許可一覧の各要素と完全一致するかを確かめる"
+  ],
+  "引数": {
+    "source_reference": "判定する出典識別子",
+    "allowed_references": "許可する出典識別子の一覧"
+  },
+  "戻り値": {
+    "allowed": "完全一致すればtrue"
+  },
+  "補足": [
+    "仮の値（#40）: 完全一致のみ。前方一致・ホスト単位の規則は信頼一覧の設計で決める"
+  ]
+}
+*/
+bool is_source_reference_allowed(const std::string_view source_reference,
+                                 const std::vector<std::string>& allowed_references) noexcept {
+    if (source_reference.empty() || source_reference.size() > kSourceReferenceLimit)
+        return false;
+    return std::any_of(allowed_references.begin(), allowed_references.end(),
+                       [source_reference](const std::string& allowed) { return allowed == source_reference; });
+}
+
+/*
+{
+  "責務": {
     "download_model_artifact": "配布物を取得し、SHA-256を照合して原子的に配置する"
   },
   "処理": [

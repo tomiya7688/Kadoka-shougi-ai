@@ -339,6 +339,32 @@ class DownloadError : public std::runtime_error {
 /*
 {
   "責務": {
+    "is_source_reference_allowed": "出典識別子が許可一覧に完全一致するかを判定する（取得前の純粋な判定）"
+  },
+  "処理": [
+    "1: 出典識別子が空、または4096 byte を超えるなら拒否する",
+    "2: 許可一覧が空なら拒否する（既定は全拒否）",
+    "3: 許可一覧のいずれかと1文字ずつ完全一致するかを確かめる"
+  ],
+  "引数": {
+    "source_reference": "判定する出典識別子",
+    "allowed_references": "許可する出典識別子の一覧"
+  },
+  "戻り値": {
+    "allowed": "許可一覧に完全一致すればtrue"
+  },
+  "補足": [
+    "仮の値（#40）: 一致規則は完全一致のみとする。URLの前方一致やホスト単位の許可は、Model Hub の信頼一覧の設計（未決）で決めるまで採らない",
+    "通信処理や配置には関与しない。download_model_artifact を呼ぶ前に呼び出し側が使う"
+  ]
+}
+*/
+[[nodiscard]] bool is_source_reference_allowed(std::string_view source_reference,
+                                               const std::vector<std::string>& allowed_references) noexcept;
+
+/*
+{
+  "責務": {
     "download_model_artifact": "配布物を取得し、SHA-256を照合して原子的に配置する"
   },
   "処理": [
