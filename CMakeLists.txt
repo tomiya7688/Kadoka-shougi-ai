@@ -513,6 +513,23 @@ target_link_libraries(
   PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
          kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_naive_bayes: 離散化特徴の条件付き頻度を Laplace 平滑化し、勝・引分・負の事後確率を対数空間で計算する純粋な Naive Bayes を提供する（Issue #481）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_pure_naive_bayes tools/pure_naive_bayes/src/naive_bayes.cpp)
+
+set_target_properties(kadoka_shogi_pure_naive_bayes PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_naive_bayes
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_naive_bayes/include)
+
+# { 責務: [kadoka_shogi_pure_naive_bayes_engine: 学習済み Naive Bayes を Core の合法手と終局判定の上で動かす Engine を提供する。離散化特徴は呼び出し側が注入する（Issue #481）], 依存: [kadoka_shogi_core] [kadoka_shogi_pure_naive_bayes] }
+add_library(kadoka_shogi_pure_naive_bayes_engine tools/pure_naive_bayes/src/naive_bayes_engine.cpp)
+
+set_target_properties(kadoka_shogi_pure_naive_bayes_engine PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_naive_bayes_engine kadoka_rule_check)
+
+target_link_libraries(kadoka_shogi_pure_naive_bayes_engine PUBLIC kadoka_shogi_core kadoka_shogi_pure_naive_bayes)
+
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
 
@@ -981,6 +998,16 @@ if(BUILD_TESTING)
   target_link_libraries(pure_cma_es_test PRIVATE kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine
                                                  kadoka_shogi_pure_cma_es_training)
   add_test(NAME pure_cma_es_test COMMAND pure_cma_es_test)
+
+  # { 責務: [pure_naive_bayes_test: Naive Bayes の Laplace 平滑化・対数正規化・未知 bin・ゼロ頻度・符号反転・決定性・入力検査を合成 fixture で検証する（Issue #481）], 依存: [kadoka_shogi_pure_naive_bayes] }
+  add_executable(pure_naive_bayes_test tests/pure_naive_bayes_test.cpp)
+  target_link_libraries(pure_naive_bayes_test PRIVATE kadoka_shogi_pure_naive_bayes)
+  add_test(NAME pure_naive_bayes_test COMMAND pure_naive_bayes_test)
+
+  # { 責務: [pure_naive_bayes_engine_test: Naive Bayes の Core adapter が合法手・予算・中断・決定性・符号・入力検査を満たすかを合成 fixture で検証する（Issue #481）], 依存: [kadoka_shogi_pure_naive_bayes_engine] }
+  add_executable(pure_naive_bayes_engine_test tests/pure_naive_bayes_engine_test.cpp)
+  target_link_libraries(pure_naive_bayes_engine_test PRIVATE kadoka_shogi_pure_naive_bayes_engine)
+  add_test(NAME pure_naive_bayes_engine_test COMMAND pure_naive_bayes_engine_test)
 
   add_executable(pure_tree_test tests/pure_tree_test.cpp)
   target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
