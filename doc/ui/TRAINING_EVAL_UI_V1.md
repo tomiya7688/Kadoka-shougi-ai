@@ -38,13 +38,13 @@
 
 応答（バックエンドから 1 行ずつ）:
 
-| event | 主なフィールド | 意味 |
-| --- | --- | --- |
-| `started` | `total`, `output_dir` | 開始。出力先を通知 |
-| `progress` | `done`, `wins_a`, `wins_b`, `draws`, `aborted`, `errors` | 1 局ごとの集計 |
-| `finished` | `output_dir`, `files` | 完了。出力ファイル（BoardState / GameAux の JSONL） |
-| `stopped` | `files` | 利用者の中断 |
-| `error` | `message` | 失敗。理由を画面に出す |
+| event      | 主なフィールド                                                  | 意味                                      |
+| ---------- | -------------------------------------------------------- | --------------------------------------- |
+| `started`  | `total`, `output_dir`                                    | 開始。出力先を通知                               |
+| `progress` | `done`, `wins_a`, `wins_b`, `draws`, `aborted`, `errors` | 1 局ごとの集計                                |
+| `finished` | `output_dir`, `files`                                    | 完了。出力ファイル（BoardState / GameAux の JSONL） |
+| `stopped`  | `files`                                                  | 利用者の中断                                  |
+| `error`    | `message`                                                | 失敗。理由を画面に出す                             |
 
 出力ファイルの形式は [対局履歴 Record v1](../specifications/GAME_HISTORY_RECORD.md) の BoardState JSONL・GameAux JSONL です。実バックエンド、モデル一覧の取得、履歴の再読込確認は Issue #69 と Issue #85 に依存します。
 
@@ -56,19 +56,30 @@
 
 ## 依存と未実装の範囲（Issue #99）
 
-| 完了条件 | 状態 | 依存先と理由 |
-| --- | --- | --- |
-| 仮対戦実行 | 疑似バックエンドで画面の動作まで実装。実対局は未実装 | 常駐バックエンド（match job の runner）が未着のため。接続は Issue #69 |
-| 履歴出力 | 出力先とファイル名を画面に表示。実ファイルは未生成 | 対局履歴の書き出しは runner（Issue #69）と対局履歴 Record v1 の再読込（Issue #85）に依存 |
-| 結果確認 | 進捗・勝敗・中断・エラーの概要まで実装 | 実値は runner の progress に依存（#69） |
-| UI tests | 実装済み（下の「検査」） | — |
-| UI Analyzer 対象化 | testid の定義まで実装 | Analyzer 本体は Issue #103 |
+| 完了条件            | 状態                         | 依存先と理由                                                         |
+| --------------- | -------------------------- | -------------------------------------------------------------- |
+| 仮対戦実行           | 疑似バックエンドで画面の動作まで実装。実対局は未実装 | 常駐バックエンド（match job の runner）が未着のため。接続は Issue #69               |
+| 履歴出力            | 出力先とファイル名を画面に表示。実ファイルは未生成  | 対局履歴の書き出しは runner（Issue #69）と対局履歴 Record v1 の再読込（Issue #85）に依存 |
+| 結果確認            | 進捗・勝敗・中断・エラーの概要まで実装        | 実値は runner の progress に依存（#69）                                 |
+| UI tests        | 実装済み（下の「検査」）               | —                                                              |
+| UI Analyzer 対象化 | testid の定義まで実装             | Analyzer 本体は Issue #103                                        |
 
 学習の実行は、学習 runner が未着のため行っていません（Issue #99 の指示）。疑似バックエンドの値（勝敗・出力先 `runs/demo_seed…/`）は実際の結果ではなく、画面の動作確認用です。
 
 ## UI Analyzer の対象化
 
 画面は [UI Analyzer 設計](UI_ANALYZER_V1.md) の「学習・評価画面」に当たります。次の `data-testid` を持ちます: `mode`, `model-a`, `model-b`, `games`, `seed`, `move-seconds`, `total-seconds`, `emit-board-state`, `emit-game-aux`, `start-button`, `stop-button`, `progress-bar`, `job-state`, `result-summary`, `job-error`, `output-dir`, `output-files`, `dataset-link`。Analyzer 本体は Issue #103 で実装します。
+
+## 仕様不足（#99）
+
+次の点は、根拠となる仕様が無いため確定していません。画面の値は暫定で、実装前に決めます。
+
+- 対局数・1 手の時間・持ち時間の上限（10000 局、600 秒、86400 秒）は、画面の入力検査の上限として置いた値です。性能と保存量の根拠が無いため、#69 で決め直します。
+- 出力先のパス規則（画面の `runs/demo_seed…/`）は疑似バックエンドの値です。実際の保存先とファイル名は #69 の runner と [対局履歴 Record v1](../specifications/GAME_HISTORY_RECORD.md) で決めます。
+- 参加モデルの候補一覧の取得元は未定です。Model Hub の一覧と合わせて #69 で決めます。
+- 進捗の通知間隔（1 局ごとか、手ごとか）と、持ち時間切れの扱いの記録方法は未定です。#69 で決めます。
+- 中断時に、途中まで書いた出力ファイルを残すか消すかは未定です。#69 で決めます。
+- Dataset 導線の遷移先（`dataset_source` の受け渡し方）は AI 作成画面の仕様 #98 に依存します。
 
 ## 検査
 
