@@ -110,6 +110,16 @@
   - 順位が順列で、同点が入力順になること。
   - 不正な入力と設定が拒否されること。
 
+## 仕様不足（#199）
+
+#199 の本文には、次の未実装部分の依存先 Issue 番号が書かれていません。そのため本書では実装せず、依存先の番号は未特定のままにしています。番号が決まったら、この節に追記します。
+
+- 閾値（`risk_gate`・`collapse_gate`・`min_confidence`・各 head の重み）の実測による決定。依存先: 同一条件の未学習評価（Issue 番号未特定）。
+- risk と collapse を実際に出す学習済み head。依存先: 学習Evaluator と悪手ラベル（Issue 番号未特定）。
+- 公式モデルの Auto Tuning。依存先: 学習基盤と公式モデルの設定（Issue 番号未特定）。
+- 専門指標による昇格ゲート。#199 の本文では「後続Issue」とあり、Issue 番号は未特定。
+- 探索や安全手選択への接続。依存先: Core の探索部（Issue 番号未特定）。
+
 ## 実装の場所
 
 - 実装: `tools/score_fusion/include/kadoka/score_fusion/candidate_fusion.hpp`、`tools/score_fusion/src/candidate_fusion.cpp`。
