@@ -145,24 +145,24 @@ Registryは次の性質を持ちます。
 
 | テンプレート | 項目 | 範囲 | 既定値 | 選定理由 | 根拠 | 退けた案 | 調整 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `supervised_policy` | 学習率 | 1e-5〜1e-1 | 1e-3 | 最適化手法の標準の既定値で、既存の学習コードも同じ値を使うため | `tools/learning_core/trainer.py` の `TrainConfig.lr`（AdamW）。Adam の既定値 1e-3 | 1e-2（発散しやすいと推測）、1e-4（同じ学習時間では遅いと推測） | #66 |
-| `supervised_policy` | バッチ | 16〜4096 | 256 | 既存の学習コードの既定値と揃えるため | `tools/learning_core/trainer.py` の `TrainConfig.batch_size` | 512（前の宣言値。既存コードと揃えるため退けた）、32・64（既存に根拠が無い） | #66 |
-| `supervised_policy` | エポック | 1〜100 | 10 | 推測。既存に教師あり学習の既定値が無い | 推測を含む。`tools/population` の 30 は #325 の別課題の値のため根拠にしない | 30（別課題の値）、1（収束しない懸念。推測） | #66 |
-| `supervised_policy` | 重み減衰 | 0〜1e-2 | 1e-4 | 既存の学習コードの既定値と揃えるため | `tools/learning_core/trainer.py` の `TrainConfig.weight_decay` | 1e-2（範囲の上限。既存コードと離れる） | #66 |
-| `policy_value_baseline` | 学習率 | 1e-5〜1e-1 | 1e-3 | `supervised_policy` と同じ理由 | 同上 | 同上 | #66 |
-| `policy_value_baseline` | バッチ | 16〜4096 | 256 | 既存の学習コードの既定値と揃えるため | `tools/learning_core/trainer.py` の `TrainConfig.batch_size` | 512（既存コードと揃えないため退けた） | #66 |
-| `policy_value_baseline` | 価値損失の重み | 0〜10 | 1.0 | 方策損失と価値損失を同じ重みで足す既存の損失に合わせるため | `tools/learning_core/trainer.py` の損失（方策損失 + value_weight × 価値損失）と `TrainConfig.value_weight` の既定値 1.0 | 0.5・2.0（既存の根拠が無い）、0（価値を学ばない） | #66 |
-| `td_value_baseline` | 割引率 | 0.5〜1.0 | 0.99 | 1に近い値で、盤上の結果（勝敗）を遠い手まで伝えるため。推測を含む | 推測を含む。TD 学習で一般的に使われる値 | 0.9（`tools/specialty/include/kadoka/specialty/seesaw_policy.hpp` の 2 手先の割引。別の目的のため根拠にしない）、0.5（`tools/blame` の手を遡る減衰。別の目的） | #66 |
-| `td_value_baseline` | 減衰係数（trace decay） | 0〜1 | 0.8 | 推測。TD(λ) で一般的な 0.8 付近の値を選ぶ | 推測を含む。1.0 は TD(1) に当たり分散が大きく、0 は 1 歩の TD(0) に当たる | 1.0（分散が大きい）、0（1 歩の TD）、0.7・0.9（根拠が無い） | #66 |
-| `td_value_baseline` | 学習率 | 1e-5〜1e-1 | 1e-3 | `supervised_policy` と同じ理由 | 同上 | 同上 | #66 |
+| `supervised_policy` | 学習率 | 1e-5〜1e-1 | 1e-3 | 最適化手法の標準の既定値で、既存の学習コードも同じ値を使うため | `tools/learning_core/trainer.py` の `TrainConfig.lr`（AdamW）。Adam の既定値 1e-3 | 1e-2（発散しやすいと推測）、1e-4（同じ学習時間では遅いと推測） | 仮の値（#66） |
+| `supervised_policy` | バッチ | 16〜4096 | 256 | 既存の学習コードの既定値と揃えるため | `tools/learning_core/trainer.py` の `TrainConfig.batch_size` | 512（前の宣言値。既存コードと揃えるため退けた）、32・64（既存に根拠が無い） | 仮の値（#66） |
+| `supervised_policy` | エポック | 1〜100 | 10 | 推測。既存に教師あり学習の既定値が無い | 推測を含む。`tools/population` の 30 は #325 の別課題の値のため根拠にしない | 30（別課題の値）、1（収束しない懸念。推測） | 仮の値（#66） |
+| `supervised_policy` | 重み減衰 | 0〜1e-2 | 1e-4 | 既存の学習コードの既定値と揃えるため | `tools/learning_core/trainer.py` の `TrainConfig.weight_decay` | 1e-2（範囲の上限。既存コードと離れる） | 仮の値（#66） |
+| `policy_value_baseline` | 学習率 | 1e-5〜1e-1 | 1e-3 | `supervised_policy` と同じ理由 | 同上 | 同上 | 仮の値（#66） |
+| `policy_value_baseline` | バッチ | 16〜4096 | 256 | 既存の学習コードの既定値と揃えるため | `tools/learning_core/trainer.py` の `TrainConfig.batch_size` | 512（既存コードと揃えないため退けた） | 仮の値（#66） |
+| `policy_value_baseline` | 価値損失の重み | 0〜10 | 1.0 | 方策損失と価値損失を同じ重みで足す既存の損失に合わせるため | `tools/learning_core/trainer.py` の損失（方策損失 + value_weight × 価値損失）と `TrainConfig.value_weight` の既定値 1.0 | 0.5・2.0（既存の根拠が無い）、0（価値を学ばない） | 仮の値（#66） |
+| `td_value_baseline` | 割引率 | 0.5〜1.0 | 0.99 | 1に近い値で、盤上の結果（勝敗）を遠い手まで伝えるため。推測を含む | 推測を含む。TD 学習で一般的に使われる値 | 0.9（`tools/specialty/include/kadoka/specialty/seesaw_policy.hpp` の 2 手先の割引。別の目的のため根拠にしない）、0.5（`tools/blame` の手を遡る減衰。別の目的） | 仮の値（#66） |
+| `td_value_baseline` | 減衰係数（trace decay） | 0〜1 | 0.8 | 推測。TD(λ) で一般的な 0.8 付近の値を選ぶ | 推測を含む。1.0 は TD(1) に当たり分散が大きく、0 は 1 歩の TD(0) に当たる | 1.0（分散が大きい）、0（1 歩の TD）、0.7・0.9（根拠が無い） | 仮の値（#66） |
+| `td_value_baseline` | 学習率 | 1e-5〜1e-1 | 1e-3 | `supervised_policy` と同じ理由 | 同上 | 同上 | 仮の値（#66） |
 
 ### 必要メモリの既定値
 
 | テンプレート | 既定値（MB） | 選定理由 | 根拠 | 退けた案 | 調整 |
 | --- | --- | --- | --- | --- | --- |
-| `supervised_policy` | 4096 | 対象 GPU（GTX1080 級、VRAM 8 GB）の半分を上限にし、他の処理の余裕を残すため。推測を含む | 対象環境の記述（`doc/ai_catalog/ISSUES_356-302.md` の GTX1080 Standard）。使用量は測っていない | 8192（全量。余裕が無い）、2048（教師あり学習で足りるかを確かめていない） | #66 |
-| `policy_value_baseline` | 6144 | 残りの方策・価値の共有ネットワークは `supervised_policy` より大きいため、対象 GPU の 75% を上限にする。推測を含む | 同上。使用量は測っていない | 8192（全量。他の処理の余裕が無い）、4096（大きいネットワークに足りない懸念。推測） | #66 |
-| `td_value_baseline` | 2048 | 互換情報の `value_mlp_v1`（小さい全結合の値モデル）に合わせ、対象 GPU の 25% を上限にする。推測を含む | `compatibility.architecture_id` の `value_mlp_v1` | 4096（小さいモデルに不要）、1024（根拠が無い） | #66 |
+| `supervised_policy` | 4096 | 対象 GPU（GTX1080 級、VRAM 8 GB）の半分を上限にし、他の処理の余裕を残すため。推測を含む | 対象環境の記述（`doc/ai_catalog/ISSUES_356-302.md` の GTX1080 Standard）。使用量は測っていない | 8192（全量。余裕が無い）、2048（教師あり学習で足りるかを確かめていない） | 仮の値（#66） |
+| `policy_value_baseline` | 6144 | 残りの方策・価値の共有ネットワークは `supervised_policy` より大きいため、対象 GPU の 75% を上限にする。推測を含む | 同上。使用量は測っていない | 8192（全量。他の処理の余裕が無い）、4096（大きいネットワークに足りない懸念。推測） | 仮の値（#66） |
+| `td_value_baseline` | 2048 | 互換情報の `value_mlp_v1`（小さい全結合の値モデル）に合わせ、対象 GPU の 25% を上限にする。推測を含む | `compatibility.architecture_id` の `value_mlp_v1` | 4096（小さいモデルに不要）、1024（根拠が無い） | 仮の値（#66） |
 
 - 推測を含む項目は、学習曲線と実機の使用量で確かめるまでの既定値として扱います。確かめた結果で値を変える時は、新しい版で登録します。
 - 必要メモリは学習の実行時に測って確かめます（#66）。
@@ -190,7 +190,7 @@ Registryは次の性質を持ちます。
 
 ### 未実装（依存項目）
 
-- 評価関数の本体（対局を実行して勝率などを返す処理）は未実装です。依存先は対局評価（#428 のリーグ対戦からの学習）です。探索器は評価関数を受け取るだけで、対局の仕組みを持ちません。
+- 評価関数の本体（対局を実行して勝率などを返す処理）は未実装（依存: #428）です。依存先は対局評価（#428 のリーグ対戦からの学習）です。探索器は評価関数を受け取るだけで、対局の仕組みを持ちません。
 - 評価関数を差し替える試験用の呼び出し口だけを作りました。試験では、学習率が3e-3の時に最大となる人工の評価関数を使います。
 - 学習の実行、学習曲線による既定値の確認、実機のメモリ使用量の測定は、学習基盤（#66）が揃うまで行いません。
 

@@ -338,7 +338,7 @@ std::size_t TrainingTemplateRegistry::size() const {
 }
 */
 std::vector<TrainingTemplate> reference_training_templates() {
-    // 既定値: 以下の数値は既存コードと文献から選んだ既定値で、リーグ評価による調整は #66 で行います。
+    // 仮の値（#66）: 以下の数値は既存コードと文献から選んだ既定値で、リーグ評価による調整は #66 で行います。
     std::vector<TrainingTemplate> templates;
 
     TrainingTemplate supervised;
