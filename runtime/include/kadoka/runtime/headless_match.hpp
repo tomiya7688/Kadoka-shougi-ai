@@ -2,9 +2,11 @@
 
 #include "kadoka/impasse.hpp"
 #include "kadoka/runtime/game_outcome.hpp"
+#include "kadoka/runtime/interaction_contract.hpp"
 #include "kadoka/runtime/match_clock.hpp"
 #include "kadoka/runtime/turn_runner.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -35,6 +37,10 @@ struct MatchLimits {
     AutomaticImpasseRule automatic_impasse_rule{AutomaticImpasseRule::Jsa500Moves};
     // Used only after an explicit offer is accepted by the opponent.
     MutualImpassePolicy mutual_impasse_policy{MutualImpassePolicy::Jsa24Point};
+    // Deadline for the opponent's agreement response. A response that reaches
+    // this limit is treated as Decline, and its time is still charged to the
+    // responder's clock. Provisional value pending #544.
+    std::chrono::milliseconds mutual_impasse_response_limit{5000}; // #544 暫定値
 };
 
 struct MatchResult {
@@ -47,15 +53,14 @@ struct MatchResult {
     // Runtime diagnostic only. Set when execution stops because the side to
     // move could not continue, without implying an official game loss.
     std::optional<Color> stopped_side{};
+    // Runtime diagnostic only. Stop reason of the most recent AI interaction
+    // (move decision or agreement response). Empty when no interaction ran.
+    std::optional<InteractionStopReason> last_interaction_stop{};
 };
 
 // Runs a GUI-free match using the same validated runtime path for both engines.
 // Only accepted legal moves enter accepted_moves and advance final_position.
-[[nodiscard]] MatchResult run_headless_match(
-    Engine& black_engine,
-    Engine& white_engine,
-    const Position& initial_position,
-    const MatchLimits& limits = {}
-);
+[[nodiscard]] MatchResult run_headless_match(Engine& black_engine, Engine& white_engine,
+                                             const Position& initial_position, const MatchLimits& limits = {});
 
 } // namespace kadoka::shogi::runtime

@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-22
 
 > 補助翻訳: この英語版は補助翻訳です。正本は [日本語版（HEADLESS_MATCH_RUNTIME.ja.md）](HEADLESS_MATCH_RUNTIME.ja.md) で、内容が異なる場合は日本語版が優先します。
 
@@ -130,6 +130,16 @@ reason = PlyLimit
 `MatchResult` は、`outcome`、`final_position`、`accepted_moves`、手番ごとの不正出力の回数、そして未解決の runtime 停止のための任意の `stopped_side` を含みます。
 
 得点とデータセットのメタデータには `outcome` を使うべきです。`stopped_side` は診断専用です。
+
+## Interaction deadline and cancellation contract (#544)
+
+Every AI interaction (move decision and mutual impasse agreement response) follows the same contract. The Japanese version is canonical.
+
+- A response that reaches `MatchLimits::mutual_impasse_response_limit` (provisional 5000 ms, #544) is a deadline miss, and a late response is discarded.
+- The agreement response time is charged to the responder's clock. If that causes a time forfeit, the offering side wins (#544).
+- `InteractionStopReason` is `Responded`, `DeadlineExceeded`, or `BackendFailed`. Only `Responded` can yield an accepted response (#544).
+- Silence, exceptions, and late responses are treated as Decline. Exceptions do not escape the match and count as attempts (#544).
+- External processes raise `InteractionDeadlineError` on timeout and terminate the child process. Native in-process engines have no cooperative cancellation and no forced thread kill (#544).
 
 ## Deferred result sources（保留中の結果の発生源）
 

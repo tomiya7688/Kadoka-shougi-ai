@@ -63,6 +63,7 @@ add_library(
   runtime/src/ai_backend.cpp
   runtime/src/game_history.cpp
   runtime/src/headless_match.cpp
+  runtime/src/interaction_contract.cpp
   runtime/src/match_clock.cpp
   runtime/src/time_control_mode.cpp
   runtime/src/player_api.cpp
@@ -1138,6 +1139,10 @@ if(BUILD_TESTING)
   add_executable(headless_impasse_test tests/headless_impasse_test.cpp)
   target_link_libraries(headless_impasse_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME headless_impasse_test COMMAND headless_impasse_test)
+
+  add_executable(headless_interaction_contract_test tests/headless_interaction_contract_test.cpp)
+  target_link_libraries(headless_interaction_contract_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME headless_interaction_contract_test COMMAND headless_interaction_contract_test)
 
   add_executable(process_ai_backend_helper tests/process_ai_backend_helper.cpp)
 

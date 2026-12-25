@@ -28,10 +28,7 @@
 namespace kadoka::shogi::runtime {
 namespace {
 
-std::string build_request(
-    std::size_t request_id,
-    const Position& position,
-    const SearchLimits& limits) {
+std::string build_request(std::size_t request_id, const Position& position, const SearchLimits& limits) {
     std::ostringstream out;
     out << "request " << request_id << '\n';
     out << "sfen " << position.to_sfen() << '\n';
@@ -62,9 +59,7 @@ std::string build_request(
     return out.str();
 }
 
-std::string build_mutual_impasse_offer_request(
-    std::size_t request_id,
-    const Position& position) {
+std::string build_mutual_impasse_offer_request(std::size_t request_id, const Position& position) {
     std::ostringstream out;
     out << "request " << request_id << '\n';
     out << "interaction mutual_impasse_offer\n";
@@ -84,19 +79,24 @@ Square checked_square(int file, int rank) {
 }
 
 PieceType parse_drop_piece(const std::string& code) {
-    if (code == "P") return PieceType::Pawn;
-    if (code == "L") return PieceType::Lance;
-    if (code == "N") return PieceType::Knight;
-    if (code == "S") return PieceType::Silver;
-    if (code == "G") return PieceType::Gold;
-    if (code == "B") return PieceType::Bishop;
-    if (code == "R") return PieceType::Rook;
+    if (code == "P")
+        return PieceType::Pawn;
+    if (code == "L")
+        return PieceType::Lance;
+    if (code == "N")
+        return PieceType::Knight;
+    if (code == "S")
+        return PieceType::Silver;
+    if (code == "G")
+        return PieceType::Gold;
+    if (code == "B")
+        return PieceType::Bishop;
+    if (code == "R")
+        return PieceType::Rook;
     throw std::runtime_error("external AI response contains invalid drop piece");
 }
 
-SearchResult parse_response(
-    std::size_t expected_request_id,
-    const std::vector<std::string>& lines) {
+SearchResult parse_response(std::size_t expected_request_id, const std::vector<std::string>& lines) {
     if (lines.empty()) {
         throw std::runtime_error("external AI returned an empty response");
     }
@@ -105,9 +105,7 @@ SearchResult parse_response(
         std::istringstream first(lines.front());
         std::string kind;
         std::size_t request_id = 0;
-        if (!(first >> kind >> request_id)
-            || kind != "result"
-            || request_id != expected_request_id) {
+        if (!(first >> kind >> request_id) || kind != "result" || request_id != expected_request_id) {
             throw std::runtime_error("external AI response has invalid request id");
         }
     }
@@ -119,7 +117,8 @@ SearchResult parse_response(
         std::istringstream parser(lines[index]);
         std::string kind;
         parser >> kind;
-        if (kind.empty()) continue;
+        if (kind.empty())
+            continue;
 
         if (kind == "move") {
             if (has_decision) {
@@ -137,8 +136,8 @@ SearchResult parse_response(
                 int to_file = 0;
                 int to_rank = 0;
                 int promote = 0;
-                if (!(parser >> from_file >> from_rank >> to_file >> to_rank >> promote)
-                    || (promote != 0 && promote != 1)) {
+                if (!(parser >> from_file >> from_rank >> to_file >> to_rank >> promote) ||
+                    (promote != 0 && promote != 1)) {
                     throw std::runtime_error("external AI response contains malformed normal move");
                 }
                 result.best_move.from = checked_square(from_file, from_rank);
@@ -182,9 +181,8 @@ SearchResult parse_response(
             has_decision = true;
         } else if (kind == "score_cp") {
             long long value = 0;
-            if (!(parser >> value)
-                || value < std::numeric_limits<std::int32_t>::min()
-                || value > std::numeric_limits<std::int32_t>::max()) {
+            if (!(parser >> value) || value < std::numeric_limits<std::int32_t>::min() ||
+                value > std::numeric_limits<std::int32_t>::max()) {
                 throw std::runtime_error("external AI response contains malformed score_cp");
             }
             result.score_cp = static_cast<std::int32_t>(value);
@@ -216,9 +214,8 @@ SearchResult parse_response(
     return result;
 }
 
-MutualImpasseResponse parse_mutual_impasse_response(
-    std::size_t expected_request_id,
-    const std::vector<std::string>& lines) {
+MutualImpasseResponse parse_mutual_impasse_response(std::size_t expected_request_id,
+                                                    const std::vector<std::string>& lines) {
     if (lines.empty()) {
         throw std::runtime_error("external AI returned an empty agreement response");
     }
@@ -227,9 +224,7 @@ MutualImpasseResponse parse_mutual_impasse_response(
         std::istringstream first(lines.front());
         std::string kind;
         std::size_t request_id = 0;
-        if (!(first >> kind >> request_id)
-            || kind != "result"
-            || request_id != expected_request_id) {
+        if (!(first >> kind >> request_id) || kind != "result" || request_id != expected_request_id) {
             throw std::runtime_error("external AI agreement response has invalid request id");
         }
     }
@@ -240,12 +235,11 @@ MutualImpasseResponse parse_mutual_impasse_response(
         std::istringstream parser(lines[index]);
         std::string kind;
         parser >> kind;
-        if (kind.empty()) continue;
+        if (kind.empty())
+            continue;
 
         if (kind != "agreement" || has_response) {
-            throw std::runtime_error(
-                "external AI agreement response contains invalid record"
-            );
+            throw std::runtime_error("external AI agreement response contains invalid record");
         }
 
         std::string value;
@@ -271,7 +265,8 @@ MutualImpasseResponse parse_mutual_impasse_response(
 #ifdef _WIN32
 
 std::string quote_windows_arg(const std::string& value) {
-    if (value.find_first_of(" \t\"") == std::string::npos) return value;
+    if (value.find_first_of(" \t\"") == std::string::npos)
+        return value;
 
     std::string result = "\"";
     std::size_t backslashes = 0;
@@ -331,17 +326,13 @@ ssize_t write_without_sigpipe(int fd, const void* data, std::size_t size) {
 } // namespace
 
 class PersistentProcessAIBackend::Impl {
-public:
-    explicit Impl(PersistentProcessBackendConfig config)
-        : config_(std::move(config)) {
+  public:
+    explicit Impl(PersistentProcessBackendConfig config) : config_(std::move(config)) {
         if (config_.executable.empty()) {
             throw std::invalid_argument("process AI executable must not be empty");
         }
-        if (config_.kind != AIBackendKind::ExternalProcess
-            && config_.kind != AIBackendKind::Script) {
-            throw std::invalid_argument(
-                "PersistentProcessAIBackend kind must be external_process or script"
-            );
+        if (config_.kind != AIBackendKind::ExternalProcess && config_.kind != AIBackendKind::Script) {
+            throw std::invalid_argument("PersistentProcessAIBackend kind must be external_process or script");
         }
         config_.arguments.push_back("--kadoka-session");
         start();
@@ -354,39 +345,40 @@ public:
     Impl(const Impl&) = delete;
     Impl& operator=(const Impl&) = delete;
 
-    SearchResult decide(
-        std::size_t request_id,
-        const Position& position,
-        const SearchLimits& limits) {
+    SearchResult decide(std::size_t request_id, const Position& position, const SearchLimits& limits) {
         write_all(build_request(request_id, position, limits));
         return parse_response(request_id, read_response(request_id));
     }
 
-    MutualImpasseResponse respond_to_mutual_impasse_offer(
-        std::size_t request_id,
-        const Position& position) {
+    MutualImpasseResponse respond_to_mutual_impasse_offer(std::size_t request_id, const Position& position) {
         write_all(build_mutual_impasse_offer_request(request_id, position));
-        return parse_mutual_impasse_response(
-            request_id,
-            read_response(request_id)
-        );
+        return parse_mutual_impasse_response(request_id, read_response(request_id));
     }
 
-private:
+  private:
+    /*
+    {
+      "責務": "1回の要求に対する応答フレーム全体を、期限内に読み切る",
+      "処理": "応答の期限を1回だけ計算し、各行の読み取りには残り時間を渡す。期限を過ぎたら子プロセスを終了して InteractionDeadlineError を送出する",
+      "引数": "request_id: 期待する応答の要求番号",
+      "戻り値": "result 行から end 行の直前までの行列",
+      "補足": "response_timeout は行ごとではなく応答全体の期限である"
+    }
+    */
     std::vector<std::string> read_response(std::size_t request_id) {
         std::vector<std::string> lines;
         const std::string expected = "result " + std::to_string(request_id);
-        const std::string first = read_line(config_.response_timeout);
+        const auto deadline = std::chrono::steady_clock::now() + config_.response_timeout;
+        const std::string first = read_line(remaining_until(deadline));
         if (first != expected) {
-            throw std::runtime_error(
-                "external AI response does not begin with expected result frame"
-            );
+            throw std::runtime_error("external AI response does not begin with expected result frame");
         }
         lines.push_back(first);
 
         while (true) {
-            const std::string line = read_line(config_.response_timeout);
-            if (line == "end") break;
+            const std::string line = read_line(remaining_until(deadline));
+            if (line == "end")
+                break;
             lines.push_back(line);
         }
         return lines;
@@ -441,18 +433,8 @@ private:
         startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
 
         PROCESS_INFORMATION process_info{};
-        const BOOL created = CreateProcessA(
-            nullptr,
-            command_buffer.data(),
-            nullptr,
-            nullptr,
-            TRUE,
-            CREATE_NO_WINDOW,
-            nullptr,
-            nullptr,
-            &startup,
-            &process_info
-        );
+        const BOOL created = CreateProcessA(nullptr, command_buffer.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+                                            nullptr, nullptr, &startup, &process_info);
 
         CloseHandle(child_stdin_read);
         CloseHandle(child_stdout_write);
@@ -502,7 +484,8 @@ private:
 
             std::vector<char*> argv;
             argv.reserve(storage.size() + 1);
-            for (std::string& item : storage) argv.push_back(item.data());
+            for (std::string& item : storage)
+                argv.push_back(item.data());
             argv.push_back(nullptr);
             ::execvp(config_.executable.c_str(), argv.data());
             ::_exit(127);
@@ -567,16 +550,8 @@ private:
         std::size_t offset = 0;
         while (offset < data.size()) {
             DWORD written = 0;
-            const DWORD chunk = static_cast<DWORD>(
-                std::min<std::size_t>(data.size() - offset, 1U << 20)
-            );
-            if (!WriteFile(
-                    stdin_write_,
-                    data.data() + offset,
-                    chunk,
-                    &written,
-                    nullptr)
-                || written == 0) {
+            const DWORD chunk = static_cast<DWORD>(std::min<std::size_t>(data.size() - offset, 1U << 20));
+            if (!WriteFile(stdin_write_, data.data() + offset, chunk, &written, nullptr) || written == 0) {
                 throw std::runtime_error("failed to write process AI request");
             }
             offset += written;
@@ -584,13 +559,10 @@ private:
 #else
         std::size_t offset = 0;
         while (offset < data.size()) {
-            const ssize_t written = write_without_sigpipe(
-                stdin_fd_,
-                data.data() + offset,
-                data.size() - offset
-            );
+            const ssize_t written = write_without_sigpipe(stdin_fd_, data.data() + offset, data.size() - offset);
             if (written < 0) {
-                if (errno == EINTR) continue;
+                if (errno == EINTR)
+                    continue;
                 if (errno == EPIPE) {
                     throw std::runtime_error("process AI closed stdin");
                 }
@@ -604,6 +576,27 @@ private:
 #endif
     }
 
+    /*
+    {
+      "責務": "応答全体の期限までの残り時間を求め、期限超過を検出する",
+      "処理": "期限から現在時刻を引いた残りを返す。残りが 0 以下なら子プロセスを終了し、InteractionDeadlineError を送出する",
+      "引数": "deadline: 応答全体の期限の時刻",
+      "戻り値": "残り時間（ミリ秒、正の値）",
+      "エラー": "期限超過時は InteractionDeadlineError",
+      "副作用": "期限超過時に子プロセスを終了する（遅れた応答が次の要求に読まれないようにするため）"
+    }
+    */
+    std::chrono::milliseconds remaining_until(std::chrono::steady_clock::time_point deadline) {
+        const auto remaining =
+            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (remaining <= std::chrono::milliseconds::zero()) {
+            // 期限超過の子プロセスは終了させる。遅れた応答が次の要求の応答として読まれるのを防ぐ
+            stop();
+            throw InteractionDeadlineError("process AI response timed out");
+        }
+        return remaining;
+    }
+
     std::string read_line(std::chrono::milliseconds timeout) {
         const auto deadline = std::chrono::steady_clock::now() + timeout;
         while (true) {
@@ -611,13 +604,16 @@ private:
             if (newline != std::string::npos) {
                 std::string line = read_buffer_.substr(0, newline);
                 read_buffer_.erase(0, newline + 1);
-                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (!line.empty() && line.back() == '\r')
+                    line.pop_back();
                 return line;
             }
 
             const auto now = std::chrono::steady_clock::now();
             if (now >= deadline) {
-                throw std::runtime_error("process AI response timed out");
+                // 期限切れの子プロセスは終了させる。遅れた応答が次の要求の応答として読まれるのを防ぐ
+                stop();
+                throw InteractionDeadlineError("process AI response timed out");
             }
 
 #ifdef _WIN32
@@ -634,36 +630,32 @@ private:
             }
 
             char buffer[4096];
-            const DWORD wanted = std::min<DWORD>(
-                available,
-                static_cast<DWORD>(sizeof(buffer))
-            );
+            const DWORD wanted = std::min<DWORD>(available, static_cast<DWORD>(sizeof(buffer)));
             DWORD read = 0;
             if (!ReadFile(stdout_read_, buffer, wanted, &read, nullptr) || read == 0) {
                 throw std::runtime_error("failed to read process AI response");
             }
             read_buffer_.append(buffer, buffer + read);
 #else
-            const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-                deadline - now
-            );
+            const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
             pollfd descriptor{};
             descriptor.fd = stdout_fd_;
             descriptor.events = POLLIN | POLLHUP;
-            const int wait_ms = static_cast<int>(
-                std::max<std::int64_t>(1, remaining.count())
-            );
+            const int wait_ms = static_cast<int>(std::max<std::int64_t>(1, remaining.count()));
             const int poll_result = ::poll(&descriptor, 1, wait_ms);
             if (poll_result < 0) {
-                if (errno == EINTR) continue;
+                if (errno == EINTR)
+                    continue;
                 throw std::runtime_error("failed while waiting for process AI response");
             }
-            if (poll_result == 0) continue;
+            if (poll_result == 0)
+                continue;
 
             char buffer[4096];
             const ssize_t read = ::read(stdout_fd_, buffer, sizeof(buffer));
             if (read < 0) {
-                if (errno == EINTR) continue;
+                if (errno == EINTR)
+                    continue;
                 throw std::runtime_error("failed to read process AI response");
             }
             if (read == 0) {
@@ -687,16 +679,12 @@ private:
 #endif
 };
 
-PersistentProcessAIBackend::PersistentProcessAIBackend(
-    PersistentProcessBackendConfig config)
-    : config_(std::move(config)),
-      impl_(std::make_unique<Impl>(config_)) {}
+PersistentProcessAIBackend::PersistentProcessAIBackend(PersistentProcessBackendConfig config)
+    : config_(std::move(config)), impl_(std::make_unique<Impl>(config_)) {}
 
 PersistentProcessAIBackend::~PersistentProcessAIBackend() = default;
-PersistentProcessAIBackend::PersistentProcessAIBackend(
-    PersistentProcessAIBackend&&) noexcept = default;
-PersistentProcessAIBackend& PersistentProcessAIBackend::operator=(
-    PersistentProcessAIBackend&&) noexcept = default;
+PersistentProcessAIBackend::PersistentProcessAIBackend(PersistentProcessAIBackend&&) noexcept = default;
+PersistentProcessAIBackend& PersistentProcessAIBackend::operator=(PersistentProcessAIBackend&&) noexcept = default;
 
 AIBackendKind PersistentProcessAIBackend::kind() const noexcept {
     return config_.kind;
@@ -706,18 +694,12 @@ std::string PersistentProcessAIBackend::name() const {
     return config_.name;
 }
 
-SearchResult PersistentProcessAIBackend::decide(
-    const Position& position,
-    const SearchLimits& limits) {
+SearchResult PersistentProcessAIBackend::decide(const Position& position, const SearchLimits& limits) {
     return impl_->decide(next_request_id_++, position, limits);
 }
 
-MutualImpasseResponse PersistentProcessAIBackend::respond_to_mutual_impasse_offer(
-    const Position& position) {
-    return impl_->respond_to_mutual_impasse_offer(
-        next_request_id_++,
-        position
-    );
+MutualImpasseResponse PersistentProcessAIBackend::respond_to_mutual_impasse_offer(const Position& position) {
+    return impl_->respond_to_mutual_impasse_offer(next_request_id_++, position);
 }
 
 } // namespace kadoka::shogi::runtime

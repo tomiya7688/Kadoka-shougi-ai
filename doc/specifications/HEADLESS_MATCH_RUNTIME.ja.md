@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-22
 - 関連: [英語版（補助翻訳）](HEADLESS_MATCH_RUNTIME.md)、[1手API（ENGINE_RUNTIME）](ENGINE_RUNTIME.ja.md)、[対局結果契約](GAME_OUTCOME.md)、[対局時計と時間切れ負け](MATCH_CLOCK.md)
 
 > 要約: この文書は、GUI なしで 2つの `Engine` 実装を対戦させる headless match runner の仕様を定めます。すべての AI の決定は `run_engine_turn()` を通り、単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。不正な出力の retry、対局時計、時間切れ、安全停止の扱いを規定し、結果は `MatchResult::outcome` に集約します。
@@ -126,11 +126,25 @@ reason = PlyLimit
 
 これは runtime の安全装置であり、対局規則上の引き分けではありません。
 
+## 対話の期限と中断の契約（#544）
+
+Runtime が AI と行うすべての対話（着手の決定と、相互持将棋の合意応答）は、同じ期限・中断の契約に従います。
+
+- 期限: 着手は対局時計の残りと秒読みで決まります。合意応答は `MatchLimits::mutual_impasse_response_limit`（暫定 5000 ms。#544）に達すると期限超過になり、遅れて届いた応答は採用しません。
+- 時計課金: 合意応答の計測時間は、応答した側の時計に課金します。その時間で時間切れになれば、申し出た側の勝ちで `GameEndReason::TimeForfeit` になります。着手の決定は従来どおり手番側に課金します（#544）。
+- 停止理由: `InteractionStopReason` は `Responded`、`DeadlineExceeded`、`BackendFailed` の 3 つです。`Responded` 以外では応答を採用しません。
+- 無応答・例外・遅延応答: 合意応答では Decline と同じに扱います。着手と合意応答の例外は対局の外へ出さず、試行回数として数えます（#544）。
+- 再試行: 拒否・無応答・例外の後も、申し出た側は同じ手番で再試行できます。試行上限に達すると `EngineAttemptLimit` で未解決になります。
+- 合意条件を満たさない局面での申し出は、応答を求めずに再試行させます。合意条件を知らない AI の合法な再試行を保ちます（#544）。
+- 外部プロセス: 応答待ちが期限を超えたら `InteractionDeadlineError` を送出し、子プロセスを終了させます。終了後の要求は失敗し、遅れた応答を次の要求の応答として読みません（#544）。期限は応答フレーム全体（`result` から `end` まで）に対する期限で、行ごとには適用しません（#544）。
+- 同一プロセス内の native engine: 協調中断の仕組みを持たず、スレッドの強制終了もしません。期限は応答の計測で判定し、遅れた応答は捨てます。応答が返らない非協調なコードは、外部プロセスとして隔離します（#544）。
+- 保留: 協調中断（Engine への中断トークンの受け渡し）と、持ち時間のない native 対局の着手期限は、Engine インターフェイスの変更を伴うため #544 の後続とします。
+
 ## MatchResult のフィールド
 
-`MatchResult` は、`outcome`、`final_position`、`accepted_moves`、手番ごとの不正出力の回数、そして未解決の runtime 停止のための任意の `stopped_side` を含みます。
+`MatchResult` は、`outcome`、`final_position`、`accepted_moves`、手番ごとの不正出力の回数、そして未解決の runtime 停止のための任意の `stopped_side` を含みます。直近の AI 対話の停止理由 `last_interaction_stop` も含みます（#544）。
 
-得点とデータセットのメタデータには `outcome` を使うべきです。`stopped_side` は診断専用です。
+得点とデータセットのメタデータには `outcome` を使うべきです。`stopped_side` と `last_interaction_stop` は診断専用です。
 
 ## 保留中の結果の発生源
 
