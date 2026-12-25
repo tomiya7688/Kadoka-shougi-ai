@@ -182,6 +182,8 @@ NN 専門モデルは `NeuralSpecialist` へ推論器（`predictor(position_id, 
 | GPU での実行の確認 | 未実行 | `tools/learning_core/device.py` の `resolve_device` は torch が必要です。GPU の確認は学習を起動する時に行います（#512）。 |
 | 学習率・反復数・バッチの実測 | 未実施 | `NeuralSpecialistConfig` の既定値は理由付きの初期値です（学習率とバッチは `learning_core` の `TrainConfig` と同じ値、反復数は 1 巡）。実測後に更新します（#512、#428）。 |
 
+依存: 学習データの規模と学習環境の決定（#512）、局面の特徴量化（将棋 adapter、#202）、`NnSample` から学習形式への変換（#428）、GPU の確認と学習率・反復数・バッチの実測（#512、#428）。
+
 依存先が揃うまでは、専門モデルとして既存の軽量モデル（`specialist.py`）を使います。NN が候補を出せない時は `NeuralSpecialist.select_move` が `None` を返し、caller が fallback を使います（#512）。
 
 ## 未確定の点
