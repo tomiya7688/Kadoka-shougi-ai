@@ -1272,3 +1272,17 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_teacher_committee: 教師ごとの評価値を重み付き平均で1つの教師目標に合議し、教師間の不一致度（重み付き分散）を求める純粋部分を提供する], 依存: [kadoka_shogi_score_fusion] }
+add_library(kadoka_shogi_teacher_committee tools/teacher_committee/src/teacher_committee.cpp)
+
+target_include_directories(kadoka_shogi_teacher_committee PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/teacher_committee/include)
+
+target_link_libraries(kadoka_shogi_teacher_committee PUBLIC kadoka_shogi_score_fusion)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_teacher_committee_test: 重み付き平均・分散、欠損の除外、重み0の扱い、入力順への非依存、不正入力の拒否を検証する], 依存: [kadoka_shogi_teacher_committee] }
+  add_executable(kadoka_teacher_committee_test tests/teacher_committee_test.cpp)
+  target_link_libraries(kadoka_teacher_committee_test PRIVATE kadoka_shogi_teacher_committee)
+  add_test(NAME kadoka_teacher_committee_test COMMAND kadoka_teacher_committee_test)
+endif()

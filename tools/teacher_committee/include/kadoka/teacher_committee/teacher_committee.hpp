@@ -1,0 +1,63 @@
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <string>
+
+namespace kadoka::teacher_committee {
+
+/* {
+  "責務": "TeacherEvaluation: 1教師が教師目標の対象に出した評価値と、合議での重みを保持する",
+  "フィールド": {
+    "participant": "教師の安定個体ID（空文字と重複は不可）",
+    "value": "教師の評価値（有限値）。評価できなかった教師は省略（欠損）",
+    "weight": "合議での重み（0以上の有限値）。既定値1"
+  },
+  "補足": "全教師の値は同じ尺度で渡す。尺度の換算は行わない（#563 の方針に合わせる）"
+} */
+struct TeacherEvaluation {
+    std::string participant;
+    std::optional<double> value;
+    double weight = 1.0;
+};
+
+/* {
+  "責務": "TeacherCommitteeResult: 合議した教師目標と、教師間の不一致度（分散）を保持する",
+  "フィールド": {
+    "target": "重み付き平均の教師目標。値を持ち重みが正の教師が無ければ省略",
+    "disagreement": "同じ教師の重み付き分散（0以上）。target が無ければ省略。教師が1人なら0",
+    "teacher_count": "入力された教師の総数",
+    "evaluated_count": "値を持つ教師数（重み0の教師も数える）",
+    "missing_count": "値を持たない（欠損）教師数"
+  },
+  "補足": "disagreement が大きいほど教師間で意見が割れている。高信頼 target と hard position への振り分けは未実装（依存: 学習基盤 / 対局評価、#290）"
+} */
+struct TeacherCommitteeResult {
+    std::optional<double> target;
+    std::optional<double> disagreement;
+    std::size_t teacher_count = 0;
+    std::size_t evaluated_count = 0;
+    std::size_t missing_count = 0;
+};
+
+/* {
+  "責務": "aggregate_teacher_values: 教師ごとの評価値を重み付き平均で1つの教師目標に合議し、教師間の重み付き分散を不一致度として求める",
+  "処理": [
+    "1: 教師の個体IDが空でなく、互いに異なることを検証する",
+    "2: 重みが各教師で0以上の有限値で、合計が有限かつ0より大きいことを検証する",
+    "3: 値が有限であることを検証し、値を持つ教師と欠損の教師を数える",
+    "4: 欠損を外し、重み付き平均（WeightedFusion、尺度1、信頼度1）を教師目標とする",
+    "5: 同じ重みで教師目標からの重み付き分散を求め、不一致度とする"
+  ],
+  "引数": {
+    "teachers": "評価した教師の一覧（順序は結果に影響しない）"
+  },
+  "戻り値": "TeacherCommitteeResult: 教師目標、不一致度、教師数の内訳",
+  "副作用": "なし（純粋関数）",
+  "エラー": "std::invalid_argument: 空または重複した participant、重みが負・非有限、重みの合計が0以下または非有限、値が非有限",
+  "補足": "participant の昇順に集計するため入力順に依存しない。値を持つ重み正の教師が無い場合は例外にせず、target と disagreement を省略する"
+} */
+[[nodiscard]] TeacherCommitteeResult aggregate_teacher_values(std::span<const TeacherEvaluation> teachers);
+
+} // namespace kadoka::teacher_committee
