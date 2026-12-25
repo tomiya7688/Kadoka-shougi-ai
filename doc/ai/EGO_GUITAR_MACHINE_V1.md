@@ -46,11 +46,11 @@ v2 では、Sequential Halving の数値（初期候補数・completed Q の c_v
 ## 探索の流れ（v1 から変更なし）
 
 1. 根の合法手（Core の列挙）に、seed から Gumbel ノイズ `g = -log(-log(u))` を作る。事前 logit は未指定なら 0。
-1. `logit + g` の大きい順に `min(initial_candidates, 合法手数, 予算)` 個を候補にする。候補の外は simulation を受けず、最終判定の対象にもならない。
-1. 候補が 1 個、または予算が 0 なら simulation せずに返す。
-1. Sequential Halving: round 数は `ceil(log2(候補数))`。各 round で残予算を残り候補へ均等配分し（最低 1 回）、simulation は履歴つき rollout（一様ランダム着手、`rollout_cap` で打ち切り、打ち切りは固定の駒価値評価）の根視点報酬。
-1. round の終わりに score の高い半分（切り上げ）を残す。
-1. score = `gumbel + prior_logit + (c_visit + max_visits) * c_scale * Q`。未試行の手の Q は試行済みの平均で補う（completed Q の簡易版）。最終の手は残った候補の score の最大。同点は先頭。
+2. `logit + g` の大きい順に `min(initial_candidates, 合法手数, 予算)` 個を候補にする。候補の外は simulation を受けず、最終判定の対象にもならない。
+3. 候補が 1 個、または予算が 0 なら simulation せずに返す。
+4. Sequential Halving: round 数は `ceil(log2(候補数))`。各 round で残予算を残り候補へ均等配分し（最低 1 回）、simulation は履歴つき rollout（一様ランダム着手、`rollout_cap` で打ち切り、打ち切りは固定の駒価値評価）の根視点報酬。
+5. round の終わりに score の高い半分（切り上げ）を残す。
+6. score = `gumbel + prior_logit + (c_visit + max_visits) * c_scale * Q`。未試行の手の Q は試行済みの平均で補う（completed Q の簡易版）。最終の手は残った候補の score の最大。同点は先頭。
 
 終局と千日手は Core の判定（`adjudicate_terminal_position`、`adjudicate_repetition`）を使い、独自に作りません。
 
