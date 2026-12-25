@@ -185,7 +185,7 @@ LevelCrossEvaluation compute_level_cross_evaluation(
   ],
   "補足": [
     "一様乱数ではなく、人間棋譜から学習した分布を再現するためのサンプリング（Issue #361「Random Family #352と混同しない」）",
-    "温度の具体的な値は研究用のプリセットで決める。この型は既定値を持たない"
+    "温度の具体的な値は研究用のプリセットで決める。この型は既定値を持たない（未決: Issue #361「仕様不足」の研究 preset 温度・top-k。実測後に決定）"
   ]
 } */
 class TemperatureSelector final : public move_selector::MoveSelector {

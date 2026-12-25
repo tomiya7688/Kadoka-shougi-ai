@@ -96,7 +96,7 @@ struct HumanGame {
   "エラー": { "なし": "不完全な棋譜は例外にせず false とする" },
   "補足": [
     "棋力の有無は判定しない。棋力が無い手は assign_mover_level が割り当てずに除外する",
-    "AI・bot の判定は取得元の情報（human_verified）に依る。取得元の棋譜形式は未確定のため、確認できない棋譜は除外する"
+    "AI・bot の判定は取得元の情報（human_verified）に依る。取得元の棋譜形式は未確定のため、確認できない棋譜は除外する（未決: Issue #361「仕様不足」の bot 判定の入力項目）"
   ]
 } */
 bool is_human_vs_human(const HumanGame& game);
