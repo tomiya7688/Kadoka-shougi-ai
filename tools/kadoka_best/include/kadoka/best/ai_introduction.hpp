@@ -39,7 +39,7 @@ struct AiIntroduction {
 //   責務: [render_introduction_markdown: 紹介メタデータの一覧からAI紹介の一覧文書（Markdown）を作る]
 //   引数: [entries: 一覧にする紹介メタデータ]
 //   戻り値: [完成した紹介を節ごとに並べ、未完了の行を参照Issueと#471付きの表で示したMarkdown文書]
-//   処理: [1: 完成済みの紹介を節として出す 2: 未完了の行を表にし、状態列へ紹介文なしと#471を書く]
+//   処理: [1: 完成済みの紹介を節として出す 2: 未完了の行を表にし、状態列へ紹介文が未完了と#471を書く]
 // }
 [[nodiscard]] std::string render_introduction_markdown(const std::vector<AiIntroduction>& entries);
 
