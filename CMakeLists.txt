@@ -281,7 +281,7 @@ add_library(
   kadoka_shogi_model_registry
   tools/model_registry/src/model_registry.cpp tools/model_registry/src/security_view.cpp
   tools/model_registry/src/model_hub_trust_store.cpp tools/model_registry/src/model_hub_security_profile.cpp
-  tools/model_registry/src/model_hub_package_detail.cpp)
+  tools/model_registry/src/model_hub_package_detail.cpp tools/model_registry/src/package_security_checker.cpp)
 
 add_dependencies(kadoka_shogi_model_registry kadoka_rule_check)
 
@@ -889,6 +889,10 @@ if(BUILD_TESTING)
   add_executable(model_hub_security_view_test tests/model_hub_security_view_test.cpp)
   target_link_libraries(model_hub_security_view_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
   add_test(NAME model_hub_security_view_test COMMAND model_hub_security_view_test)
+
+  add_executable(model_hub_package_security_checker_test tests/model_hub_package_security_checker_test.cpp)
+  target_link_libraries(model_hub_package_security_checker_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
+  add_test(NAME model_hub_package_security_checker_test COMMAND model_hub_package_security_checker_test)
 
   add_executable(ai_package_sandboxed_runner_test tests/ai_package_sandboxed_runner_test.cpp)
   target_link_libraries(ai_package_sandboxed_runner_test PRIVATE kadoka_shogi_ai_package)
