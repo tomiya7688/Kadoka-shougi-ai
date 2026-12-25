@@ -6,10 +6,12 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace kadoka::game_ai {
@@ -198,7 +200,7 @@ template <typename Action> struct ActionScore {
     "observe(state, viewer): viewer に見せる観測を返す。完全情報ゲームは viewer を無視してよい",
     "outcome(state, viewer): 終局状態での viewer 視点の有限値を返す"
   ],
-  "補足": "chance event と hidden-information の拡張はこの concept に含めない。未実装（依存: 対応ゲームの Adapter 実装）"
+  "補足": "chance event と hidden-information は ChanceGameAdapter と HiddenInformationGameAdapter で追加する"
 }
 */
 template <typename G>
@@ -320,5 +322,247 @@ concept Trainer =
         { trainer.train(dataset, budget) } -> std::same_as<Checkpoint>;
         { trainer.resume(checkpoint, dataset, budget) } -> std::same_as<Checkpoint>;
     };
+
+/* {
+  "責務": "ChanceOutcome: chance node で起こり得る事象1件と、その整数の重みを表す",
+  "フィールド": [
+    "event: 起こる事象",
+    "weight: 1以上の重み。確率は weight を同じ chance node の重みの合計で割った値"
+  ]
+}
+*/
+template <typename Event> struct ChanceOutcome {
+    Event event;
+    std::uint64_t weight = 0;
+};
+
+/* {
+  "責務": "ChanceGameAdapter: chance node を持つゲームの Adapter に追加で要求する契約",
+  "要求": [
+    "型 ChanceEvent を持つ。ChanceEvent は == で比較できる",
+    "chance_outcomes(state): chance node なら起こり得る事象と重みの一覧を返し、それ以外（終局を含む）は空を返す",
+    "apply_chance(state, event): 事象を適用した次の状態を返す"
+  ],
+  "補足": "chance node では legal_actions が空を返す。事象の抽選と seed の扱いは呼び出し側の責務"
+}
+*/
+template <typename G>
+concept ChanceGameAdapter =
+    GameAdapter<G> && (requires { typename G::ChanceEvent; }) && std::equality_comparable<typename G::ChanceEvent> &&
+    requires(const G& game, const typename G::State& state, const typename G::ChanceEvent& event) {
+        { game.chance_outcomes(state) } -> std::same_as<std::vector<ChanceOutcome<typename G::ChanceEvent>>>;
+        { game.apply_chance(state, event) } -> std::same_as<typename G::State>;
+    };
+
+/* {
+  "責務": "validate_chance_outcomes: chance node の事象の一覧を検査し、重みの合計を返す",
+  "処理": [
+    "1: 一覧が空でないことを確かめる",
+    "2: 各重みが 1 以上で、合計が std::uint64_t を超えないことを確かめる",
+    "3: 同じ事象が2回現れないことを確かめる"
+  ],
+  "引数": [
+    "outcomes: chance_outcomes が返した一覧"
+  ],
+  "戻り値": "重みの合計",
+  "副作用": "なし",
+  "エラー": "契約に違反していれば std::logic_error"
+}
+*/
+template <typename Event> std::uint64_t validate_chance_outcomes(const std::vector<ChanceOutcome<Event>>& outcomes) {
+    if (outcomes.empty())
+        throw std::logic_error("chance node の事象が空です");
+    std::uint64_t total = 0;
+    for (std::size_t i = 0; i < outcomes.size(); ++i) {
+        const std::uint64_t weight = outcomes[i].weight;
+        if (weight == 0 || weight > std::numeric_limits<std::uint64_t>::max() - total)
+            throw std::logic_error("chance の重みが 0、または合計が上限を超えています");
+        total += weight;
+        for (std::size_t j = 0; j < i; ++j) {
+            if (outcomes[j].event == outcomes[i].event)
+                throw std::logic_error("chance の事象が重複しています");
+        }
+    }
+    return total;
+}
+
+/* {
+  "責務": "HiddenInformationGameAdapter: 隠れた情報を持つゲームの Adapter に追加で要求する契約",
+  "要求": [
+    "Observation は == で比較できる",
+    "sample_state(observation, viewer, seed): 観測と矛盾しない状態を1つ返す。同じ入力と seed には同じ状態を返す"
+  ],
+  "補足": "引数に真の状態を取らないため、隠れた情報は手法へ渡らない"
+}
+*/
+template <typename G>
+concept HiddenInformationGameAdapter =
+    GameAdapter<G> && std::equality_comparable<typename G::Observation> &&
+    requires(const G& game, const typename G::Observation& observation, PlayerId viewer, std::uint64_t seed) {
+        { game.sample_state(observation, viewer, seed) } -> std::same_as<typename G::State>;
+    };
+
+/* {
+  "責務": "sample_consistent_state: 観測と矛盾しない状態を1つ作り、矛盾があれば例外にする",
+  "処理": [
+    "1: sample_state で状態を作る",
+    "2: observe(状態, viewer) が観測と一致することを確かめる",
+    "3: 状態を返す"
+  ],
+  "引数": [
+    "game: ゲームの Adapter",
+    "observation: viewer の観測",
+    "viewer: 観測を受け取った PlayerId",
+    "seed: 抽出の seed"
+  ],
+  "戻り値": "観測と矛盾しない状態",
+  "副作用": "なし",
+  "エラー": "観測が一致しなければ std::logic_error"
+}
+*/
+template <HiddenInformationGameAdapter G>
+typename G::State sample_consistent_state(const G& game, const typename G::Observation& observation, PlayerId viewer,
+                                          std::uint64_t seed) {
+    typename G::State state = game.sample_state(observation, viewer, seed);
+    if (!(game.observe(state, viewer) == observation))
+        throw std::logic_error("抽出した状態が観測と矛盾しています");
+    return state;
+}
+
+/* {
+  "責務": "Evaluation: 1つの観測の評価値と、任意の確信度を表す",
+  "フィールド": [
+    "value: 観測を受け取った視点の評価値。有限値で、大きいほど有利。尺度は Evaluator ごとに異なる",
+    "confidence: この評価値自体の確信度（0以上1以下）。根拠が無ければ未指定"
+  ],
+  "補足": "uncertainty は持たず、必要な側が 1 - confidence で求める"
+}
+*/
+struct Evaluation {
+    double value = 0.0;
+    std::optional<double> confidence;
+};
+
+/* {
+  "責務": "Evaluator: 観測1つを評価する方式を要求する",
+  "要求": [
+    "evaluate(observation, budget): Evaluation を返す",
+    "同じ seed と同じ入力に対して同じ値を返す（決定的であること）"
+  ],
+  "補足": "合法手ごとの評価は Strategy の rank で表す"
+}
+*/
+template <typename E, typename G>
+concept Evaluator =
+    GameAdapter<G> && requires(E& evaluator, const typename G::Observation& observation, const ComputeBudget& budget) {
+        { evaluator.evaluate(observation, budget) } -> std::same_as<Evaluation>;
+    };
+
+/* {
+  "責務": "checked_evaluation: Evaluator に観測を評価させ、結果を検査して返す",
+  "処理": [
+    "1: evaluator.evaluate を呼ぶ",
+    "2: value が有限値で、confidence があれば 0 以上 1 以下かを確かめる"
+  ],
+  "引数": [
+    "evaluator: 評価する方式",
+    "observation: 評価する観測",
+    "budget: 計算量の上限と中断要求"
+  ],
+  "戻り値": "検査を通った Evaluation",
+  "副作用": "evaluator の内部状態が進むことがある",
+  "エラー": "契約に違反していれば std::logic_error。G は明示して指定する"
+}
+*/
+template <typename G, typename E>
+    requires Evaluator<E, G>
+Evaluation checked_evaluation(E& evaluator, const typename G::Observation& observation, const ComputeBudget& budget) {
+    const Evaluation result = evaluator.evaluate(observation, budget);
+    if (!std::isfinite(result.value))
+        throw std::logic_error("評価値が有限値ではありません");
+    if (result.confidence && !(*result.confidence >= 0.0 && *result.confidence <= 1.0))
+        throw std::logic_error("評価の確信度が 0 以上 1 以下ではありません");
+    return result;
+}
+
+/* {
+  "責務": "Router: 観測と合法手から、使う手法の番号を選ぶ方式を要求する",
+  "要求": [
+    "route(observation, actions, budget): 0 から始まる手法の番号を返す",
+    "同じ seed と同じ入力に対して同じ番号を返す（決定的であること）"
+  ]
+}
+*/
+template <typename R, typename G>
+concept Router =
+    GameAdapter<G> && requires(R& router, const typename G::Observation& observation,
+                               const std::vector<typename G::Action>& actions, const ComputeBudget& budget) {
+        { router.route(observation, actions, budget) } -> std::same_as<std::size_t>;
+    };
+
+/* {
+  "責務": "RoutedOrchestrator: Router が選んだ1つの Strategy に順位表を作らせる Orchestrator",
+  "フィールド": [
+    "router_: 手法の番号を選ぶ Router（借用）",
+    "strategies_: 番号順に並べた Strategy（借用）"
+  ],
+  "補足": "自身も Strategy を満たすため、単体の手法と差し替えできる。Router と Strategy の寿命は呼び出し側が保証する"
+}
+*/
+template <typename G, typename R, typename... S>
+    requires Router<R, G> && (sizeof...(S) > 0) && (Strategy<S, G> && ...)
+class RoutedOrchestrator {
+  public:
+    /* {
+      "責務": "RoutedOrchestrator: Router と Strategy の参照を受け取る",
+      "処理": ["1: 参照を保持する"],
+      "引数": [
+        "router: 手法の番号を選ぶ Router",
+        "strategies: 番号順の Strategy"
+      ],
+      "戻り値": "なし",
+      "副作用": "なし",
+      "エラー": "なし"
+    }
+    */
+    explicit RoutedOrchestrator(R& router, S&... strategies) : router_(router), strategies_(strategies...) {}
+
+    /* {
+      "責務": "rank: Router が選んだ Strategy の順位表を返す",
+      "処理": [
+        "1: router_.route で番号を得る",
+        "2: 番号が Strategy の件数以上なら例外を投げる",
+        "3: 番号の Strategy の rank を同じ budget で呼ぶ"
+      ],
+      "引数": [
+        "observation: 手番側に見せる観測",
+        "actions: 合法手の一覧",
+        "budget: 計算量の上限と中断要求"
+      ],
+      "戻り値": "選ばれた Strategy の順位表",
+      "副作用": "router_ と選ばれた Strategy の内部状態が進むことがある",
+      "エラー": "番号が範囲外なら std::logic_error"
+    }
+    */
+    std::vector<ActionScore<typename G::Action>> rank(const typename G::Observation& observation,
+                                                      const std::vector<typename G::Action>& actions,
+                                                      const ComputeBudget& budget) {
+        const std::size_t selected = router_.route(observation, actions, budget);
+        if (selected >= sizeof...(S))
+            throw std::logic_error("Router が選んだ番号が手法の件数の範囲外です");
+        std::vector<ActionScore<typename G::Action>> ranked;
+        std::size_t index = 0;
+        std::apply(
+            [&](S&... strategy) {
+                ((index++ == selected ? void(ranked = strategy.rank(observation, actions, budget)) : void()), ...);
+            },
+            strategies_);
+        return ranked;
+    }
+
+  private:
+    R& router_;
+    std::tuple<S&...> strategies_;
+};
 
 } /* namespace kadoka::game_ai */
