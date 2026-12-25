@@ -1,7 +1,7 @@
 # Mistake Collector v1
 
 - 状態: v1 仕様
-- 最終確認日: 2026-12-10
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -29,6 +29,7 @@
    - false negative で、信頼度が `high_priority_confidence` 以上のものを `high` にします。
    - それ以外は `normal` にします。
 3. 一致したサンプルは `agreed` に数えます。
+4. 閾値の既定値（`min_confidence` 0.6、`high_priority_confidence` 0.9）は仮の値です。理由と確定の手順は [MISTAKE_COLLECTOR_THRESHOLDS_V1.md](../ai/katai_yatsu/MISTAKE_COLLECTOR_THRESHOLDS_V1.md) を参照してください（#71）。
 
 ## 入力と例外
 
@@ -43,7 +44,16 @@
 
 - 収集結果の保存形式（JSONL など）と、保存先の決定は対象外です。
 - 出所の詳細（参加者、対局設定など）は、TrainingRecord（#6）で扱います。
+- 後続評価の結果から `JudgementCase`（安全判定と後続評価の組、信頼度）を作る処理は未実装（依存先: #16 統合の対局評価、#323 GUI）です。信頼度の算出は未実装（依存先: #217 盤面の特徴量）です。
+- 収集結果を学習の入力に流す処理は未実装（依存先: #66 学習基盤、実行器）です。学習は実行していません。
 
 ## テスト
 
-`kadoka_mistake_collector_test` は、分類、信頼度の閾値、false negative の優先度、件数の内訳と整列、不正な閾値・信頼度・出所の拒否を確認します。
+`kadoka_mistake_collector_test` は、次を確認します（#71）。
+
+- 分類（一致と false negative / false positive）。
+- 信頼度の閾値。`min_confidence` ちょうどの値は収集し、その直下は `skipped_low_confidence` に数えます。
+- false negative の優先度。`high_priority_confidence` ちょうどの値は `high`、その直下は `normal` です。false positive は信頼度が高くても `normal` です。
+- 件数の内訳と整列。入力の順に依存せず、出所（`dataset_id`、`dataset_revision`、`sample_id`）の順に並びます。
+- 不正な入力の拒否。閾値の範囲外・非有限・大小関係の逆転、信頼度の範囲外・非有限、出所の3つの識別子のどれかが空、同じ出所の重複を `std::invalid_argument` にします。
+- 出所の重複の判定。`sample_id` が同じでも `dataset_id` や `dataset_revision` が違えば重複にせず、両方を収集します。
