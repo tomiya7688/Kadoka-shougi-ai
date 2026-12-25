@@ -151,6 +151,7 @@
 | [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                                      |
 | [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                                        |
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                                      |
+| [Dataset Registry v2 設計提案](training/DATASET_REGISTRY_V2.md)                   | 内容hash・複数親・漏洩検査・原子的登録の設計提案（未実装）                                   |
 | [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                                |
 | [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                                       |
 | [Danger Flags Adapter v1](training/DANGER_FLAGS_ADAPTER_V1.md)                | 局ごとの解析記録から危険手の判定ファイル（採用判定の入力）を作る                                  |
@@ -188,6 +189,7 @@
 | [後悔を最小化する選択（Minimax Regret）（v1）](training/MINIMAX_REGRET_V1.md)               | 場合ごとの後知恵最善との差を行列にし、最大後悔を最小化する候補手を選ぶ（Core接続・学習の入口・登録まで実装。#323 は後続） |
 | [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                                        |
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                                      |
+| [Dataset Registry v2 設計提案](training/DATASET_REGISTRY_V2.md)                   | 内容hash・複数親・漏洩検査・原子的登録の設計提案（未実装）                                   |
 | [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                                |
 | [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                                       |
 | [Danger Flags Adapter v1](training/DANGER_FLAGS_ADAPTER_V1.md)                | 局ごとの解析記録から危険手の判定ファイル（採用判定の入力）を作る                                  |
