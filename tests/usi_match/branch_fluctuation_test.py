@@ -88,6 +88,16 @@ class ProfileTest(unittest.TestCase):
         again = [choose_branch_move(cands, rng2, p, 0) for _ in range(200)]
         self.assertEqual(draws, again)
 
+    def test_depth_boundary_does_not_consume_rng(self):
+        # 手数が branch_depth 以上の時は乱数を引かない（#510。対局の後半で乱数列を消費しないため）
+        cands = ["7g7f", "2g2f", "6i7h"]
+        p = FluctuationProfile(0.5, 3, 4)
+        rng = random.Random(9)
+        before = rng.getstate()
+        for ply in (4, 5, 100):
+            self.assertEqual(choose_branch_move(cands, rng, p, ply), "7g7f")
+        self.assertEqual(rng.getstate(), before, "branch_depth 以上で乱数が消費されました")
+
 
 # {
 #   "責務": {"RunnerFluctuationTest": "usi_match の設定検証と対局への接続を検査する"},
