@@ -6,6 +6,7 @@
 #include "kadoka/svm/svm_model.hpp"
 
 #include <cassert>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -250,6 +251,27 @@ void test_engine_returns_fallback_on_cancel() {
     assert(!engine.cancel_requested());
 }
 
+/*
+{
+  "責務": { "test_engine_stops_at_zero_time_limit": "時間上限 0 の探索が後継を一つも評価せず、開始時の合法 fallback を返すことを確かめる" },
+  "処理": ["time_limit=0 を渡し、stop=time_limit と evaluated=0 を確かめる", "返した手が合法で先頭の合法手と一致することを確かめる"],
+  "引数": {},
+  "戻り値": { "void": "失敗時は assert で止まる" },
+  "補足": "経過時間は必ず 0 以上なので、判定は時刻に依らず決定的に成立する（#479）"
+}
+*/
+void test_engine_stops_at_zero_time_limit() {
+    const Position start = Position::startpos();
+    const std::vector<Move> moves = generate_legal_moves(start);
+    SearchLimits limits;
+    limits.time_limit = std::chrono::milliseconds(0);
+    SvmEngine engine(constant_model(0.0));
+    const SearchResult result = engine.search(start, limits);
+    assert(result.nodes == 0);
+    assert(result.info == "pure_svm stop=time_limit evaluated=0/30");
+    assert(same_move(result.best_move, moves.front()));
+}
+
 void test_engine_respects_node_limit() {
     SearchLimits limits;
     limits.node_limit = 3;
@@ -325,6 +347,7 @@ int main() {
     test_engine_picks_first_legal_move_on_tie();
     test_engine_negates_successor_value();
     test_engine_returns_fallback_on_cancel();
+    test_engine_stops_at_zero_time_limit();
     test_engine_respects_node_limit();
     test_engine_accepts_history_request();
     test_p95_nearest_rank();
