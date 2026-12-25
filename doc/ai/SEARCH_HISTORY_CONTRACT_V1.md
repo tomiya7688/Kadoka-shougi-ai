@@ -1,8 +1,8 @@
 # 履歴つき探索の共有契約 v1（#217）
 
 - 目的: 対局の局面履歴を Runtime から Engine へ読み取り専用で渡す共有 I/F を確定し、千日手・連続王手の裁定を Core に一本化する前提を定めます。
-- 状態: 設計案（第1段階の I/F は実装済み、後続の接続は未実装）
-- 最終確認日: 2026-12-23
+- 状態: 設計案（第1段階の I/F と第4段階の前段の千日手の純粋関数は実装済み、後続の接続は未実装）
+- 最終確認日: 2026-12-25
 - 承認: 未承認（主担当の判断待ち）
 - 関連: [探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)、[千日手の裁定](../specifications/REPETITION_ADJUDICATION.md)、[Engine Runtime Contract](../specifications/ENGINE_RUNTIME.md)、[AI 実装の接続レビュー](../development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md)
 
@@ -69,6 +69,8 @@ class Engine {
 ## 千日手の裁定
 
 - 千日手と連続王手の裁定は、既存の `adjudicate_repetition(std::span<const Position>)`（`engine/include/kadoka/repetition.hpp`）と同じ規則を使います。同一性は盤面・両者の持ち駒・手番で決まり、手数は無視されます。
+- 探索木の prefix（探索開始前の履歴）と local path（探索中の子局面）は、連結せずに裁定します。純粋関数 `adjudicate_repetition_prefix_path(prefix, local_path)` が、論理的に `prefix + local_path` を同じ規則で裁定します（#217）。戻り値の添字は連結後の位置です。
+- 裁定の中身は `adjudicate_repetition` と共通の処理（テンプレートの `adjudicate_latest`）にまとめました。履歴の表し方（単一の span か、prefix と local path の二つの span か）だけが違います。
 - 各 AI は独自の千日手判定を作りません。裁定の正本は Core です。
 - 探索の中で千日手を扱う時の好み（引き分けを避けるか等）は、各 AI の探索の設計で定めます。裁定そのものは変えません。
 
@@ -108,7 +110,7 @@ SearchResult result = engine.search(request);
 | 1   | `SearchHistoryView`、`SearchRequest`、`history_aware()`、既定の互換アダプタ、末尾の一致検査 | 実装済み（[SEARCH_REQUEST_V1](../specifications/SEARCH_REQUEST_V1.md)） |
 | 2   | Runtime から Engine への canonical history の受け渡し                            | 未実装（#217）                                                         |
 | 3   | USI の moves 列から履歴を構築する adapter                                          | 未実装（#217）                                                         |
-| 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 未実装（#217）                                                         |
+| 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 千日手の純粋関数 `adjudicate_repetition_prefix_path` は実装済み（#217）。探索への組み込みは未実装（依存先: #16 AlphaBeta v2、#205 StrategyEngine） |
 | 5   | history-aware な TT の扱い、incremental 化の計測                                 | 未実装（#217）                                                         |
 
 ## 検証（第1段階）
@@ -117,11 +119,26 @@ SearchResult result = engine.search(request);
 - 末尾が一致する履歴、手数だけが違う同一局面、3局面以上の履歴、末尾が一致しない要求（局面・手番・持ち駒の違い、逆順）、空の履歴、`history_aware()` の既定値、既存の override だけの派生クラスの動作を確かめます。
 - `SearchHistoryView::positions` が `span<const Position>` であることと、`SearchRequest` が代入できないことを、コンパイル時に確かめます。
 
+## 検証（第4段階の前段）
+
+- テストは `tests/repetition_test.cpp`（CTest 名 `repetition_test`）に追加しました。
+- 同一局面の四回目、連続王手の反復（先手・後手）の三つの固定局面について、履歴を任意の分割点で prefix と local path に分けても、`adjudicate_repetition` と同じ状態・添字になることを確かめます。
+- prefix だけでは3回しか現れず、local path の中で4回目になるケースを確かめます。
+- 両方が空の入力と、入力の局面列が変わらないことを確かめます。
+
+## 既定値と退けた案
+
+- 既定値: 千日手の裁定は Core の `adjudicate_repetition` の規則に一本化します（AI ごとの規則は作りません）。新しい裁定の規則は加えていません。
+- 採った案: prefix と local path を span の組として受け取り、添字の対応で読みます。ノードごとに履歴を複製しないため、探索木の各ノードでの計算量の増加は、比較の回数だけです。
+- 退けた案1: 毎回 `prefix + local_path` を `std::vector` にコピーしてから裁定する案。ノードごとに履歴全体をコピーするため、非目標に反します。
+- 退けた案2: 探索の中で千日手の結果を TT に盤面だけで保存する案。履歴に依存する結果を盤面だけで正本化するため、契約に反します。
+- 仮の値（#217）: 能力のメタデータ名 `history_aware_search` と、prefix と local path の参照実装の型（stack と cache の形）は、#217 の後続段階で確定します。
+
 ## 残りの検証（後続段階）
 
-- 4回目の同一局面を探索内で千日手として認識すること。
-- 連続王手の反復で既存の Core 裁定と同じ敗者になること。
-- prefix と探索 path を合わせて初めて4回目になるケース。
+- 4回目の同一局面を探索内で千日手として認識すること（依存先: #16、#205）。
+- 連続王手の反復で既存の Core 裁定と同じ敗者になること（探索内での統合。依存先: #16、#205）。
+- prefix と探索 path を合わせて初めて4回目になるケースの探索結果（裁定関数の検証は済み。探索への組み込みは未実装）。
 - 履歴の末尾と current position の不一致を、探索の入口で拒否すること（第1段階で対応済み）。
 - 履歴の有無で結果が変わる固定局面（fixture）。
 
@@ -137,5 +154,5 @@ SearchResult result = engine.search(request);
 ## 未決事項
 
 - メタデータの名前（`history_aware_search` 等）: 仮の名前です（#217）。
-- Runtime の型名と配置: 未確定です（#217）。
+- Runtime の型名と配置: 未確定です（#217）。対局の進行を持つ層の確定が前提のため、未実装です（#217）。
 - prefix と local path の参照実装の型（stack と cache の形）: 未確定です（#217）。
