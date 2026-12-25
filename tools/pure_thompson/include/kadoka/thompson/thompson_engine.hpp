@@ -4,11 +4,92 @@
 #include "kadoka/terminal.hpp"
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace kadoka::shogi::thompson {
+
+/*
+{
+  "責務": { "TruncationPolicy": "打ち切り・未確定の rollout を、事後分布の更新にどう扱うかを選ぶ" },
+  "値": {
+    "NeutralHalf": "現行の対照条件。打ち切り・未確定を報酬 0.5 として更新する（既定、#541）",
+    "Exclude": "打ち切り・未確定の rollout は更新に使わない。試行数には数える（#541）"
+  },
+  "補足": ["Exclude は残りの候補の選択に偏りを生みうるため、比較対象として別条件で扱う（#541）"]
+}
+*/
+enum class TruncationPolicy : std::uint8_t {
+    NeutralHalf,
+    Exclude,
+};
+
+/*
+{
+  "責務": { "RolloutOutcome": "1 回の rollout が何で終わったかを分類する" },
+  "値": {
+    "Win": "根の手番が勝った（Core の終局判定または連続王手の千日手）",
+    "Loss": "根の手番が負けた（Core の終局判定または連続王手の千日手）",
+    "Draw": "真の引分。Core の千日手判定、または勝敗の無い終局",
+    "Truncated": "max_rollout_plies に達して打ち切られた。引分ではない（#541）",
+    "Unresolved": "未終端なのに合法手が 0。Core と矛盾する未確定（#541）",
+    "Interrupted": "中断旗により途中で止まった。学習結果へは混入させない（#541）"
+  }
+}
+*/
+enum class RolloutOutcome : std::uint8_t {
+    Win,
+    Loss,
+    Draw,
+    Truncated,
+    Unresolved,
+    Interrupted,
+};
+
+/*
+{
+  "責務": { "ArmOutcomeCounts": "1 つの候補手について、rollout の分類ごとの件数を保持する" },
+  "フィールド": {
+    "trials": "この候補に割り当てた rollout の数（打ち切り・未確定を含む）",
+    "updated": "事後分布の更新に使った rollout の数",
+    "wins": "根の勝ちの数",
+    "losses": "根の負けの数",
+    "draws": "真の引分の数",
+    "truncated": "手数上限による打ち切りの数",
+    "unresolved": "未確定の数"
+  },
+  "補足": ["trials は wins + losses + draws + truncated + unresolved に等しい（中断を除く）"]
+}
+*/
+struct ArmOutcomeCounts {
+    std::uint64_t trials{0};
+    std::uint64_t updated{0};
+    std::uint64_t wins{0};
+    std::uint64_t losses{0};
+    std::uint64_t draws{0};
+    std::uint64_t truncated{0};
+    std::uint64_t unresolved{0};
+};
+
+/*
+{
+  "責務": { "ThompsonSearchReport": "1 回の探索で候補ごとに数えた rollout の分類と事後平均を保持する（#541）" },
+  "フィールド": {
+    "arms": "候補手ごとの件数。添字は合法手の並びに対応する",
+    "posterior_mean": "候補手ごとの探索終了時の事後平均。試行が無い候補は 0.5（事前分布の平均）",
+    "interrupted": "中断により途中で止まった rollout の数。どの候補の更新にも使わない"
+  },
+  "補足": ["探索ごとに作り直し、探索器の内部状態としては残さない"]
+}
+*/
+struct ThompsonSearchReport {
+    std::vector<ArmOutcomeCounts> arms;
+    std::vector<double> posterior_mean;
+    std::uint64_t interrupted{0};
+};
 
 /*
 {
@@ -16,8 +97,9 @@ namespace kadoka::shogi::thompson {
   "フィールド": {
     "seed": "乱数の種。同じ局面・予算・seed なら同じ手を返す（暫定 preset、#488）",
     "default_node_limit": "node_limit が無いときの rollout 数の上限（暫定 preset、#488）",
-    "max_rollout_plies": "1 回の rollout の打ち切り手数。超えたら引分として 0.5 を返す（暫定 preset、#488）",
-    "score_scale_cp": "事後平均 0.5 からの差を評価値 cp へ写す倍率（暫定 preset、#488）"
+    "max_rollout_plies": "1 回の rollout の打ち切り手数。超えたら打ち切りとして分類する（暫定 preset、#488）",
+    "score_scale_cp": "事後平均 0.5 からの差を評価値 cp へ写す倍率（暫定 preset、#488）",
+    "truncation_policy": "打ち切り・未確定の扱い。既定は現行の 0.5 補完（対照条件、#541）"
   },
   "補足": ["暫定 preset の値は設定と一緒に記録する（#488）"]
 }
@@ -27,6 +109,7 @@ struct ThompsonEngineConfig {
     std::uint64_t default_node_limit{1000};
     std::uint32_t max_rollout_plies{200};
     std::int32_t score_scale_cp{1000};
+    TruncationPolicy truncation_policy{TruncationPolicy::NeutralHalf};
 };
 
 /*
@@ -129,6 +212,24 @@ class ThompsonSamplingEngine final : public Engine {
 
     /*
     {
+      "責務": { "search_with_report": "履歴つき探索を行い、同時に候補ごとの rollout の分類を report へ書く（#541）" },
+      "処理": [
+        "履歴が空、または末尾が局面と一致しなければ std::invalid_argument を投げる",
+        "search と同じ探索を行い、分類の件数を report へ書く"
+      ],
+      "引数": {
+        "request": "局面・上限・履歴。履歴の末尾は局面と一致すること",
+        "report": "分類の件数の出力先。呼び出しごとに作り直す"
+      },
+      "戻り値": { "result": "探索結果。search(request) と同じ値になる" },
+      "副作用": { "状態": "report を書き換える。探索器の内部状態は変えない" },
+      "エラー": { "std::invalid_argument": "履歴が空、または末尾が局面と一致しない" }
+    }
+    */
+    [[nodiscard]] SearchResult search_with_report(const SearchRequest& request, ThompsonSearchReport& report);
+
+    /*
+    {
       "責務": { "request_cancel": "実行中または次の探索へ中断を要求する" },
       "副作用": { "cancel_": "true になる。clear_cancel を呼ぶまで探索は打ち切られる" }
     }
@@ -154,13 +255,18 @@ class ThompsonSamplingEngine final : public Engine {
   private:
     /*
     {
-      "責務": { "search_with_history": "履歴を受け取る探索本体。両方の search から呼ばれる" },
-      "引数": { "position": "探索対象の局面", "limits": "探索の上限", "history": "局面履歴。末尾は position" },
+      "責務": { "search_with_history": "履歴を受け取る探索本体。search と search_with_report から呼ばれる" },
+      "引数": {
+        "position": "探索対象の局面",
+        "limits": "探索の上限",
+        "history": "局面履歴。末尾は position",
+        "report": "分類の出力先。nullptr なら分類を記録しない（#541）"
+      },
       "戻り値": { "result": "探索結果" }
     }
     */
     [[nodiscard]] SearchResult search_with_history(const Position& position, const SearchLimits& limits,
-                                                   std::span<const Position> history);
+                                                   std::span<const Position> history, ThompsonSearchReport* report);
 
     ThompsonEngineConfig config_;
     std::atomic<bool> cancel_{false};

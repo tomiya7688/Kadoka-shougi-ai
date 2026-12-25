@@ -332,6 +332,80 @@ void test_rollout_repetition_history() {
 }
 
 // {
+//   責務: [test_truncation_policy: 打ち切りの分類と、Exclude が更新から外すことを確かめる（#541）],
+//   処理: [1: 手数 1 の上限で全 rollout を打ち切りにし、NeutralHalf では全件を更新に使う 2: Exclude では更新が 0 で fallback を返す 3: 報告と通常の探索結果が一致し、件数の内訳が試行数に合う]
+// }
+void test_truncation_policy() {
+    const Position start = Position::startpos();
+    std::vector<Position> history{start};
+    const std::vector<Move> moves = generate_legal_moves(start);
+    SearchLimits limits;
+    limits.node_limit = 40;
+    const SearchRequest request{start, limits, SearchHistoryView{std::span<const Position>(history)}};
+
+    // 1: 手数 1 の上限では、どの rollout も Truncated になる
+    ThompsonEngineConfig neutral_config;
+    neutral_config.max_rollout_plies = 1;
+    ThompsonSamplingEngine neutral(neutral_config);
+    ThompsonSearchReport neutral_report;
+    const SearchResult neutral_result = neutral.search_with_report(request, neutral_report);
+    std::uint64_t truncated = 0;
+    std::uint64_t updated = 0;
+    std::uint64_t completed = 0;
+    for (const ArmOutcomeCounts& arm : neutral_report.arms) {
+        truncated += arm.truncated;
+        updated += arm.updated;
+        completed += arm.wins + arm.losses + arm.draws;
+    }
+    assert(neutral_result.nodes == 40);
+    assert(truncated == 40);
+    assert(updated == 40);
+    assert(completed == 0);
+    assert(neutral_report.interrupted == 0);
+    assert(neutral_report.posterior_mean.size() == moves.size());
+
+    // 2: Exclude では打ち切りを更新に使わず、試行済みの候補が無いので fallback を返す
+    ThompsonEngineConfig exclude_config = neutral_config;
+    exclude_config.truncation_policy = TruncationPolicy::Exclude;
+    ThompsonSamplingEngine exclude(exclude_config);
+    ThompsonSearchReport exclude_report;
+    const SearchResult exclude_result = exclude.search_with_report(request, exclude_report);
+    updated = 0;
+    truncated = 0;
+    for (const ArmOutcomeCounts& arm : exclude_report.arms) {
+        updated += arm.updated;
+        truncated += arm.truncated;
+    }
+    assert(exclude_result.nodes == 40);
+    assert(truncated == 40);
+    assert(updated == 0);
+    assert(same_move(exclude_result.best_move, moves.front()));
+    assert(exclude_result.score_cp == 0);
+
+    // 3: 報告を書いても通常の探索結果は変わらず、内訳は試行数に合う
+    ThompsonEngineConfig normal_config;
+    normal_config.max_rollout_plies = 200;
+    ThompsonSamplingEngine plain(normal_config);
+    ThompsonSamplingEngine reported(normal_config);
+    ThompsonSearchReport report;
+    SearchLimits long_limits;
+    long_limits.node_limit = 60;
+    const SearchRequest long_request{start, long_limits, SearchHistoryView{std::span<const Position>(history)}};
+    const SearchResult plain_result = plain.search(long_request);
+    const SearchResult reported_result = reported.search_with_report(long_request, report);
+    assert(same_move(plain_result.best_move, reported_result.best_move));
+    assert(plain_result.nodes == reported_result.nodes);
+    assert(plain_result.score_cp == reported_result.score_cp);
+    assert(plain_result.info == reported_result.info);
+    assert(report.posterior_mean.size() == moves.size());
+    for (const ArmOutcomeCounts& arm : report.arms) {
+        assert(arm.trials == arm.wins + arm.losses + arm.draws + arm.truncated + arm.unresolved);
+        assert(arm.updated == arm.trials);
+    }
+    assert(report.interrupted == 0);
+}
+
+// {
 //   責務: [test_registry_registration: Registry への登録、config hash、重複登録の拒否を確かめる],
 //   処理: [1: 登録して ID を検索 2: 設定を変えると hash と ID が変わる 3: 同じ設定の再登録が例外]
 // }
@@ -398,6 +472,7 @@ int main() {
     test_cancel_api();
     test_history_request();
     test_rollout_repetition_history();
+    test_truncation_policy();
     test_registry_registration();
     test_league_harness();
     return 0;

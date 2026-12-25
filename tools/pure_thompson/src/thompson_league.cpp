@@ -53,6 +53,7 @@ best::Participant make_thompson_participant(const ThompsonEngineConfig& config) 
         {"max_rollout_plies", std::to_string(config.max_rollout_plies)},
         {"score_scale_cp", std::to_string(config.score_scale_cp)},
         {"prior", "beta_1_1"},
+        {"truncation", config.truncation_policy == TruncationPolicy::Exclude ? "exclude" : "neutral_half"},
         {"repetition", "core_adjudicate_repetition"},
     });
     participant.orchestrator_config_hash = best::compute_config_hash({{"mode", "none"}});
