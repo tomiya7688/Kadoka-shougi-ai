@@ -413,6 +413,34 @@ const std::vector<KnowledgeRevision>& LibraryStore::revisions() const {
     return revisions_;
 }
 
+LibraryDashboard LibraryStore::dashboard() const {
+    LibraryDashboard board;
+    board.total_entries = active_.size();
+    for (const auto& item : active_) {
+        switch (item.second.shelf) {
+        case Shelf::kVerified:
+            ++board.verified;
+            break;
+        case Shelf::kStrong:
+            ++board.strong;
+            break;
+        case Shelf::kWorkingNotes:
+            ++board.working_notes;
+            break;
+        }
+    }
+    board.revision_count = revisions_.size();
+    for (const KnowledgeRevision& revision : revisions_) {
+        if (revision.resolution == "replaced_by_deeper")
+            ++board.archive_count;
+        else if (revision.resolution == "kept_existing_deeper")
+            ++board.kept_existing_count;
+    }
+    board.storage_bytes = serialize().size();
+    board.snapshot_id = snapshot_id();
+    return board;
+}
+
 std::string LibraryStore::serialize() const {
     std::string text = std::string(kHeader) + "\n";
     for (const auto& item : active_)

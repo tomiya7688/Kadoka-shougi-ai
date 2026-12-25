@@ -160,6 +160,19 @@ struct KnowledgeRevision {
     std::string resolution;
 };
 
+/* {"責務": "LibraryDashboard: Rinne Library Dashboard の集計のうち、蔵書の内容だけから求められる値を保持する（#323 の表示は未実装）", "フィールド": {"total_entries": "収蔵中の資料数", "verified": "Verified の件数", "strong": "Strong の件数", "working_notes": "Working Notes の件数", "revision_count": "revision 履歴の件数", "archive_count": "置き換えで Archive へ移った旧資料の件数（resolution が replaced_by_deeper）", "kept_existing_count": "記録のみの矛盾資料の件数（resolution が kept_existing_deeper）", "storage_bytes": "保存用文字列のバイト数", "snapshot_id": "snapshot identity"}, "補足": "ヒット率・LibraryGain・知識の年齢分布・日別の増加は、利用履歴と集計の時間窓が #406 で未定義のため含めない（仕様不足 #406）"} */
+struct LibraryDashboard {
+    std::size_t total_entries = 0;
+    std::size_t verified = 0;
+    std::size_t strong = 0;
+    std::size_t working_notes = 0;
+    std::size_t revision_count = 0;
+    std::size_t archive_count = 0;
+    std::size_t kept_existing_count = 0;
+    std::size_t storage_bytes = 0;
+    std::string snapshot_id;
+};
+
 /* {"責務": "LibraryStore: 局面キーで版付きに収蔵し、exact retrieval・revision履歴・snapshot identity・保存と読込を提供する（Persistent Library の最小形）", "処理": ["1: 候補をtop-Kに絞り、検査する", "2: 同じ版の局面が無ければ審査して収蔵する", "3: 同じ手かつ評価差が小さければ重複として扱う", "4: 矛盾する時、深い新資料だけ旧資料を置き換え、他は記録のみにする"], "フィールド": {"judge_": "品質審査器", "top_k_": "候補の上限", "active_": "収蔵中の資料（局面・特徴量版・ルール版の組）", "revisions_": "矛盾の履歴（削除しない）"}, "副作用": "put で状態を変える", "補足": "同一局面でも特徴量版・ルール版が違えば別の資料として扱う"} */
 class LibraryStore {
   public:
@@ -178,6 +191,9 @@ class LibraryStore {
 
     /* {"責務": "revisions: 矛盾の履歴を返す（追加順）", "戻り値": {"revisions": "revision 履歴"}, "副作用": "なし", "エラー": "なし"} */
     [[nodiscard]] const std::vector<KnowledgeRevision>& revisions() const;
+
+    /* {"責務": "dashboard: 蔵書の内容から Dashboard の集計値を求める（蔵書は変えない）", "処理": ["1: 収蔵中の資料を棚ごとに数える", "2: revision 履歴を resolution ごとに数える", "3: 保存用文字列のバイト数と snapshot identity を求める"], "戻り値": {"board": "集計値"}, "副作用": "なし", "エラー": "なし"} */
+    [[nodiscard]] LibraryDashboard dashboard() const;
 
     /* {"責務": "serialize: 蔵書全体を保存用の文字列へ変換する（ヘッダ、収蔵中の資料、revision 履歴の順）", "処理": ["1: ヘッダ行を書く", "2: 収蔵中の資料を識別子の順に E 行で書く", "3: revision 履歴を追加順に V 行で書く"], "戻り値": {"text": "保存用の全文"}, "副作用": "なし", "エラー": "なし"} */
     [[nodiscard]] std::string serialize() const;

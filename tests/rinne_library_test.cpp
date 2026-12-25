@@ -475,6 +475,47 @@ void test_held_out_plan() {
     expect_invalid([&] { rl::plan_training_samples(samples, "trainer", 200); }, "割合の範囲外が拒否されない");
 }
 
+/* {"責務": "test_dashboard: Dashboard の集計（棚別件数・revision の内訳・保存サイズ・snapshot id）が蔵書と一致することを検証する", "処理": ["1: 空の蔵書の集計が全て0になることを確かめる", "2: 矛盾の置換と記録のみを含む蔵書を作る", "3: 棚別件数を find_exact の棚と数え合わせる", "4: revision の内訳、保存サイズ、snapshot id を蔵書と照合する"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_dashboard() {
+    const auto empty = LibraryStore().dashboard();
+    require(empty.total_entries == 0 && empty.revision_count == 0 && empty.archive_count == 0 &&
+                empty.kept_existing_count == 0 && empty.verified == 0 && empty.strong == 0 && empty.working_notes == 0,
+            "空の蔵書の集計が0ではない");
+
+    LibraryStore store;
+    store.put(make_entry("C", "7g7f", 1.0, 10, 0.9));
+    store.put(make_entry("C", "2g2f", 0.2, 20, 0.9));
+    store.put(make_entry("C", "3c3d", -0.5, 5, 0.9));
+    store.put(make_entry("D", "7g7f", 0.1, 16, 0.95));
+    store.put(make_entry("E", "2g2f", -0.3, 12, 0.3));
+
+    std::size_t verified = 0;
+    std::size_t strong = 0;
+    std::size_t working = 0;
+    for (const std::string key : {"C", "D", "E"}) {
+        const auto stored = store.find_exact(key, "feature_v1", "ruleset_v1");
+        if (!stored)
+            continue;
+        if (stored->shelf == Shelf::kVerified)
+            ++verified;
+        else if (stored->shelf == Shelf::kStrong)
+            ++strong;
+        else
+            ++working;
+    }
+    const auto board = store.dashboard();
+    require(board.total_entries == store.size(), "総件数が蔵書の資料数と一致しない");
+    require(board.verified == verified && board.strong == strong && board.working_notes == working,
+            "棚別件数が蔵書の棚と一致しない");
+    require(board.verified + board.strong + board.working_notes == board.total_entries,
+            "棚別件数の和が総件数と一致しない");
+    require(board.revision_count == store.revisions().size(), "revision 件数が一致しない");
+    require(board.archive_count == 1, "置換された旧資料の件数が1件ではない");
+    require(board.kept_existing_count == 1, "記録のみの矛盾資料の件数が1件ではない");
+    require(board.storage_bytes == store.serialize().size(), "保存サイズが serialize の長さと一致しない");
+    require(board.snapshot_id == store.snapshot_id(), "snapshot id が蔵書と一致しない");
+}
+
 } // namespace
 
 int main() {
@@ -495,6 +536,7 @@ int main() {
         {"mode_gains", test_mode_gains},
         {"self_confirmation", test_self_confirmation},
         {"held_out_plan", test_held_out_plan},
+        {"dashboard", test_dashboard},
     };
     try {
         for (const auto& [name, test] : tests) {
