@@ -2,7 +2,7 @@
 
 - 目的: 局面情報を意図的に忘却した複数の view を決定的に作り、判断の頑健性と情報への依存性を測る指標を定義します。
 - 状態: v1 仕様（純粋関数と評価器への駒価値の隠し方・記録項目の値を実装済み、Engine・Registry・対局・GUI・保存は未実装）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -149,27 +149,37 @@ Issue #323 の表示仕様に従い、局面と忘却 view を並べて表示し
 
 ## 仮の値（Issue #392）
 
-以下は仮の値です。実測の後に定義を直します。
+以下は仮の値です。実測の後に定義を直します（Issue #392）。
 
-- `max_views` = 8、`severity_cap` = 0.5、`history_cut_plies` = 8、`region_count` = 9
-- `RobustConfig`: λ = 0.5、μ = 0.25、`bounded_weight` = 0.1
+- `max_views` = 8、`severity_cap` = 0.5、`history_cut_plies` = 8、`region_count` = 9（Issue #392）
+- `RobustConfig`: λ = 0.5、μ = 0.25、`bounded_weight` = 0.1（Issue #392）
 
-## 未実装の範囲と前提
+## 仕様不足（#392）
 
-次の項目は本書の純粋関数に依存しないため、別の作業として残します。
+次の点は Issue #392 の本文だけでは仕様が決まらないため、推測で作らず飛ばします。仕様が決まった時点で本節を更新します（Issue #392）。
 
-仕様不足（推測で作らず、仕様が決まるまで飛ばします）:
+- 部分的な隠し方（0 より大きく 1 未満の severity の意味）: 未定義です。既定では欠損として隠します（上記の決定を参照、#392）。
+- telemetry の保存形式: 未定義です。項目は上記の三つに限り、保存は行いません（#392）。
+- 既定の設定で駒価値が隠れない点: 既定の `enabled_types` に `PieceValue` を含めていないため、既定の MaskSet では評価器の駒価値は隠れません。含めるかは、対局での効果を測ってから決めます（本節では変えません、#392）。
+- dataset・shortcut 診断モード: 診断の入力と ShortcutRisk の算出方法が未定義です（#392）。
+- TurnContext への MaskSet 共有: TurnContext の仕様が本リポジトリにありません（#392）。
+- 忘却ありの評価値の計算: 評価器の入力は駒価値の 1 区分だけのため、control・mobility・king-safety の feature 群を隠した評価値は作れません（#392）。
+- Selective Amnesia（対局内の永続的な忘却）と ForgetBudget の動的な変更: v0 では毎 turn 正本から view を作るため対象外です。v1 以降の仕様が無いため未定義です（#392）。
+- Memory Decay（`memory_weight(t)` の age の単位と decay の値）: 未定義です（#392）。
 
-- 部分的な隠し方（0 より大きく 1 未満の severity の意味）: 未定義です。既定では欠損として隠します（上記の決定を参照）。
-- telemetry の保存形式: 未定義です。項目は上記の三つに限り、保存は行いません。
-- 既定の設定で駒価値が隠れない点: 既定の `enabled_types` に `PieceValue` を含めていないため、既定の MaskSet では評価器の駒価値は隠れません。含めるかは、対局での効果を測ってから決めます（本節では変えません）。
-- dataset・shortcut 診断モード: 診断の入力と ShortcutRisk の算出方法が未定義です。
-- TurnContext への MaskSet 共有: TurnContext の仕様が本リポジトリにありません。
+## 依存先（#392）
 
-- 忘却ありの評価値の計算: 評価器の入力は駒価値の 1 区分だけのため、control・mobility・king-safety の feature 群を隠した評価値は作れません。
-- Engine 化・Registry 登録・TurnContext での MaskSet 共有（#378 の SpecialtyObjective への接続を含む）。
-- 忘却なし対照の対局、telemetry の保存、Pure/Reference の実測、GUI（Memory Fade Viewer）、dataset・shortcut 診断モード。
-- ForgetBudget の動的な変更と、Selective Amnesia（対局内の永続的な忘却）。v0 では毎 turn 正本から view を作るため対象外です。
+次の項目は本書の純粋関数に依存しないか、依存先の仕様が未実装のため、別の作業として残します（#392）。
+
+| 未実装の項目 | 依存先 | 理由 |
+| --- | --- | --- |
+| Engine 化・MaskedObservation の評価器への適用 | #217（Core の履歴・合法手・終局判定、Engine の入出力） | 局面と Engine の契約が未確定 |
+| Registry 登録・対局・忘却なし対照の対局 | Engine 化の完了 | Engine に依存する |
+| TurnContext での MaskSet 共有・SpecialtyObjective への接続 | #378 | TurnContext・SpecialtyObjective の仕様が未確定 |
+| telemetry の保存 | 保存形式の仕様（#392 仕様不足） | 保存形式が未定義 |
+| Pure/Reference の実測 | 対局・評価の実行（学習・対局は本作業では実行しない） | runner が main に無い |
+| GUI（Memory Fade Viewer） | #323 | 表示仕様は設計のみ。実装は別作業 |
+| dataset・shortcut 診断モード | #316（Yuna の privileged-feature leakage gate）と #498 | 診断の入力と ShortcutRisk の仕様が未定義 |
 
 ## 関連
 
