@@ -71,6 +71,11 @@ Parser、Preprocess、Split、Trainer、Selector の5段階を、部品・設定
 - 学習によるクラスタリングや閾値の実測: 学習基盤と対局評価に依存するため未実装です。
 - CLI からの実行: 段階の実装が揃った後に追加します。
 
+## 仕様不足（#67）
+
+- 依存: Parser・Preprocess・Split・Trainer・Selector の具体的な段階の実装（学習基盤と対局評価の完了が前提）。段階の出力を文字列として扱う仕様のため、型の確定はそれらの実装時に行います。
+- 依存: 段階の出力の保存先と参照方法（Checkpoint Manager の仕様確定が前提）。現状は `run_pipeline` が出力を返すだけで、保存はしません。
+
 ## 関連文書
 
 - [Dataset Splitter v1](DATASET_SPLITTER_V1.md): Split 段階の分割規則の候補
