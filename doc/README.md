@@ -82,6 +82,7 @@
 | [World Model + Planning 純粋部分 v1](ai/WORLD_MODEL_PLANNING_PURE_V1.md)                                           | 世界モデルの遷移型とモデル上の先読みの純粋部分（学習と Core 接続は未実装）        |
 | [公式 AI「まだない世界」の manifest 純粋部分 v1](ai/OFFICIAL_AI_MANIFEST_V1.md) | 公式 AI の名前・版・checkpoint の manifest と検査（学習と League 登録は未実装） |
 | [学習設定の純粋部分 v1](ai/LEARNING_SETTING_PURE_V1.md)                                                             | unroll 長と損失の別計測の型と検査（学習の実行は未実装）                 |
+| [公式 AI「まだない世界」の設計入口 v1](ai/OFFICIAL_AI_UNSEEN_WORLD_V1.md) | 公式 AI の完了条件と実装の状態、依存先、仕様不足の一覧（学習・League 登録・benchmark は未実装） |
 
 ## AI リーグと評価
 
