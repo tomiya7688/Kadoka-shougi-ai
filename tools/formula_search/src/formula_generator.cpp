@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -418,6 +419,49 @@ std::size_t LineageArchive::size() const noexcept {
 } */
 const std::vector<Candidate>& LineageArchive::entries() const noexcept {
     return entries_;
+}
+
+/* {
+  "責務": {"build_initial_population": "UCT・PUCTのほか、PUCTの係数を半分・2倍にした定数変異と、乱数で作る小さな式からなる初期集団を、同じ正規形を除いて決定的に作る"},
+  "処理": [
+    "引数を検証する（係数は有限かつ0以上kMaxConstantAbs以下、乱数式の数はkMaxInitialRandom以下）",
+    "UCT・PUCT(c)・PUCT(c/2)・PUCT(2c)の順に種の候補を作る（2cがkMaxConstantAbsを超えるものは作らない）",
+    "乱数の種から std::mt19937_64 を作り、random_formula で random_count 個の式を作る（生成できなかったものは飛ばす）",
+    "全候補を LineageArchive に入れ、正規形が重複するものを除く"
+  ],
+  "引数": {"exploration": "基準の探索係数c", "random_count": "乱数で作る式の数", "max_depth": "乱数式の深さの上限", "seed": "初期集団の乱数の種"},
+  "戻り値": {"population": "重複のない候補の列。種の候補が先、乱数式が後"},
+  "副作用": {},
+  "エラー": {"std::invalid_argument": "引数が範囲外のとき（max_depthはrandom_formulaの検証に従う）"},
+  "補足": ["係数の半分と2倍は定数変異の固定規則であり、調整済みの値ではない"]
+} */
+std::vector<Candidate> build_initial_population(const double exploration, const std::size_t random_count,
+                                                const std::size_t max_depth, const std::uint64_t seed) {
+    if (!(exploration >= 0.0 && exploration <= kMaxConstantAbs))
+        throw std::invalid_argument("exploration must be finite and within 0..kMaxConstantAbs");
+    if (random_count > kMaxInitialRandom)
+        throw std::invalid_argument("random_count must not exceed kMaxInitialRandom");
+
+    LineageArchive archive;
+    // 重複は LineageArchive が除くため、挿入の成否は使わない
+    const auto add = [&archive](Candidate candidate) { static_cast<void>(archive.insert(std::move(candidate))); };
+    add(make_seed_candidate(make_uct_formula(exploration), "uct", seed));
+    add(make_seed_candidate(make_puct_formula(exploration), "puct", seed));
+    add(make_seed_candidate(make_puct_formula(exploration * 0.5), "puct_half", seed));
+    if (exploration * 2.0 <= kMaxConstantAbs)
+        add(make_seed_candidate(make_puct_formula(exploration * 2.0), "puct_double", seed));
+
+    std::mt19937_64 rng(seed);
+    for (std::size_t index = 0; index < random_count; ++index) {
+        std::optional<FormulaSpec> spec = random_formula(rng, max_depth);
+        if (!spec)
+            continue;
+        Candidate candidate{std::move(*spec), Lineage{}};
+        candidate.lineage.seed = seed;
+        candidate.lineage.mutation_log.push_back("random:" + std::to_string(index));
+        add(std::move(candidate));
+    }
+    return archive.entries();
 }
 
 } // namespace kadoka::formula_search

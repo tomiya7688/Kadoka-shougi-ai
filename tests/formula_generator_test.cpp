@@ -12,11 +12,13 @@
 
 namespace {
 
+using kadoka::formula_search::build_initial_population;
 using kadoka::formula_search::Candidate;
 using kadoka::formula_search::Feature;
 using kadoka::formula_search::FeatureVector;
 using kadoka::formula_search::FormulaSpec;
 using kadoka::formula_search::kMaxDepth;
+using kadoka::formula_search::kMaxInitialRandom;
 using kadoka::formula_search::kMaxNodes;
 using kadoka::formula_search::LineageArchive;
 using kadoka::formula_search::make_puct_formula;
@@ -268,6 +270,68 @@ void test_mutation_determinism() {
     require(run(21) == run(21), "same seed must produce the same mutation sequence");
 }
 
+/* {
+  "責務": {"test_initial_population": "初期集団がUCT・PUCT・定数変異を先頭に含み、正規形で重複せず、同じ種で決定的で、不正引数を拒否することを検証する"},
+  "処理": [
+    "UCT・PUCT・PUCT(c/2)・PUCT(2c)の正規形が先頭4件と一致することを確かめる",
+    "全候補の正規形が互いに異なることを確かめる",
+    "同じ引数で2回作り、正規形の列が一致することを確かめる",
+    "範囲外の係数・件数・深さが拒否されることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": {"runtime_error": "条件が偽のとき"}
+} */
+void test_initial_population() {
+    const auto texts_of = [](const std::vector<Candidate>& population) {
+        std::vector<std::string> texts;
+        for (const Candidate& candidate : population)
+            texts.push_back(candidate.spec.canonical_text());
+        return texts;
+    };
+
+    const auto population = build_initial_population(1.0, 50, 4, 31);
+    require(population.size() >= 4, "initial population must contain the reference seeds");
+    require(population[0].lineage.mutation_log.front() == "seed:uct", "first entry must be UCT");
+    require(population[1].lineage.mutation_log.front() == "seed:puct", "second entry must be PUCT");
+    require(population[1].spec.canonical_text() == make_puct_formula(1.0).canonical_text(),
+            "PUCT seed must equal the reference formula");
+    require(population[2].lineage.mutation_log.front() == "seed:puct_half", "third entry must be PUCT(c/2)");
+    require(population[3].lineage.mutation_log.front() == "seed:puct_double", "fourth entry must be PUCT(2c)");
+
+    const auto texts = texts_of(population);
+    for (std::size_t i = 0; i < texts.size(); ++i)
+        for (std::size_t j = i + 1; j < texts.size(); ++j)
+            require(texts[i] != texts[j], "initial population must not contain duplicate formulas");
+    require(texts.size() <= 50 + 4, "population must not exceed random_count plus the seeds");
+
+    require(texts_of(build_initial_population(1.0, 50, 4, 31)) == texts,
+            "same arguments must produce the same initial population");
+
+    // 2cが上限を超える場合は PUCT(2c) を作らない
+    const auto large = build_initial_population(kadoka::formula_search::kMaxConstantAbs, 0, 1, 1);
+    require(large.size() == 3, "PUCT(2c) must be skipped when 2c exceeds kMaxConstantAbs");
+
+    const auto reject = [](const auto action, const std::string& message) {
+        bool thrown = false;
+        try {
+            action();
+        } catch (const std::invalid_argument&) {
+            thrown = true;
+        }
+        require(thrown, message);
+    };
+    reject([] { static_cast<void>(build_initial_population(-0.1, 0, 1, 1)); }, "negative exploration must be rejected");
+    reject([] { static_cast<void>(build_initial_population(std::nan(""), 0, 1, 1)); },
+           "NaN exploration must be rejected");
+    reject([] { static_cast<void>(build_initial_population(1.0, kMaxInitialRandom + 1, 1, 1)); },
+           "random_count above limit must be rejected");
+    reject([] { static_cast<void>(build_initial_population(1.0, 1, 0, 1)); }, "max_depth 0 must be rejected");
+    reject([] { static_cast<void>(build_initial_population(1.0, 1, kMaxDepth + 1, 1)); },
+           "max_depth above kMaxDepth must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -279,6 +343,7 @@ int main() {
         test_archive_dedupe();
         test_mutated_values_are_safe();
         test_mutation_determinism();
+        test_initial_population();
     } catch (const std::exception& error) {
         std::cerr << "formula_generator_test failed: " << error.what() << '\n';
         return 1;

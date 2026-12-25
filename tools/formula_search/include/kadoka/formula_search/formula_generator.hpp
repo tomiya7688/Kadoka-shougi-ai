@@ -158,4 +158,37 @@ class LineageArchive {
     std::unordered_set<std::string> texts_;
 };
 
+/* {
+  "責務": {"kMaxInitialRandom": "初期集団に入れる乱数生成の式の数の上限。生成の計算量を有界にする"},
+  "フィールド": {"kMaxInitialRandom": "1000"},
+  "補足": ["上限を超える指定は std::invalid_argument で拒否する"]
+} */
+inline constexpr std::size_t kMaxInitialRandom = 1000;
+
+/* {
+  "責務": {"build_initial_population": "UCT・PUCT・PUCTの定数変異・ランダム小ASTからなる初期集団を、同じ正規形を除いて決定的に作る"},
+  "処理": [
+    "UCT（係数c）、PUCT（係数c）、PUCT（係数c/2）、PUCT（係数2c）の順に種の候補を作る（係数2cが kMaxConstantAbs を超える場合は作らない）",
+    "乱数の種から std::mt19937_64 を作り、random_formula で random_count 個のランダム式を作る（生成できなかったものは飛ばす）",
+    "全候補を LineageArchive に入れ、正規形が重複するものを除く",
+    "挿入順を保つ"
+  ],
+  "引数": {
+    "exploration": "基準の探索係数c（0以上の有限値、kMaxConstantAbs以下）",
+    "random_count": "乱数で作る式の数（0以上 kMaxInitialRandom 以下）",
+    "max_depth": "乱数式の深さの上限（1以上 kMaxDepth 以下）",
+    "seed": "初期集団の乱数の種（系譜の seed に記録する）"
+  },
+  "戻り値": {"population": "重複のない候補の列。種の候補が先、乱数式が後"},
+  "副作用": {},
+  "エラー": {"std::invalid_argument": "exploration・random_count・max_depthのいずれかが範囲外"},
+  "補足": [
+    "係数の半分と2倍は、定数変異の固定規則（対数スケールの隣接値）であり、調整済みの値ではない",
+    "乱数式の数は重複除去の後に減りうるため、戻り値の件数は random_count + 4 以下になる",
+    "同じ引数なら同じ結果になる"
+  ]
+} */
+[[nodiscard]] std::vector<Candidate> build_initial_population(double exploration, std::size_t random_count,
+                                                              std::size_t max_depth, std::uint64_t seed);
+
 } // namespace kadoka::formula_search
