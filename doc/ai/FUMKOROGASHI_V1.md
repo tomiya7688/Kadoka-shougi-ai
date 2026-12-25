@@ -43,9 +43,11 @@
 - 由来の層は Issue #342 の層 1 から 6 を宣言順と一致させました（SOURCE_CONFIRMED から WEIRD_DEVIATION）。
 - 棒玉殺しの分類は Issue #342 の一覧（9 項目）をそのまま 9 値にしました。分類を増やす時は列挙と名前の関数を同時に直します。
 
-## 仕様不足で飛ばした項目
+## 仕様不足（#342）
 
 Issue #342 の本文に式・規則が無いため、推測では作らず次の項目を未実装のままにします。
+
+- Escort System の護衛評価（escort coverage・mobility・sacrifice value・retreat lane preservation・congestion）の結合式と重み: 成分名だけがあり、式が無い。
 
 - King-Forward Territory の `K(position) = BougyokuAffinity` の結合式: 特徴量の列挙はあるが、重みと結合方法が無い。
 - Dung Beetle State の状態遷移規則: 状態名だけがあり、どの条件でどの状態へ移るかが無い。
