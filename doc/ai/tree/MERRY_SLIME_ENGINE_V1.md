@@ -2,7 +2,7 @@
 
 - 目的: 評価・事前確率などの部品を交換可能に統合する最小Engine骨格と、randomizer=0の決定論経路の仕様を定めます。
 - 状態: v1 骨格（Issue #16）。時間・推論回数・確信度による停止と、履歴つき探索（#217）による根の千日手の規則裁定まで接続しました。残りは後続段階です（後述）。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -102,3 +102,45 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 - 探索木内部（alpha-beta の子ノード）の千日手の扱い。履歴つき探索は根の候補だけを裁定しています（#16）。
 - MLモデル接続・定跡実体（PriorProvider の実体）・Expert/Novelty/Scout の差替え部品（#16）。
 - Dataset Registry 連携・ベンチ昇格ゲート（#16）。
+
+## 継続実装の経緯と選定（2026-12-25、Issue #16）
+
+### 採用した枝と理由
+
+`origin/claude/ai-issue-16-w49-1798020509`（14 commit、main の祖先）を採用しました。Issue #16 系の枝のうち、停止条件・確信度の接続・NNUE風 value・履歴つき探索（根の千日手の規則裁定）まで含むのが最も進んでいたためです。作業枝は `claude/ai-issue-16-cont-w49-1798300000` です。
+
+退けた案:
+
+- `origin/claude/ai-issue-16-nw7-1797788419`（13 commit）: 履歴つき探索（750358c）を含まないため退けました。
+- `origin/claude/ai-issue-16-cont-1798200000`（c640bec）: `decision_confidence` の独立実装（v1）を含みますが、Engine 骨格が 9a3044b 時点の別系統で、停止条件・NNUE・履歴つき探索を含みません。両者を統合すると Engine 本体の二重実装になるため、今回は統合せず、`decision_confidence` を後続で比較する候補として残します（#16）。
+
+### 既定値（仮の値は #16）
+
+| 設定                       | 既定値           | 備考                                                      |
+| ------------------------ | ------------- | ------------------------------------------------------- |
+| `depth`                  | 2             | 候補ごとの探索深さ（#16 仮の値。ablation で再決定）                        |
+| `node_limit_per_candidate` | 20000         | 候補ごとのノード上限（#16 仮の値）                                    |
+| `randomizer`             | 0.0           | 完全決定論（既定は乱数を使わない）                                       |
+| `near_best_threshold`    | 0.3           | 同等とみなす統合スコア差（歩1枚約1.0の単位。#16 仮の値）                          |
+| `seed`                   | 1             | randomizer>0 のときだけ使う（対局設定から注入）                           |
+| `determinism`            | Logical       | Strict は時間上限を無視する検証用                                     |
+| `calibration_version`    | "v1"          | 統合方式の版（設定hashに含む）                                        |
+| `inference_limit`        | 無効（nullopt）   | 必要時だけ有効化（#16）                                           |
+| `confidence_stop`        | 無効（nullopt）   | 閾値・連続回数は利用側が指定（#16。深さだけの v1 式では浅い探索で低い値になる）          |
+
+既定値は学習や対局の実測で決めていません。最善値への調整は、固定局面ベンチとリーグ A/B（後続段階）で決めます（#16）。
+
+### 部品の障害隔離（今回の追加）
+
+`RootScorer` と `PriorProvider` が例外を投げた場合、その呼び出しを候補単位の欠損（`value` が空）として扱い、探索は続けます。件数は `telemetry().provider_failures` に記録します。全部品が失敗した候補は統合から外れ、候補が残らなければ合法手の先頭を返します（#16）。試験は `tests/merry_slime_engine_test.cpp` の `test_provider_failure` です。期限切れの部品は `SearchStopGate` の時間上限で止めます。
+
+### 今回の作業範囲と未実装（依存先）
+
+完了条件のうち、依存の無い部分（統合 I/F・決定論モード・障害隔離・試験・設計書）を実装・確認しました。以下は依存先があるため未実装です。
+
+- StrategyEngine・Game Adapter・Manifest との統合（依存先）
+- 学習との統合、ML 学習（#66 の学習基盤と実行器が前提。Issue の非対象でもあります）
+- 定跡 DB・PriorProvider の実体（OpeningProvider、定跡 DB 本体は Issue の非対象）
+- Dataset Registry 連携、train/validation/benchmark/league_eval の混入防止試験（依存先）
+- 固定局面 benchmark とリーグ A/B 昇格ゲート（依存先）
+- `decision_confidence` の統合（上記の退けた案の扱い）

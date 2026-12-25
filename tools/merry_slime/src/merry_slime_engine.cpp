@@ -337,11 +337,24 @@ shogi::SearchResult MerrySlimeEngine::search_impl(const shogi::Position& positio
             ++telemetry_.rule_decided;
             continue;
         }
+        // 部品の例外は候補単位の欠損として扱い、探索全体は止めない（Issue #16 の障害隔離）。
         std::vector<score_fusion::FusionInput> inputs;
-        for (const auto& scorer : scorers_)
-            inputs.push_back(scorer->score(position, move, depth, node_limit));
-        for (const auto& prior : priors_)
-            inputs.push_back(prior->prior(position, move));
+        for (const auto& scorer : scorers_) {
+            try {
+                inputs.push_back(scorer->score(position, move, depth, node_limit));
+            } catch (...) {
+                ++telemetry_.provider_failures;
+                inputs.emplace_back();
+            }
+        }
+        for (const auto& prior : priors_) {
+            try {
+                inputs.push_back(prior->prior(position, move));
+            } catch (...) {
+                ++telemetry_.provider_failures;
+                inputs.emplace_back();
+            }
+        }
         const std::optional<double> fused = fusion_.fuse(inputs);
         if (fused.has_value())
             scored.push_back({move, *fused});

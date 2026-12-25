@@ -121,6 +121,52 @@ void test_aggregation() {
 }
 
 // {
+//   責務: [ThrowingScorer: 必ず例外を投げる部品。障害隔離の試験に使う],
+//   処理: [1: name で部品名を返す] [2: score で例外を投げる]
+// }
+class ThrowingScorer final : public merry_slime::RootScorer {
+  public:
+    // {
+    //   責務: [name: 部品名を返す],
+    //   戻り値: [name: 固定の部品名]
+    // }
+    [[nodiscard]] std::string name() const override {
+        return "throwing";
+    }
+
+    // {
+    //   責務: [score: 常に例外を投げ、障害を模擬する],
+    //   エラー: [std::runtime_error: 常に送出する]
+    // }
+    [[nodiscard]] score_fusion::FusionInput score(const shogi::Position&, const shogi::Move&, int,
+                                                  std::int64_t) const override {
+        throw std::runtime_error("scorer failure");
+    }
+};
+
+// {
+//   責務: [test_provider_failure: 部品の例外が候補単位の欠損になり、他の部品で統合できて探索全体は止まらないことを確かめる],
+//   処理: [1: 例外部品と正常部品を並べる] [2: 正常部品の最善手が選ばれ障害数が候補数と一致することを確かめる] [3: 唯一の部品が失敗しても合法手の先頭へ戻ることを確かめる]
+// }
+void test_provider_failure() {
+    const auto pos = shogi::Position::startpos();
+    const auto moves = shogi::generate_legal_moves(pos);
+    std::vector<std::shared_ptr<const merry_slime::RootScorer>> mixed{
+        std::make_shared<ThrowingScorer>(),
+        std::make_shared<FuncScorer>("good", [](std::size_t i) { return i == 4 ? 5.0 : 0.0; })};
+    MerrySlimeEngine engine({}, std::move(mixed));
+    const auto result = engine.search(pos, {});
+    require(same_move(result.best_move, moves[4]), "healthy scorer should decide the move");
+    require(engine.telemetry().provider_failures == moves.size(), "each failed call must be counted once");
+
+    std::vector<std::shared_ptr<const merry_slime::RootScorer>> only{std::make_shared<ThrowingScorer>()};
+    MerrySlimeEngine alone({}, std::move(only));
+    const auto fallback = alone.search(pos, {});
+    require(same_move(fallback.best_move, moves.front()), "all-failed search should return the first legal move");
+    require(alone.telemetry().candidates == 0, "no candidate should be aggregated when all parts fail");
+}
+
+// {
 //   責務: [test_deterministic_zero: randomizer=0で同じ入力から同じ出力になることを確かめる]
 // }
 void test_randomizer_zero() {
@@ -544,6 +590,7 @@ int main() {
     try {
         test_component_swap();
         test_aggregation();
+        test_provider_failure();
         test_randomizer_zero();
         test_fixed_seed();
         test_clear_gap();

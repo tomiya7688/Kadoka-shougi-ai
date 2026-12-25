@@ -149,7 +149,8 @@ class AlphaBetaScorer final : public RootScorer {
     "candidates": "統合できた候補数",
     "randomized": "randomizerが最高点以外を選んだか",
     "selected_probability_pool": "同等候補集合の大きさ",
-    "rule_decided": "履歴上の千日手の規則で値が固定された候補数（部品を呼ばない）"
+    "rule_decided": "履歴上の千日手の規則で値が固定された候補数（部品を呼ばない）",
+    "provider_failures": "部品（RootScorer・PriorProvider）が例外を投げ、欠損として扱った回数（#16）"
   },
   "補足": [
     "rule_decided は履歴つき探索（search(const SearchRequest&)）でだけ増える",
@@ -164,6 +165,8 @@ struct MerrySlimeTelemetry {
     bool randomized = false;
     std::size_t selected_probability_pool = 0;
     std::size_t rule_decided = 0;
+    // 部品の例外で欠損扱いになった回数（Issue #16）。
+    std::size_t provider_failures = 0;
 };
 
 /*
