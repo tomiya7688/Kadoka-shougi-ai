@@ -1,8 +1,8 @@
 # AI手法カタログと Strategy / Trainer 共通 I/F v1
 
 - 目的: 兄弟ゲーム（Shougi / Othello / Mahjong / Chess / Tetris）で共有する AI 手法の分類と、Strategy / Trainer の共通 I/F を定めます。
-- 状態: 設計案（Issue #205）。承認: 未承認（主担当の判断待ち）
-- 最終確認日: 2026-12-23
+- 状態: 設計案と先行実装（Issue #205）。承認: 未承認（主担当の判断待ち）
+- 最終確認日: 2026-12-25
 - 関連: #205（親）、#208（Strategy / Trainer / Game Adapter 契約）、#209（Technique Manifest v1）、#210（探索ファミリ）、#211（学習ファミリ）、#212（不確実性）、#213（Routing / Orchestration）、#214（横断ベンチマーク）、#77（横展開 Review）、#4（Kadoka Best / 共通 AI Pool）
 
 ## 要約
@@ -12,7 +12,8 @@
 - 共通化するのは手法の思想と I/F です。盤面表現・合法手生成・終局判定はゲーム側の Adapter に残します。
 - 既存の `Engine` I/F（`Engine::search(const SearchRequest&)`、`SearchLimits`、`SearchResult`）と `ParticipantRegistry` は変更しません。Strategy は `Engine` の派生として包まれ、将来の I/F は既存の上に載ります。
 - 「学習」は機械学習の有無では判定しません。対局結果または経験の記録で、次の対局の着手選択が変わる仕組みを持つものを Learning とします。
-- この文書は設計書です。C++ の宣言は追加しません。宣言は #208 で作り、試験を付けます。
+- 設計書です。Strategy / Trainer / Experience の共通 I/F は、依存の無い部分だけをヘッダのみで先行実装しました（`tools/ai_technique/include/kadoka/ai_technique/contract.hpp`、試験 `kadoka_ai_technique_contract_test`）。実装の内容と変更点は 4.8 に書きます。
+- `StrategyEngine`（`Engine` への接続）、Game Adapter の実装、学習の実測は依存先があるため未実装です（4.8）。
 
 ## 1. 目的と範囲
 
@@ -296,6 +297,39 @@ StrategyEngine<State, Move>（新規。#208）
 - 移植の結果は、#214 の experiment 形式で記録します。成功と失敗の両方を残します。
 - 移植先でのリーグ評価を通すまで、`採用` にしません。
 
+### 4.8 先行実装の内容と既存設計からの変更（#205）
+
+実装: `tools/ai_technique/include/kadoka/ai_technique/contract.hpp`（ヘッダのみ、既存ライブラリに依存しない）。試験: `tests/kadoka_ai_technique_contract_test.cpp`（CTest 登録済み）。
+
+| 項目 | 内容 | 状態 |
+| ---- | ---- | ---- |
+| `is_valid_technique_id` | `family.technique@version` の形式検査 | 実装・試験済み |
+| `DecisionLimits` / `DecisionRequest` / `Decision` | 4.2 の入出力。`limits` は既存 `SearchLimits` ではなく同じ形の `DecisionLimits` を使う | 実装・試験済み |
+| `StrategyLike` / `checked_decide` | 4.2 の契約。合法手外の手、範囲外の確信度、空の合法手、名前の形式違反を例外にする | 実装・試験済み |
+| `Experience` / `Split` / `ExperienceSource` | 4.4 の経験の記録 | 実装・試験済み |
+| `TrainingConfig` / `validate_training_config` | 由来ごとの比率が [0, 1]、合計 1 | 実装・試験済み |
+| `validate_splits` | 同じ対局が train と heldout に両方入ると拒否 | 実装・試験済み |
+| `TrainerLike` / `checked_train` / `checked_evaluate` | 4.4 の契約。train に heldout、heldout に train が混ざると拒否 | 実装・試験済み |
+
+既存設計からの変更は次のとおりです（理由つき）。
+
+- `limits` の型: 既存 `SearchLimits` は `kadoka::shogi` 名前空間で、盤面ヘッダ（`position.hpp`）に依存します。共通ヘッダをゲーム非依存に保つため、同じ形の `DecisionLimits` を置きます。`SearchLimits` との変換は `StrategyEngine`（後続）で行います。
+- `history`（`SearchHistoryView`）は入れません。履歴は `Position` を使うため、Shougi 固有の型です。履歴つき探索は `StrategyEngine` の `search(const SearchRequest&)` で扱います。
+- `save_checkpoint` / `load_checkpoint` は path ではなく `std::ostream&` / `std::istream&` にします。ファイルシステムに依存せず試験できるためです。ファイルへの保存は呼び出し側が行います。
+- `Strategy` は `checkpoint_id()` と `manifest()` を持ちません。Learning の checkpoint 識別子は #211、Manifest は #209 で追加します。
+
+### 4.9 未実装（依存先）
+
+| 項目 | 依存先 | 理由 |
+| ---- | ---- | ---- |
+| `StrategyEngine`（`Engine` への接続、`SearchResult` への変換） | 既存 `Engine`、`Position` を使う Game Adapter（#208 の後続） | Shougi 固有の型に依存するため、ヘッダのみの範囲に入らない |
+| Game Adapter（`legal_moves`、`apply`、`outcome`、`features` など） | ゲームごとの盤面実装 | ゲーム固有のため、各ゲームの実装で作る |
+| Manifest v1 の項目と検証 | #209 | Manifest の JSON Schema は #209 で定める |
+| Learning の `checkpoint_id` と既存 `Trainer` との統合 | #211（既存 `tools/reference_trainer` との判断） | 学習基盤に依存する |
+| 学習による分類の判定、閾値の実測 | 学習基盤と対局評価 | 学習と対局の結果が必要。本 Issue では実測しない |
+| 不確実性の算出（`confidence` の値の決め方） | #212 | 確信度の定義は #212 で行う |
+| 軽量な代表手法を複数ゲームで動かす（本 Issue の完了条件） | #210（探索）、#211（学習）、Game Adapter | 試験では toy の局面（Nim、並べた値）で契約を動かした。実ゲームでの移植は各子 Issue で行う |
+
 ## 5. 仮の値（#205 で定めた値）
 
 仮の値は、この文書の同じ行に Issue 番号（#205）を書きます。
@@ -306,6 +340,9 @@ StrategyEngine<State, Move>（新規。#208）
 | `confidence` の範囲  | [0, 1]（#205）                 | #212 の確信度と揃える                  | #212 |
 | `seed` の型         | `std::uint64_t`（#205）        | 既存の `nodes` と同じ整数型             | #208 |
 | 学習の判定の境界（持ち越しの定義） | 対局をまたいで保存されるものを持ち越しとする（#205） | Issue の「対局結果や経験で振る舞いが変わる」に合わせる | #211 |
+| `Experience::outcome` の範囲 | 手番側から見た期待値、[0, 1]（#205） | 勝率の期待値として扱い、引き分けは 0.5 とする | #211 |
+| 比率の合計の許容誤差 | 1e-9（#205） | 浮動小数の丸めだけを許す | #211 |
+| `DecisionLimits` の型 | `SearchLimits` と同じ形の独立した型（#205） | 共通ヘッダをゲーム非依存に保つため（4.8） | #208 |
 
 ## 6. 子 Issue への割り当て
 
@@ -324,12 +361,16 @@ StrategyEngine<State, Move>（新規。#208）
 1. 分類の名称: `doc/development/PURE_REFERENCE_AI_DESIGN.md` は Reference 個体のうち回帰木や SVM を「学習型」と呼んでいます。本カタログでは、対局結果による更新の有無で Reference（固定）と Learning（ループ有り）に分けます。名称の統一は主担当が決めます。
 2. 既存の `Trainer` の扱い: `tools/reference_trainer` の `Trainer` を基底にするか、新しい `TrainerContract` を作るか（#211 で決定）。
 3. Strategy の型の形式: テンプレート（コンパイル時に決まる型）にするか、型消去（実行時に差し替える）にするか（#208 で決定）。
+   - #205 の既定値: テンプレートと concept（`StrategyLike`、`TrainerLike`）を採用しました。試験の手法は型ごとに静的に検査されます。
+   - 退けた案: 型消去（`std::any` の手とテーブル）。手ごとのコピーと型検査の喪失が大きいためです。ただし、共通 AI Pool で多数の手法を1つの配列に入れる必要が出た時は、テンプレートの上に型消去のラッパーを #208 で追加します。
 4. 分類の判定が手法の設定で変わるもの（PUCT の prior、アンサンブルの重み）は、Manifest で明示する方針でよいか（主担当の承認）。
 
 ## 8. 検証
 
-- 本文書は設計書です。C++ の宣言は変更していません。clang-format と ctest の対象はありません。
-- 検査コマンドと結果は、この作業の完了報告に記録します。
+- 先行実装（4.8）の試験: `kadoka_ai_technique_contract_test` を CTest で実行します（Release、`-j1`、1コア指定でビルド）。
+- 文書の検査: `python3 tools/check_docs.py doc`、`python3 tools/check_links.py doc/README.md`。
+- 手抜きの検査: `python3 tools/check_shortcuts.py --base origin/main --head HEAD`。
+- 検査の結果は、この作業の完了報告に記録します。
 
 ## 関連文書
 
