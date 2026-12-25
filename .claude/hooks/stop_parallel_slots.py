@@ -5,6 +5,7 @@
 候補が尽きた場合は、台帳と同じフォルダの exhausted に理由を 1 行書く。
 """
 import os
+import subprocess
 import sys
 
 # 既定の台帳の場所（セッションの scratchpad）。環境変数で上書きできる。
@@ -30,10 +31,13 @@ def main() -> int:
     with open(ledger, encoding="utf-8") as f:
         for line in f:
             parts = line.rstrip("\n").split("\t")
-            if len(parts) == 3 and parts[2] == "running":
+            if len(parts) >= 3 and parts[2] == "running":
                 running += 1
-    if running >= TARGET:
-        return 0
+    if running < TARGET and not os.path.exists(os.path.join(folder, "exhausted")):
+        print(f"実行中の担当が {running} 件（目安 {TARGET}）。同じ手番で補充するか、候補が尽きたら {folder}/exhausted に理由を書いてから終えること。", file=sys.stderr)
+        return 2
+    pr = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "..", "parallel_slots", "pr_check.py")], env=dict(os.environ, KADOKA_SLOT_LEDGER=ledger))
+    return pr.returncode
     if os.path.exists(os.path.join(folder, "exhausted")):
         return 0
     print(
