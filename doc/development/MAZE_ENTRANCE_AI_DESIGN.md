@@ -52,13 +52,24 @@
 | Probe Committee | 部分 | 主探索に加え、1段浅い探索と1手読みの2つのプローブを使う。AB・MCTS・policy の外部プローブは無い |
 | learned Complexity Predictor | 未達 | 固定重みの線形モデルのみ。学習データと学習器は無い |
 | Maze Memory | 部分 | 子局面の分析の再利用。対局をまたぐ共有は無い |
-| opponent/self compute telemetry | 部分 | ノード数に基づく推定（相手の余計な計算と自分の余計な計算の比）。実時間と相手の実測ノードは計測していない |
+| opponent/self compute telemetry | 部分 | ノード数に基づく推定（相手の余計な計算と自分の余計な計算の比）。自分の実時間は `self_elapsed_ms` で計測する（手の選択には使わない）。相手の実測ノードは未計測（依存: 相手探索の統計を対局記録へ渡す仕組み） |
 | time-control benchmark | 部分 | 4つの時間設定（ultra_fast 50ms、fast 200ms、normal 1000ms、long 5000ms。暫定 #326）と、同じ条件のリーグ実行。勝率の比較実験は未実施 |
 | complexity-to-win conversion | 部分 | `conversion_rate` の関数のみ。対局記録への接続は未実施 |
 | failure taxonomy | 達成 | `classify_failure` が11分類（失敗なしを除く）を判定する（実対局への適用は未実施） |
 | AI Pool / League登録 | 達成 | 4変種を `register_maze_participants` で登録し、`run_maze_league` で対局する |
 | #323統合 | 未達 | League GUI の表示は変更していない |
 | Pure/Reference variants | 達成 | 3つの純粋版を Registry に登録する |
+
+## 仕様不足（#326）
+
+次の項目は、他の Issue の未実装部分を待つため、この版では実装しません。
+
+- 相手の実測ノード・相手の実時間: 依存: 対局記録に相手探索の統計を渡す仕組み（#323 の League 側の記録）。
+- 対局記録への接続（complexity-to-win conversion、failure taxonomy の実対局への適用）: 依存: 対局記録の形式（#323）。
+- #323 の League GUI への統合: 依存: #323。
+- clock-aware（相手の残り時間）: 依存: 探索の入力に相手の時計を渡す仕様（SearchLimits に無い）。
+- 公式 manifest への追記: 依存: 公式 manifest の所有 Issue の指定（本文に記載なし）。
+- learned Complexity Predictor: 依存: 学習データの生成（Counterfactual Complexity）と学習型の承認。
 
 ## 未解決
 

@@ -419,6 +419,42 @@ shogi::SearchResult run_maze_search(const MazeOptions& options, MazeMemory& memo
                                     std::span<const shogi::Position> history, const shogi::SearchLimits& limits) {
     shogi::SearchResult out;
     telemetry = MazeTelemetry{};
+    // 関数の終わり（どの戻り値でも）に自分の実時間を telemetry へ書く。計測のみで、手の選択には使わない
+    /*
+    {
+      "責務": { "ElapsedRecorder": "探索全体の実時間を計測し、終了時に telemetry の self_elapsed_ms へ書く" },
+      "処理": ["構築時の時刻を保持し、破棄時（関数の終わり）に経過時間をミリ秒で書く"],
+      "フィールド": { "start_": "計測の開始時刻", "telemetry_": "書き込み先の計量" },
+      "副作用": { "telemetry の self_elapsed_ms を書き換える": true },
+      "補足": ["時間は計測のみに使い、探索の結果や停止理由には影響させない"]
+    }
+    */
+    struct ElapsedRecorder {
+        /*
+        {
+          "責務": { "ElapsedRecorder": "計測を開始し、書き込み先を覚える" },
+          "引数": { "telemetry": "書き込み先の計量" }
+        }
+        */
+        explicit ElapsedRecorder(MazeTelemetry& telemetry)
+            : start_(std::chrono::steady_clock::now()), telemetry_(telemetry) {}
+        /*
+        {
+          "責務": { "ElapsedRecorder": "経過時間を telemetry へ書く" },
+          "副作用": { "telemetry の self_elapsed_ms を書き換える": true }
+        }
+        */
+        ~ElapsedRecorder() {
+            const auto elapsed = std::chrono::steady_clock::now() - start_;
+            telemetry_.self_elapsed_ms = std::chrono::duration<double, std::milli>(elapsed).count();
+        }
+        ElapsedRecorder(const ElapsedRecorder&) = delete;
+        ElapsedRecorder& operator=(const ElapsedRecorder&) = delete;
+    private:
+        std::chrono::steady_clock::time_point start_;
+        MazeTelemetry& telemetry_;
+    };
+    const ElapsedRecorder elapsed_recorder(telemetry);
     const auto root_moves = shogi::generate_legal_moves(position);
     if (root_moves.empty()) {
         out.score_cp = -alpha_beta::kMateScore;

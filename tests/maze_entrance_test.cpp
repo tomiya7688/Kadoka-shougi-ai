@@ -291,6 +291,7 @@ void test_engine() {
     const SearchResult a = first.search(start, limits);
     expect(is_legal(start, a.best_move), "official maze must return a legal move");
     expect(first.last_telemetry().stop == "completed", "normal search must complete");
+    expect(first.last_telemetry().self_elapsed_ms > 0.0, "search must record its own elapsed time");
     expect(a.info.find("maze_entrance") != std::string::npos, "info must name the variant");
 
     MazeEntranceEngine second(options);

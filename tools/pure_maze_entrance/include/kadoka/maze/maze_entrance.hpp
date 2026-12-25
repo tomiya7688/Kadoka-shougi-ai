@@ -72,7 +72,8 @@ struct ChildAnalysis {
     "cache_hits": "Maze Memory が分析済みだった回数",
     "budget": "局面の予算",
     "compute_exchange_rate": "相手の余計な計算を自分の余計な計算で割った値。自分の余計な計算が0なら空",
-    "stop": "停止理由（completed・budget_exhausted・cancelled・single_candidate・no_legal_moves）"
+    "stop": "停止理由（completed・budget_exhausted・cancelled・single_candidate・no_legal_moves）",
+    "self_elapsed_ms": "探索全体の自分の実時間（ミリ秒。計測のみで、手の選択には使わない）"
   }
 }
 */
@@ -85,6 +86,7 @@ struct MazeTelemetry {
     MazeBudget budget = MazeBudget::Equal;
     std::optional<double> compute_exchange_rate{};
     std::string stop = "none";
+    double self_elapsed_ms = 0.0;
 };
 
 /*
