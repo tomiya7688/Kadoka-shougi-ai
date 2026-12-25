@@ -191,6 +191,33 @@ Decision<Move> checked_decide(S& strategy, const DecisionRequest<State, Move>& r
 
 /*
 {
+  "責務": { "GameAdapterLike": "ゲーム固有の部分（合法手、適用、終局、手番、局面キー）を提供する Game Adapter の契約を表す（設計書 4.3）" },
+  "引数": {
+    "A": "Adapter の型",
+    "State": "局面の型",
+    "Move": "手の型"
+  },
+  "要求": [
+    "legal_moves(state) が Move の列を返す",
+    "apply(state, move) が後継の State を返す（引数は変更しない）",
+    "outcome(state) が std::optional<double> を返す（手番側から見た期待値。未終局は empty。#205 仮）",
+    "side_to_move(state) が比較可能な値を返す（Side の型は未決。仕様不足（#205）を参照）",
+    "state_key(state) が文字列に変換できる値を返す"
+  ],
+  "補足": ["features（学習用の特徴量）は #211 の学習で追加する（仕様不足（#205）を参照）"]
+}
+*/
+template <class A, class State, class Move>
+concept GameAdapterLike = requires(const A& adapter, const State& state, const Move& move) {
+    { adapter.legal_moves(state) } -> std::convertible_to<std::vector<Move>>;
+    { adapter.apply(state, move) } -> std::convertible_to<State>;
+    { adapter.outcome(state) } -> std::same_as<std::optional<double>>;
+    { adapter.side_to_move(state) } -> std::equality_comparable;
+    { adapter.state_key(state) } -> std::convertible_to<std::string>;
+};
+
+/*
+{
   "責務": { "ExperienceSource": "経験の由来を表す。外部棋譜は学習材料であり、正解として扱わない（D-46、D-48）" },
   "値": {
     "self_play": "自己対局で生成した経験",

@@ -310,6 +310,7 @@ StrategyEngine<State, Move>（新規。#208）
 | `TrainingConfig` / `validate_training_config` | 由来ごとの比率が [0, 1]、合計 1 | 実装・試験済み |
 | `validate_splits` | 同じ対局が train と heldout に両方入ると拒否 | 実装・試験済み |
 | `TrainerLike` / `checked_train` / `checked_evaluate` | 4.4 の契約。train に heldout、heldout に train が混ざると拒否 | 実装・試験済み |
+| `GameAdapterLike` | 4.3 の契約（`legal_moves`、`apply`、`outcome`、`side_to_move`、`state_key`）。試験の Nim Adapter で Strategy と組み、終局まで同じ種で再現することを確かめる。`features` は #211 で追加 | 実装・試験済み（toy の Adapter） |
 
 既存設計からの変更は次のとおりです（理由つき）。
 
@@ -323,7 +324,8 @@ StrategyEngine<State, Move>（新規。#208）
 | 項目 | 依存先 | 理由 |
 | ---- | ---- | ---- |
 | `StrategyEngine`（`Engine` への接続、`SearchResult` への変換） | 既存 `Engine`、`Position` を使う Game Adapter（#208 の後続） | Shougi 固有の型に依存するため、ヘッダのみの範囲に入らない |
-| Game Adapter（`legal_moves`、`apply`、`outcome`、`features` など） | ゲームごとの盤面実装 | ゲーム固有のため、各ゲームの実装で作る |
+| 各ゲームの Game Adapter 実装（Shougi、Othello、Mahjong、Chess、Tetris） | ゲームごとの盤面実装 | 契約（`GameAdapterLike`）は実装済み。ゲーム固有の盤面は各ゲームの実装で作る |
+| Adapter の `features`（学習用の特徴量と版） | #211 | 学習の入力になるため、学習の設計で定める（9 を参照） |
 | Manifest v1 の項目と検証 | #209 | Manifest の JSON Schema は #209 で定める |
 | Learning の `checkpoint_id` と既存 `Trainer` との統合 | #211（既存 `tools/reference_trainer` との判断） | 学習基盤に依存する |
 | 学習による分類の判定、閾値の実測 | 学習基盤と対局評価 | 学習と対局の結果が必要。本 Issue では実測しない |
@@ -371,6 +373,23 @@ StrategyEngine<State, Move>（新規。#208）
 - 文書の検査: `python3 tools/check_docs.py doc`、`python3 tools/check_links.py doc/README.md`。
 - 手抜きの検査: `python3 tools/check_shortcuts.py --base origin/main --head HEAD`。
 - 検査の結果は、この作業の完了報告に記録します。
+
+## 9. 仕様不足（#205）
+
+ここには、この Issue の時点で仕様が決まっていない項目を書きます。推測した値は入れません。値を入れる場合は、決める Issue を同じ行に書きます。
+
+| 項目 | 不足している内容 | 決める Issue | 現在の扱い |
+| ---- | ---------------- | ------------ | ---------- |
+| `Side` の型 | 席の表現（整数、列挙、多人数の席順）が未決 | #208 | `side_to_move` は比較可能な値として要求する（concept のみ） |
+| `Outcome` の表現 | 多人数ゲーム（Mahjong など）の順位や点数を期待値へどう写すか未決 | #208 | 2人ゲームの期待値（範囲 [0, 1]、#205 仮）だけを使う |
+| `features` の型と版 | 学習用の特徴量の型、版（schema）の形式、版が違う checkpoint の検査方法が未決 | #211 | Adapter の concept に入れていない |
+| `TrainReport` / `Metrics` の項目 | 学習の報告と評価指標の項目（損失、一致率など）が未決 | #211 | 最小の項目だけを持つ |
+| `score` から `score_cp` への丸め | 丸めの規則（四捨五入、飽和の扱い）が未決 | #208 | 有限値であることだけを検査する |
+| `confidence` の算出 | 確信度の定義と値の決め方が未決 | #212 | 範囲 [0, 1] の検査だけを行う（#205 仮） |
+| `source_rating` の単位と範囲 | rating の尺度と重み付けの式が未決 | #212 | 任意の double として持つ |
+| Manifest v1 の項目と JSON Schema | `technique_id` の family の語彙、必須項目、検証の方法が未決 | #209 | `is_valid_technique_id` の形式検査だけを持つ |
+| 学習分類の判定の閾値 | 「学習あり」と判定する対局数や更新の条件の閾値が未決 | #211（学習の実測を含む） | 2.2 の規則だけを書く |
+| 軽量手法の実ゲーム移植 | Shougi など各ゲームの Adapter が無いため、実ゲームでの動作は未確認 | #210、#211、各ゲームの Adapter | 試験は toy の Nim と並べた値で行う |
 
 ## 関連文書
 

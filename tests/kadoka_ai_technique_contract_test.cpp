@@ -3,10 +3,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -18,6 +20,7 @@ using kadoka::ai_technique::Decision;
 using kadoka::ai_technique::DecisionRequest;
 using kadoka::ai_technique::Experience;
 using kadoka::ai_technique::ExperienceSource;
+using kadoka::ai_technique::GameAdapterLike;
 using kadoka::ai_technique::is_valid_technique_id;
 using kadoka::ai_technique::Metrics;
 using kadoka::ai_technique::Split;
@@ -463,6 +466,104 @@ void test_trainer_contract() {
 
 } // namespace
 
+// {
+//   責務: [NimPosition: Game Adapter の試験に使う局面。石の数と手番の席（0 か 1）を持つ]
+// }
+struct NimPosition {
+    int stones{0};
+    int side{0};
+};
+
+// {
+//   責務: [NimAdapter: Nim のゲーム固有部分を GameAdapterLike の契約で提供する試験用の Adapter]
+//   処理: [1: 合法手は legal_nim で作る 2: apply は石を減らし手番を入れ替える 3: 石が0の手番側は負けとして期待値 0 を返す]
+//   補足: [盤面の実装は持たない。Strategy は Adapter の外のゲームを知らないことを試験で示す]
+// }
+class NimAdapter {
+  public:
+    // {
+    //   責務: [legal_moves: 局面の合法手（取る数）を返す]
+    //   引数: [position: 局面]
+    //   戻り値: [取る数の列]
+    // }
+    std::vector<int> legal_moves(const NimPosition& position) const {
+        return legal_nim(position.stones);
+    }
+
+    // {
+    //   責務: [apply: 手を適用した後継局面を返す]
+    //   引数: [position: 元の局面（変更しない）、take: 取る数]
+    //   戻り値: [石を減らし手番を入れ替えた局面]
+    // }
+    NimPosition apply(const NimPosition& position, int take) const {
+        return NimPosition{position.stones - take, 1 - position.side};
+    }
+
+    // {
+    //   責務: [outcome: 終局なら手番側から見た期待値を返す]
+    //   引数: [position: 局面]
+    //   戻り値: [石が0なら手番側は負けなので 0.0、それ以外は empty]
+    // }
+    std::optional<double> outcome(const NimPosition& position) const {
+        if (position.stones == 0) {
+            return 0.0;
+        }
+        return std::nullopt;
+    }
+
+    // {
+    //   責務: [side_to_move: 手番の席を返す]
+    //   引数: [position: 局面]
+    //   戻り値: [0 か 1]
+    // }
+    int side_to_move(const NimPosition& position) const {
+        return position.side;
+    }
+
+    // {
+    //   責務: [state_key: 局面の同一性を表すキーを返す]
+    //   引数: [position: 局面]
+    //   戻り値: [石の数と手番から作る文字列]
+    // }
+    std::string state_key(const NimPosition& position) const {
+        return std::to_string(position.stones) + ":" + std::to_string(position.side);
+    }
+};
+
+static_assert(GameAdapterLike<NimAdapter, NimPosition, int>);
+static_assert(!GameAdapterLike<NimAdapter, NimPosition, std::size_t>);
+
+// {
+//   責務: [test_adapter_contract: Game Adapter と Strategy の境界を通して、Nim を終局まで同じ種で再現できることを検証する]
+//   処理: [1: Adapter の合法手だけで Strategy に選ばせる 2: 終局まで進める 3: 終局の期待値が手番側から見て 0.0 であることを確かめる 4: 同じ種で同じ手順になることを確かめる]
+// }
+void test_adapter_contract() {
+    const NimAdapter adapter;
+    const auto play = [&adapter](std::uint64_t first_seed) {
+        UniformRandom strategy;
+        NimPosition position{10, 0};
+        std::uint64_t seed = first_seed;
+        std::vector<int> moves;
+        while (!adapter.outcome(position).has_value()) {
+            const std::vector<int> legal = adapter.legal_moves(position);
+            const DecisionRequest<NimPosition, int> request{position, legal, {}, seed};
+            const Decision<int> decision = checked_decide(strategy, request);
+            moves.push_back(decision.move);
+            position = adapter.apply(position, decision.move);
+            ++seed;
+        }
+        return std::make_pair(position, moves);
+    };
+    const auto [final_position, moves] = play(7);
+    expect(final_position.stones == 0, "nim adapter game must end at zero stones");
+    expect(adapter.outcome(final_position) == std::optional<double>(0.0),
+           "side to move at zero stones must lose (0.0)");
+    expect(!moves.empty(), "game must contain at least one move");
+    const auto [again_position, again_moves] = play(7);
+    expect(again_moves == moves, "same seeds must replay the same moves through the adapter");
+    expect(again_position.side == final_position.side, "same seeds must end on the same side");
+}
+
 int main() {
     try {
         test_technique_id();
@@ -473,6 +574,7 @@ int main() {
         test_training_config();
         test_splits();
         test_trainer_contract();
+        test_adapter_contract();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
