@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -54,6 +55,18 @@ void expect_invalid(const std::function<void()>& action, const std::string& what
     } catch (const std::exception& error) {
         check(false, what + " (wrong exception: " + error.what() + ")");
     }
+}
+
+// {
+//   責務: [read_text: ファイルの全内容をバイト列のまま読む],
+//   引数: [path: 読むファイル],
+//   戻り値: [ファイルの内容。開けない場合は空文字列]
+// }
+std::string read_text(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
 }
 
 // {
@@ -301,6 +314,12 @@ void test_exporter() {
     check(loaded.size() == samples.size(), "exporter writes and reads back the same count");
     check(loaded == samples, "exporter writes and reads back the same content");
     check(!std::filesystem::exists(file.string() + ".tmp"), "exporter leaves no temporary file");
+
+    // 同じsampleの書き出しは、バイト単位で同じ内容になる（再現可能な形式）
+    const std::filesystem::path again = directory.path() / "again.jsonl";
+    kadoka::training_sample::export_json_lines(again, samples);
+    check(!read_text(file).empty() && read_text(file) == read_text(again),
+          "exporter output is byte-identical for the same samples");
 
     // 既存のファイルは完全に置き換わる
     kadoka::training_sample::export_json_lines(file, {start_only});
