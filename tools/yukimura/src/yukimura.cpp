@@ -12,6 +12,13 @@
 #include <utility>
 #include <vector>
 
+#if (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(__i386__))
+#define KADOKA_YUKIMURA_AVX2_PATH 1
+#include <immintrin.h>
+#else
+#define KADOKA_YUKIMURA_AVX2_PATH 0
+#endif
+
 namespace kadoka::yukimura {
 
 namespace {
@@ -228,13 +235,13 @@ void refresh_row(const Network& network, const Position& position, Color perspec
 }
 
 // {
-//   責務: [output_raw: 出力層の内積（スケール前）を整数で求める],
+//   責務: [output_raw_scalar: 出力層の内積（スケール前）をスカラーの int64 で求める（基準の経路）],
 //   処理: [1: 手番側と相手側の隠れ層を 0〜kActivationMax に丸める] [2: 出力重みとの内積にバイアスを足す],
 //   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
 //   戻り値: [raw: kOutputDivisor で割る前の値],
 //   副作用: [なし]
 // }
-std::int64_t output_raw(const Network& network, const Accumulator& accumulator, Color side_to_move) {
+std::int64_t output_raw_scalar(const Network& network, const Accumulator& accumulator, Color side_to_move) {
     const int own = color_index(side_to_move);
     const int other = 1 - own;
     std::int64_t raw = network.output_bias;
@@ -245,6 +252,60 @@ std::int64_t output_raw(const Network& network, const Accumulator& accumulator, 
         raw += std::int64_t{network.output_weights[kHidden + h]} * b;
     }
     return raw;
+}
+
+#if KADOKA_YUKIMURA_AVX2_PATH
+// {
+//   責務: [output_raw_avx2: output_raw_scalar と同じ値を AVX2 で求める],
+//   処理: [1: 8 要素ずつ 0〜kActivationMax に丸める（min/max）] [2: 偶数・奇数の 32bit 要素を _mm256_mul_epi32 で 64bit の積にする]
+//   [3: 64bit の和を 4 レーンに足し、最後に横に足してバイアスを足す],
+//   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
+//   戻り値: [raw: output_raw_scalar と完全に一致する値],
+//   副作用: [なし],
+//   エラー: [なし（AVX2 の対応は呼び出し側が simd_available で確かめる）]
+// }
+__attribute__((target("avx2"))) std::int64_t output_raw_avx2(const Network& network, const Accumulator& accumulator,
+                                                             Color side_to_move) {
+    const int own = color_index(side_to_move);
+    const int other = 1 - own;
+    const __m256i zero = _mm256_setzero_si256();
+    const __m256i top = _mm256_set1_epi32(kActivationMax);
+    __m256i total = _mm256_setzero_si256();
+    for (int side = 0; side < 2; ++side) {
+        const int view = side == 0 ? own : other;
+        const int weight_offset = side == 0 ? 0 : kHidden;
+        for (int base = 0; base < kHidden; base += 8) {
+            __m256i act = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(accumulator.values[view].data() + base));
+            act = _mm256_min_epi32(_mm256_max_epi32(act, zero), top);
+            const __m256i weight = _mm256_loadu_si256(
+                reinterpret_cast<const __m256i*>(network.output_weights.data() + weight_offset + base));
+            // 偶数番目の要素の積（下位 32bit を符号付きで掛ける）
+            const __m256i even = _mm256_mul_epi32(act, weight);
+            // 奇数番目の要素を下位 32bit に移してから掛ける
+            const __m256i odd = _mm256_mul_epi32(_mm256_srli_epi64(act, 32), _mm256_srli_epi64(weight, 32));
+            total = _mm256_add_epi64(total, _mm256_add_epi64(even, odd));
+        }
+    }
+    alignas(32) std::int64_t lanes[4];
+    _mm256_store_si256(reinterpret_cast<__m256i*>(lanes), total);
+    return network.output_bias + lanes[0] + lanes[1] + lanes[2] + lanes[3];
+}
+#endif
+
+// {
+//   責務: [output_raw: 利用できる経路（AVX2 かスカラー）で出力層の内積を求める],
+//   処理: [1: AVX2 が使えて use_simd が true なら AVX2 の経路を使う] [2: それ以外はスカラーの経路を使う],
+//   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番] [use_simd: AVX2 を使ってよいか],
+//   戻り値: [raw: kOutputDivisor で割る前の値（経路によらず同じ値）],
+//   副作用: [なし]
+// }
+std::int64_t output_raw(const Network& network, const Accumulator& accumulator, Color side_to_move, bool use_simd) {
+#if KADOKA_YUKIMURA_AVX2_PATH
+    if (use_simd && simd_available())
+        return output_raw_avx2(network, accumulator, side_to_move);
+#endif
+    (void)use_simd;
+    return output_raw_scalar(network, accumulator, side_to_move);
 }
 
 // {
@@ -299,8 +360,9 @@ std::int32_t clamp_weight(std::int64_t value) {
 double squared_error_of(const Network& network, const TrainingSample& sample) {
     Accumulator accumulator;
     refresh_accumulator(network, sample.position, accumulator);
-    const double prediction = static_cast<double>(output_raw(network, accumulator, sample.position.side_to_move())) /
-                              static_cast<double>(kOutputDivisor);
+    const double prediction =
+        static_cast<double>(output_raw(network, accumulator, sample.position.side_to_move(), true)) /
+        static_cast<double>(kOutputDivisor);
     const double diff = prediction - static_cast<double>(sample.target);
     return diff * diff;
 }
@@ -365,8 +427,29 @@ void apply_move(const Network& network, const Position& before, const Move& move
     }
 }
 
+// {
+//   責務: [simd_available: AVX2 の経路を使えるかを CPU の機能から判定する],
+//   処理: [1: x86 の GCC/Clang なら組み込み判定で avx2 を調べる] [2: それ以外は false],
+//   引数: [なし],
+//   戻り値: [available: AVX2 が使えるなら true],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+bool simd_available() {
+#if KADOKA_YUKIMURA_AVX2_PATH
+    static const bool available = __builtin_cpu_supports("avx2") != 0;
+    return available;
+#else
+    return false;
+#endif
+}
+
 int evaluate(const Network& network, const Accumulator& accumulator, Color side_to_move) {
-    return static_cast<int>(output_raw(network, accumulator, side_to_move) / kOutputDivisor);
+    return static_cast<int>(output_raw(network, accumulator, side_to_move, true) / kOutputDivisor);
+}
+
+int evaluate_scalar(const Network& network, const Accumulator& accumulator, Color side_to_move) {
+    return static_cast<int>(output_raw_scalar(network, accumulator, side_to_move) / kOutputDivisor);
 }
 
 int evaluate_position(const Network& network, const Position& position) {
@@ -503,7 +586,7 @@ TrainingReport train_network(Network& network, const std::vector<TrainingSample>
             refresh_accumulator(network, position, accumulator);
 
             // 誤差は kOutputDivisor 倍のスケールで持つ。
-            const std::int64_t raw = output_raw(network, accumulator, stm);
+            const std::int64_t raw = output_raw(network, accumulator, stm, true);
             const std::int64_t err = raw - std::int64_t{kOutputDivisor} * sample.target;
 
             // 特徴層の更新量（更新前の出力重みで求め、活性化の範囲内の隠れ層だけ動かす）。

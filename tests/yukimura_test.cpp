@@ -11,6 +11,7 @@
 
 namespace {
 
+using kadoka::shogi::Color;
 using kadoka::shogi::Move;
 using kadoka::shogi::PieceType;
 using kadoka::shogi::Position;
@@ -120,6 +121,43 @@ void test_incremental_matches_refresh() {
 //   責務: [test_save_load_round_trip: 保存して読んだ重みが同じ評価を返し、壊れた形式は拒否する],
 //   エラー: [期待と違えば runtime_error]
 // }
+// {
+//   責務: [test_simd_matches_scalar: evaluate（AVX2 の経路がある時はそれ）と evaluate_scalar が全ての入力で完全に一致することを確かめる],
+//   処理: [1: seed 付きの乱数で隠れ層を −2000〜2000 にする（丸めの両側を通す）] [2: 出力重みを ±2^20 の範囲で与える（上限付近を通す）]
+//   [3: 両手番で evaluate と evaluate_scalar を比べる] [4: simd_available の結果を表示する（false なら AVX2 は試験されない）],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [標準出力に AVX2 の対応を 1 行出す],
+//   エラー: [不一致なら std::runtime_error]
+// }
+void test_simd_matches_scalar() {
+    std::mt19937 rng(20261225u);
+    std::uniform_int_distribution<std::int32_t> activation(-2000, 2000);
+    std::uniform_int_distribution<std::int32_t> weight(-(1 << 20), 1 << 20);
+    const Position position = Position::startpos();
+    for (int round = 0; round < 200; ++round) {
+        Network network = kadoka::yukimura::make_random_network(static_cast<std::uint32_t>(round + 1));
+        for (auto& value : network.output_weights)
+            value = weight(rng);
+        network.output_bias = weight(rng);
+        Accumulator accumulator;
+        for (auto& row : accumulator.values)
+            for (auto& value : row)
+                value = activation(rng);
+        for (const Color side : {Color::Black, Color::White}) {
+            require(kadoka::yukimura::evaluate(network, accumulator, side) ==
+                        kadoka::yukimura::evaluate_scalar(network, accumulator, side),
+                    "simd path must match scalar path exactly");
+        }
+    }
+    std::cout << "simd_available=" << (kadoka::yukimura::simd_available() ? "true" : "false") << '\n';
+    Accumulator start;
+    kadoka::yukimura::refresh_accumulator(shared_network(), position, start);
+    require(kadoka::yukimura::evaluate(shared_network(), start, position.side_to_move()) ==
+                kadoka::yukimura::evaluate_scalar(shared_network(), start, position.side_to_move()),
+            "startpos evaluation must match scalar path");
+}
+
 void test_save_load_round_trip() {
     const Network& network = shared_network();
     std::stringstream buffer;
@@ -252,6 +290,7 @@ int main() {
     try {
         test_random_network_is_deterministic();
         test_incremental_matches_refresh();
+        test_simd_matches_scalar();
         test_save_load_round_trip();
         test_time_profiles();
         test_choose_move_returns_legal_move();

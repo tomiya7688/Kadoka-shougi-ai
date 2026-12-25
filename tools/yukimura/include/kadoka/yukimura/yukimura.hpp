@@ -108,6 +108,26 @@ void apply_move(const Network& network, const shogi::Position& before, const sho
 [[nodiscard]] int evaluate(const Network& network, const Accumulator& accumulator, shogi::Color side_to_move);
 
 // {
+//   責務: [evaluate_scalar: evaluate と同じ値を、AVX2 を使わないスカラーの経路で求める（基準値）],
+//   処理: [1: 手番側と相手側の隠れ層を 0〜kActivationMax に丸める] [2: 出力重みとの内積を int64 で足す] [3: kOutputDivisor で割る],
+//   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
+//   戻り値: [score: evaluate と同じ値（完全に一致する）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] int evaluate_scalar(const Network& network, const Accumulator& accumulator, shogi::Color side_to_move);
+
+// {
+//   責務: [simd_available: 実行中の CPU が AVX2 の出力経路を使えるかを返す],
+//   処理: [1: コンパイラの組み込み判定で AVX2 の対応を調べる] [2: 対応していない・非 x86 のビルドは false],
+//   引数: [なし],
+//   戻り値: [available: AVX2 の経路を使えるなら true。false の時は evaluate もスカラーで動く],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] bool simd_available();
+
+// {
 //   責務: [evaluate_position: 局面を全再計算してスコアを求める],
 //   引数: [network: 重み] [position: 局面（変更しない）],
 //   戻り値: [score: 手番側の視点のスコア],
