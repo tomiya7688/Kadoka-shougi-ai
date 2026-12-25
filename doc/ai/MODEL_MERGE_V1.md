@@ -1,7 +1,7 @@
 # Model Merging / Task Arithmetic による Specialist 統合 v1
 
 - 状態: v1 仕様（一部実装、一部は未実装。未実装の依存先は各表に明記）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 関連: [Issue #253 の欠落リスト](../ai_catalog/ISSUES_301-252.md)、[親 Issue #205 の欠落リスト](../ai_catalog/ISSUES_251-203.md)、[Meta-selector / Confidence Router 系の欠落リスト](../ai_catalog/ISSUES_356-302.md)、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)
 
 ## 要約
@@ -92,6 +92,23 @@ step は 0 より大きく 1 以下です。λ が 0 の specialist も、性能
 | merge・ensemble・Meta-selector の同一計算量比較 | 未実装（依存: 探索ランナー、対局ベンチマーク、学習済み specialist の重み） | 未作成 |
 | 実際の重みを使う統合の検証 | 未実装（依存: 同一 base の specialist の学習と checkpoint の取得） | 未作成 |
 | 同一 base であることの checkpoint 上の確認 | 未実装（依存: checkpoint 管理で base の hash を記録すること） | 未作成 |
+
+## 仕様不足（#253）
+
+Issue #253 の本文は目的と注意のみで、完了条件と実験条件が書かれていません。次の項目は推測で決めず、未決として残します。決定が出るまで、該当する実験は実行しません。
+
+| 項目 | 不足している内容 | 現状の扱い |
+| --- | --- | --- |
+| 完了条件 | 統合を採用とする合格基準（勝率の差、有意性の水準、最小の対局数）が無い | 未決。判定は許容幅を呼び出し側が渡す形のみ実装 |
+| 対象の specialist | opening、endgame、aggressive、defensive などの具体的な一覧と、各 specialist の学習設定が無い | 未決。名前は呼び出し側の入力 |
+| 許容幅 | 破壊的干渉とみなす低下の幅の値が無い | 未決。既定値は置かない（本書の判定の節のとおり） |
+| benchmark | 勝率を測る対局の相手、局面集合、持ち時間が無い | 未決。依存: 対局ベンチマーク |
+| 統合の対象 | 全パラメータを統合するか、層ごとに係数を変えるかが無い | 未決。現状は全パラメータ一括で統合 |
+| 同一計算量の予算 | 余った forward 回数の使い方（探索量など）が無い | 未決。依存: 探索ランナーと比較ハーネス |
+| 学習済み重み | specialist の学習結果と checkpoint の入手元、形式が無い | 未決。依存: specialist の学習と checkpoint 管理 |
+| Meta-selector の選択器 | 選択器の学習データと入力特徴が無い | 未決。現状は選択スコアの最大を選ぶ関数のみ |
+
+これらが決まったら、本書の実装状況の表と完了確認を更新します。
 
 ## 完了確認
 
