@@ -2,7 +2,7 @@
 
 - 目的: 探索木の各 leaf で Router が専門家（長女・次女・三女）を選び、校正済みの value と policy を混合する公式AI「龍門の三姉妹」の基盤（M2CTS）の仕様と実装状況を定めます。
 - 状態: v1 基盤実装（Issue #435）。専門家は学習済みモデルではなく固定評価器の代替です。完了条件の一部が達成、残りは未実装です（後述の状況表）。
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 - 関連: [Issue #435](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/435)、[αβ探索 v1](ALPHA_BETA_SEARCH_V1.md)、[Participant Registry v1](../PARTICIPANT_REGISTRY_V1.md)、[探索要求 Search Request v1](../../specifications/SEARCH_REQUEST_V1.md)
 
 ## 要約
@@ -61,7 +61,7 @@ M2CTS は、共通の PUCT 探索の各 leaf で「どの専門家に評価さ�
 
 | 試験                           | 内容                                                                     |
 | ---------------------------- | ---------------------------------------------------------------------- |
-| `kadoka_m2cts_test`          | 校正・出力の契約・重みのマスク・Router・特徴・探索の再現・単一評価・欠損・版固定・選択方式・詰みの優先・期限と中断・Engine 境界 |
+| `kadoka_m2cts_test`          | 校正・出力の契約・重みのマスク・Router・特徴・探索の再現・単一評価・欠損・版固定・選択方式（純粋関数 `select_expert_set` の境界と欠損を含む）・詰みの優先・期限と中断・Engine 境界 |
 | `kadoka_m2cts_training_test` | JS divergence・反事実教師・バケット学習・regret・崩壊と同質化の診断                            |
 | `kadoka_m2cts_match_test`    | Registry 登録と ID の安定、先後交換の対局、同じ評価回数での比較軸                                |
 | `kadoka_m2cts_release_test`  | Wilson 下限・Dataset Recipe の件数配分・昇格判定・Champion 組の昇格と rollback・予測校正 ECE・グループ単位と局面単位の holdout 分割 |
@@ -99,6 +99,26 @@ M2CTS は、共通の PUCT 探索の各 leaf で「どの専門家に評価さ�
 - 理由: 過去の backup を無断で書き換えると、探索の結果が再現できなくなり、版の固定（bundle 版・Router 版）とも衝突します。
 - 退けた案1: 明示的再評価を作り、専門家を途中で差し替えて過去の backup を更新する。過去の backup の上書きになるため退けました。
 - 退けた案2: 再評価を専用の契約として作る。新しく展開する node で評価し直せば足りるため、追加の契約は作りません。
+
+## 選択規則の純粋関数と試験（#435、実装詳細 v3）
+
+専門家の選択規則は `select_expert_set(weights, available, config)` という純粋関数（副作用なし）に分けました。`Searcher::select_experts` はこの関数へ委譲します。`finalize_weights` は欠損のマスクと合計 1 への正規化を、`select_expert_set` は評価する専門家の決定を担当します。
+
+| 実装詳細 v3 の fixture 項目 | 対応する試験 |
+| --- | --- |
+| 一専門家のみ有効 | `test_select_expert_set` の合成（1体だけ有効な重みを正規化してから選ぶ） |
+| 全欠損 | `test_finalize_weights`（空を返す）と `test_select_expert_set`（全員 false） |
+| 重みが極端 | `test_finalize_weights`（1e300・1e-300・非有限値） |
+| version 混在の拒否 | `test_version_pinning`（既存） |
+| 固定 router との比較 | `test_selection_modes`（既存）と `FixedPhaseRouter` の重み |
+
+既定の閾値（`ambiguity_ratio` 0.8、`min_extra_weight` 0.2、`extra_gain_scale` 1.0、`extra_cost_weight` 0.1）は初期値で、Issue #435 の暫定値です。閾値の境界（0.8 倍ちょうどは曖昧、0.2 未満は追加しない）は試験で固定しています。
+
+### 依存と仕様不足（#435）
+
+- 依存先（main に無いもの）: 原論文 M2CTS の書誌・ライセンス確認と #293 への登録（未実装）。学習 runner と対局 runner（未着）。USI / AI Package 統合（未実装）。学習・対局の実行は行っていません。
+- 仕様不足: 期待改善の正式な式（現在は重み × 尺度の簡易式）、専門家別の費用単位（`expert_cost_estimate` の出どころ）、校正済み value の差を期待改善へ使うかどうか。これらは推測で確定せず、設計どおりの簡易式のまま残しています。
+- 既定値は、上の閾値の初期値として理由を「暫定値」節に記録し、各行に #435 を付けています。
 
 ## 暫定値
 

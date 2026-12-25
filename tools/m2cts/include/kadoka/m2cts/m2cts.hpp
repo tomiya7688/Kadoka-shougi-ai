@@ -623,6 +623,28 @@ struct M2ctsConfig {
 
 /*
 {
+  "責務": { "select_expert_set": "マスク済みの重みと選択方式から、node で評価する専門家を決める純粋関数（#435）" },
+  "処理": [
+    "有効な専門家が1体も無ければ全員 false を返す",
+    "Top1: 有効な専門家のうち重みが最大の1体（同点は添字が小さい方）",
+    "AllExperts: 有効な全員",
+    "AdaptiveTopK: Top1 に加え、次点以降の有効な専門家のうち、重みが最大重み × ambiguity_ratio 以上かつ min_extra_weight 以上で、重み × extra_gain_scale が 追加費用（extra_cost_weight × expert_cost_estimate）を上回るものを足す"
+  ],
+  "引数": {
+    "weights": "欠損でマスク済みの合計 1 の重み",
+    "available": "専門家ごとの有効フラグ",
+    "config": "選択方式と閾値・費用の設定"
+  },
+  "戻り値": { "chosen": "評価する専門家のフラグ。有効な専門家が無ければ全て false" },
+  "補足": ["閾値・係数は初期値（暫定、#435）。期待改善は重み × 尺度の簡易式で、校正済み value の差は使わない（仕様不足: 期待改善の正式な式は未確定）"]
+}
+*/
+[[nodiscard]] std::array<bool, kExpertCount> select_expert_set(const std::array<double, kExpertCount>& weights,
+                                                               const std::array<bool, kExpertCount>& available,
+                                                               const M2ctsConfig& config);
+
+/*
+{
   "責務": { "NodeTrace": "評価済み node に固定して保存する専門家・Router・出力・費用の記録" },
   "フィールド": {
     "depth": "根からの深度",

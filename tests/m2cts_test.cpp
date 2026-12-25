@@ -446,6 +446,73 @@ void test_selection_modes() {
 }
 
 // {
+//   責務: [test_select_expert_set: 純粋な選択規則が Top1・三者平均・適応 top-k の境界と欠損を正しく扱うことを確かめる（#435）],
+//   処理: [1: Top1 は最大の有効な1体 2: 同点は添字が小さい方 3: 有効な専門家が無ければ空 4: 全員は有効なものだけ 5: 曖昧さの境界 6: 最小重み 7: 費用と専門家別の費用 8: 欠損と1体だけの合成]
+// }
+void test_select_expert_set() {
+    const std::array<bool, kExpertCount> all{true, true, true};
+    const std::array<bool, kExpertCount> none{false, false, false};
+
+    M2ctsConfig top1;
+    top1.mode = SelectionMode::Top1;
+    // 1: 最大の有効な1体のみ（#435）
+    const auto first = select_expert_set({0.2, 0.5, 0.3}, all, top1);
+    assert(!first[0] && first[1] && !first[2]);
+    // 3: 欠損した専門家は重みが大きくても選ばない（#435）
+    const auto masked_top = select_expert_set({0.0, 0.9, 0.1}, {true, false, true}, top1);
+    assert(!masked_top[1] && masked_top[2] && !masked_top[0]);
+    // 2: 同点は添字が小さい方（#435）
+    const auto tie = select_expert_set({0.5, 0.5, 0.0}, all, top1);
+    assert(tie[0] && !tie[1] && !tie[2]);
+    // 3: 有効な専門家が1体も無ければ空（#435）
+    const auto empty = select_expert_set({0.3, 0.3, 0.4}, none, top1);
+    assert(!empty[0] && !empty[1] && !empty[2]);
+
+    // 4: 三者平均は有効なものだけを選ぶ（#435）
+    M2ctsConfig everyone;
+    everyone.mode = SelectionMode::AllExperts;
+    const auto mixed = select_expert_set({0.5, 0.0, 0.5}, {true, false, true}, everyone);
+    assert(mixed[0] && !mixed[1] && mixed[2]);
+
+    // 5〜8: 適応 top-k（既定の閾値: ambiguity 0.8・最小重み 0.2・尺度 1.0・費用重み 0.1）（#435）
+    M2ctsConfig adaptive;
+    adaptive.mode = SelectionMode::AdaptiveTopK;
+    // 5: 次点の重みが最大の 0.8 倍以上なら曖昧として追加する（#435）
+    const auto ambiguous = select_expert_set({0.5, 0.45, 0.05}, all, adaptive);
+    assert(ambiguous[0] && ambiguous[1] && !ambiguous[2]);
+    // 5: 次点が 0.8 倍未満なら追加しない（#435）
+    const auto clear = select_expert_set({0.5, 0.3, 0.2}, all, adaptive);
+    assert(clear[0] && !clear[1] && !clear[2]);
+    // 6: 最小重み未満は曖昧でも追加しない（ambiguity を下げて重みだけで判定。#435）
+    M2ctsConfig light = adaptive;
+    light.ambiguity_ratio = 0.1;
+    const auto lightweight = select_expert_set({0.5, 0.15, 0.0}, all, light);
+    assert(lightweight[0] && !lightweight[1]);
+    // 7: 費用重みが期待改善を上回れば追加しない（#435）
+    M2ctsConfig costly = adaptive;
+    costly.extra_cost_weight = 0.6;
+    const auto expensive = select_expert_set({0.5, 0.45, 0.05}, all, costly);
+    assert(expensive[0] && !expensive[1]);
+    // 7: 専門家別の費用見積もりを使う（#435）
+    M2ctsConfig per_expert = adaptive;
+    per_expert.expert_cost_estimate = {1.0, 10.0, 1.0};
+    const auto pricey = select_expert_set({0.5, 0.45, 0.05}, all, per_expert);
+    assert(pricey[0] && !pricey[1]);
+    // 8: 欠損を除いた次点で曖昧さを判定する（#435）
+    const auto with_gap = select_expert_set({0.5, 0.0, 0.5}, {true, false, true}, adaptive);
+    assert(with_gap[0] && !with_gap[1] && with_gap[2]);
+    // 6: 最大重みが0なら曖昧さを判定せず先頭の1体だけ（#435）
+    const auto zero_top = select_expert_set({0.0, 0.0, 0.0}, all, adaptive);
+    assert(zero_top[0] && !zero_top[1] && !zero_top[2]);
+
+    // 8: 1体だけ有効な合成（正規化の後に選択。#435）
+    const auto single_weights = finalize_weights({0.0, 9.0, 0.0}, {false, true, false});
+    assert(single_weights);
+    const auto single_chosen = select_expert_set(*single_weights, {false, true, false}, adaptive);
+    assert(!single_chosen[0] && single_chosen[1] && !single_chosen[2]);
+}
+
+// {
 //   責務: [test_mate_priority: 詰みの証明が専門家の推定より優先され、終局局面は指さずに返ることを確かめる],
 //   処理: [1: 1手詰みの局面で詰ます手が証明つきで選ばれる 2: 専門家が誤った推定でも結果は変わらない 3: 詰まされた局面は terminal]
 // }
@@ -576,6 +643,7 @@ int main() {
     test_single_expert_and_missing();
     test_version_pinning();
     test_selection_modes();
+    test_select_expert_set();
     test_mate_priority();
     test_deadline_and_cancel();
     test_engine_boundary();

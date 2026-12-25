@@ -573,6 +573,66 @@ std::optional<std::array<double, kExpertCount>> finalize_weights(const std::arra
     return weights;
 }
 
+/*
+{
+  "責務": { "select_expert_set": "マスク済みの重みと選択方式から、node で評価する専門家を決める純粋関数（#435）" },
+  "処理": [
+    "並べ替え: 有効な専門家を先に、そのうち重みの大きい順（同点は添字が小さい方）",
+    "有効な専門家が無ければ全て false",
+    "Top1 と AllExperts は先頭または有効な全員を返す",
+    "AdaptiveTopK は次点以降の有効な専門家を、曖昧さ・最小重み・期待改善と費用の比較で足す"
+  ],
+  "引数": {
+    "weights": "欠損でマスク済みの合計 1 の重み",
+    "available": "専門家ごとの有効フラグ",
+    "config": "選択方式と閾値・費用の設定"
+  },
+  "戻り値": { "chosen": "評価する専門家のフラグ" }
+}
+*/
+std::array<bool, kExpertCount> select_expert_set(const std::array<double, kExpertCount>& weights,
+                                                 const std::array<bool, kExpertCount>& available,
+                                                 const M2ctsConfig& config) {
+    std::array<bool, kExpertCount> chosen{};
+    std::array<std::size_t, kExpertCount> order{};
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t lhs, std::size_t rhs) {
+        if (available[lhs] != available[rhs]) {
+            return available[lhs];
+        }
+        return weights[lhs] > weights[rhs];
+    });
+    // 有効な専門家は先頭に並ぶため、先頭が無効なら有効な専門家は1体も無い
+    if (!available[order[0]]) {
+        return chosen;
+    }
+    chosen[order[0]] = true;
+    if (config.mode == SelectionMode::Top1) {
+        return chosen;
+    }
+    if (config.mode == SelectionMode::AllExperts) {
+        for (std::size_t index = 0; index < kExpertCount; ++index) {
+            chosen[index] = available[index];
+        }
+        return chosen;
+    }
+    const double top = weights[order[0]];
+    for (std::size_t rank = 1; rank < kExpertCount; ++rank) {
+        const std::size_t index = order[rank];
+        if (!available[index]) {
+            continue;
+        }
+        const bool ambiguous = top > 0.0 && weights[index] >= config.ambiguity_ratio * top;
+        const bool heavy = weights[index] >= config.min_extra_weight;
+        const bool worth =
+            weights[index] * config.extra_gain_scale > config.extra_cost_weight * config.expert_cost_estimate[index];
+        if (ambiguous && heavy && worth) {
+            chosen[index] = true;
+        }
+    }
+    return chosen;
+}
+
 namespace {
 
 // 探索木の node の状態
@@ -958,40 +1018,7 @@ std::optional<double> Searcher::exact_value(int index) {
 }
 */
 std::array<bool, kExpertCount> Searcher::select_experts(const std::array<double, kExpertCount>& weights) const {
-    std::array<bool, kExpertCount> chosen{};
-    std::array<std::size_t, kExpertCount> order{};
-    std::iota(order.begin(), order.end(), 0);
-    std::stable_sort(order.begin(), order.end(), [&](std::size_t lhs, std::size_t rhs) {
-        if (available_[lhs] != available_[rhs]) {
-            return available_[lhs];
-        }
-        return weights[lhs] > weights[rhs];
-    });
-    chosen[order[0]] = true;
-    if (config_.mode == SelectionMode::Top1) {
-        return chosen;
-    }
-    if (config_.mode == SelectionMode::AllExperts) {
-        for (std::size_t index = 0; index < kExpertCount; ++index) {
-            chosen[index] = available_[index];
-        }
-        return chosen;
-    }
-    const double top = weights[order[0]];
-    for (std::size_t rank = 1; rank < kExpertCount; ++rank) {
-        const std::size_t index = order[rank];
-        if (!available_[index]) {
-            continue;
-        }
-        const bool ambiguous = top > 0.0 && weights[index] >= config_.ambiguity_ratio * top;
-        const bool heavy = weights[index] >= config_.min_extra_weight;
-        const bool worth =
-            weights[index] * config_.extra_gain_scale > config_.extra_cost_weight * config_.expert_cost_estimate[index];
-        if (ambiguous && heavy && worth) {
-            chosen[index] = true;
-        }
-    }
-    return chosen;
+    return select_expert_set(weights, available_, config_);
 }
 
 /*
