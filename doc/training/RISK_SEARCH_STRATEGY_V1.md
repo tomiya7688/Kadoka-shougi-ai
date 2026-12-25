@@ -37,7 +37,7 @@
 
 `BadMoveEvaluator` の出力は「高いほど危険」（badness ∈ [0, 1]）で、`RiskSearchStrategy` は「高いほど良い」効用を集約します。両者の向きを揃えるため、adapter を次の規則で定めます。
 
-1. 効用: 候補手 m の応手 r の効用は `u(r) = -(駒損)` です。駒損は `badness × full_loss_value` で求めます。`full_loss_value` は `BadMoveEvaluator` の既定値 10（飛車相当）です。新しい定数は増やしません。
+1. 効用: 候補手 m の応手 r の効用は `u(r) = -(駒損)` です。駒損は `badness × full_loss_value` で求めます。`full_loss_value` は `BadMoveEvaluator` の既定値 10（飛車相当）です。この 10 は仮の値（#54）です（根拠は #54 本文に無く、実測後に定めます）。新しい定数は増やしません。
 2. 効用の列: v1 の `BadMoveEvaluator` は相手の最大の駒損を既に 1 つに集約しています。したがって候補手 m の効用の列は長さ 1 の `[-badness(m) × full_loss_value]` です。
 3. 集約: `WorstCaseStrategy` または `CvarStrategy` で `agg(m)` を求めます。長さ 1 のときは両者とも `agg(m) = u` です。
 4. 符号反転と正規化: `risk(m) = clamp(-agg(m) / full_loss_value, 0, 1)` です。効用は常に 0 以下なので、`risk` は `badness` と一致します。
@@ -52,7 +52,7 @@
 
 ### 既定値と退けた案
 
-- 既定値: `full_loss_value` は `BadMoveEvaluator` の既定 10 を使います。新しい定数は作りません。CVaR の `alpha` には既定値を置かず、呼び出し側が指定します。
+- 既定値: `full_loss_value` は `BadMoveEvaluator` の既定 10 を使います（仮の値（#54））。新しい定数は作りません。CVaR の `alpha` には既定値を置かず、呼び出し側が指定します。
 - 退けた案: 効用を符号反転して `badness` と混ぜる案は、向きの取り違えを隠すため退けました。符号反転は adapter で明示的に行います。
 - 退けた案: `risk` を固定重みで `badness` や `collapse` と加算する案は、重みの根拠がないため退けました。v1 では加算しません。
 - 退けた案: 平均だけで候補手を選ぶ案は、崩れる応手を見落とすため退けました。本Issueの目的（最悪リスクを抑える）に反します。

@@ -21,7 +21,7 @@ namespace kadoka::risk_search {
   "引数": {
     "strategy": "集約方式（WorstCaseStrategy または CvarStrategy）",
     "evaluation": "合法手ごとの悪手評価（件数と順序を保つ）",
-    "full_loss_value": "駒損の上限価値（正の有限値。BadMoveEvaluator の既定は 10）"
+    "full_loss_value": "駒損の上限価値（正の有限値。BadMoveEvaluator の既定は 10、仮の値（#54））"
   },
   "戻り値": {"evaluation": "risk を入れた評価。入力と同じ件数・同じ順序。confidence と badness は入力の値のまま"},
   "エラー": {"std::invalid_argument": "full_loss_value が正の有限値でない、または badness が [0, 1] の有限値でない場合"},
