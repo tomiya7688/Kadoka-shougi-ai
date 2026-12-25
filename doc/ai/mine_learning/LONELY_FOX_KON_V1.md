@@ -73,12 +73,12 @@ ExperienceStore は局面ごとに V(s) を、着手ごとに Q(s,a) を、出�
 
 ## 未実装と暫定値
 
-- 湯のみコウモリ本体が未実装のため、履歴あり/なしの ablation と実機比較は未達です（#57、#58）。比較口の `run_comparison` と、同じ条件で動く `Engine` I/F までを用意しています（#504）。
-- AI Package の manifest は `make_fox_manifest` で作り、検証・JSON 化・復元まで対応しました（#504）。サンドボックス経由で外部プロセスとして実行する部分は未達です。その仕様（実行の入口と資源制限）が設計書にないため、仕様不足として飛ばしました（#504）。`Engine` I/F は runtime の `NativeEngineBackend`（`AIBackend` への既存の変換口）で Player 側の `AIBackend` として呼べることまでを確かめ、1 コア指定の学習 runner 受け口（`run_training_via_runner`）を行いました（#504）。
-- 公式AIとしての掲載（`OfficialAiCatalog` への登録と Technique の部品指定）は未達です。依存先は #205（兄弟ゲーム間の共有 AI 手法カタログ）です。現状は ParticipantRegistry へ種別 experimental・層 raw で登録しています（#504）。
+- 湯のみコウモリ本体の履歴あり/なし ablation と実機比較は未実装（依存: #57、#58）です。比較口の `run_comparison` と、同じ条件で動く `Engine` I/F までを用意しています（#504）。
+- AI Package の manifest は `make_fox_manifest` で作り、検証・JSON 化・復元まで対応しました（#504）。サンドボックス経由で外部プロセスとして実行する部分は未実装です（依存: 仕様未定。下の「仕様不足（#504）」を参照）。`Engine` I/F は runtime の `NativeEngineBackend`（`AIBackend` への既存の変換口）で Player 側の `AIBackend` として呼べることまでを確かめ、1 コア指定の学習 runner 受け口（`run_training_via_runner`）を行いました（#504）。
+- 公式AIとしての掲載（`OfficialAiCatalog` への登録と Technique の部品指定）は未実装（依存: #205、兄弟ゲーム間の共有 AI 手法カタログ）です。現状は ParticipantRegistry へ種別 experimental・層 raw で登録しています（#504）。
 - 棋力の世代推移・汎化性能の長時間評価は未実施です（#504）。
-- 外部棋譜を取り込む入口（`ExperienceSource::External` で `PositionExperience` を作る変換）は、型だけを用意し、棋譜の読み込みは未実装です（#504）。
-- 割引率・探索率・重み・確信度の半飽和回数・打ち切り手数などの既定値は暫定 preset です（#504）。
+- 外部棋譜を取り込む入口（`ExperienceSource::External` で `PositionExperience` を作る変換）は、型だけを用意し、棋譜の読み込みは未実装です（依存: 仕様未定。下の「仕様不足（#504）」を参照）。
+- 割引率・探索率・重み・確信度の半飽和回数・打ち切り手数などの既定値は仮の値（#504）です。根拠となる実験結果がまだ無く、確定していません。
 
 ## 仕様不足（#504）
 
@@ -87,7 +87,7 @@ Issue #504 の本文と既存設計書だけでは決められず、推測で実
 - AI Package のサンドボックス実行: 外部プロセスとして起動する入口（コマンド・入出力の形式）と、時間・メモリなどの資源制限の値が未定です。
 - 外部棋譜の取り込み: 入力形式（棋譜の種類・読み込み単位）と、外部由来の重み既定値（`SourceWeights` の外部側）が未定です。現状は型だけがあります。
 - 公式AIの掲載: `OfficialAiCatalog` への登録と Technique の部品指定の仕様が、依存先 #205 に無いため未定です。
-- 湯のみコウモリとの履歴あり/なし ablation: 比較相手の湯のみコウモリ本体が未実装のため（#57、#58）、実機比較の条件（開始局面集合・対局数・打ち切り手数）を確定できません。
+- 湯のみコウモリとの履歴あり/なし ablation: 未実装（依存: #57、#58）。比較相手の湯のみコウモリ本体が無いため、実機比較の条件（開始局面集合・対局数・打ち切り手数）を確定できません。比較口 `run_comparison` は任意の `Engine` を受けるので、本体ができれば差し込めます。
 
 ## 確認
 
