@@ -1,0 +1,18 @@
+{
+  "record_id": "[記入: 英小文字・数字・ハイフンの識別子]",
+  "method_name": "[記入: 手法の正式名称と要約]",
+  "source": "[記入: 出典（論文、リポジトリ、PR、Issue など）]",
+  "target_game": "[記入: Othello または Tetris]",
+  "target_issue": "[記入: 展開先の追跡Issue（URL または番号）]",
+  "applicability": "[記入: 成立する条件と成立しない条件]",
+  "expected_benefit": "[記入: 測定対象と期待値。未測定なら「未測定」]",
+  "cost": "[記入: 計算量・依存・保守負担。見積りの根拠]",
+  "game_specific_constraints": "[記入: ルール・状態・報酬・合法手・データ形式で変更が必要な点]",
+  "license": {
+    "scope": "[記入: コード・重み・データ・その他の対象]",
+    "basis": "[記入: ライセンス名と根拠（文書やURL）]",
+    "status": "[記入: 確認済み、未確認、矛盾 のいずれか]"
+  },
+  "decision": "[記入: 採用、不採用、保留 のいずれか]",
+  "adopt_reject_reason": "[記入: 採否の理由と退けた案]"
+}

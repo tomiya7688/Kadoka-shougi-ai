@@ -76,6 +76,20 @@ class ReviewRecordDocTest(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertIn(f"`{field}`", text)
 
+    # {
+    #   "責務": {"test_template_is_unfilled": "雛形が全必須項目を持ち、未記入として不備になることを確認する"},
+    #   "処理": ["雛形 JSON を読む", "必須項目と余分な項目がないか見る", "検査が不備を返すことを確認する"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "エラー": {"AssertionError": "雛形の項目が不一致、または雛形が合格するとき"}
+    # }
+    def test_template_is_unfilled(self):
+        template_path = REPO_ROOT / "tools" / "sibling_review" / "review_record_template.json"
+        template = json.loads(template_path.read_text(encoding="utf-8"))
+        self.assertEqual(set(template), set(review_record_check.REQUIRED_FIELDS))
+        self.assertEqual(set(template["license"]), set(review_record_check.LICENSE_FIELDS))
+        self.assertTrue(review_record_check.validate_record(template))
+
 
 class ReviewRecordValidateTest(unittest.TestCase):
     """validate_record の必須項目・値・採否とライセンスの整合を確認する。"""
