@@ -127,6 +127,17 @@ Core
 - 試行上限の接続: headless の `max_engine_attempts_per_turn` は、かどかの拒否上限 + 1 にする。Runtime の 3 回（既定）のうち、かどかの拒否が 3 回続くと 4 回目の提案に届かず、合法手一覧（`legal_fallback`）が使われないためである。`measure_against` はこの +1 を自動で設定する。既定の `MatchLimits` のまま `KadokaEngine` を動かすと、拒否が 3 回続いた時点で `EngineAttemptLimit` になる。
 - 演出: `presentation_lines` が理由と気散らしを台詞へ変える。`presentation_enabled` が false なら空で、提案は変わらない（演出の ON/OFF で decision を変えない）。
 
+## 記録の分離（rejected telemetry と provenance）
+
+- 対応する完了条件: legal 対局データと rejected telemetry の分離、Dataset Registry の provenance への接続（Issue #216。#6 と #13 に依存）。
+- 実装: `tools/obake_kadoka/include/kadoka/obake_kadoka/kadoka_telemetry.hpp`（純粋関数のみ。ファイル入出力はしない）。
+- 型: `KadokaAttempt`（手番、試行番号、USI、受理の真偽）、`KadokaProvenance`（生成側、版、設定 hash、seed）、`KadokaSplitResult`（受理手の列と拒否の列）。
+- 振り分けの規則: `split_attempts` は受理された試行の USI だけを `legal_moves` に入れる。拒否された試行は `rejected` に入る。どちらも元の順番を保つ。拒否の手は `legal_moves` に混ざらない。
+- 出どころの検査: `validate_provenance` は generator、engine_version、config_hash が空でないことを確かめ、問題があれば説明の文字列を返す。seed は検査しない。
+- sidecar の形式: `provenance_line` は `#provenance` で始まるタブ区切りの key=value の 1 行を作る。`rejected_line` は `turn`、`attempt`、`usi`、`accepted`（0 か 1）を書く。
+- 接続規則（#6 の TrainingRecord が無いため未接続）: legal 対局データは `legal_moves` だけを使う。rejected telemetry は別ファイル（sidecar）へ `rejected_line` で書く。provenance は `generator` に league の登録 ID（`obake_kadoka`）、`config_hash` に league の `search_config_hash`、`seed` に対局の seed を入れる。Kadoka の手は教師正解として扱わない。Dataset Registry への登録は #13 と #6 の実装後に行う。
+- 値: この節は既定値を持たない。設定 hash と seed は呼び出し側が決める。
+
 ## 段階 2 以降（未完了）
 
 - GUI への表示接続（`ui/` に Kadoka の画面が無いため、画面の追加は別の作業）。`presentation_lines` の結果を表示する側だけが残る。
@@ -141,7 +152,7 @@ Core
 
 - 成りと駒打ちの候補化。
 
-- headless league への登録と、rejected telemetry・Dataset provenance への接続。
+- rejected telemetry・Dataset provenance の実ファイルへの書き出し（#6 の TrainingRecord と #13 の Registry の実装後。純粋関数は実装済み）。
 
 - 相対勝率の測定（Random、Maru）。Maru は #203 の実装後に行う。
 
