@@ -56,6 +56,16 @@ Student of Games（Schmid et al., 2021, arXiv:2112.03178）は、guided search�
 - compute budget を揃えた比較の実行: 依存は #214 です。予算の単位（探索回数など）は Benchmark で決めます。
 - Meta-selector 候補としての利用: 依存は Full Engine（#304 系）と AI Pool（#205 系）です。
 
+## 仕様不足（#219）
+
+次の点は Issue #219 の本文に定義がなく、推測で決めていません。依存先（#208、#214、Full Engine）の設計が出るまで保留します。
+
+- 完全情報側の比較対象: AlphaZero 系のどの実装・どの設定を基準にするかが未指定です（#219）。
+- 不完全情報の public state: 公開情報の切り出し方（どの観測を public とみなすか）が未指定です（#219）。`update_belief` は隠れた状態の尤度だけを扱います。
+- 同一予算の単位: 探索回数、時間、ノード数のどれで揃えるかが未指定です（#219）。`has_equal_budget` は単位を持たず、呼び出し側が同じ単位の値を渡す前提です。
+- Meta-selector の入出力: `ResultSelector` の候補と結果（0 から 1）を、Full Engine のどの値に対応させるかが未指定です（#219）。
+- 別枝の部品: `origin/claude/ai-issue-219-nw27-1798002173` は、信念の更新と期待値を別の型（`Belief`）で実装しています（#219）。本枝の `update_belief` と役割が重なるため、取り込みは保留しました。どちらを正とするかを決める必要があります（#219）。
+
 ## 検査
 
 `kadoka_student_of_games_test`（CTest 登録）で次を確かめます。
