@@ -93,6 +93,7 @@ models/       モデルの情報と参照先。大きな学習済みデータは
 - [Dataset Registry v1（日本語）](doc/training/DATASET_REGISTRY_V1.md)
 - [C++安全性CI](doc/architecture/CPP_SAFETY_CI.md)
 - [1.0.0 リリース到達条件](doc/release/1.0.0.md)
+- [配布成果物の checksum と Artifact Attestation（検証手順）](doc/release/ARTIFACT_ATTESTATION.md)
 - [図の領域（Diagram area）](doc/diagrams/README.md)
 
 ## 初期のエンジン系統

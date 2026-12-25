@@ -91,6 +91,7 @@ Repository-level information stays in this README. Detailed documentation should
 - [Dataset Registry v1（日本語）](doc/training/DATASET_REGISTRY_V1.md)
 - [C++安全性CI](doc/architecture/CPP_SAFETY_CI.md)
 - [1.0.0リリース到達条件](doc/release/1.0.0.md)
+- [Artifact checksum and attestation (verification steps, Japanese)](doc/release/ARTIFACT_ATTESTATION.md)
 - [Diagram area](doc/diagrams/README.md)
 
 ## Initial engine families

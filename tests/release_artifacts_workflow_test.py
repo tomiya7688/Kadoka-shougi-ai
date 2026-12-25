@@ -78,6 +78,18 @@ class ReleaseArtifactsWorkflowTest(unittest.TestCase):
         self.assertNotIn("action-gh-release", self.text)
         self.assertNotIn("softprop", self.text)
 
+    # {
+    #   "責務": {"test_readmes_link_verification_steps": "日本語・英語の README から利用者向けの検証手順へ辿れることを確かめる"},
+    #   "処理": ["README.md と README.en.md を読む", "ARTIFACT_ATTESTATION.md へのリンクが両方にあることを確かめる"],
+    #   "補足": ["リンク先の存在は tools/check_links.py が確かめる"]
+    # }
+    def test_readmes_link_verification_steps(self) -> None:
+        link = "doc/release/ARTIFACT_ATTESTATION.md"
+        for name in ("README.md", "README.en.md"):
+            with self.subTest(readme=name):
+                text = (REPO / name).read_text(encoding="utf-8")
+                self.assertIn(link, text)
+
 
 if __name__ == "__main__":
     unittest.main()

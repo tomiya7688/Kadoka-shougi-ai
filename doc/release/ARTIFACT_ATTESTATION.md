@@ -73,5 +73,6 @@ gh attestation verify SHA256SUMS --repo tomiya7688/Kadoka-shougi-ai
 ## 関連
 
 - ワークフロー: `.github/workflows/release-artifacts.yml`
-- 回帰検査: `tests/release_artifacts_workflow_test.py`（`python3 -m unittest tests/release_artifacts_workflow_test.py`）
+- 回帰検査: `tests/release_artifacts_workflow_test.py`（`python3 -m unittest tests/release_artifacts_workflow_test.py`）。README.md と README.en.md から本文書へのリンクも同じ検査で確かめます。
+- 利用者の入口: README.md と README.en.md の「関連」欄から本文書の検証手順へ辿れます。
 - 既存の検査: [リリース前E2E検査](RELEASE_E2E.md)（配布一式の中身を検査します。checksum は行いません）
