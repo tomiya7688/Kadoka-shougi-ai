@@ -116,7 +116,7 @@ winner/loser = present
 
 ## Adjudication priority（終局裁定の優先順）
 
-Terminal adjudication runs on the initial position and on the position right after each accepted move. The priority is: (1) checkmate and no-legal-moves, before the ply limit, including a checkmate on the final allowed ply; (2) repetition; (3) perpetual-check violation; (4) the automatic 500-move impasse; (5) `PlyLimit` only when nothing above applies. This is the Japanese main text's rule. When several conditions hold on the same move, the earlier item wins.
+Terminal adjudication runs on the initial position and on the position right after each accepted move. The priority is: (1) checkmate and no-legal-moves, before the ply limit, including a checkmate on the final allowed ply; (2) repetition; (3) perpetual-check violation; (4) the automatic 500-move impasse; (5) `PlyLimit` only when nothing above applies. This is the Japanese main text's rule. When several conditions hold on the same move, the earlier item wins. A checkmate on a position that also meets the 500-move impasse rule is adjudicated as Checkmate.
 
 ## Ply safety guard（手数の安全ガード）
 

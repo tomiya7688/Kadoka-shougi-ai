@@ -264,5 +264,57 @@ int main() {
         assert(white.calls() == 0);
     }
 
+    {
+        // 500手規則の対象局面での詰みは、Impasse より先に Checkmate として裁定する（同時条件）
+        const Position mate_at_impasse = Position::from_sfen("4k4/8R/4G4/9/9/9/9/9/K2L1L3 b - 500");
+        SequenceEngine black({
+            Move{Square{1, 2}, Square{5, 2}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 16;
+
+        const MatchResult result = run_headless_match(black, white, mate_at_impasse, limits);
+
+        assert(result.outcome.result == GameResult::BlackWin);
+        assert(result.outcome.reason == GameEndReason::Checkmate);
+        assert(result.outcome.winner == Color::Black);
+        assert(result.outcome.loser == Color::White);
+        assert(!result.stopped_side.has_value());
+        assert(result.accepted_moves.size() == 1);
+        assert(result.final_position.ply() == 501);
+        assert(black.calls() == 1);
+        assert(white.calls() == 0);
+    }
+
+    {
+        // 500手規則の対象局面の初期詰みは、Impasse より先に Checkmate として裁定する（max_plies=0 でも同じ）
+        const Position mated_at_impasse = Position::from_sfen("4k4/9/9/9/9/9/9/3grg3/4K4 b - 500");
+        SequenceEngine black({
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 0;
+        limits.max_engine_attempts_per_turn = 0;
+
+        const MatchResult result = run_headless_match(black, white, mated_at_impasse, limits);
+
+        assert(result.outcome.result == GameResult::WhiteWin);
+        assert(result.outcome.reason == GameEndReason::Checkmate);
+        assert(result.outcome.winner == Color::White);
+        assert(result.outcome.loser == Color::Black);
+        assert(!result.stopped_side.has_value());
+        assert(result.accepted_moves.empty());
+        assert(black.calls() == 0);
+        assert(white.calls() == 0);
+    }
+
     return 0;
 }
