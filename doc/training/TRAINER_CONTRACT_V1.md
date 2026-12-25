@@ -117,6 +117,21 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 - 系統ごとの学習器: TD、Policy、Value、Offline RL、Distillation などの更新式は未実装です（依存: それぞれの学習の Issue）。
 - 検証の分割と dataset の登録: 学習と検証の分割は呼び出し側の責務です（依存: [Dataset Registry v1](DATASET_REGISTRY_V1.md) と [Dataset Splitter v1](DATASET_SPLITTER_V1.md) の接続）。
 
+## 仕様不足（#211）
+
+Issue #211 の本文には次の値・規則の指定がありません。この v1 では推測で確定せず、仮の既定値として置き、変更の手順を残します。
+
+| 項目 | 現在の扱い（仮） | 確定に必要な情報 |
+| --- | --- | --- |
+| model・checkpoint の id と version の命名規則 | [Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) の「学習器由来の参照の既定値」に仮に定めた（#211） | 命名規則の正式な決定 |
+| manifest の `package_version` の決め方 | 呼び出し側が値を渡し、空でないことだけを検査（#211） | 版の付け方の規則 |
+| manifest の config の key（`trainer_family` など 6 項目） | v1 の仮決め（#211）。変更時は本書と `tests/trainer_manifest_test.cpp` を同時に更新 | 正式な key 名の一覧 |
+| `source_strength` と `confidence` の既定値 0.5 | 仮（#211）。1.0 と 0.0 は退けた（理由は「#211 の決定」節） | 出所ごとの強さの基準 |
+| 重み付き学習の損失式 | 未定義。`LinearSgdTrainer` と `MeanOutcomeTrainer` は重みを使わない（#211） | 重みの使い方（系統ごとの学習器の Issue） |
+| 系統ごとの更新式（TD、Policy、Value、Offline RL など） | 未定義。識別子のみ（#211） | 各学習の Issue |
+| 学習率・学習の規模の値 | 未定義。学習は実行していない（#211） | 実験計画 |
+| 学習と検証の分割 | 呼び出し側の責務（#211） | Dataset Splitter の接続 |
+
 ## 実装の配置
 
 | ファイル | 役割 |
