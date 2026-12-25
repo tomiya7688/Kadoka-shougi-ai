@@ -74,6 +74,8 @@ BadMoveScore.risk
 
 符号反転と正規化を暗黙に行いません。
 
+換算は純粋関数 `risk_from_utility(utility, lowest, highest)` が担い、`(highest - utility) / (highest - lowest)` を返します。換算範囲の両端は呼び出し側が指定し、この関数は既定値を持ちません（範囲の決め方は探索の効用の分布に依存するため、接続Issueで定めます）。範囲外・非有限・`lowest < highest` を満たさない入力は `std::invalid_argument` で拒否し、黙って丸めません。
+
 ## Mistake Collector / Blame Assignment との学習フロー
 
 本Issueでは学習しません。後続の流れは次のとおりです。
@@ -121,6 +123,7 @@ Mistake Collector（false negative / false positive の収集）
 - 先後を入れ替えた（盤を180度回転した）同形の局面で、参照評価器の badness が手ごとに一致する。
 - 犠牲攻撃の fixture（白飛車と向かい合う黒飛車）で、筋上に動かす手は駒損 1.0、白飛車を取る手と横移動は 0.0 になり、安全手選択は犠牲の手を選ばない。
 - 詰みの局面（白番）では合法手も評価も無く、安全手は `nullopt` になる。
+- `risk_from_utility` の境界値（上端は 0、下端は 1、中点は 0.5）と、範囲外・非有限・不正な範囲の拒否。
 
 ## 既定値と退けた案
 
@@ -133,7 +136,7 @@ Mistake Collector（false negative / false positive の収集）
 
 - 玉周辺の守備変化（king exposure）と取られ得る駒の総量の増加: #217（盤面からの特徴量）に依存するため、本Issueでは作りません。
 - 着手後の駒損と玉周辺変化を別特徴として出す出力: 現行の `BadMoveScore` には特徴量の欄が無いため、#217 の後続で契約を広げます。
-- `RiskSearchStrategy` の正規化 adapter: 探索に依存するため後続です。本文書の接続境界だけを固定します。
+- `RiskSearchStrategy` との接続: 効用から risk への換算関数 `risk_from_utility` は実装済みです。換算範囲の決め方（探索の効用のどの範囲を [0, 1] に写すか）と、応手集合を集約して換算へ渡す処理は、探索に依存するため後続です（仮の値はありません）。
 - 探索予算と取消（cancel）: v1 の参照評価器は探索を行わず、予算を使わないため作りません。予算・取消は「かたいやつ」Full Engine（後続Issue）で定めます。
 - 学習の実行: runner（`tools/heavy_job/run_heavy_slot.sh`）が main に入るまで実行しません。runner 未着のため、本Issueでは学習を行いません（#15）。
 - 探索・対局評価・GUI（#323）・統合（#16）: 本Issueの対象外です。

@@ -521,6 +521,42 @@ void test_rule_based_terminal_position() {
     require(!select_safe_move(evaluation, SafetySelectionConfig{}).has_value(), "terminal position must give nullopt");
 }
 
+// {
+//   責務: [test_risk_from_utility: 効用から risk への換算の境界値と、範囲外・非有限値の拒否を確かめる],
+//   処理: [1: 上端は 0、下端は 1、中点は 0.5 になるか確かめる] [2: 範囲外・非有限・不正な範囲を拒否するか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_risk_from_utility() {
+    require(kadoka::bad_move::risk_from_utility(10.0, 0.0, 10.0) == 0.0, "highest utility must give risk 0");
+    require(kadoka::bad_move::risk_from_utility(0.0, 0.0, 10.0) == 1.0, "lowest utility must give risk 1");
+    require(kadoka::bad_move::risk_from_utility(5.0, 0.0, 10.0) == 0.5, "midpoint utility must give risk 0.5");
+    require(kadoka::bad_move::risk_from_utility(2.5, 0.0, 10.0) == 0.75, "utility 2.5 must give risk 0.75");
+
+    // 範囲外・非有限・不正な範囲は黙って丸めず拒否する。
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    const struct {
+        double utility;
+        double lowest;
+        double highest;
+    } rejected_cases[] = {
+        {nan, 0.0, 10.0},  {inf, 0.0, 10.0},  {-0.1, 0.0, 10.0}, {10.1, 0.0, 10.0},
+        {5.0, 10.0, 10.0}, {5.0, 10.0, 0.0},  {5.0, nan, 10.0},  {5.0, 0.0, inf},
+    };
+    for (const auto& item : rejected_cases) {
+        bool rejected = false;
+        try {
+            static_cast<void>(kadoka::bad_move::risk_from_utility(item.utility, item.lowest, item.highest));
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, "invalid risk conversion input must be rejected");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -540,6 +576,7 @@ int main() {
         test_rule_based_color_flip_symmetry();
         test_rule_based_sacrifice_fixture();
         test_rule_based_terminal_position();
+        test_risk_from_utility();
     } catch (const std::exception& error) {
         std::cerr << "bad_move_evaluator_test failed: " << error.what() << '\n';
         return 1;

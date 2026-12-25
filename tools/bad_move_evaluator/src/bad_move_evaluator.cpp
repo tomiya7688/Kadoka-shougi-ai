@@ -175,6 +175,26 @@ std::optional<Move> select_safe_move(const BadMoveEvaluation& evaluation, const 
 }
 
 // {
+//   責務: [risk_from_utility: 危険調整後の効用（高いほど良い）を BadMoveScore.risk の [0, 1]（高いほど危険）へ明示的に変換する],
+//   処理: [1: 範囲の両端が有限で lowest < highest か確かめる] [2: 効用が [lowest, highest] に入るか確かめる]
+//         [3: (highest - utility) / (highest - lowest) を risk とする（符号反転と正規化をこの1箇所で行う）],
+//   引数: [utility: RiskSearchStrategy::aggregate の戻り値（手番側から見て高いほど良い）] [lowest: 換算範囲の下端（最も悪い効用）]
+//         [highest: 換算範囲の上端（最も良い効用）。範囲は呼び出し側が決め、この関数は既定値を持たない],
+//   戻り値: [risk: [0, 1] の危険度（utility が highest なら 0、lowest なら 1）],
+//   副作用: [なし],
+//   エラー: [範囲が不正、または効用が範囲外・非有限なら std::invalid_argument（黙って丸めない）]
+// }
+double risk_from_utility(const double utility, const double lowest, const double highest) {
+    if (!std::isfinite(lowest) || !std::isfinite(highest) || !(lowest < highest))
+        throw std::invalid_argument("risk の換算範囲は有限かつ lowest < highest である必要があります");
+    if (!std::isfinite(utility) || utility < lowest || utility > highest)
+        throw std::invalid_argument("効用は換算範囲内の有限値である必要があります");
+
+    // utility が範囲内にあるため分子は 0 以上で分母以下になり、結果は自然に [0, 1] に収まる。
+    return (highest - utility) / (highest - lowest);
+}
+
+// {
 //   責務: [RuleBasedBadMoveEvaluator: 駒損の上限価値を指定して作る],
 //   処理: [1: full_loss_value が正の有限値か確かめる],
 //   引数: [full_loss_value: badness が 1 になる駒損の価値（既定は飛車相当の 10）],
