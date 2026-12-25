@@ -108,7 +108,7 @@ SearchResult result = engine.search(request);
 | 1   | `SearchHistoryView`、`SearchRequest`、`history_aware()`、既定の互換アダプタ、末尾の一致検査 | 実装済み（[SEARCH_REQUEST_V1](../specifications/SEARCH_REQUEST_V1.md)） |
 | 2   | Runtime から Engine への canonical history の受け渡し                            | 未実装（#217）                                                         |
 | 3   | USI の moves 列から履歴を構築する adapter                                          | 未実装（#217）                                                         |
-| 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 未実装（#217）                                                         |
+| 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 判定関数 `adjudicate_search_path` のみ実装（参照実装）。探索への統合は仕様不足（#217） |
 | 5   | history-aware な TT の扱い、incremental 化の計測                                 | 未実装（#217）                                                         |
 
 ## 検証（第1段階）

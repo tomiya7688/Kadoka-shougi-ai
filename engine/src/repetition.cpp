@@ -30,11 +30,8 @@ bool same_repetition_state(const Position& lhs, const Position& rhs) {
     return true;
 }
 
-bool checked_on_every_move(
-    std::span<const Position> history,
-    std::size_t first,
-    std::size_t fourth,
-    Color checking_side) {
+bool checked_on_every_move(std::span<const Position> history, std::size_t first, std::size_t fourth,
+                           Color checking_side) {
     bool saw_move = false;
     for (std::size_t index = first + 1; index <= fourth; ++index) {
         const Position& after_move = history[index];
@@ -91,6 +88,16 @@ RepetitionResult adjudicate_repetition(std::span<const Position> history) {
         result.status = RepetitionStatus::Draw;
     }
     return result;
+}
+
+RepetitionResult adjudicate_search_path(std::span<const Position> prefix, std::span<const Position> local_path) {
+    // 探索開始前の履歴の後ろに、探索中の子局面を順に連結する
+    std::vector<Position> combined;
+    combined.reserve(prefix.size() + local_path.size());
+    combined.insert(combined.end(), prefix.begin(), prefix.end());
+    combined.insert(combined.end(), local_path.begin(), local_path.end());
+    // 連結した履歴の末尾（探索中の最後の局面）を既存の裁定で判定する
+    return adjudicate_repetition(combined);
 }
 
 } // namespace kadoka::shogi
