@@ -520,6 +520,16 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_opponent_probing: 強い手と情報収集手を重み（0以上1以下）で混ぜて選ぶ純粋部分（重みと候補の検査、同点の決め方、探りの予算による制限）を提供する（Issue #286）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_opponent_probing tools/opponent_probing/src/probe_selection.cpp)
+
+target_include_directories(kadoka_shogi_opponent_probing PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/opponent_probing/include)
+
+# { 責務: [kadoka_shogi_information_gain: 相手の型の離散事前分布と反応の尤度から、探り手の情報価値（相互情報量を ln(K) で割った [0,1] の値）を求める純粋関数を提供する（Issue #286）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_information_gain tools/opponent_probing/src/information_gain.cpp)
+
+target_include_directories(kadoka_shogi_information_gain PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/opponent_probing/include)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
@@ -540,6 +550,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
   target_link_libraries(kadoka_not_minus_selector_test PRIVATE kadoka_shogi_not_minus)
   add_test(NAME kadoka_not_minus_selector_test COMMAND kadoka_not_minus_selector_test)
+
+  # { 責務: [kadoka_opponent_probing_test: 重みの範囲・候補の検査・重み0と1の端点・重みによる切替・同点の決め方・不正入力・再現性・探りの予算（回数上限・強さの低下幅上限・不正入力）を検証する], 依存: [kadoka_shogi_opponent_probing] }
+  add_executable(kadoka_opponent_probing_test tests/opponent_probing_test.cpp)
+  target_link_libraries(kadoka_opponent_probing_test PRIVATE kadoka_shogi_opponent_probing)
+  add_test(NAME kadoka_opponent_probing_test COMMAND kadoka_opponent_probing_test)
+
+  # { 責務: [kadoka_information_gain_test: 無情報・完全情報・確定事前・単一型・二値通信路の解析値・ノイズ単調性・0確率の反応・再現性・不正入力を検証する], 依存: [kadoka_shogi_information_gain] }
+  add_executable(kadoka_information_gain_test tests/information_gain_test.cpp)
+  target_link_libraries(kadoka_information_gain_test PRIVATE kadoka_shogi_information_gain)
+  add_test(NAME kadoka_information_gain_test COMMAND kadoka_information_gain_test)
 
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
