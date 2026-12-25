@@ -1242,6 +1242,18 @@ if(BUILD_TESTING)
   add_test(NAME mei_promotion_test COMMAND mei_promotion_test)
 endif()
 
+# { 責務: [kadoka_shogi_inaniwa: 今年は不作だなあ（#347）の稲庭戦法の純粋評価（稲庭領域の適合度・待機手の余力・打開責任・ForcedCommitment・反撃の発火・離脱の判断・反復と引き分け・時間制御別の集計・歴史的由来の分離）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_inaniwa tools/inaniwa/src/inaniwa.cpp)
+
+target_include_directories(kadoka_shogi_inaniwa PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/inaniwa/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_inaniwa_test: 稲庭戦法の名前・適合度・待機手の余力・循環の分類・打開責任・反撃・離脱の hard floor・引き分けの価値・時間制御別の集計・由来の分離を検査する], 依存: [kadoka_shogi_inaniwa] }
+  add_executable(kadoka_inaniwa_test tests/inaniwa_test.cpp)
+  target_link_libraries(kadoka_inaniwa_test PRIVATE kadoka_shogi_inaniwa)
+  add_test(NAME kadoka_inaniwa_test COMMAND kadoka_inaniwa_test)
+endif()
+
 # { 責務: [kadoka_shogi_mei_core: 鳴の評価入力を Core の盤面・合法手から作り（成り候補・PromotionDelta・侵入路・圧力・効用の各項）、固定条件の着手決定と Registry 登録を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_mei_promotion, kadoka_shogi_best_manifest, kadoka_shogi_dataset_transformer] }
 add_library(kadoka_shogi_mei_core tools/mei_promotion/src/core_adapter.cpp tools/mei_promotion/src/mei_decision.cpp)
 
