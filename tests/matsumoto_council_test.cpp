@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -427,6 +428,105 @@ void test_judge_defers_without_budget() {
     require(threw, "invalid severity must throw even without budget");
 }
 
+/*
+{
+  "責務": "throws_invalid: 関数が invalid_argument を送出するかを確かめる",
+  "処理": [ "関数を呼び、invalid_argument なら true を返す" ],
+  "引数": { "f": "確かめる処理" },
+  "戻り値": "invalid_argument が出たら true",
+  "副作用": "関数の副作用",
+  "エラー": "他の例外は外へ出す"
+}
+*/
+template <typename Fn> bool throws_invalid(Fn fn) {
+    try {
+        fn();
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+/*
+{
+  "責務": "test_pure_rules_match_judge: 純粋な判定規則が根拠・反例PV・基準だけで決まり、Judge の初回判定と一致することを確かめる（#419）",
+  "処理": [ "反例PVなし・評価版なし・低信頼度・根拠ありの4通りと、基準の不正を判定する" ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "不一致なら runtime_error"
+}
+*/
+void test_pure_rules_match_judge() {
+    const JudgePolicy policy{};
+    auto no_pv = make_objection(EvalComponent::Promotion, ObjectionType::Counterexample);
+    require(decide_objection_rules(no_pv, policy) == JudgeResult::RequestMoreEvidence,
+            "counterexample without PV must request evidence");
+    no_pv.counter_pv = {"7g7f"};
+    require(decide_objection_rules(no_pv, policy) == JudgeResult::AcceptObjection,
+            "counterexample with PV must be accepted");
+
+    auto unversioned = make_objection(EvalComponent::Tempo);
+    unversioned.evaluator_version.clear();
+    require(decide_objection_rules(unversioned, policy) == JudgeResult::RequestMoreEvidence,
+            "objection without evaluator version must request evidence");
+
+    auto weak = make_objection(EvalComponent::Structure);
+    weak.confidence = 0.1;
+    require(decide_objection_rules(weak, policy) == JudgeResult::RejectObjection, "low confidence must be rejected");
+
+    const auto grounded = make_objection(EvalComponent::KingSafety);
+    require(decide_objection_rules(grounded, policy) == JudgeResult::AcceptObjection &&
+                decide_objection_rules(grounded, policy) == JudgeResult::AcceptObjection,
+            "pure rule must not remember earlier objections");
+    ObjectionJudge judge(policy);
+    require(judge.judge(grounded) == decide_objection_rules(grounded, policy),
+            "judge must agree with the pure rule on a first objection");
+
+    JudgePolicy bad_policy;
+    bad_policy.min_confidence = 1.5;
+    require(throws_invalid([&] { (void)decide_objection_rules(grounded, bad_policy); }),
+            "out-of-range policy must throw invalid_argument");
+}
+
+/*
+{
+  "責務": "test_objection_record_keeps_lineage: 異議の記録が周回・判定・反論・首位手・計算量を写し、不正な入力を拒否することを確かめる（#323）",
+  "処理": [ "反論あり・反論なしの記録を作り、周回0・首位手が空の入力を拒否する" ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "不一致なら runtime_error"
+}
+*/
+void test_objection_record_keeps_lineage() {
+    const auto objection = make_objection(EvalComponent::KingSafety);
+    const auto record = make_objection_record(1, objection, JudgeResult::AcceptObjection, RebuttalVerdict::Overruled,
+                                              "7g7f", "2g2f", 1234);
+    require(record.round_no == 1, "record must keep the round");
+    require(record.hash == objection_hash(objection), "record must keep the objection hash");
+    require(record.target == EvalComponent::KingSafety, "record must keep the target component");
+    require(record.judge == JudgeResult::AcceptObjection, "record must keep the judge result");
+    require(record.rebuttal.has_value() && *record.rebuttal == RebuttalVerdict::Overruled,
+            "record must keep the rebuttal verdict");
+    require(record.top_before == "7g7f" && record.top_after == "2g2f", "record must keep both top moves");
+    require(record.nodes_used == 1234, "record must keep the nodes used");
+
+    const auto no_rebuttal =
+        make_objection_record(1, objection, JudgeResult::RejectObjection, std::nullopt, "7g7f", "7g7f", 0);
+    require(!no_rebuttal.rebuttal.has_value(), "record without rebuttal must leave it empty");
+
+    require(throws_invalid([&] {
+                (void)make_objection_record(0, objection, JudgeResult::AcceptObjection, std::nullopt, "7g7f", "2g2f",
+                                            0);
+            }),
+            "round below 1 must throw invalid_argument");
+    require(throws_invalid([&] {
+                (void)make_objection_record(1, objection, JudgeResult::AcceptObjection, std::nullopt, "7g7f", "", 0);
+            }),
+            "empty top move must throw invalid_argument");
+}
+
 int main() {
     try {
         test_judge_accepts_grounded_objection();
@@ -440,6 +540,8 @@ int main() {
         test_rebuttal_overrules_only_the_rebutted();
         test_counter_pv_version_and_hash();
         test_judge_defers_without_budget();
+        test_pure_rules_match_judge();
+        test_objection_record_keeps_lineage();
     } catch (const std::exception& error) {
         std::cerr << "matsumoto_council_test failed: " << error.what() << '\n';
         return 1;

@@ -352,6 +352,27 @@ class ObjectionJudge {
 
 /*
 {
+  "責務": "decide_objection_rules: 異議の根拠・反例PV・重大度と信頼度の基準だけで判定する純粋関数。既出（重複）は見ず、状態を持たない（#419）",
+  "処理": [
+    "異議の値域と採択基準を検査する",
+    "根拠の識別子・評価版が空なら RequestMoreEvidence にする（根拠なしの言いがかりを防ぐ #419）",
+    "Counterexample で反例PVが無ければ RequestMoreEvidence にする（#419）",
+    "重大度または信頼度が基準未満なら RejectObjection にする（#419 の初期値は提案）",
+    "残りは AcceptObjection にする"
+  ],
+  "引数": {
+    "objection": "判定する異議",
+    "policy": "採択基準"
+  },
+  "戻り値": "判定結果（MergeDuplicate と DeferDeadline は返さない。それらは ObjectionJudge の状態と審議期限で決まる）",
+  "副作用": "なし",
+  "エラー": "値域・採択基準が不正なら invalid_argument"
+}
+*/
+[[nodiscard]] JudgeResult decide_objection_rules(const Objection& objection, const JudgePolicy& policy);
+
+/*
+{
   "責務": "make_recheck_mask: 成立した異議の要求する成分を1つの RecheckMask にまとめる",
   "処理": [
     "各異議の対象成分のビットを立てる",
@@ -467,5 +488,65 @@ struct Rebuttal {
 */
 [[nodiscard]] std::vector<Objection> apply_rebuttals(const std::vector<Objection>& accepted,
                                                      const std::vector<Rebuttal>& rebuttals);
+
+/*
+{
+  "責務": "ObjectionRecord: 1件の異議の経過（周回・型・判定・反論・反論前後の首位手・計算量）を残す記録。#323 のダッシュボードで採否・反論・順位の変化を表示する元になる",
+  "フィールド": {
+    "round_no": "周回（1以上）",
+    "hash": "異議の objection_hash（同一反論の循環の追跡用）",
+    "type": "異議の型",
+    "target": "対象成分",
+    "target_move": "対象の候補手（空は局面全体）",
+    "evidence_id": "根拠の識別子",
+    "judge": "Objection Judge の判定",
+    "rebuttal": "評価器の反論の結論（反論が無ければ空）",
+    "top_before": "再評価の前の首位手",
+    "top_after": "再評価の後の首位手",
+    "nodes_used": "この周回で使った計算量"
+  }
+}
+*/
+struct ObjectionRecord {
+    int round_no = 0;
+    std::uint64_t hash = 0;
+    ObjectionType type = ObjectionType::Overvalued;
+    EvalComponent target = EvalComponent::Material;
+    std::string target_move;
+    std::string evidence_id;
+    JudgeResult judge = JudgeResult::RejectObjection;
+    std::optional<RebuttalVerdict> rebuttal;
+    std::string top_before;
+    std::string top_after;
+    std::uint64_t nodes_used = 0;
+};
+
+/*
+{
+  "責務": "make_objection_record: 異議の判定と反論の結果を1件の ObjectionRecord にまとめる",
+  "処理": [
+    "周回が1以上かを確かめる",
+    "首位手（反論の前後）が空でないかを確かめる",
+    "異議の値域を検査する",
+    "異議の hash・型・成分・対象手・根拠と、判定・反論・首位手・計算量を写す"
+  ],
+  "引数": {
+    "round_no": "周回（1以上）",
+    "objection": "記録する異議",
+    "judge": "判定結果",
+    "rebuttal": "反論の結論（無ければ空）",
+    "top_before": "再評価の前の首位手",
+    "top_after": "再評価の後の首位手",
+    "nodes_used": "この周回で使った計算量"
+  },
+  "戻り値": "異議の記録",
+  "副作用": "なし",
+  "エラー": "周回が0以下、首位手が空、異議の値域が不正なら invalid_argument"
+}
+*/
+[[nodiscard]] ObjectionRecord make_objection_record(int round_no, const Objection& objection, JudgeResult judge,
+                                                    std::optional<RebuttalVerdict> rebuttal,
+                                                    const std::string& top_before, const std::string& top_after,
+                                                    std::uint64_t nodes_used);
 
 } /* namespace kadoka::matsumoto */

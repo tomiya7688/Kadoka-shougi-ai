@@ -134,15 +134,89 @@ JudgeResult ObjectionJudge::judge(const Objection& objection) {
     const std::uint64_t hash = objection_hash(objection);
     if (seen_.count(key) != 0 || seen_hashes_.count(hash) != 0)
         return JudgeResult::MergeDuplicate;
+    const JudgeResult result = decide_objection_rules(objection, policy_);
+    if (result == JudgeResult::AcceptObjection) {
+        seen_.insert(std::move(key));
+        seen_hashes_.insert(hash);
+    }
+    return result;
+}
+
+/*
+{
+  "責務": "decide_objection_rules: 根拠・反例PV・基準で異議を判定する。状態を持たないため ObjectionJudge::judge の規則部分として使う（#419）",
+  "処理": [
+    "採択基準を検査する",
+    "異議の値域を検査する",
+    "根拠の識別子・評価版が空、または Counterexample で反例PVが無ければ RequestMoreEvidence を返す",
+    "重大度または信頼度が基準未満なら RejectObjection を返す",
+    "残りは AcceptObjection を返す"
+  ],
+  "引数": {
+    "objection": "判定する異議",
+    "policy": "採択基準"
+  },
+  "戻り値": "判定結果",
+  "副作用": "なし",
+  "エラー": "値域・採択基準が不正なら invalid_argument"
+}
+*/
+JudgeResult decide_objection_rules(const Objection& objection, const JudgePolicy& policy) {
+    validate_policy(policy);
+    validate_objection(objection);
     if (objection.evidence_id.empty() || objection.evaluator_version.empty())
         return JudgeResult::RequestMoreEvidence;
     if (objection.type == ObjectionType::Counterexample && objection.counter_pv.empty())
         return JudgeResult::RequestMoreEvidence;
-    if (objection.severity < policy_.min_severity || objection.confidence < policy_.min_confidence)
+    if (objection.severity < policy.min_severity || objection.confidence < policy.min_confidence)
         return JudgeResult::RejectObjection;
-    seen_.insert(std::move(key));
-    seen_hashes_.insert(hash);
     return JudgeResult::AcceptObjection;
+}
+
+/*
+{
+  "責務": "make_objection_record: 異議の判定と反論の結果を1件の ObjectionRecord にまとめる（#323 の表示元）",
+  "処理": [
+    "周回が1以上かを確かめる",
+    "首位手（反論の前後）が空でないかを確かめる",
+    "異議の値域を検査する",
+    "異議の hash・型・成分・対象手・根拠と、判定・反論・首位手・計算量を写す"
+  ],
+  "引数": {
+    "round_no": "周回（1以上）",
+    "objection": "記録する異議",
+    "judge": "判定結果",
+    "rebuttal": "反論の結論（無ければ空）",
+    "top_before": "再評価の前の首位手",
+    "top_after": "再評価の後の首位手",
+    "nodes_used": "この周回で使った計算量"
+  },
+  "戻り値": "異議の記録",
+  "副作用": "なし",
+  "エラー": "周回が0以下、首位手が空、異議の値域が不正なら invalid_argument"
+}
+*/
+ObjectionRecord make_objection_record(const int round_no, const Objection& objection, const JudgeResult judge,
+                                      const std::optional<RebuttalVerdict> rebuttal, const std::string& top_before,
+                                      const std::string& top_after, const std::uint64_t nodes_used) {
+    if (round_no < 1)
+        throw std::invalid_argument("objection record round must be at least 1");
+    if (top_before.empty() || top_after.empty())
+        throw std::invalid_argument("objection record top moves must not be empty");
+    validate_objection(objection);
+    ObjectionRecord record;
+    record.round_no = round_no;
+    record.hash = objection_hash(objection);
+    record.type = objection.type;
+    record.target = objection.target;
+    record.target_move = objection.target_move;
+    record.evidence_id = objection.evidence_id;
+    record.judge = judge;
+    record.rebuttal = rebuttal;
+    record.top_before = top_before;
+    record.top_after = top_after;
+    record.nodes_used = nodes_used;
+    return record;
 }
 
 /*
