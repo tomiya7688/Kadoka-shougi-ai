@@ -150,6 +150,7 @@
 | [評価の統合（Score Fusion）の共通I/Fと加重平均（v1）](training/SCORE_FUSION_V1.md)             | ML評価と手書き評価を候補手スコアへ統合する交換可能なFusion                                 |
 | [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                                      |
 | [Student of Games 型の信念・行動選択の純粋部品（v1）](training/STUDENT_OF_GAMES_V1.md)           | 隠れた状態の信念・Bayes更新・信念による期待値で完全情報と不完全情報を同じ式で扱う（学習・Core接続は後続） |
+| [Student of Games 型の段階導入計画と完了条件の状態（v1）](training/STUDENT_OF_GAMES_PLAN_V1.md) | Issue #219 の完了条件の状態、導入案の比較と採用、仕様不足の一覧 |
 | [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                                        |
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                                      |
 | [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                                |
