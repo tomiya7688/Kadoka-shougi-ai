@@ -23,6 +23,7 @@
   - 合法手だけの softmax（`legal_policy_probabilities`）。
   - 頭部の教師あり学習（`train_heads`）。
   - パラメータ数（`count_parameters`）と推論の積和数（`estimate_inference_macs`）の算出。
+  - 基の構成を保ったまま目標のパラメータ数に近い channels を探す（`find_channels_for_param_budget`）。泉との matched-param 比較の入口で、目標値は #397 の確定後に与えます。
 - 後続単位（未実装、#398 で管理）: 下の「未解決事項」を参照。
 
 ## 構成
@@ -94,7 +95,20 @@ GRN は ConvNeXt V2 の式（`gamma * (x * Nx) + beta + x`）に従い、チャ�
   - 合法手の softmax が合法手だけの和で 1 になること。
   - 教師データの検証（合法手の外の教師の手、空の合法手の拒否）。
   - `train_heads` の損失が学習後に下がること、trunk の重みが変わらないこと。
+  - `find_channels_for_param_budget` が目標のパラメータ数に近い channels を返すこと、目標 0 を拒否すること。
 - 実行環境: GPU が無いため、学習と推論は CPU の小さな設定（8 channels、2 blocks）で動かします。S/M/L/XL は算出だけを試験し、推論はしません。重い学習は同時に起動しません。
+
+## 仕様不足（#398）
+
+次の完了条件は、依存先の未実装部分を待つため v0 では実装していません。
+
+- 依存: #397（泉）の feature schema と action encoding の確定。入力 planes と Policy の数を仮に置かず、#397 の確定後に与えます。shared feature/action schema の完了条件もこれに依存します。
+- 依存: #217（Core の履歴・合法手・終局判定）と #397 の action encoding。Raw player（合法手の中から Policy で着手を選ぶ処理）は、この両方が main に入ってから作ります。
+- 依存: 探索（Integrated / Full）と time manager の実装。Full の強さの測定はこれが前提です。
+- 依存: GTX1080 の実機。batch 1 の遅延、スループット、VRAM、カーネルの内訳はこの環境（GPU なし）では測れません。
+- 依存: #397 の泉のモデルと同一条件の評価。matched-param・matched-latency・fixed-time の比較は、泉の目標値と実測値が必要です。
+- 依存: #317（Pure/Reference の登録）と #323（Weed Model Dashboard）。
+- 依存: #16（Merry Slime）への接続。
 
 ## 未解決事項（#398 で後続）
 

@@ -527,6 +527,35 @@ void test_kernel_cost_order() {
     check(k3 < k5 && k5 < k7, "kernel が大きいほど積和数は増えるべきです");
 }
 
+/*
+{
+  "責務": {
+    "test_matched_param_channels": "目標のパラメータ数に最も近い channels を探索が返すことを確認する"
+  },
+  "処理": [
+    "1: S・M の構成のパラメータ数を目標にすると、そのまま 96・128 channels が返ることを確認する",
+    "2: 目標が S の数より 1 大きいときも、近い 96 channels が返ることを確認する",
+    "3: 目標が 0 のときは拒否されることを確認する"
+  ],
+  "引数": {},
+  "戻り値": [
+    ""
+  ]
+}
+*/
+void test_matched_param_channels() {
+    const auto base = make_weed_spec(WeedScale::kS, 2, 10);
+    const auto target_s = count_parameters(make_weed_spec(WeedScale::kS, 2, 10));
+    // 基の構成の blocks が違うと同じ channels にならないため、M は M の構成を基に探す
+    const auto base_m = make_weed_spec(WeedScale::kM, 2, 10);
+    const auto target_m = count_parameters(base_m);
+    check(find_channels_for_param_budget(base, target_s) == 96, "S のパラメータ数から 96 channels を求めるべきです");
+    check(find_channels_for_param_budget(base_m, target_m) == 128,
+          "M のパラメータ数から 128 channels を求めるべきです");
+    check(find_channels_for_param_budget(base, target_s + 1) == 96, "目標に近い 96 channels を返すべきです");
+    expect_throw([&] { find_channels_for_param_budget(base, 0); }, "目標 0 は拒否されるべきです");
+}
+
 } // namespace
 
 /*
@@ -556,6 +585,7 @@ int main() {
         test_head_training();
         test_head_training_rejects_bad_input();
         test_kernel_cost_order();
+        test_matched_param_channels();
     } catch (const std::exception& e) {
         std::cerr << "weed_convnext_test failed: " << e.what() << '\n';
         return 1;

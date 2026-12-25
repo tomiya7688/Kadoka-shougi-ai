@@ -198,6 +198,28 @@ std::size_t estimate_inference_macs(const BoardConvNeXtSpec& spec);
 /*
 {
   "責務": {
+    "find_channels_for_param_budget": "基の構成（blocks・kernel・expansion_ratio 等）を保ったまま、学習パラメータ数が目標値に最も近くなる channels を探す。泉との matched-param 比較の入口であり、目標値そのものは決めない"
+  },
+  "処理": [
+    "1: 基の構成を検査し、目標値が 1 以上であることを確認する",
+    "2: channels を 1 から探索上限（1024、仮の値 #398）まで変えて count_parameters を求める",
+    "3: 目標値との差が最も小さい channels を選ぶ（同点なら小さい方）",
+    "4: 最良の値が探索上限に当たり、かつ目標値に届かない場合は例外にする"
+  ],
+  "引数": {
+    "base": "検査済みの基の構成（channels は無視される）",
+    "target_params": "目標の学習パラメータ数（1 以上）"
+  },
+  "戻り値": "目標値に最も近いパラメータ数になる channels",
+  "エラー": "target_params が 0 のとき、または探索上限内で目標値に届かないときは std::invalid_argument を投げる",
+  "補足": "パラメータ数は channels に対して単調増加のため、探索結果は目標値の両側の近い値になる。泉側の目標値は #397 の確定後に与える"
+}
+*/
+std::uint32_t find_channels_for_param_budget(const BoardConvNeXtSpec& base, std::size_t target_params);
+
+/*
+{
+  "責務": {
     "BlockParams": "1 つの BoardConvNeXt block の重みを保持する"
   },
   "処理": [

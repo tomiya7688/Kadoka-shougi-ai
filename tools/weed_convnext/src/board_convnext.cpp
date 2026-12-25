@@ -325,6 +325,31 @@ std::size_t estimate_inference_macs(const BoardConvNeXtSpec& spec) {
     return total;
 }
 
+std::uint32_t find_channels_for_param_budget(const BoardConvNeXtSpec& base, const std::size_t target_params) {
+    validate_spec(base);
+    check(target_params > 0, "target_params は 1 以上である必要があります");
+    // channels の探索上限（仮の値 #398。S/M/L/XL の最大 256 を超える範囲を見る）
+    constexpr std::uint32_t kMaxSearchChannels = 1024;
+    std::uint32_t best_channels = 1;
+    std::size_t best_gap = 0;
+    std::size_t best_params = 0;
+    for (std::uint32_t c = 1; c <= kMaxSearchChannels; ++c) {
+        BoardConvNeXtSpec candidate = base;
+        candidate.channels = c;
+        const std::size_t params = count_parameters(candidate);
+        const std::size_t gap = params > target_params ? params - target_params : target_params - params;
+        // 厳密な比較のため、同点のときは先に見つかった（小さい）channels を残す
+        if (c == 1 || gap < best_gap) {
+            best_channels = c;
+            best_gap = gap;
+            best_params = params;
+        }
+    }
+    check(!(best_channels == kMaxSearchChannels && best_params < target_params),
+          "目標のパラメータ数は探索上限の channels でも届きません");
+    return best_channels;
+}
+
 BoardConvNeXtModel::BoardConvNeXtModel(const BoardConvNeXtSpec& spec, const uint32_t seed) : spec_(spec) {
     validate_spec(spec_);
     Rng rng(seed);
