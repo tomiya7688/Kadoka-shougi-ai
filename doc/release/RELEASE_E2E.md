@@ -2,7 +2,7 @@
 
 - 目的: 1.0.0 のリリース候補を、配布成果物（`cmake --install` の結果）に対して検査し、release blocker（リリースを止める失敗）を判定します。
 - 状態: 一部実装です。報告（Markdown と機械で読める result.json）・判定・手動 workflow は実装済みです。長い実 Training test、UI の full profile、Model Hub の基本フローは未実装です。
-- 最終確認日: 2026-12-11
+- 最終確認日: 2026-12-25
 - 関連文書: [1.0.0 リリース到達条件](1.0.0.md)、[1.0.0 手動リリース確認チェックリスト](1.0.0-manual-checklist.md)、[実行手順](RELEASE_E2E_RUNBOOK.md)、[ADR-0001](../adr/0001-release-e2e-runner.md)
 
 ## 要約
@@ -75,3 +75,26 @@
 ## テスト用 target の切り離し（実装済み）
 
 CMake の標準オプション `BUILD_TESTING` で、テスト専用の実行ファイル（`*_test` と補助 target）と `add_test` を囲んでいます。既定は ON で、従来どおり全テストが作られます。`-DBUILD_TESTING=OFF` を指定すると、テスト用の実行ファイルは作られません。リリースの検査が使う `kadoka_wire_compat`、`kadoka_training_smoke`、`kadoka_user_model_e2e`、`kadoka_shogi` と、それらが依存するライブラリは OFF でも作られます。
+
+## 実行器の回帰テスト（#104）
+
+`tests/release_e2e/run_release_e2e_contract_test.sh` は、配布成果物を作らずに実行器の契約を確かめます。確かめる内容は次のとおりです。
+
+- 引数が無い時は終了コード 2 で終わること。
+- 成果物の配置が無い時は終了コード 1 で、配置の欠落を 4 件数え、`checks` を空にして報告すること。
+- 前回の `result.json` を残さず置き換えること。
+- 報告先を作れない時は終了コード 1 で、合格にしないこと。
+
+`BUILD_TESTING` が ON で、かつ Windows 以外なら、CTest の `release_e2e_runner_contract_test` として実行されます。
+
+## 仕様不足（#104）
+
+次の項目は、1.0.0 の完了条件を検査するための仕様が無いため、実装していません。推測で検査内容や合格基準を決めず、仕様が決まるまで未実装のままにします。
+
+- **人間対局の基本フロー**: 開始、駒移動、持ち駒、成り、違法手からの再操作、投了・終局表示を、配布成果物の上でどの入口（CLI、UI の自動操作、headless の入力列）で操作するかが未定です。
+- **複数 AI 対局**: 局数、seed、参加させるモデルの指定方法、勝敗・中断・エラーの判定基準、出力先の形式が未定です。
+- **実 Training test（CI smoke より長い検査）**: `training-long` は epoch 数だけを変えた実行で、データと合格基準が未定です。有限の loss/metric の記録、checkpoint の再読込と推論を確かめる基準も未定です。
+- **UI Analyzer の full profile**: profile の名前、実行の入口、必須検査の一覧が未定です。
+- **Model Hub と package の基本フロー**: package の形式、Model Hub の操作の入口、基本フローの手順が未定です。
+- **GameHistory 整合性**: 配布成果物に対して確かめる項目（game_id と ply の結合、clock、終局結果など）の一覧が、実行器には未定です。
+- **品質基準（初心者向けモデル）**: 1.0.0 の到達条件は、公開された固定条件・対局相手・seed による品質基準が未定義なら、リリース不可としています。この基準が未定義のため、この検査では品質の判定をしません。
