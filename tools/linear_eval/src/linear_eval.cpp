@@ -315,4 +315,55 @@ SearchOrderJudgement judge_search_order(const SearchValue& teacher, const Search
     return SearchOrderJudgement::Undecided;
 }
 
+/* {
+  "責務": ["collect_teacher_pairs: 1局面の教師手と代替手の PV 末端から、教師手が真に高いと確定した組だけを学習対象として集める"],
+  "処理": ["1: 教師手が合法で PV 末端を持つか検査し、満たさなければ理由を返す 2: 代替手ごとに合法性と PV 末端の有無を検査する 3: judge_search_order で大小を判定する 4: TeacherHigher の組だけを pairs へ入れ、それ以外は理由を records へ記録する"],
+  "引数": ["teacher: 教師手の合法性と PV 末端", "alternatives: 教師手以外の比較対象の代替手一覧（教師手を含めない。呼び出し側の規約）"],
+  "戻り値": ["採否の結果（学習の組と記録）"],
+  "副作用": ["なし"],
+  "エラー": ["判定に使う探索値が非有限なら invalid_argument（教師手が使えない場合と、代替手が不合法または末端が無い場合は判定しない）"],
+  "補足": ["代替手が教師手より真に高い場合は学習に使わず記録する（教師手が実際に悪い可能性のため）。同点や境界の重なりは保留する。既定の採用規則は Issue #439 の仕様未確定部分のため、pilot で再検討する"]
+} */
+CollectionResult collect_teacher_pairs(const LeafCandidate& teacher, const std::vector<LeafCandidate>& alternatives) {
+    CollectionResult result;
+    // 教師手が使えない場合は局面全体を除外し、代替手の比較は行わない。
+    if (!teacher.legal) {
+        result.teacher_outcome = CollectionOutcome::TeacherIllegal;
+        return result;
+    }
+    if (!teacher.leaf.has_value()) {
+        result.teacher_outcome = CollectionOutcome::TeacherLeafMissing;
+        return result;
+    }
+
+    result.records.reserve(alternatives.size());
+    for (std::size_t i = 0; i < alternatives.size(); ++i) {
+        const LeafCandidate& alternative = alternatives[i];
+        // 代替手の不合法と末端の欠損は、比較せずに記録する。
+        if (!alternative.legal) {
+            result.records.push_back({i, CollectionOutcome::AlternativeIllegal});
+            continue;
+        }
+        if (!alternative.leaf.has_value()) {
+            result.records.push_back({i, CollectionOutcome::AlternativeLeafMissing});
+            continue;
+        }
+
+        switch (judge_search_order(teacher.leaf->search_value, alternative.leaf->search_value)) {
+        case SearchOrderJudgement::TeacherHigher:
+            // 教師手が真に高い組だけを学習に使う。
+            result.pairs.push_back({teacher.leaf->features, alternative.leaf->features});
+            result.records.push_back({i, CollectionOutcome::Used});
+            break;
+        case SearchOrderJudgement::AlternativeHigher:
+            result.records.push_back({i, CollectionOutcome::AlternativeHigher});
+            break;
+        case SearchOrderJudgement::Undecided:
+            result.records.push_back({i, CollectionOutcome::Undecided});
+            break;
+        }
+    }
+    return result;
+}
+
 } /* namespace kadoka::linear_eval */

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -15,9 +16,13 @@ namespace {
 using kadoka::linear_eval::accumulate_pairwise_gradient;
 using kadoka::linear_eval::add_l2_regularization;
 using kadoka::linear_eval::BoundKind;
+using kadoka::linear_eval::collect_teacher_pairs;
+using kadoka::linear_eval::CollectionOutcome;
 using kadoka::linear_eval::FixedPairTrainingConfig;
 using kadoka::linear_eval::IncrementalLinearScore;
 using kadoka::linear_eval::judge_search_order;
+using kadoka::linear_eval::LeafCandidate;
+using kadoka::linear_eval::LeafEvidence;
 using kadoka::linear_eval::LinearEvaluator;
 using kadoka::linear_eval::pairwise_softplus_loss;
 using kadoka::linear_eval::PairwiseTrainingPair;
@@ -372,6 +377,76 @@ void test_search_order() {
                  "無限大の探索値を拒否しません");
 }
 
+/* {
+  "責務": ["test_collection: 教師手と代替手の PV 末端から、採用・除外・保留の規則と記録を検証する"],
+  "処理": ["1: 教師手の不合法と末端欠損で局面全体が除外されることを確認する 2: 代替手ごとの採否と添字の記録を確認する 3: 採用組の特徴が教師と代替の末端であることを確認する 4: NaN の探索値を拒否することを確認する"],
+  "引数": ["なし"],
+  "戻り値": ["なし"],
+  "副作用": ["なし"],
+  "エラー": ["検証に失敗すると runtime_error"]
+} */
+void test_collection() {
+    const SparseFeatures teacher_features{{0, 1.0}};
+    const SparseFeatures alternative_features{{1, 2.0}};
+    const auto leaf = [](double v, BoundKind bound, const SparseFeatures& features) {
+        return LeafCandidate{true, LeafEvidence{features, SearchValue{v, bound}}};
+    };
+    const LeafCandidate illegal{false, LeafEvidence{teacher_features, SearchValue{1.0, BoundKind::Exact}}};
+    const LeafCandidate no_leaf{true, std::nullopt};
+
+    const auto illegal_teacher = collect_teacher_pairs(illegal, {leaf(0.0, BoundKind::Exact, alternative_features)});
+    require(illegal_teacher.teacher_outcome == CollectionOutcome::TeacherIllegal, "不合法な教師手を除外しません");
+    require(illegal_teacher.pairs.empty() && illegal_teacher.records.empty(), "教師手の除外で記録が残ります");
+
+    const auto missing_teacher = collect_teacher_pairs(no_leaf, {leaf(0.0, BoundKind::Exact, alternative_features)});
+    require(missing_teacher.teacher_outcome == CollectionOutcome::TeacherLeafMissing, "教師の末端欠損を除外しません");
+    require(missing_teacher.pairs.empty() && missing_teacher.records.empty(), "末端欠損で記録が残ります");
+
+    const LeafCandidate teacher = leaf(1.0, BoundKind::Exact, teacher_features);
+    const std::vector<LeafCandidate> alternatives{
+        leaf(0.5, BoundKind::Exact, alternative_features), // 0: 教師が真に高い
+        leaf(2.0, BoundKind::Exact, alternative_features), // 1: 代替が真に高い
+        leaf(1.0, BoundKind::Exact, alternative_features), // 2: 同点
+        LeafCandidate{false, LeafEvidence{alternative_features, SearchValue{0.0, BoundKind::Exact}}}, // 3: 不合法
+        LeafCandidate{true, std::nullopt},                                                            // 4: 末端欠損
+        leaf(-3.0, BoundKind::Upper, alternative_features), // 5: 上界で教師が確定
+    };
+    const auto result = collect_teacher_pairs(teacher, alternatives);
+    require(result.teacher_outcome == CollectionOutcome::Used, "利用可能な教師手が使われません");
+    require(result.records.size() == alternatives.size(), "代替手ごとの記録数が一致しません");
+    const std::vector<CollectionOutcome> expected{
+        CollectionOutcome::Used,
+        CollectionOutcome::AlternativeHigher,
+        CollectionOutcome::Undecided,
+        CollectionOutcome::AlternativeIllegal,
+        CollectionOutcome::AlternativeLeafMissing,
+        CollectionOutcome::Used,
+    };
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        require(result.records[i].alternative_index == i, "記録の添字がずれています");
+        require(result.records[i].outcome == expected[i], "代替手の採否が規則と一致しません");
+    }
+    require(result.pairs.size() == 2, "採用組の件数が一致しません");
+    require(result.pairs[0].teacher.size() == 1 && result.pairs[0].teacher[0].index == 0 &&
+                result.pairs[0].teacher[0].value == 1.0,
+            "採用組の教師の特徴が末端ではありません");
+    require(result.pairs[0].alternative.size() == 1 && result.pairs[0].alternative[0].index == 1 &&
+                result.pairs[0].alternative[0].value == 2.0,
+            "採用組の代替の特徴が末端ではありません");
+
+    const auto lower_teacher = collect_teacher_pairs(leaf(2.0, BoundKind::Lower, teacher_features),
+                                                     {leaf(1.0, BoundKind::Exact, alternative_features)});
+    require(lower_teacher.records.size() == 1 && lower_teacher.records[0].outcome == CollectionOutcome::Used,
+            "下界の教師が確定として採用されません");
+
+    expect_throw(
+        [&] {
+            static_cast<void>(
+                collect_teacher_pairs(teacher, {leaf(std::nan(""), BoundKind::Exact, alternative_features)}));
+        },
+        "NaN の代替探索値を拒否しません");
+}
+
 } /* namespace */
 
 int main() {
@@ -384,6 +459,7 @@ int main() {
         test_same_features();
         test_fixed_pair_training();
         test_search_order();
+        test_collection();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_linear_eval_test 失敗: " << error.what() << '\n';
         return 1;

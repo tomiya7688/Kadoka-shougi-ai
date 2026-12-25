@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace kadoka::linear_eval {
@@ -287,5 +288,82 @@ enum class SearchOrderJudgement { TeacherHigher, AlternativeHigher, Undecided };
   "補足": ["同点の正確値同士は Undecided になる。判定は厳密な不等号のみを用いる"]
 } */
 SearchOrderJudgement judge_search_order(const SearchValue& teacher, const SearchValue& alternative);
+
+/* {
+  "責務": ["LeafEvidence: 1手の探索で得た PV 末端の疎特徴と、その末端に対する探索値を保持する"],
+  "フィールド": ["features: PV 末端の疎特徴", "search_value: 根側視点に統一した探索値と境界種別"],
+  "副作用": ["なし"],
+  "エラー": ["なし（検査は collect_teacher_pairs が行う）"],
+  "補足": ["同一世代の評価器と同一探索条件で得た値であることは呼び出し側の責務。Issue #439"]
+} */
+struct LeafEvidence {
+    SparseFeatures features;
+    SearchValue search_value;
+};
+
+/* {
+  "責務": ["LeafCandidate: 教師手または代替手1手の合法性と、PV 末端の証拠（得られなければ空）を保持する"],
+  "フィールド": ["legal: 合法手なら true", "leaf: PV 末端の証拠。探索が末端まで得られなかった場合は空"],
+  "副作用": ["なし"],
+  "エラー": ["なし"],
+  "補足": ["合法性の判定は共通の合法手生成に委譲し、この型は結果だけを受け取る。Issue #439、#217"]
+} */
+struct LeafCandidate {
+    bool legal = false;
+    std::optional<LeafEvidence> leaf;
+};
+
+/* {
+  "責務": ["CollectionOutcome: 教師手または代替手の1件を学習に使ったか、使わなかったならその理由を表す"],
+  "フィールド": ["Used: 学習の組に採用した", "TeacherIllegal: 教師手が不合法のため局面全体を除外した", "TeacherLeafMissing: 教師手の PV 末端が無いため局面全体を除外した", "AlternativeIllegal: 代替手が不合法のため除外した", "AlternativeLeafMissing: 代替手の PV 末端が無いため除外した", "AlternativeHigher: 代替手が教師手より真に高いと確定したため除外した（教師手が悪い可能性として記録する）", "Undecided: 境界や同点で大小が確定しないため保留した"],
+  "副作用": ["なし"],
+  "エラー": ["なし"],
+  "補足": ["除外理由を記録し、教師品質の監視に使えるようにする。Issue #439"]
+} */
+enum class CollectionOutcome {
+    Used,
+    TeacherIllegal,
+    TeacherLeafMissing,
+    AlternativeIllegal,
+    AlternativeLeafMissing,
+    AlternativeHigher,
+    Undecided
+};
+
+/* {
+  "責務": ["CollectionRecord: 代替手1件について、採用または除外の理由を、代替手の添字と共に保持する"],
+  "フィールド": ["alternative_index: 入力の代替手一覧における添字", "outcome: 採用または除外の理由"],
+  "副作用": ["なし"],
+  "エラー": ["なし"],
+  "補足": ["局面全体が教師手の欠陥で除外された場合は、代替手ごとの記録を作らない"]
+} */
+struct CollectionRecord {
+    std::size_t alternative_index = 0;
+    CollectionOutcome outcome = CollectionOutcome::Used;
+};
+
+/* {
+  "責務": ["CollectionResult: 1局面の教師手について、学習の組と採否の記録を保持する"],
+  "フィールド": ["teacher_outcome: 教師手が使えたか（使えた場合は Used）", "pairs: 採用した教師手と代替手の PV 末端の組", "records: 代替手ごとの採否（教師手が使えない場合は空）"],
+  "副作用": ["なし"],
+  "エラー": ["なし"],
+  "補足": ["records の件数は比較した代替手の件数で、合法手の一部だけを比較した場合の採取条件の記録に使う。Issue #439"]
+} */
+struct CollectionResult {
+    CollectionOutcome teacher_outcome = CollectionOutcome::Used;
+    std::vector<PairwiseTrainingPair> pairs;
+    std::vector<CollectionRecord> records;
+};
+
+/* {
+  "責務": ["collect_teacher_pairs: 1局面の教師手と代替手の PV 末端から、教師手が真に高いと確定した組だけを学習対象として集める"],
+  "処理": ["1: 教師手が合法で PV 末端を持つか検査し、満たさなければ理由を返す 2: 代替手ごとに合法性と PV 末端の有無を検査する 3: judge_search_order で大小を判定する 4: TeacherHigher の組だけを pairs へ入れ、それ以外は理由を records へ記録する"],
+  "引数": ["teacher: 教師手の合法性と PV 末端", "alternatives: 教師手以外の比較対象の代替手一覧（教師手を含めない。呼び出し側の規約）"],
+  "戻り値": ["採否の結果（学習の組と記録）"],
+  "副作用": ["なし"],
+  "エラー": ["判定に使う探索値が非有限なら invalid_argument（教師手が使えない場合と、代替手が不合法または末端が無い場合は判定しない）"],
+  "補足": ["代替手が教師手より真に高い場合は学習に使わず記録する（教師手が実際に悪い可能性のため）。同点や境界の重なりは保留する。既定の採用規則は Issue #439 の仕様未確定部分のため、pilot で再検討する"]
+} */
+CollectionResult collect_teacher_pairs(const LeafCandidate& teacher, const std::vector<LeafCandidate>& alternatives);
 
 } /* namespace kadoka::linear_eval */
