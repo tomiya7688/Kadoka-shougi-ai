@@ -63,6 +63,8 @@ int main() {
         };
         const auto result = scorer.score(inputs);
         check(result.evidence_count == 8, "all eight confidence signals should contribute");
+        check(scorer.version() == kadoka::confidence::kDefaultConfidenceVersion && result.scorer_version == "v1",
+              "the scorer version should be v1 and carried by the result");
         check(std::abs(result.confidence - 0.74375) < 1e-12, "equal-weight golden confidence changed");
         check(std::abs(result.uncertainty - (1.0 - result.confidence)) < 1e-12,
               "uncertainty should complement confidence");
