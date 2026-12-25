@@ -2,7 +2,7 @@
 
 - 目的: 攻撃性能（詰みを見つける力、勝ち切る力、寄せる速さ）を、対局記録から独立に集計する指標の定義と計算の仕様を定めます。
 - 状態: 実装済み（集計の純粋部分のみ。対局の実行と基準探索との比較は未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 関連: Issue #195、防御性能は tools/defense_metrics の防御性能 Metrics v1（#72）を参照
 
 > 要約: 攻撃性能は、対局記録の列から詰み発見率・詰み正答率・誤証明率・勝ち切り率（95% Wilson 区間つき）・攻撃失敗率・寄せ手数・探索ノード数と時間の平均を集計します。勝ち切り率の分母は「勝ちが独立に確認された局面」だけで、結果が unknown の件数は別に数えます。合格閾値は初回測定後に決めるため、本文では定めません。
@@ -38,6 +38,7 @@
 - 比率の分母が 0 のときは 0.0 ではなく nullopt を返すのは、データが無い指標を誤って 0 と読まないためです。
 - 信頼区間に Wilson 区間を使うのは、件数が少ない時に正規近似の区間が [0, 1] を外れやすいためです。
 - 合格閾値は決めません。初回測定の後に、固定 SFEN 集合と同一条件で決めます（Issue #195 の完了条件）。
+- 防御性能 Metrics v1（#72、`tools/defense_metrics/defense_metrics.py`）は、対象が 0 件の割合を 0.0 とします。攻撃性能では「未測定」と「0%」を区別するため nullopt とします。両者は別の指標であり、値を直接比べません。
 
 ## 入力の検査
 
@@ -47,11 +48,25 @@
 ## 実装の場所
 
 - 集計: `tools/attack_metrics/include/kadoka/attack_metrics/attack_metrics.hpp` と `tools/attack_metrics/src/attack_metrics.cpp`（CMake の `kadoka_shogi_attack_metrics`）
-- 試験: `tests/attack_metrics_test.cpp`（CMake の `kadoka_attack_metrics_test`。`ctest -R kadoka_attack_metrics_test` で実行）
+- 試験: `tests/attack_metrics_test.cpp`（CMake の `kadoka_attack_metrics_test`）
+
+## 再現手順
+
+リポジトリの直下で次を実行します。
+
+```
+cmake -S . -B build
+cmake --build build --target kadoka_attack_metrics_test
+ctest --test-dir build -R kadoka_attack_metrics_test --output-on-failure
+```
+
+試験が成功すると、ctest の終了コードは 0 になります。
 
 ## 未実装（依存部分）
 
-- 固定 SFEN 集合の作成と、先後交換・固定 seed・固定予算での対局の実行（Core の対局ランナーに依存します）。
-- 基準探索との比較（同一局面での比較。対局の実行が必要です）。
+以下は Issue #195 の完了条件のうち、対局の実行に依存する部分です。依存先が未実装のため、本文では仕様を定めません。
+
+- 固定 SFEN 集合の作成と、先後交換・固定 seed・固定予算での対局の実行（仕様不足（#195）: 局面の出典と件数、対局ランナーの接続先が Issue 本文に無いため）。
+- 基準探索との比較（仕様不足（#195）: 比較に使う基準探索の種類と予算が Issue 本文に無いため。対局の実行が必要です）。
 - 通常対局の勝率の記録（別の指標として扱います）。
 - 合格閾値（初回測定の後に決めます）。
