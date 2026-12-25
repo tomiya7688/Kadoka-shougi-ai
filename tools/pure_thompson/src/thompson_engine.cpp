@@ -23,41 +23,68 @@ constexpr double kNeutralMean = 0.5;
 
 /*
 {
-  "責務": { "repetition_reward": "千日手の判定結果を、根の手番から見た報酬 [0,1] に変換する" },
+  "責務": { "repetition_outcome": "千日手の判定結果を、根の手番から見た rollout の結果に変換する（#541）" },
   "処理": [
-    "連続王手の千日手は、反則側が根の手番なら 0、相手なら 1",
-    "通常の千日手は 0.5"
+    "千日手でなければ空",
+    "Core の引分判定は TrueDraw（真の引分）",
+    "連続王手の千日手は、反則側が根の手番なら Loss、相手なら Win"
   ],
   "引数": {
     "status": "Core の千日手判定結果",
     "root": "根局面の手番"
   },
-  "戻り値": { "reward": "根の手番から見た報酬。千日手でなければ空" }
+  "戻り値": { "outcome": "根の手番から見た結果。千日手でなければ空" }
 }
 */
-std::optional<double> repetition_reward(RepetitionStatus status, Color root) {
+std::optional<RolloutOutcome> repetition_outcome(RepetitionStatus status, Color root) {
     switch (status) {
     case RepetitionStatus::None:
         return std::nullopt;
     case RepetitionStatus::Draw:
-        return kNeutralMean;
+        return RolloutOutcome::TrueDraw;
     case RepetitionStatus::BlackLosesPerpetualCheck:
-        return root == Color::Black ? 0.0 : 1.0;
+        return root == Color::Black ? RolloutOutcome::Loss : RolloutOutcome::Win;
     case RepetitionStatus::WhiteLosesPerpetualCheck:
-        return root == Color::White ? 0.0 : 1.0;
+        return root == Color::White ? RolloutOutcome::Loss : RolloutOutcome::Win;
     }
     return std::nullopt;
 }
 
 /*
 {
-  "責務": { "run_rollout": "根の手を指した後の局面から、seed 付きの一様ランダム着手で終局まで進め、根視点の報酬を返す" },
+  "責務": { "terminal_outcome": "Core の終端判定を、根の手番から見た rollout の結果に変換する（#541）" },
   "処理": [
-    "終端なら終端判定から根視点の報酬を作る",
-    "履歴に今の局面を足し、Core の千日手判定が出れば根視点の報酬にする",
-    "未終端なら合法手を列挙し、乱数で 1 手を選んで進める",
-    "各手の前に中断旗を確かめ、立っていれば結果を捨てて空を返す",
-    "max_rollout_plies に達したら引分として 0.5 を返す"
+    "勝者があれば、勝者が根の手番なら Win、そうでなければ Loss",
+    "敗者があれば、敗者が根の手番なら Loss、そうでなければ Win",
+    "どちらも無ければ Core の終局として矛盾するため Undetermined（真の引分とは数えない）"
+  ],
+  "引数": {
+    "terminal": "Core の終端判定結果",
+    "root": "根局面の手番"
+  },
+  "戻り値": { "outcome": "根の手番から見た結果" }
+}
+*/
+RolloutOutcome terminal_outcome(const TerminalPositionResult& terminal, Color root) {
+    if (terminal.winner) {
+        return *terminal.winner == root ? RolloutOutcome::Win : RolloutOutcome::Loss;
+    }
+    if (terminal.loser) {
+        return *terminal.loser == root ? RolloutOutcome::Loss : RolloutOutcome::Win;
+    }
+    return RolloutOutcome::Undetermined;
+}
+
+/*
+{
+  "責務": { "run_rollout": "根の手を指した後の局面から、seed 付きの一様ランダム着手で終局まで進め、結果の種類を返す（#541）" },
+  "処理": [
+    "各手の前に中断旗を確かめ、立っていれば Cancelled を返す",
+    "終端なら終端判定から結果を作る",
+    "履歴に今の局面を足し、Core の千日手判定が出ればその結果を返す",
+    "未終端で合法手が 0 なら Core の判定と矛盾するため Undetermined を返す",
+    "未終端なら乱数で 1 手を選んで進める",
+    "max_rollout_plies に達したら Truncated（打ち切り）を返す"
   ],
   "引数": {
     "history": "根の手を指した直後までの局面履歴。rollout 中の局面を末尾へ足す作業用の列",
@@ -66,42 +93,44 @@ std::optional<double> repetition_reward(RepetitionStatus status, Color root) {
     "max_plies": "打ち切りまでの最大手数",
     "cancel": "中断旗"
   },
-  "戻り値": { "reward": "根の手番から見た報酬。[0,1]。中断されたら空" },
+  "戻り値": { "outcome": "根の手番から見た結果。中断なら Cancelled" },
   "副作用": { "状態": "rng の乱数列を進め、history を伸ばす" },
   "補足": [
-    "合法手が 0 の未終端は Core の判定と矛盾するため、安全側の引分として扱う",
-    "千日手は同一局面が 4 回必要なため、履歴が 13 局面未満なら判定を省く"
+    "千日手は同一局面が 4 回必要なため、履歴が 13 局面未満なら判定を省く",
+    "Truncated と Undetermined は呼び出し側で未完了として扱う（#541）"
   ]
 }
 */
-std::optional<double> run_rollout(std::vector<Position>& history, Color root, DeterministicRng& rng,
-                                  std::uint32_t max_plies, const std::atomic<bool>& cancel) {
+RolloutOutcome run_rollout(std::vector<Position>& history, Color root, DeterministicRng& rng, std::uint32_t max_plies,
+                           const std::atomic<bool>& cancel) {
     for (std::uint32_t ply = 0; ply < max_plies; ++ply) {
         if (cancel.load(std::memory_order_relaxed)) {
-            return std::nullopt;
+            return RolloutOutcome::Cancelled;
         }
         const Position& current = history.back();
         // 終局は Core の判定を優先する
         const TerminalPositionResult terminal = adjudicate_terminal_position(current);
         if (terminal.status != TerminalPositionStatus::Ongoing) {
-            return root_reward(terminal, root);
+            return terminal_outcome(terminal, root);
         }
         // 千日手は Core の判定を使う。4 回出現には少なくとも 13 局面が要る
         if (history.size() >= 13) {
-            const std::optional<double> repeated = repetition_reward(adjudicate_repetition(history).status, root);
+            const std::optional<RolloutOutcome> repeated =
+                repetition_outcome(adjudicate_repetition(history).status, root);
             if (repeated) {
-                return repeated;
+                return *repeated;
             }
         }
         const std::vector<Move> moves = generate_legal_moves(current);
         if (moves.empty()) {
-            return kNeutralMean;
+            // 合法手が無いのに Core が未終局と判定したため、矛盾として未確定にする
+            return RolloutOutcome::Undetermined;
         }
         Position next = current.after_move(moves[rng.next_index(moves.size())]);
         history.push_back(std::move(next));
     }
-    // 打ち切りは引分として扱う
-    return kNeutralMean;
+    // 最大手数に達した。勝敗は未確定であり、真の引分ではない
+    return RolloutOutcome::Truncated;
 }
 
 /*
@@ -178,7 +207,7 @@ std::string ThompsonSamplingEngine::name() const {
 */
 SearchResult ThompsonSamplingEngine::search(const Position& position, const SearchLimits& limits) {
     const Position single[1] = {position};
-    return search_with_history(position, limits, std::span<const Position>(single, 1));
+    return search_with_history(position, limits, std::span<const Position>(single, 1)).result;
 }
 
 /*
@@ -194,16 +223,29 @@ bool ThompsonSamplingEngine::history_aware() const {
 /*
 {
   "責務": { "search": "履歴つきの探索要求を処理し、rollout の千日手判定へ実対局の履歴を渡す" },
-  "処理": [
-    "履歴が空、または末尾が探索対象と一致しなければ std::invalid_argument を投げる",
-    "探索本体へ履歴を渡す"
-  ],
+  "処理": ["search_report に任せ、その探索結果だけを返す"],
   "引数": { "request": "局面・上限・履歴をまとめた要求" },
   "戻り値": { "result": "探索結果" },
   "エラー": { "std::invalid_argument": "履歴が空、または末尾が探索対象と一致しない" }
 }
 */
 SearchResult ThompsonSamplingEngine::search(const SearchRequest& request) {
+    return search_report(request).result;
+}
+
+/*
+{
+  "責務": { "search_report": "履歴つき探索を行い、探索結果と候補別の件数・事後分布を返す（#541）" },
+  "処理": [
+    "履歴が空、または末尾が探索対象と一致しなければ std::invalid_argument を投げる",
+    "探索本体へ履歴を渡し、候補別の報告を受け取る"
+  ],
+  "引数": { "request": "局面・上限・履歴をまとめた要求" },
+  "戻り値": { "report": "探索結果と候補別の報告" },
+  "エラー": { "std::invalid_argument": "履歴が空、または末尾が探索対象と一致しない" }
+}
+*/
+ThompsonSearchReport ThompsonSamplingEngine::search_report(const SearchRequest& request) {
     if (request.history.positions.empty() ||
         !detail::same_position(request.history.positions.back(), request.position)) {
         throw std::invalid_argument("search request history must end at the searched position");
@@ -243,39 +285,41 @@ bool ThompsonSamplingEngine::cancel_requested() const noexcept {
 
 /*
 {
-  "責務": { "search_with_history": "Thompson sampling で候補手を評価し、事後平均が最大の合法手を返す探索本体" },
+  "責務": { "search_with_history": "Thompson sampling で候補手を評価し、事後平均が最大の合法手と候補別の報告を返す探索本体" },
   "処理": [
     "根の終端判定が終端なら指さずに返す",
     "合法手を列挙し、先頭を fallback として確保する",
-    "試行ごとに中断・時間上限を確かめ、候補を選び、履歴つき rollout の報酬で更新する",
-    "試行済みの候補のうち事後平均が最大の手を返す"
+    "試行ごとに中断・時間上限を確かめ、候補を選び、履歴つき rollout の結果を record で数える",
+    "中断された rollout は集計せず、探索を打ち切る",
+    "試行済みの候補のうち事後平均が最大の手を返す。候補別の件数・事後分布・比率を報告に入れる"
   ],
   "引数": {
     "position": "探索対象の局面",
     "limits": "探索の上限。depth_limit は使わない（#488）",
     "history": "実対局の局面履歴。末尾は position と一致する"
   },
-  "戻り値": { "result": "探索結果。info に停止理由を書く" },
-  "補足": ["中断された rollout の報酬は更新に使わない"]
+  "戻り値": { "report": "探索結果（info に停止理由）と候補別の報告。終局・合法手 0 では arms は空" },
+  "補足": ["中断された rollout は record で Cancelled として件数だけ数え、事後分布へは入れない（#541）"]
 }
 */
-SearchResult ThompsonSamplingEngine::search_with_history(const Position& position, const SearchLimits& limits,
-                                                         std::span<const Position> history) {
-    SearchResult result;
+ThompsonSearchReport ThompsonSamplingEngine::search_with_history(const Position& position, const SearchLimits& limits,
+                                                                 std::span<const Position> history) {
+    ThompsonSearchReport report;
+    SearchResult& result = report.result;
     const auto started = std::chrono::steady_clock::now();
 
     // 根が終端なら指す手が無いため、理由だけ返す
     const TerminalPositionResult root_terminal = adjudicate_terminal_position(position);
     if (root_terminal.status != TerminalPositionStatus::Ongoing) {
         result.info = "pure_thompson_sampling stop=terminal";
-        return result;
+        return report;
     }
 
     // 合法手は Core の列挙だけを使い、先頭を fallback として最初に確保する
     const std::vector<Move> moves = generate_legal_moves(position);
     if (moves.empty()) {
         result.info = "pure_thompson_sampling stop=no_legal_moves";
-        return result;
+        return report;
     }
     result.best_move = moves.front();
     result.depth = 1;
@@ -301,13 +345,13 @@ SearchResult ThompsonSamplingEngine::search_with_history(const Position& positio
         std::vector<Position> rollout_history(history.begin(), history.end());
         rollout_history.reserve(history.size() + config_.max_rollout_plies + 1);
         rollout_history.push_back(position.after_move(moves[arm]));
-        const std::optional<double> reward =
+        const RolloutOutcome outcome =
             run_rollout(rollout_history, root, selector.rng(), config_.max_rollout_plies, cancel_);
-        if (!reward) {
+        selector.record(arm, outcome, config_.incomplete_policy);
+        if (outcome == RolloutOutcome::Cancelled) {
             stop = "cancel";
             break;
         }
-        selector.update(arm, *reward);
         ++trials;
     }
 
@@ -321,7 +365,37 @@ SearchResult ThompsonSamplingEngine::search_with_history(const Position& positio
     }
     result.nodes = trials;
     result.info = "pure_thompson_sampling stop=" + stop + " trials=" + std::to_string(trials);
-    return result;
+
+    // 候補別の報告。選択頻度は全選択回数（中断を含む）に対する割合
+    std::uint64_t total_selected = 0;
+    for (std::size_t index = 0; index < moves.size(); ++index) {
+        total_selected += selector.tally(index).selected;
+    }
+    report.arms.reserve(moves.size());
+    for (std::size_t index = 0; index < moves.size(); ++index) {
+        ArmReport arm_report;
+        arm_report.move = moves[index];
+        arm_report.tally = selector.tally(index);
+        const BetaPosterior& posterior = selector.posterior(index);
+        arm_report.alpha = posterior.alpha;
+        arm_report.beta = posterior.beta;
+        arm_report.mean = posterior.mean();
+        arm_report.bounds = selector.value_bounds(index);
+        if (total_selected > 0) {
+            arm_report.selection_share =
+                static_cast<double>(arm_report.tally.selected) / static_cast<double>(total_selected);
+        }
+        // 完了率と打ち切り率は、中断を除いた試行数を分母にする
+        const std::uint64_t attempted = arm_report.tally.completed() + arm_report.tally.incomplete();
+        if (attempted > 0) {
+            arm_report.completion_rate =
+                static_cast<double>(arm_report.tally.completed()) / static_cast<double>(attempted);
+            arm_report.truncation_rate =
+                static_cast<double>(arm_report.tally.incomplete()) / static_cast<double>(attempted);
+        }
+        report.arms.push_back(arm_report);
+    }
+    return report;
 }
 
 } // namespace kadoka::shogi::thompson

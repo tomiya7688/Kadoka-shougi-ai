@@ -2,11 +2,14 @@
 
 #include "kadoka/engine.hpp"
 #include "kadoka/terminal.hpp"
+#include "kadoka/thompson/thompson_sampling.hpp"
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace kadoka::shogi::thompson {
 
@@ -16,10 +19,11 @@ namespace kadoka::shogi::thompson {
   "フィールド": {
     "seed": "乱数の種。同じ局面・予算・seed なら同じ手を返す（暫定 preset、#488）",
     "default_node_limit": "node_limit が無いときの rollout 数の上限（暫定 preset、#488）",
-    "max_rollout_plies": "1 回の rollout の打ち切り手数。超えたら引分として 0.5 を返す（暫定 preset、#488）",
-    "score_scale_cp": "事後平均 0.5 からの差を評価値 cp へ写す倍率（暫定 preset、#488）"
+    "max_rollout_plies": "1 回の rollout の打ち切り手数。超えたら Truncated（未完了）とし、incomplete_policy に従う（暫定 preset、#488）",
+    "score_scale_cp": "事後平均 0.5 からの差を評価値 cp へ写す倍率（暫定 preset、#488）",
+    "incomplete_policy": "未完了の rollout の扱い。既定の NeutralHalf は旧実装の 0.5 補完と同じ対照条件（既定値は暫定、#541）"
   },
-  "補足": ["暫定 preset の値は設定と一緒に記録する（#488）"]
+  "補足": ["暫定 preset の値は設定と一緒に記録する（#488、#541）"]
 }
 */
 struct ThompsonEngineConfig {
@@ -27,6 +31,50 @@ struct ThompsonEngineConfig {
     std::uint64_t default_node_limit{1000};
     std::uint32_t max_rollout_plies{200};
     std::int32_t score_scale_cp{1000};
+    IncompletePolicy incomplete_policy{IncompletePolicy::NeutralHalf};
+};
+
+/*
+{
+  "責務": { "ArmReport": "1 候補の件数・事後分布・比率を報告用に保持する（#541）" },
+  "フィールド": {
+    "move": "候補手",
+    "tally": "rollout の結果の件数",
+    "alpha": "事後分布の α",
+    "beta": "事後分布の β",
+    "mean": "事後平均",
+    "bounds": "全試行の平均の下界と上界。試行が無ければ空",
+    "selection_share": "全選択回数に対する、この候補の選択回数の割合",
+    "completion_rate": "完了 / 中断を除く試行。試行が無ければ空",
+    "truncation_rate": "未完了 / 中断を除く試行。試行が無ければ空"
+  }
+}
+*/
+struct ArmReport {
+    Move move{};
+    ArmTally tally{};
+    double alpha{1.0};
+    double beta{1.0};
+    double mean{0.5};
+    std::optional<ValueBounds> bounds{};
+    double selection_share{0.0};
+    std::optional<double> completion_rate{};
+    std::optional<double> truncation_rate{};
+};
+
+/*
+{
+  "責務": { "ThompsonSearchReport": "探索結果と候補別の報告をまとめて保持する（#541）" },
+  "フィールド": {
+    "result": "search と同じ探索結果",
+    "arms": "合法手の順に並んだ候補別の報告"
+  },
+  "補足": ["終局・合法手 0 の局面では arms は空"]
+}
+*/
+struct ThompsonSearchReport {
+    SearchResult result{};
+    std::vector<ArmReport> arms{};
 };
 
 /*
@@ -129,6 +177,21 @@ class ThompsonSamplingEngine final : public Engine {
 
     /*
     {
+      "責務": { "search_report": "履歴つき探索を行い、探索結果と候補別の件数・事後分布を返す（#541）" },
+      "処理": [
+        "履歴の末尾が局面と一致しなければ std::invalid_argument を投げる",
+        "search と同じ探索本体を実行し、候補別の報告を組み立てる"
+      ],
+      "引数": { "request": "局面・上限・履歴をまとめた要求" },
+      "戻り値": { "report": "探索結果と候補別の報告" },
+      "副作用": { "状態": "なし。探索器の内部状態は残さない" },
+      "エラー": { "std::invalid_argument": "履歴が空、または末尾が局面と一致しない" }
+    }
+    */
+    [[nodiscard]] ThompsonSearchReport search_report(const SearchRequest& request);
+
+    /*
+    {
       "責務": { "request_cancel": "実行中または次の探索へ中断を要求する" },
       "副作用": { "cancel_": "true になる。clear_cancel を呼ぶまで探索は打ち切られる" }
     }
@@ -154,13 +217,13 @@ class ThompsonSamplingEngine final : public Engine {
   private:
     /*
     {
-      "責務": { "search_with_history": "履歴を受け取る探索本体。両方の search から呼ばれる" },
+      "責務": { "search_with_history": "履歴を受け取る探索本体。search と search_report から呼ばれる（#541 で報告を返す形に変えた）" },
       "引数": { "position": "探索対象の局面", "limits": "探索の上限", "history": "局面履歴。末尾は position" },
-      "戻り値": { "result": "探索結果" }
+      "戻り値": { "report": "探索結果と候補別の報告" }
     }
     */
-    [[nodiscard]] SearchResult search_with_history(const Position& position, const SearchLimits& limits,
-                                                   std::span<const Position> history);
+    [[nodiscard]] ThompsonSearchReport search_with_history(const Position& position, const SearchLimits& limits,
+                                                           std::span<const Position> history);
 
     ThompsonEngineConfig config_;
     std::atomic<bool> cancel_{false};

@@ -11,6 +11,9 @@ namespace {
 // 2^-53。上位 53 bit を (0,1] の実数へ変換するための係数
 constexpr double kUnitScale = 1.0 / 9007199254740992.0;
 
+// 引分と未完了（NeutralHalf）に与える報酬。旧実装の 0.5 補完と同じ値（#541）
+constexpr double kNeutralReward = 0.5;
+
 /*
 {
   "責務": { "is_finite_positive": "値が有限で 1 以上かを判定する" },
@@ -33,6 +36,30 @@ bool is_finite_at_least_one(double value) {
 */
 double BetaPosterior::mean() const {
     return alpha / (alpha + beta);
+}
+
+/*
+{
+  "責務": { "completed": "完了した rollout の件数を返す" },
+  "処理": ["Win・Loss・TrueDraw の件数を足す"],
+  "戻り値": { "count": "完了した件数" },
+  "副作用": { "状態": "なし" }
+}
+*/
+std::uint64_t ArmTally::completed() const {
+    return wins + losses + true_draws;
+}
+
+/*
+{
+  "責務": { "incomplete": "未完了の rollout の件数を返す" },
+  "処理": ["Truncated と Undetermined の件数を足す"],
+  "戻り値": { "count": "未完了の件数" },
+  "副作用": { "状態": "なし" }
+}
+*/
+std::uint64_t ArmTally::incomplete() const {
+    return truncated + undetermined;
 }
 
 /*
@@ -171,7 +198,7 @@ double DeterministicRng::next_beta(double alpha, double beta) {
 }
 */
 ThompsonSelector::ThompsonSelector(std::size_t arm_count, std::uint64_t seed, BetaPosterior prior)
-    : arms_(arm_count, prior), rng_(seed) {
+    : arms_(arm_count, prior), tallies_(arm_count), rng_(seed) {
     // 候補が無い選択器では、どの手も選べないため拒否する
     if (arm_count == 0) {
         throw std::invalid_argument("ThompsonSelector requires at least one arm");
@@ -202,6 +229,8 @@ std::size_t ThompsonSelector::select_arm() {
             best_index = index;
         }
     }
+    // 選択回数は候補別の選択頻度の報告に使う
+    tallies_[best_index].selected += 1;
     return best_index;
 }
 
@@ -231,6 +260,100 @@ void ThompsonSelector::update(std::size_t arm, double reward) {
     posterior_ref.alpha += reward;
     posterior_ref.beta += 1.0 - reward;
     posterior_ref.trials += 1;
+}
+
+/*
+{
+  "責務": { "record": "rollout の結果を候補の件数へ数え、未完了の扱いに従って事後分布を更新する（#541）" },
+  "処理": [
+    "Win は 1、Loss は 0、TrueDraw は 0.5 の報酬で update する",
+    "Truncated と Undetermined は NeutralHalf なら 0.5 で update し、Exclude なら更新しない",
+    "Cancelled は件数だけを増やし、事後分布へは入れない"
+  ],
+  "引数": {
+    "arm": "結果を受け取る候補の添字",
+    "outcome": "rollout の結果の種類",
+    "policy": "未完了の扱い"
+  },
+  "副作用": { "状態": "対象候補の件数と、必要なら事後分布を変える" },
+  "エラー": { "std::out_of_range": "arm が候補数以上のとき" }
+}
+*/
+void ThompsonSelector::record(std::size_t arm, RolloutOutcome outcome, IncompletePolicy policy) {
+    // 添字の範囲外は件数も更新も行わずに拒否する
+    if (arm >= arms_.size()) {
+        throw std::out_of_range("arm index is out of range");
+    }
+    ArmTally& counts = tallies_[arm];
+    switch (outcome) {
+    case RolloutOutcome::Win:
+        counts.wins += 1;
+        update(arm, 1.0);
+        return;
+    case RolloutOutcome::Loss:
+        counts.losses += 1;
+        update(arm, 0.0);
+        return;
+    case RolloutOutcome::TrueDraw:
+        counts.true_draws += 1;
+        update(arm, kNeutralReward);
+        return;
+    case RolloutOutcome::Truncated:
+        counts.truncated += 1;
+        break;
+    case RolloutOutcome::Undetermined:
+        counts.undetermined += 1;
+        break;
+    case RolloutOutcome::Cancelled:
+        // 中断された結果は集計にも事後分布にも入れない
+        counts.cancelled += 1;
+        return;
+    }
+    // 未完了は対照条件では 0.5 として更新し、Exclude では更新しない
+    if (policy == IncompletePolicy::NeutralHalf) {
+        update(arm, kNeutralReward);
+    }
+}
+
+/*
+{
+  "責務": { "tally": "候補の rollout 件数を読み取り専用で返す（#541）" },
+  "引数": { "arm": "候補の添字" },
+  "戻り値": { "tally": "候補の件数への参照" },
+  "エラー": { "std::out_of_range": "arm が候補数以上のとき" }
+}
+*/
+const ArmTally& ThompsonSelector::tally(std::size_t arm) const {
+    // 添字の範囲外は読ませずに拒否する
+    if (arm >= tallies_.size()) {
+        throw std::out_of_range("arm index is out of range");
+    }
+    return tallies_[arm];
+}
+
+/*
+{
+  "責務": { "value_bounds": "候補の全試行の平均報酬の下界と上界を計算する（#541）" },
+  "処理": [
+    "N を中断を除く試行数、S を完了した報酬の和（Win は 1、TrueDraw は 0.5）とする",
+    "下界は S / N、上界は (S + 未完了数) / N"
+  ],
+  "引数": { "arm": "候補の添字" },
+  "戻り値": { "bounds": "試行が 1 回以上あれば下界と上界。無ければ空" },
+  "エラー": { "std::out_of_range": "arm が候補数以上のとき" },
+  "副作用": { "状態": "なし" }
+}
+*/
+std::optional<ValueBounds> ThompsonSelector::value_bounds(std::size_t arm) const {
+    const ArmTally& counts = tally(arm);
+    const std::uint64_t attempted = counts.completed() + counts.incomplete();
+    if (attempted == 0) {
+        return std::nullopt;
+    }
+    const double count = static_cast<double>(attempted);
+    const double sum = static_cast<double>(counts.wins) + kNeutralReward * static_cast<double>(counts.true_draws);
+    const double incomplete = static_cast<double>(counts.incomplete());
+    return ValueBounds{sum / count, (sum + incomplete) / count};
 }
 
 /*
