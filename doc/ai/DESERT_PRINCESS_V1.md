@@ -2,10 +2,10 @@
 
 - 目的: 名前付き公式AI「砂漠のおてんば姫」（Issue #304）のうち、探索・学習・Core に依存せず作れる部分を定め、依存する部分を明記します。
 - 状態: 一部実装（純粋ロジック）。残りは依存先の実装後に着手します。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 関連: [賢者メリースライムの構成と部品の評価](../specifications/SAGE_COMPOSITION_V1.md)、[League Learning Adoption Gate v1](../training/LEAGUE_LEARNING_ADOPTION_V1.md)、[賢者メリースライムの合格条件](../specifications/SAGE_STRENGTH_TARGET.md)
 
-> 要約: 砂漠のおてんば姫は、Student of Games の思想（guided search、self-play、game-theoretic reasoning）を主軸に強さを追求する公式AIです。このページでは、(1) 相手 population 別の勝率から退行を判定する拒否権（`tools/league_learning/population_gate.py`）と、(2) 自己対局・旧世代・異種対戦の局数を重みから整数に配分する関数（同じファイル）を実装済みとします。guided search、近似 best response、公式AI manifest、checkpoint pipeline、AI Pool 登録は、探索・学習・Core への接続に依存するため未実装です。
+> 要約: 砂漠のおてんば姫は、Student of Games の思想（guided search、self-play、game-theoretic reasoning）を主軸に強さを追求する公式AIです。このページでは、(1) 相手 population 別の勝率から退行を判定する拒否権（`tools/league_learning/population_gate.py`）と、(2) 自己対局・旧世代・異種対戦の局数を重みから整数に配分する関数（同じファイル）、(3) 探索の入出力契約と候補手の選択（`tools/desert_princess/search_contract.py`）を実装済みとします。guided search、近似 best response、公式AI manifest、checkpoint pipeline、AI Pool 登録は、探索・学習・Core への接続に依存するため未実装です。
 
 この文書の日本語版が正本です。
 
@@ -22,6 +22,7 @@
 | 相手 population 別の退行判定（拒否権）                              | 実装済み（単体テストあり）                                                                 | `tools/league_learning/population_gate.py` の `judge_population_gate` | なし            |
 | 自己対局・旧世代・異種対戦の局数配分                                     | 実装済み（単体テストあり）                                                                 | 同ファイルの `allocate_quota`                                              | なし            |
 | 勝率の厳密な有理数化                                             | 実装済み                                                                          | 同ファイルの `population_rate`                                             | なし            |
+| 探索の入出力契約（予算・seed・version・停止理由・trace）と候補手の選択 | 実装済み（単体テストあり）                                                                 | `tools/desert_princess/search_contract.py` の `select_move`                 | なし            |
 | guided search（探索の誘導）                                   | 未実装（依存: 探索の共通インターフェース、#217 の履歴付き局面）                                           | -                                                                    | 探索層           |
 | Policy / Value による誘導                                   | 未実装（依存: 学習済みモデルの推論インターフェース）                                                   | -                                                                    | 学習・推論層        |
 | 自己対局の学習ループ                                             | 未実装（依存: 学習の契機と採用 gate の接続、[学習の契機](../training/LEAGUE_LEARNING_TRIGGER_V1.md)） | -                                                                    | 学習層           |
@@ -60,6 +61,25 @@
 - `allocate_quota(total, weights)` は、重みの比に従って整数の局数に分けます（最大剰余法）。合計は必ず `total` に一致します。
 - 余りの配り方は、剰余の大きい順、同じなら名前の順です。同じ入力には常に同じ配分を返します。
 - 重みの値は呼び出し側が指定します。配分の比は、A/B の結果で決めます（#304 の「各要素は A/B で採否を決める」）。
+
+## 探索の入出力契約（純粋部分）
+
+- 探索1回の入力は `SearchInput`（予算 `SearchBudget`、`seed`、`version`、`side`）です。予算はノード数だけで表します。時間制限は実行環境で揺れるため契約に含めません。
+- 出力は `SearchResult`（`move`、`stop_reason`、`trace`）です。`stop_reason` は `cancelled`・`terminal`・`no_candidates`・`budget_exhausted`・`completed` のいずれかです。
+- `select_move` は、評価済みの候補（手と整数の点数の組）から手を決める純粋な関数です。局面の生成・探索の実行は行いません。
+- 優先順位は、取消 > 終局 > 候補無し > 予算切れ > 通常完了です。取消・終局・候補無しのときは手を返しません。
+- 点数は手番側から見た値です。点数が最大の手を選び、同点は入力の順序で先のものを選びます。先手と後手で選び方は変わりません。
+- 予算・seed・version・手番の既定値は置きません。呼び出し側が必ず指定します（#304 の「初期値は設定化」）。
+
+## 仕様不足（#304）
+
+次の項目は、依存先（#217 の履歴付き局面、Engine・Registry・Core）や方針が未確定のため、推測で決めていません。
+
+- 予算切れで候補があるときの扱い。現在の実装は評価済みの最善を採ります（`budget_exhausted`）。採らずに手を返さない方針も考えられるため、探索層の実装後に決めます。
+- 千日手・手数上限・入玉宣言の扱い。別の枝では引き分けとして数える案がありますが、この枝では採用していません。履歴付き局面（#217）の決定後に決めます。
+- guided search の具体的な内部型（局面、合法手、評価値の型）。既存の Engine・Registry の型名に合わせる必要があり、Core アダプタの実装後に決めます。
+- 初期の予算（ノード数）、seed の扱い、version の命名規則。実測後に設定値として決めます。
+- 近似 best response の測定条件（探索の予算、相手の選び方）。既存の対局ランナーの仕様が決まった後に決めます。
 
 ## 未確定の事項
 
