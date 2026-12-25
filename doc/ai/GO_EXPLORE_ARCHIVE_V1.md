@@ -1,7 +1,7 @@
 # Go-Explore型 Position Archive v1
 
 - 状態: v1 仕様（依存しない部分のみ実装。実行系は未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 
 ## 目的と使い方
 
@@ -76,3 +76,15 @@ CMakeのターゲットは `kadoka_shogi_archive_relabel_bridge`、試験は CTe
 - 再評価バッチへの投入: 変換した一覧を再評価バッチの queue へ入れ、結果を保存する統合が必要です（依存: [再評価バッチ実行 v1](RELABEL_BATCH_V1.md)）。
 - 経験・結果からの調整: rolloutの結果（再評価でのdisagreementの変化など）を優先度へ戻す仕組みが必要です（依存: 再評価結果の保存、Active Re-evaluation）。現在は、rollout回数による新規性の低下だけを行います。
 - 不一致・弱点の値の算出: engine disagreementと損失の深刻度は呼び出し側が与えます。算出方法は別の設計が必要です（依存: [Confidence Scorer](CONFIDENCE_SCORER_V1.md) の入力、対局結果の集計）。
+
+## 仕様不足（#228）
+
+Issue #228 の本文には背景と箇条書き（rare position archive、disagreement position archive、historical weakness archive、novelty score、archiveからのbranch rollout）しかなく、次の点は本文から決められませんでした。推測で確定せず、既定値として仮に置いています。
+
+- 完了条件: 受け入れ基準（数値・試験の範囲）が本文にありません。現行の試験は登録条件・統合・優先度・起点選択・変換層の範囲で作っています（#228）。
+- 登録閾値: 出現回数2回以下、engine disagreement 0.5以上、損失の深刻度 0.5以上は既定値です。根拠となる実測や設計書が無いため、調整が必要です（#228）。
+- engine disagreement と損失の深刻度の算出方法と尺度: 本文に定義がありません。呼び出し側が与える前提のままです（#228）。
+- 新規性と優先度の式: 本文に式がありません。現行の式（novelty = 1 / sqrt(1 + rollout_count) など）は実装者の案で、採否の判断が必要です（#228）。
+- branch rolloutの実行方式: 使う推論エンジン、探索の深さ・分岐数の既定値、前向き進行の手順が本文にありません。現行は依頼の作成までです（#228）。
+- 永続化: archiveをファイルや DB へ保存する形式が未定です。現行は実行中のメモリだけに保持します（#228）。
+- Active Re-evaluation との接続: 再評価結果を優先度へ戻す規則と入出力の形式が未定です（#228）。
