@@ -54,9 +54,22 @@
 4. **学習の枠のロックの場所**: 既定のロックは一時フォルダに置きます。複数のユーザーや複数のマシンで枠をどう共有するかは未決定です（クラウドに共有キューは無いため、現時点では単一マシンだけを想定します）。
 5. **枠の待ち時間**: `DEFAULT_LOCK_WAIT_SEC`（600 秒）は暫定値です。
 
+## Issue #428 の完了条件の状態
+
+状態は、main とこの枝の実装、および試験の有無で判定しました（2026-12-25 時点）。
+
+| 完了条件 | 状態 | 根拠 |
+| --- | --- | --- |
+| 1. 対局結果を学習データとして保存 | 部分 | `tools/league_dataset/export_games.py` が games.jsonl から `<dataset_id>.games.jsonl` とマニフェストを作ります（main）。学習器が読む npz 形式への変換は未接続です。 |
+| 2. 終局ごと・N 局ごとの契機 | 部分 | `tools/league_learning/learning_trigger.py`（`per_game` / `every_n`）は判定のみです（main）。判定から学習を起動する接続は未実装です。本枝の `should_trigger` は別の名前の規則で、重複しています（仕様不足 2）。 |
+| 3. 学習前後の比較と悪化の不採用 | 部分 | `tools/league_learning/adoption_gate.py` が summary.json を比べて採用・棄却を出します（main）。本枝の `decide_adoption` は別の規則で、正本は未決定です（仕様不足 2）。 |
+| 4. データセットとチェックポイントの記録 | 部分 | `tools/league_learning/learning_cycle_record.py` が記録を作ります（main）。本枝の `build_cycle_record` と統合するかは未決定です。 |
+| 5. 1 AI で 3 サイクル以上の実測 | 未着手 | 学習器 `tools/learning_core/trainer.py`（main）は存在しますが、リーグのデータを入力に接続していません。実測はまだ行っていません。 |
+| 6. 学習の時間・計算資源の上限を設定で指定 | 部分 | 本枝の `time_limit.py` と `learn_slot.py` が環境変数で時間上限と1コア固定を指定します。既定値は暫定です（仕様不足 3・5）。 |
+
 ## 未対応
 
-- 学習本体（学習器の起動、GPU の使用）: 学習器（[Reference Trainer v1](REFERENCE_TRAINER_V1.md) など）と、学習基盤の runner が main に無いため、未実装です。
+- 学習本体の起動: `tools/learning_core/trainer.py`（main）の `train` は存在しますが、リーグの対局データ（jsonl）からの入力と、本枠（`run_in_slot`）からの起動はまだ接続していません。
 - 対局の実行と、学習前後の対局の生成: usi_match の runner と接続する後続の作業です。
 - リアルタイムの契機: 後続の単位 C です。
-- 3 サイクルの実測と Issue への結果記録（完了条件 5）: 学習本体が無いため未実施です。
+- 3 サイクルの実測と Issue への結果記録（完了条件 5）: 上の接続が済むまで未実施です。
