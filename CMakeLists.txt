@@ -520,7 +520,7 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
-# { 責務: [kadoka_shogi_merry_slime: 賢者メリースライムの部品統合I/F・候補統合・randomizer・決定論モード・停止条件（時間・推論回数・確信度）を持つEngine骨格を提供する（Issue #16）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector] [kadoka_shogi_confidence_scorer] }
+# { 責務: [kadoka_shogi_merry_slime: 賢者メリースライムの部品統合I/F・候補統合・randomizer・決定論モード・停止条件（時間・推論回数・確信度）・定跡の先行採用を持つEngine骨格を提供する（Issue #16・#74）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector] [kadoka_shogi_confidence_scorer] [kadoka_shogi_opening_provider] }
 add_library(kadoka_shogi_merry_slime tools/merry_slime/src/merry_slime_engine.cpp
                                      tools/merry_slime/src/nnue_value_prior.cpp tools/merry_slime/src/stop_gate.cpp)
 
@@ -528,7 +528,8 @@ target_include_directories(kadoka_shogi_merry_slime PUBLIC ${CMAKE_CURRENT_SOURC
 
 target_link_libraries(
   kadoka_shogi_merry_slime PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_score_fusion kadoka_shogi_move_selector
-                                  kadoka_shogi_core kadoka_shogi_ai_package kadoka_shogi_confidence_scorer)
+                                  kadoka_shogi_core kadoka_shogi_ai_package kadoka_shogi_confidence_scorer
+                                  kadoka_shogi_opening_provider)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_merry_slime_engine_test: 部品差替え・randomizer=0再現性・固定seed再現性・明確差での不発・cancel・Strictを検証する], 依存: [kadoka_shogi_merry_slime] }
@@ -545,6 +546,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_merry_slime_stop_gate_test tests/merry_slime_stop_gate_test.cpp)
   target_link_libraries(kadoka_merry_slime_stop_gate_test PRIVATE kadoka_shogi_merry_slime)
   add_test(NAME kadoka_merry_slime_stop_gate_test COMMAND kadoka_merry_slime_stop_gate_test)
+
+  # { 責務: [kadoka_merry_slime_opening_test: 定跡の先行採用・探索への戻し・不正手の拒否・例外の欠損扱い・設定hashへの反映を検証する（Issue #74）], 依存: [kadoka_shogi_merry_slime] [kadoka_shogi_opening_provider] }
+  add_executable(kadoka_merry_slime_opening_test tests/merry_slime_opening_test.cpp)
+  target_link_libraries(kadoka_merry_slime_opening_test PRIVATE kadoka_shogi_merry_slime kadoka_shogi_opening_provider)
+  add_test(NAME kadoka_merry_slime_opening_test COMMAND kadoka_merry_slime_opening_test)
 endif()
 
 if(BUILD_TESTING)

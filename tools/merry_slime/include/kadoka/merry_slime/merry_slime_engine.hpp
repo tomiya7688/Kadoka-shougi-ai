@@ -2,13 +2,15 @@
 
 // {
 //   責務: [賢者メリースライムの最小Engine骨格。評価・事前確率の部品を交換可能なI/Fで受け、候補を統合し、randomizer=0の決定論経路を提供する],
-//   依存: [kadoka_shogi_core（Engine/Position）] [kadoka_shogi_alpha_beta（Evaluator）] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector]
+//   依存: [kadoka_shogi_core（Engine/Position）] [kadoka_shogi_alpha_beta（Evaluator）] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector] [kadoka_shogi_opening_provider]
 // }
 
 #include "kadoka/ai_package/inference_stop_policy.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/confidence/confidence_scorer.hpp"
 #include "kadoka/engine.hpp"
+#include "kadoka/move_selector/move_selector.hpp"
+#include "kadoka/opening/opening_provider.hpp"
 #include "kadoka/score_fusion/score_fusion.hpp"
 
 #include <atomic>
@@ -33,6 +35,7 @@ enum class DeterminismLevel : std::uint8_t { Logical, Strict };
 //   [randomizer: 同等候補内で散らす確率（0以上1以下。0は完全決定論）] [near_best_threshold: 同等とみなす統合スコア差（0以上の有限値）]
 //   [seed: randomizerの乱数seed（対局/Participant設定から注入）] [determinism: 決定論レベル] [calibration_version: 統合方式の版（設定hashに含める）]
 //   [inference_limit: 候補の評価試行数の上限（1以上。無効はnullopt）] [confidence_stop: 確信度停止の設定（無効はnullopt）。確信度は既定scorerの版で計算し、設定hashに含める]
+//   [補足: 定跡の接続先（set_opening_book）は設定ではなく部品として別に与える]
 // }
 struct MerrySlimeConfig {
     int depth = 2;
@@ -150,7 +153,8 @@ class AlphaBetaScorer final : public RootScorer {
     "randomized": "randomizerが最高点以外を選んだか",
     "selected_probability_pool": "同等候補集合の大きさ",
     "rule_decided": "履歴上の千日手の規則で値が固定された候補数（部品を呼ばない）",
-    "provider_failures": "部品（RootScorer・PriorProvider）が例外を投げ、欠損として扱った回数（#16）"
+    "provider_failures": "部品（RootScorer・PriorProvider・定跡）が例外を投げ、欠損として扱った回数（#16・#74）",
+    "opening_used": "定跡の手を採用して探索を省いたか（#74）"
   },
   "補足": [
     "rule_decided は履歴つき探索（search(const SearchRequest&)）でだけ増える",
@@ -167,6 +171,8 @@ struct MerrySlimeTelemetry {
     std::size_t rule_decided = 0;
     // 部品の例外で欠損扱いになった回数（Issue #16）。
     std::size_t provider_failures = 0;
+    // 定跡の手を採用して探索を省いたか（Issue #74）。
+    bool opening_used = false;
 };
 
 /*
@@ -259,6 +265,16 @@ class MerrySlimeEngine final : public shogi::Engine {
                                              const shogi::SearchLimits& limits) override;
 
     // {
+    //   責務: [set_opening_book: 定跡の供給源を接続する（nullptrで切り離す）。定跡の手が合法かつ千日手の規則値を持たないときに、探索より先に採用する],
+    //   処理: [1: 供給源を保持する] [2: 以後の探索で定跡を先に問い合わせる] [3: 定跡が無い・不正なら通常の探索へ戻す],
+    //   引数: [book: 定跡の供給源（寿命は共有ポインタが保証する。nullptrなら接続なし）],
+    //   戻り値: [],
+    //   副作用: [供給源と選択器を差し替える。設定hashが変わる],
+    //   補足: [局面の識別子は Position::to_sfen() の全文（手数を含む）。定跡データも同じ形式で登録する（Issue #74）。選択器は決定的な ArgmaxSelector（信頼度×重みが最大の手。同点は先頭）で、乱数を使わないため再現性を損なわない]
+    // }
+    void set_opening_book(std::shared_ptr<const opening::OpeningProvider> book);
+
+    // {
     //   責務: [request_cancel: 外部から探索の中断を要求する（infでも必ず受け付ける経路）],
     //   副作用: [中断旗を立てる]
     // }
@@ -288,6 +304,7 @@ class MerrySlimeEngine final : public shogi::Engine {
       "責務": { "search_impl": "探索の本体。履歴が空なら千日手の裁定を行わず、あれば根の候補ごとに規則で裁定する" },
       "処理": [
         "合法手が無ければ Resign を返す",
+        "定跡が接続されていれば、定跡の手が合法で千日手の規則値を持たない時だけ採用し、探索を省く（Issue #74）",
         "予算（深さ・ノード）を設定と要求の小さい方にする",
         "候補ごとに中断旗・停止方針を確かめる",
         "候補の着手後が千日手の4回目なら規則値（引き分けは0、連続王手の反則負け・勝ちは固定値）を使い、部品は呼ばない",
@@ -312,6 +329,10 @@ class MerrySlimeEngine final : public shogi::Engine {
     std::vector<std::shared_ptr<const RootScorer>> scorers_;
     std::vector<std::shared_ptr<const PriorProvider>> priors_;
     score_fusion::WeightedFusion fusion_;
+    // 定跡の供給源（未接続ならnullptr）。Issue #74。
+    std::shared_ptr<const opening::OpeningProvider> opening_book_;
+    // 定跡の候補を選ぶ決定的な選択器（Issue #74）。
+    move_selector::ArgmaxSelector opening_selector_;
     std::atomic<bool> cancel_{false};
     MerrySlimeTelemetry telemetry_;
 };

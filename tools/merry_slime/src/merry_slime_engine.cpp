@@ -246,8 +246,15 @@ std::string MerrySlimeEngine::config_hash() const {
         text += ";scorer=" + s->name();
     for (const auto& p : priors_)
         text += ";prior=" + p->name();
+    // 定跡を接続した探索は結果が変わるため、接続時だけ hash へ含める（Issue #74）。
+    if (opening_book_)
+        text += ";book=" + opening_book_->name();
     std::snprintf(number, sizeof(number), "%016llx", static_cast<unsigned long long>(fnv1a(text)));
     return number;
+}
+
+void MerrySlimeEngine::set_opening_book(std::shared_ptr<const opening::OpeningProvider> book) {
+    opening_book_ = std::move(book);
 }
 
 MerrySlimeTelemetry MerrySlimeEngine::telemetry() const {
@@ -295,6 +302,31 @@ shogi::SearchResult MerrySlimeEngine::search_impl(const shogi::Position& positio
         telemetry_.stop_reason = "no_legal_moves";
         result.info = "stop=no_legal_moves";
         return result;
+    }
+
+    // 定跡の手は探索より先に試す（Issue #74）。失敗（例外・不正な手・規則値の手）は探索へ戻す。
+    if (opening_book_) {
+        std::optional<shogi::Move> book_move;
+        try {
+            const std::optional<opening::OpeningChoice> choice =
+                opening::choose_with_opening(*opening_book_, position.to_sfen(), opening_selector_, {});
+            if (choice)
+                book_move = choice->move;
+        } catch (...) {
+            // 定跡の例外は欠損として扱い、探索全体は止めない（Issue #16 の障害隔離と同じ規則）。
+            ++telemetry_.provider_failures;
+        }
+        if (book_move) {
+            const bool legal =
+                std::any_of(moves.begin(), moves.end(), [&](const shogi::Move& m) { return same_move(m, *book_move); });
+            if (legal && !rule_value_for_candidate(position, history, *book_move)) {
+                telemetry_.opening_used = true;
+                telemetry_.stop_reason = "opening";
+                result.best_move = *book_move;
+                result.info = "stop=opening;source=opening;hash=" + telemetry_.config_hash;
+                return result;
+            }
+        }
     }
 
     int depth = config_.depth;
