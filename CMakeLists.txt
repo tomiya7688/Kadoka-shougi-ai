@@ -1272,3 +1272,16 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+# { 責務: [kadoka_shogi_maze_entrance: 迷宮の入口（#326）の安全条件・勝勢条件・非対称複雑性の着手選択と予測器の学習を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_maze_entrance tools/maze_entrance/src/maze_entrance.cpp)
+
+target_include_directories(kadoka_shogi_maze_entrance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/maze_entrance/include)
+
+target_link_libraries(kadoka_shogi_maze_entrance PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_maze_entrance_test: 迷宮の入口の安全条件・勝勢条件・選択・記憶・予測器の学習・時間区分の上限を検証する], 依存: [kadoka_shogi_maze_entrance] }
+  add_executable(kadoka_maze_entrance_test tests/maze_entrance_test.cpp)
+  target_link_libraries(kadoka_maze_entrance_test PRIVATE kadoka_shogi_maze_entrance)
+  add_test(NAME kadoka_maze_entrance_test COMMAND kadoka_maze_entrance_test)
+endif()
