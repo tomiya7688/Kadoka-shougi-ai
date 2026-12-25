@@ -877,7 +877,7 @@ if(BUILD_TESTING)
 endif()
 
 add_library(kadoka_shogi_dataset_transformer STATIC tools/dataset_registry/src/dataset_transformer.cpp)
-target_link_libraries(kadoka_shogi_dataset_transformer PUBLIC kadoka_shogi_json kadoka_shogi_dataset_registry)
+target_link_libraries(kadoka_shogi_dataset_transformer PUBLIC kadoka_shogi_json kadoka_shogi_dataset_registry kadoka_shogi_dataset_recipe_resolver)
 target_include_directories(kadoka_shogi_dataset_transformer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
 

@@ -1,7 +1,7 @@
 # 派生Dataset変換器（Transformer）契約
 
 - 目的: 同じraw Datasetから tactical・endgame・rare などの派生Datasetを作る共通境界を定める。
-- 状態: 実装済み・単体テスト通過（77チェック）。CMake に登録済み。
+- 状態: 実装済み・単体テスト通過（79チェック）。CMake に登録済み。
 - 最終確認日: 2026-12-05
 
 > **この文書は日本語正本（canonical document）です。** 変換器の仕様については、この日本語版を正として扱います。
@@ -126,7 +126,15 @@ JSON の対応範囲は、オブジェクト・配列・文字列・整数・真
 - 親の存在確認と世代の照合は `DatasetRegistry::add` が行います。未登録の親は拒否されます。
 - 派生ダイジェスト・変換器ID・版・パラメータは登録簿の項目にないため、プロヴェナンスJSON（`serialize_provenance`）として別に保存します。
 
-`kadoka_shogi_dataset_transformer` は `kadoka_shogi_dataset_registry` にリンクします。
+## Recipe解決器への接続
+
+`to_recipe_catalog_entry` は、1段の派生プロヴェナンスを Recipe解決器（#48、`resolve_dataset_recipe`）の pool に載せる `DatasetCatalogEntry` に変換します。純粋関数で、pool や登録簿へは書き込みません。
+
+- 派生Dataset IDを `dataset_id`、派生ダイジェストを `digest` に写し、用途と件数は引数の値をそのまま設定します。
+- 件数は呼び出し側が変換後の出力から数えます。プロヴェナンスには件数がないため、推測した値は使いません。
+- 空のダイジェストは `validate_provenance` が拒否します。解決器の `DatasetCatalogEntry` は変更していません。
+
+`kadoka_shogi_dataset_transformer` は `kadoka_shogi_dataset_registry` と `kadoka_shogi_dataset_recipe_resolver` にリンクします。
 
 ## 参照変換器
 
@@ -150,13 +158,14 @@ JSON の対応範囲は、オブジェクト・配列・文字列・整数・真
 
 ## 検証
 
-`tests/dataset_transformer_test.cpp` は77のチェックを実行します。内容は次のとおりです。
+`tests/dataset_transformer_test.cpp` は79のチェックを実行します。内容は次のとおりです。
 
 - SHA-256 の標準ベクタ（空文字列、`abc`、56バイトの文字列）と、ダイジェストの既知解答。
 - ダイジェストが用途・値・順序に依存し、`dataset_id` に依存しないこと。長さ接頭辞による曖昧さの排除。
 - レコード・契約・パラメータの検証（空キー、制御文字、用途の空と重複、パラメータ名の重複、必須、未宣言、整数、真偽値、許容値）。
 - 2つの参照変換器の結果（重複除去の先頭優先と末尾優先、フィルタの各演算子と欠落フィールドの扱い）。
 - 登録簿の登録・検索・重複・null・版の列挙。
+- Recipe解決器の pool 項目への変換（ID・ダイジェスト・用途・件数の写し、空のダイジェストの拒否）。
 - 登録簿への接続: 親を登録したうえで派生の親IDと世代を登録し、再取得で一致すること、2段目の世代が1増えること、未登録の親の拒否、親2件・世代上限・空の利用条件・不正な作成日時の拒否（一時ディレクトリを使い、終了時に削除する）。
 - パイプラインの2手順適用とプロヴェナンスの連鎖（親ダイジェストの一致、親IDの一致）。
 - 契約違反の拒否（未登録、入力用途の不一致、出力用途の集合外、決定性の不一致、決定性検査の無効化）。
@@ -173,6 +182,7 @@ JSON の対応範囲は、オブジェクト・配列・文字列・整数・真
 - transformer（変換器の I/F、契約、パイプライン）: 実装済み（Issue #49）。
 - parent provenance（親IDと世代の登録簿への接続）: 実装済み（Issue #49、`to_registry_metadata`）。
 - reference implementation（参照変換器の重複除去とフィールドフィルタ）: 実装済み（Issue #49）。
-- tests: 単体テストに77チェックを置き、CTest に登録済み（Issue #49）。
+- tests: 単体テストに79チェックを置き、CTest に登録済み（Issue #49）。
 - 未実施: tactical・endgame・rare の実データからの派生生成と学習への投入。理由は、実行の担当である runner（`tools/heavy_job/run_heavy_slot.sh`）が main に未着のためです（Issue #49）。学習は runner が main に入るまで実行しません。
-- 未接続: Dataset Recipe Resolver（#48）との連携。理由は、#48 の作業枝（`claude/ai-issue-48-cont2-1798200000`）が取得できず、I/F を重複して作らないためです（Issue #49）。
+- Dataset Recipe Resolver（#48）との接続: `to_recipe_catalog_entry` で派生プロヴェナンスを解決器の pool 項目に変換する口を実装済みです（Issue #49）。解決器の I/F は変更していません。
+- 未実施: 解決器による派生Datasetの実解決と、学習への投入。理由は、学習の実行担当（runner）が main に未着のためです（Issue #49）。

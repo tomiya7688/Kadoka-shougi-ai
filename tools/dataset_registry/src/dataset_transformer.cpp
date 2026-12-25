@@ -1089,6 +1089,43 @@ DatasetMetadata to_registry_metadata(const DatasetProvenance& provenance, Datase
 /*
 {
   "責務": {
+    "to_recipe_catalog_entry": "1段の派生プロヴェナンスを、Recipe解決器のpoolに載せるDatasetCatalogEntryに変換する"
+  },
+  "処理": [
+    "validate_provenance で検証する",
+    "派生Dataset IDと派生ダイジェストを写す",
+    "用途と件数を引数のまま設定する"
+  ],
+  "引数": {
+    "provenance": "変換で作成した1段分のプロヴェナンス",
+    "role": "派生Datasetの用途",
+    "record_count": "派生Datasetのレコード数"
+  },
+  "戻り値": {
+    "entry": "Recipe解決器の pool に渡す派生Datasetの情報"
+  },
+  "副作用": {
+    "なし": "純粋関数"
+  },
+  "エラー": {
+    "std::invalid_argument": "プロヴェナンスが不正な場合"
+  }
+}
+*/
+DatasetCatalogEntry to_recipe_catalog_entry(const DatasetProvenance& provenance, DatasetRole role,
+                                            std::uint64_t record_count) {
+    validate_provenance(provenance);
+    DatasetCatalogEntry entry;
+    entry.dataset_id = provenance.derived_dataset_id;
+    entry.digest = provenance.derived_digest;
+    entry.role = role;
+    entry.record_count = record_count;
+    return entry;
+}
+
+/*
+{
+  "責務": {
     "serialize_provenance": "プロヴェナンスを schema 名と version 付きの1行JSONに直列化する"
   },
   "処理": [
