@@ -1,7 +1,7 @@
 # Confidence / Uncertainty Scorer v1
 
 - 状態: v1 仕様
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-20
 
 ## 目的と利用
 
@@ -27,11 +27,19 @@ Scorerは、保存済みの探索・評価要素から学習サンプルのconfi
 
 NaN、無限値、負の実数、正規化範囲外はstd::invalid_argumentで拒否します。根拠がない入力（source ratingのみを含む）は同じく拒否します。全ての変換と集約は固定順・固定式で行い、同じ入力から同じ結果を返します。
 
+## 版の付け方
+
+`ConfidenceScorer::version()` は計算式の版を返し、`DefaultConfidenceScorer` は `kDefaultConfidenceVersion`（"v1"）を返します。`ConfidenceResult::scorer_version` にも同じ版を保存するため、結果だけを見ても計算式を特定できます。式・基準値・指標の意味を変えたら版を上げます。
+
+## 停止判定への接続
+
+Merry Slime（`tools/merry_slime`）は、評価済み候補の探索深さと最善・次点差から本Scorerで確信度を計算し、`InferenceStopPolicy` の確信度停止へ渡します。この接続では政策エントロピー・engine disagreement・結果整合度は与えません。詳細は `doc/ai/tree/MERRY_SLIME_ENGINE_V1.md` の確信度の接続を参照してください。
+
 ## v1の基準値
 
 RD 350、depth 8、1,000,000 nodes、30,000 ms、100 cpはv1の正規化基準です。これらは比較可能な0から1の手掛かりを得るための既定値であり、将来の学習品質を保証する閾値ではありません。変更する場合は形式・結果の変化として仕様とテストを同時に更新します。
 
 ## 完了確認
 
-kadoka_confidence_scorer_testはgolden値、欠損指標、元入力保持、rating値非依存性、境界外と非有限値の拒否を検査します。
+kadoka_confidence_scorer_testはgolden値、欠損指標、元入力保持、rating値非依存性、境界外と非有限値の拒否、版（v1）の一致を検査します。
 kadoka_shogi_confidence_scorerは通常のC++ビルドへ含まれます。
