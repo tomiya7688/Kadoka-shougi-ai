@@ -1,14 +1,27 @@
 #include "kadoka/training/bad_move_label.hpp"
 
+#include "kadoka/json/json_document.hpp"
+
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace kadoka::shogi::training {
 
 namespace {
+
+// 設定ファイルのキー名（JSON のオブジェクトのキーと一致させる）。
+constexpr const char* kEvalDropKey = "eval_drop_threshold_cp";
+constexpr const char* kMaterialLossKey = "material_loss_threshold";
+constexpr const char* kKingSafetyDropKey = "king_safety_drop_threshold_cp";
+// 設定JSONの入力上限（バイト）。閾値は3つの数値だけなので、十分に小さい値とする。
+constexpr std::size_t kMaxConfigBytes = 4096;
 
 // {
 //   責務: [is_non_negative_finite: 閾値として使える値かを判定する],
@@ -44,6 +57,22 @@ double threshold_ratio(const double magnitude, const double threshold) {
 }
 
 // {
+//   責務: [parse_number_literal: JSON の数値の字句を double に変換する],
+//   処理: [1: std::strtod で字句を変換する（桁あふれは無限大、桁落ちは小さい値になる） 2: 字句全体が使われたか確認する 3: 変換した値を返す（無限大の検査は validate_thresholds で行う）],
+//   引数: [literal: JSON の数値の字句（JSON の文法は解析器で検査済み）],
+//   戻り値: [double: 変換した値],
+//   エラー: [std::invalid_argument: 字句を数値として変換できない場合]
+//   補足: [小数点は JSON の仕様どおり「.」とみなす。ロケールは変更しない前提]
+// }
+double parse_number_literal(const std::string& literal) {
+    char* end = nullptr;
+    const double value = std::strtod(literal.c_str(), &end);
+    if (end == literal.c_str() || *end != '\0')
+        throw std::invalid_argument("threshold value must be a valid JSON number");
+    return value;
+}
+
+// {
 //   責務: [severity_from_ratio: 比率 r を深刻度 r ÷ (1 + r) に写し、有限かつ1未満に収める],
 //   処理: [1: 0以下またはNaNは0とする 2: 無限大は有限の最大値へ丸める 3: r ÷ (1 + r) を求める 4: 丸めで1に達した場合は1の直下の値とする],
 //   引数: [ratio: 比率（0以上、無限大可）],
@@ -75,6 +104,68 @@ BadMoveThresholds validate_thresholds(const BadMoveThresholds& thresholds) {
     if (!is_non_negative_finite(thresholds.king_safety_drop_threshold_cp))
         throw std::invalid_argument("king_safety_drop_threshold_cp must be finite and non-negative");
     return thresholds;
+}
+
+// {
+//   責務: [load_bad_move_thresholds_from_json: JSON文字列の設定から悪手判定の閾値を読み込み、検査する],
+//   処理: [1: JSONとして解析する（既定の上限を超える入力は拒否する） 2: トップレベルがオブジェクトであることを確認する 3: 3つの閾値のキーだけを含み、重複・欠落がないことを確認する 4: 各値が数値であることを確認し、数値として変換する 5: validate_thresholds で負・非有限を拒否する],
+//   引数: [text: 設定のJSON文字列。形式は {"eval_drop_threshold_cp": 数値, "material_loss_threshold": 数値, "king_safety_drop_threshold_cp": 数値} で、3つのキーをすべて必須とする],
+//   戻り値: [BadMoveThresholds: 検査を通った閾値],
+//   エラー: [std::invalid_argument: JSONの構文違反、キーの欠落・余分なキー、数値でない値、または閾値が負・非有限の場合],
+//   補足: [既定値（仮の値: #52）は読み込みに使わない。欠落したキーを既定値で補うと、仮の値が黙って適用されるため]
+// }
+BadMoveThresholds load_bad_move_thresholds_from_json(const std::string_view text) {
+    ::kadoka::shogi::json::ParseOptions options;
+    options.max_input_bytes = kMaxConfigBytes;
+
+    ::kadoka::shogi::json::Node root;
+    try {
+        root = ::kadoka::shogi::json::parse(text, options);
+    } catch (const ::kadoka::shogi::json::ParseError& error) {
+        throw std::invalid_argument(std::string("threshold config is not valid JSON: ") + error.what());
+    }
+    if (root.kind != ::kadoka::shogi::json::Kind::Object)
+        throw std::invalid_argument("threshold config must be a JSON object");
+
+    // 余分なキーは拒否する（綴り違いの閾値が黙って無視されるのを防ぐ）。重複キーは解析器が拒否する。
+    for (const std::string& key : root.keys) {
+        if (key != kEvalDropKey && key != kMaterialLossKey && key != kKingSafetyDropKey)
+            throw std::invalid_argument("unknown key in threshold config: " + key);
+    }
+
+    // 3つのキーはすべて必須とし、欠落を既定値で補わない。
+    const auto read_number = [&root](const char* key) {
+        const ::kadoka::shogi::json::Node* node = root.find(key);
+        if (node == nullptr)
+            throw std::invalid_argument(std::string("missing key in threshold config: ") + key);
+        if (node->kind != ::kadoka::shogi::json::Kind::Number)
+            throw std::invalid_argument(std::string("threshold must be a JSON number: ") + key);
+        return parse_number_literal(node->text);
+    };
+
+    BadMoveThresholds thresholds;
+    thresholds.eval_drop_threshold_cp = read_number(kEvalDropKey);
+    thresholds.material_loss_threshold = read_number(kMaterialLossKey);
+    thresholds.king_safety_drop_threshold_cp = read_number(kKingSafetyDropKey);
+    return validate_thresholds(thresholds);
+}
+
+// {
+//   責務: [load_bad_move_thresholds_from_file: 設定ファイルを読み、悪手判定の閾値を読み込む],
+//   処理: [1: ファイルをバイナリとして開く 2: 全文を読む 3: load_bad_move_thresholds_from_json で解析・検査する],
+//   引数: [path: 設定ファイル（JSON）のパス],
+//   戻り値: [BadMoveThresholds: 検査を通った閾値],
+//   エラー: [std::runtime_error: ファイルを開けない・読めない場合] [std::invalid_argument: 内容が load_bad_move_thresholds_from_json の条件に違反する場合]
+// }
+BadMoveThresholds load_bad_move_thresholds_from_file(const std::string& path) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream)
+        throw std::runtime_error("cannot open threshold config: " + path);
+    std::ostringstream buffer;
+    buffer << stream.rdbuf();
+    if (stream.bad())
+        throw std::runtime_error("cannot read threshold config: " + path);
+    return load_bad_move_thresholds_from_json(buffer.str());
 }
 
 // {

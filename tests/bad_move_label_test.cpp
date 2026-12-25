@@ -390,8 +390,117 @@ void test_confidence_does_not_change_severity() {
     check(labels[0].confidence == 0.1 && labels[1].confidence == 0.95, "confidence should carry over unchanged");
 }
 
+// {
+//   責務: [test_load_thresholds_from_json: 正しい設定JSONから3つの閾値が読み込まれることを確認する],
+//   処理: [1: 3つのキーを持つJSONを読み込む 2: 各閾値が記載どおりの値になることを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_load_thresholds_from_json() {
+    using namespace kadoka::shogi::training;
+    const auto thresholds = load_bad_move_thresholds_from_json(
+        R"({"eval_drop_threshold_cp": 150, "material_loss_threshold": 2.5, "king_safety_drop_threshold_cp": 80})");
+    check(thresholds.eval_drop_threshold_cp == 150.0, "eval drop threshold should be loaded");
+    check(thresholds.material_loss_threshold == 2.5, "material loss threshold should be loaded");
+    check(thresholds.king_safety_drop_threshold_cp == 80.0, "king safety threshold should be loaded");
+
+    // 指数表記と、キーの順序の違いも受理する。
+    const auto exponent = load_bad_move_thresholds_from_json(
+        R"({"king_safety_drop_threshold_cp": 2e2, "material_loss_threshold": 1, "eval_drop_threshold_cp": 3E2})");
+    check(exponent.eval_drop_threshold_cp == 300.0, "exponent notation should be loaded");
+    check(exponent.king_safety_drop_threshold_cp == 200.0, "key order should not matter");
+}
+
+// {
+//   責務: [test_load_thresholds_rejects_invalid_config: 不正な設定JSONを読み込みで拒否することを確認する],
+//   処理: [1: 構文違反・キーの欠落・余分な・重複・型違い・負・非有限・上限超過の入力を与える 2: いずれも invalid_argument になることを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_load_thresholds_rejects_invalid_config() {
+    using namespace kadoka::shogi::training;
+    const std::string valid_rest = R"("material_loss_threshold": 1, "king_safety_drop_threshold_cp": 200)";
+    check(throws_invalid_argument([] { load_bad_move_thresholds_from_json(""); }), "empty text should be rejected");
+    check(throws_invalid_argument([] { load_bad_move_thresholds_from_json("{"); }), "syntax error should be rejected");
+    check(throws_invalid_argument([] { load_bad_move_thresholds_from_json("[]"); }),
+          "non-object config should be rejected");
+    check(throws_invalid_argument([&] { load_bad_move_thresholds_from_json("{" + valid_rest + "}"); }),
+          "missing eval drop key should be rejected (no silent default)");
+    check(throws_invalid_argument([&] {
+              load_bad_move_thresholds_from_json(R"({"eval_drop_threshold_cp": 300, )" + valid_rest +
+                                                 R"(, "eval_drop_threshold": 300})");
+          }),
+          "unknown key (misspelled) should be rejected");
+    check(throws_invalid_argument([&] {
+              load_bad_move_thresholds_from_json(R"({"eval_drop_threshold_cp": 300, "eval_drop_threshold_cp": 1, )" +
+                                                 valid_rest + "}");
+          }),
+          "duplicate key should be rejected");
+    check(throws_invalid_argument(
+              [&] { load_bad_move_thresholds_from_json(R"({"eval_drop_threshold_cp": "300", )" + valid_rest + "}"); }),
+          "string value should be rejected");
+    check(throws_invalid_argument(
+              [&] { load_bad_move_thresholds_from_json(R"({"eval_drop_threshold_cp": true, )" + valid_rest + "}"); }),
+          "boolean value should be rejected");
+    check(throws_invalid_argument(
+              [&] { load_bad_move_thresholds_from_json(R"({"eval_drop_threshold_cp": -1, )" + valid_rest + "}"); }),
+          "negative threshold should be rejected");
+    check(throws_invalid_argument(
+              [&] { load_bad_move_thresholds_from_json(R"({"eval_drop_threshold_cp": 1e999, )" + valid_rest + "}"); }),
+          "overflowing threshold should be rejected as infinite");
+    check(throws_invalid_argument([&] {
+              load_bad_move_thresholds_from_json(R"({"eval_drop_threshold_cp": 300, )" + valid_rest + "} trailing");
+          }),
+          "trailing data should be rejected");
+    check(throws_invalid_argument([&] { load_bad_move_thresholds_from_json(std::string(5000, ' ') + "{}"); }),
+          "input over the size limit should be rejected");
+}
+
+// {
+//   責務: [test_loaded_thresholds_change_candidacy: 読み込んだ閾値が候補の判定に使われることを確認する],
+//   処理: [1: 評価の急落量200の入力を作る 2: 既定の閾値300では候補にならず、設定の150では候補になることを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_loaded_thresholds_change_candidacy() {
+    using namespace kadoka::shogi::training;
+    auto input = make_input("game-config", 60);
+    input.eval_before_cp = 300.0;
+    input.eval_after_cp = 100.0;
+    const std::vector<BadMoveCandidateInput> inputs{input};
+
+    check(generate_bad_move_labels(inputs, BadMoveThresholds{}).empty(),
+          "default threshold should not make a 200cp drop a candidate");
+    const auto loaded = load_bad_move_thresholds_from_json(
+        R"({"eval_drop_threshold_cp": 150, "material_loss_threshold": 1, "king_safety_drop_threshold_cp": 200})");
+    const auto labels = generate_bad_move_labels(inputs, loaded);
+    check(labels.size() == 1, "loaded threshold should make the 200cp drop a candidate");
+    check(labels[0].reasons == std::vector<std::string>{"eval_drop"}, "reason should be eval_drop");
+}
+
+// {
+//   責務: [test_load_thresholds_from_missing_file: 存在しない設定ファイルを読み込みで拒否することを確認する],
+//   処理: [1: 存在しないパスを読み込む 2: std::runtime_error になることを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_load_thresholds_from_missing_file() {
+    using namespace kadoka::shogi::training;
+    bool threw_runtime_error = false;
+    try {
+        load_bad_move_thresholds_from_file("/nonexistent/kadoka_bad_move_thresholds_missing.json");
+    } catch (const std::runtime_error&) {
+        threw_runtime_error = true;
+    }
+    check(threw_runtime_error, "missing config file should raise runtime_error");
+}
+
 int main() {
     try {
+        test_load_thresholds_from_json();
+        test_load_thresholds_rejects_invalid_config();
+        test_loaded_thresholds_change_candidacy();
+        test_load_thresholds_from_missing_file();
         test_confidence_does_not_change_severity();
         test_severity_is_not_saturated();
         test_severity_stays_below_one_for_huge_ratio();

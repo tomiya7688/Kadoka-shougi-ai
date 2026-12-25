@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace kadoka::shogi::training {
@@ -59,6 +60,25 @@ struct BadMoveLabel {
 //   エラー: [std::invalid_argument: 閾値が負または非有限の場合]
 // }
 BadMoveThresholds validate_thresholds(const BadMoveThresholds& thresholds);
+
+// {
+//   責務: [load_bad_move_thresholds_from_json: JSON文字列の設定から悪手判定の閾値を読み込み、検査する],
+//   処理: [1: JSONとして解析する（既定の上限を超える入力は拒否する） 2: トップレベルがオブジェクトであることを確認する 3: 3つの閾値のキーだけを含み、重複・欠落がないことを確認する 4: 各値が数値であることを確認し、数値として変換する 5: validate_thresholds で負・非有限を拒否する],
+//   引数: [text: 設定のJSON文字列。形式は {"eval_drop_threshold_cp": 数値, "material_loss_threshold": 数値, "king_safety_drop_threshold_cp": 数値} で、3つのキーをすべて必須とする],
+//   戻り値: [BadMoveThresholds: 検査を通った閾値],
+//   エラー: [std::invalid_argument: JSONの構文違反、キーの欠落・余分なキー、数値でない値、または閾値が負・非有限の場合]
+//   補足: [既定値（仮の値: #52）は読み込みに使わない。欠落したキーを既定値で補うと、仮の値が黙って適用されるため]
+// }
+BadMoveThresholds load_bad_move_thresholds_from_json(std::string_view text);
+
+// {
+//   責務: [load_bad_move_thresholds_from_file: 設定ファイルを読み、悪手判定の閾値を読み込む],
+//   処理: [1: ファイルをバイナリとして開く 2: 全文を読む 3: load_bad_move_thresholds_from_json で解析・検査する],
+//   引数: [path: 設定ファイル（JSON）のパス],
+//   戻り値: [BadMoveThresholds: 検査を通った閾値],
+//   エラー: [std::runtime_error: ファイルを開けない・読めない場合] [std::invalid_argument: 内容が load_bad_move_thresholds_from_json の条件に違反する場合]
+// }
+BadMoveThresholds load_bad_move_thresholds_from_file(const std::string& path);
 
 // {
 //   責務: [generate_bad_move_labels: 悪手候補の入力から教師候補を生成する],
