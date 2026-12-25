@@ -50,6 +50,16 @@ class FlowStateV0 final : public EpisodeState {
     //   エラー: [移動先のマスが不正な場合は Position::at の例外に従う]
     // }
     void on_transition(const shogi::Position& before, shogi::Move move, const shogi::Position& after) override;
+
+    // {
+    //   責務: [digest: 状態の内容を表す64bitのダイジェストを返す（同じ履歴からは必ず同じ値になる）],
+    //   処理: [1: capture_streak・turning_ply・ply を固定の順序と区切りの文字列にする] [2: fnv1a64 でハッシュする],
+    //   引数: [なし],
+    //   戻り値: [digest: EpisodeStateDigest（DecisionKey の一部）],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] std::uint64_t digest() const;
 };
 
 } // namespace kadoka::specialty
