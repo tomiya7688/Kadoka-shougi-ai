@@ -218,6 +218,8 @@ shogi::SearchResult PureBStarIntervalEngine::search(const shogi::SearchRequest& 
                   " stop=" + stop_reason_name(outcome.stop) +
                   " proven=" + std::string(outcome.proven ? "true" : "false") +
                   " overlap=" + std::to_string(outcome.overlap_count) +
+                  " tree_heap_bytes=" + std::to_string(outcome.tree_heap_bytes) +
+                  " heap_measured=" + std::string(outcome.heap_measured ? "true" : "false") +
                   " lower=" + std::to_string(to_score_cp(outcome.root_interval.lower)) +
                   " upper=" + std::to_string(to_score_cp(outcome.root_interval.upper)) + " seed=none(no randomness)";
     return result;

@@ -352,6 +352,39 @@ void test_budget_and_fallback() {
 
 /*
 {
+  "責務": { "test_heap_measurement": "木の消費量（ヒープの増分）が測定でき、展開を増やすと増えることを確かめる（Issue #553）" },
+  "処理": [
+    "同じ合成木で展開上限を小さい値と大きい値にして探索し、測定の有無を比べる",
+    "測定できる環境では、大きい上限の増分が正で小さい上限の増分以上であることを確かめる",
+    "測定できない環境では、増分が 0 で測定済みフラグが false であることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": { "なし": "失敗時は例外を投げる" },
+  "エラー": { "std::runtime_error": "測定の値が期待と一致しない時" }
+}
+*/
+void test_heap_measurement() {
+    Tree tree;
+    tree.branching = 3;
+    tree.leaf_depth = 3;
+    tree.seed = 7;
+    Options small;
+    small.max_depth = 3;
+    small.expansion_budget = 2;
+    Options large = small;
+    large.expansion_budget = 20;
+    const Outcome few = run_tree(tree, small);
+    const Outcome many = run_tree(tree, large);
+    if (!many.heap_measured) {
+        require(many.tree_heap_bytes == 0 && few.tree_heap_bytes == 0, "unmeasured heap must report 0 bytes");
+        return;
+    }
+    require(many.tree_heap_bytes > 0, "a larger tree must use heap bytes");
+    require(many.tree_heap_bytes >= few.tree_heap_bytes, "more expansions must not use less heap");
+}
+
+/*
+{
   "責務": { "test_cancel": "取り消し要求で止まり、合法手を返すことを確かめる" },
   "処理": ["取り消しフラグを立てて探索し、停止理由と合法手を確かめる"],
   "引数": {},
@@ -506,8 +539,18 @@ void test_core_engine() {
             "searched move must be legal in the start position");
     require(first.info.find("proven=") != std::string::npos, "info must report the proof flag");
     const kadoka::shogi::SearchResult second = engine.search(start, limits);
-    require(kadoka::shogi::move_to_usi(second.best_move) == usi && second.info == first.info,
+    // 木の消費量（ヒープの増分）は実行の環境で揺れるため、比べる情報から外す（Issue #553）
+    const auto without_heap = [](const std::string& info) {
+        const std::size_t begin = info.find(" tree_heap_bytes=");
+        const std::size_t end = info.find(" lower=");
+        if (begin == std::string::npos || end == std::string::npos || end < begin)
+            return info;
+        return info.substr(0, begin) + info.substr(end);
+    };
+    require(kadoka::shogi::move_to_usi(second.best_move) == usi &&
+                without_heap(second.info) == without_heap(first.info),
             "same search must give the same move and info");
+    require(first.info.find("heap_measured=") != std::string::npos, "info must report the heap measurement flag");
 
     const auto participant = make_registry_participant(PureBStarConfig{});
     require(!participant.id.value.empty(), "participant id must not be empty");
@@ -531,6 +574,7 @@ int main() {
         {"terminal_priority", test_terminal_priority},
         {"empirical_is_not_proof", test_empirical_is_not_proof},
         {"budget_and_fallback", test_budget_and_fallback},
+        {"heap_measurement", test_heap_measurement},
         {"cancel", test_cancel},
         {"determinism_and_no_moves", test_determinism_and_no_moves},
         {"options_validation", test_options_validation},

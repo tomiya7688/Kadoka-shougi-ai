@@ -20,6 +20,10 @@
 #include <functional>
 #include <limits>
 #include <optional>
+#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+#include <malloc.h>
+#define KADOKA_PURE_BSTAR_HAS_MALLINFO2 1
+#endif
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -110,6 +114,28 @@ template <typename State, typename Move> struct Callbacks {
 
 /*
 {
+  "責務": { "heap_in_use_bytes": "プロセスのヒープの使用中のバイト数を返す（木の消費量の測定用、Issue #553）" },
+  "処理": [
+    "glibc 2.33 以上では mallinfo2 の使用中の合計（uordblks と hblkhd）を返す",
+    "それ以外では測定できないため、空の値を返す"
+  ],
+  "引数": {},
+  "戻り値": { "bytes": "使用中のバイト数（測定できない時は空）" },
+  "副作用": "なし",
+  "補足": ["プロセス全体の値なので、同じ時点で他のスレッドが確保した分も含む。探索は単一スレッドで呼ぶ前提"]
+}
+*/
+inline std::optional<std::uint64_t> heap_in_use_bytes() {
+#ifdef KADOKA_PURE_BSTAR_HAS_MALLINFO2
+    const struct mallinfo2 info = mallinfo2();
+    return static_cast<std::uint64_t>(info.uordblks) + static_cast<std::uint64_t>(info.hblkhd);
+#else
+    return std::nullopt; // glibc 2.33 未満では測れない（Issue #553 の環境依存の制約）
+#endif
+}
+
+/*
+{
   "責務": { "Options": "探索の深さ・展開回数・経験的区間の幅・時間・取り消しの上限を保持する" },
   "フィールド": {
     "max_depth": "深さ上限（1 以上、既定は kMaxSearchDepth）。この深さの葉は展開しない",
@@ -140,7 +166,9 @@ struct Options {
     "expansions": "実行した展開回数（根の展開を含む）",
     "nodes_created": "作成したノード数（根の子を含む）",
     "overlap_count": "最善手の楽観境界より上の楽観境界を持つ対抗候補の数（区間の重複）",
-    "stop": "停止理由"
+    "stop": "停止理由",
+    "tree_heap_bytes": "探索の開始から停止までに増えたヒープの使用中のバイト数（木の消費量の近似。測定できない時は 0。Issue #553）",
+    "heap_measured": "tree_heap_bytes を測定できたかどうか（false の時は tree_heap_bytes を使わない）"
   }
 }
 */
@@ -153,6 +181,8 @@ template <typename Move> struct SearchOutcome {
     std::uint64_t nodes_created = 0;
     std::size_t overlap_count = 0;
     StopReason stop = StopReason::Exhausted;
+    std::uint64_t tree_heap_bytes = 0;
+    bool heap_measured = false;
 };
 
 /*
@@ -566,7 +596,8 @@ template <typename State, typename Move> class BStarIntervalSearch {
         "根の子が無ければ最善手は空にする",
         "best を最善手にし、その根視点の区間の中点を値にする",
         "証明は、分離で止まり、根の候補の区間がすべて厳密な時だけ true にする",
-        "best の楽観境界より上の楽観境界を持つ候補の数を重複として数える"
+        "best の楽観境界より上の楽観境界を持つ候補の数を重複として数える",
+        "開始時からのヒープの増分を木の消費量として記録する（Issue #553）"
       ],
       "引数": { "stop": "停止理由" },
       "戻り値": { "outcome": "探索の結果" },
@@ -578,6 +609,11 @@ template <typename State, typename Move> class BStarIntervalSearch {
         outcome.stop = stop;
         outcome.expansions = expansions_;
         outcome.nodes_created = nodes_created_;
+        const auto heap_now = heap_in_use_bytes();
+        if (heap_at_start_.has_value() && heap_now.has_value()) {
+            outcome.heap_measured = true;
+            outcome.tree_heap_bytes = *heap_now > *heap_at_start_ ? *heap_now - *heap_at_start_ : 0;
+        }
         const std::vector<int>& roots = nodes_[0].children;
         if (roots.empty())
             return outcome;
@@ -601,6 +637,7 @@ template <typename State, typename Move> class BStarIntervalSearch {
       "責務": { "run": "根を展開してから、判定が確定するか上限に達するまで葉を展開する" },
       "処理": [
         "時間上限があれば期限を決める",
+        "開始時のヒープ使用量を記録する（木の消費量の測定、Issue #553）",
         "根を展開して根の子を作る（合法 fallback の確保のため、上限より先に行う）",
         "根の子が無ければ止める",
         "判定の分離、取り消し、時間、展開回数の順に確かめ、止める条件が無ければ判定に効く葉を展開する",
@@ -614,6 +651,7 @@ template <typename State, typename Move> class BStarIntervalSearch {
     OutcomeType run(const State& root) {
         if (options_.time_limit.has_value())
             deadline_ = std::chrono::steady_clock::now() + *options_.time_limit;
+        heap_at_start_ = heap_in_use_bytes();
         Node root_node;
         root_node.state = root;
         root_node.interval = static_interval(callbacks_.evaluate(root));
@@ -644,6 +682,7 @@ template <typename State, typename Move> class BStarIntervalSearch {
     std::uint64_t expansions_ = 0;
     std::uint64_t nodes_created_ = 0;
     std::optional<std::chrono::steady_clock::time_point> deadline_{};
+    std::optional<std::uint64_t> heap_at_start_{};
 };
 
 } // namespace kadoka::pure_bstar
