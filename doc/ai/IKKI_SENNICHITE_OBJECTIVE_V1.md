@@ -145,6 +145,21 @@
 - 学習に依存するもの（Gote heads、P(draw) の推定、exploiter）は、学習基盤と対局評価が必要です。
 - 対局評価に依存するもの（time-control benchmark、Split metrics、Pure/Reference、#16 と #323 の接続）は、対局評価と画面の接続が必要です。
 
+## 仕様不足（#356）
+
+#356 の本文だけでは決まらず、推測で実装しなかった項目です。実装前に仕様を決める必要があります。
+
+- サイクル署名（`cycle_signature`）: 署名に含める情報（局面鍵の並び、手番、着手の列のどれか）が #356 に無い。
+- 脱出辺の範囲: 相手の脱出だけを数えるか、後手の逃げ道も含めるかが #356 に無い。v1.1 では相手の脱出のみを採用した。
+- 次の出現距離（`distance_to_next_occurrence`）: 将来の何手先まで見るかの探索の上限が #356 に無い。
+- 代償の各成分の単位と重み: 評価・玉の安全度・歩・駒・時間・複雑さの単位と既定値が #356 に無い（既定 1.0 は仮）。
+- 罰則（1.0）、重み（1.0 / 0.5）、閾値（0.5）: 数値の根拠が #356 に無い。実測後に設定化して決める。
+- PRACTICAL の「明白な勝ち」の条件: 数値基準が #356 に無い。現状は `keep_forced_win` の二値のみ。
+- Draw Funnel の入力（RepetitionReachability、CycleStability、OpponentReturnPressure など）の推定方法が #356 に無い。
+- P(draw) と P(loss after escape) の推定方法（探索か学習か）が #356 に無い。
+- 時間制御の比較の具体値（short、byoyomi、increment などの秒数）が #356 に無い。
+- Gote の repetition head と draw-reachability head の入力・教師データの形式が #356 に無い。
+
 ## 未解決事項
 
 - サイクル署名の定義（#356 に仕様が無い）。脱出辺は v1.1 で上の定義を仮に採用しました。
