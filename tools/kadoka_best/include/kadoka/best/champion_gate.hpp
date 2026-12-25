@@ -175,8 +175,8 @@ struct SafetyMetricRule {
 }
 */
 struct GateThresholds {
-    std::uint64_t min_games_champion = 100;
-    std::uint64_t min_games_candidate = 100;
+    std::uint64_t min_games_champion = 100; // 仮の値（Issue #50で仕様確認）
+    std::uint64_t min_games_candidate = 100; // 仮の値（Issue #50で仕様確認）
     double min_score_rate = 0.5;
     double min_rating_margin = 0.0;
     std::vector<SafetyMetricRule> safety_rules;
