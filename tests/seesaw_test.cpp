@@ -699,6 +699,80 @@ void test_registration() {
     }
 }
 
+/*
+{
+  "責務": {
+    "test_benchmark_aggregation": "固定の軌跡から集計した件数・割合・平均が手計算と一致することを検証する"
+  },
+  "処理": [
+    "1: 空の入力で samples が 0 で指標が 0 になることを検査する",
+    "2: 2局の固定軌跡から合成値・残存非対称度・強制性・多様性・中央の手の割合を検査する",
+    "3: 崩し直後の RepairGain と回復手数を検査する",
+    "4: 軌跡の配列長が不一致なら invalid_argument になることを検査する"
+  ],
+  "引数": [
+    "なし"
+  ],
+  "戻り値": [
+    "なし"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "検査失敗で std::runtime_error"
+  ]
+}
+*/
+void test_benchmark_aggregation() {
+    using namespace kadoka::specialty::seesaw;
+
+    const SeesawBenchmark empty = aggregate_seesaw_traces({});
+    require(empty.samples == 0 && near(empty.average_symmetry, 0.0) && near(empty.trajectory_diversity, 0.0),
+            "empty input must give zero metrics");
+
+    // 局A: 3手。2手目が相手の手（王手）で合成値を 0.5 から 0.25 へ下げ、3手目のシーソーが 0.75 へ戻す。
+    MatchTrace first;
+    first.totals = {0.5, 0.25, 0.75};
+    first.repair_gains = {0.0, -0.25, 0.5};
+    first.exploiter_plies = {false, true, false};
+    first.usi_moves = {"7g7f", "2b3c", "2g2f"};
+    first.exploit_tactics = {"", "check", ""};
+    first.seesaw_moves = 2;
+    first.center_file_moves = 1;
+
+    // 局B: 2手。1手目が相手の静かな手で、崩し量は 0（RepairGain は 0）。
+    MatchTrace second;
+    second.totals = {0.4, 0.4};
+    second.repair_gains = {0.0, 0.0};
+    second.exploiter_plies = {true, false};
+    second.usi_moves = {"7g7f", "3c3d"};
+    second.exploit_tactics = {"quiet", ""};
+    second.seesaw_moves = 1;
+    second.center_file_moves = 0;
+
+    const SeesawBenchmark bench = aggregate_seesaw_traces({first, second});
+    require(bench.samples == 2, "two traces must count two samples");
+    require(near(bench.average_symmetry, 2.3 / 5.0), "average symmetry must average all plies");
+    require(near(bench.average_residual_asymmetry, 2.7 / 5.0), "residual must average all plies");
+    require(near(bench.exploiter_forcing_rate, 1.0 / 2.0), "forcing rate must count check among exploiter plies");
+    require(near(bench.trajectory_diversity, 4.0 / 5.0), "diversity must count distinct USI over all plies");
+    require(near(bench.center_file_move_rate, 1.0 / 3.0), "center rate must use seesaw moves only");
+    require(near(bench.average_repair_gain_after_exploiter, 0.5 / 2.0),
+            "repair gain must average the plies right after an exploiter move");
+    require(near(bench.mean_recovery_plies, 1.0), "recovery must count plies back to the level before the break");
+
+    bool rejected = false;
+    MatchTrace broken = first;
+    broken.repair_gains.pop_back();
+    try {
+        (void)aggregate_seesaw_traces({broken});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "mismatched trace lengths must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -722,6 +796,8 @@ int main() {
         test_registry();
         current = "match";
         test_match_and_benchmark();
+        current = "benchmark_aggregation";
+        test_benchmark_aggregation();
         current = "tactics";
         test_exploit_tactics();
         current = "registration";

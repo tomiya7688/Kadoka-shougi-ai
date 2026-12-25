@@ -443,8 +443,48 @@ MatchTrace play_exploiter_match(const shogi::Position& start, int max_plies, con
 */
 SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts, int plies,
                                      const SeesawPolicyConfig& seesaw, const SymmetryWeights& exploiter_weights) {
+    std::vector<MatchTrace> traces;
+    traces.reserve(starts.size());
+    for (const shogi::Position& start : starts)
+        traces.push_back(play_exploiter_match(start, plies, seesaw, shogi::Color::Black, exploiter_weights));
+    return aggregate_seesaw_traces(traces);
+}
+
+/*
+{
+  "責務": {
+    "aggregate_seesaw_traces": "対局の軌跡の列からベンチマーク指標を集計する（対局に依存しない純粋な集計）"
+  },
+  "処理": [
+    "1: 各軌跡の配列の長さが手数と一致するかを検査する",
+    "2: 全手の合成値・残存非対称度・RepairGain・分類ラベル・USI を順に数える",
+    "3: 相手の崩し直後の RepairGain・崩しからの回復手数・中央の手の数を数える",
+    "4: 件数の割合（0件なら0）と平均を求める"
+  ],
+  "引数": {
+    "traces": "対局の軌跡の列（各局面1件）"
+  },
+  "戻り値": [
+    "集計結果（軌跡が無ければ samples は 0 で他の指標も 0）"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "軌跡の配列の長さが totals と一致しなければ invalid_argument"
+  ]
+}
+*/
+SeesawBenchmark aggregate_seesaw_traces(const std::vector<MatchTrace>& traces) {
+    for (const MatchTrace& trace : traces) {
+        const std::size_t n = trace.totals.size();
+        if (trace.repair_gains.size() != n || trace.exploiter_plies.size() != n || trace.usi_moves.size() != n ||
+            trace.exploit_tactics.size() != n)
+            throw std::invalid_argument("trace record lengths must match the number of plies");
+    }
+
     SeesawBenchmark bench;
-    bench.samples = static_cast<int>(starts.size());
+    bench.samples = static_cast<int>(traces.size());
 
     double total_sum = 0.0;
     double residual_sum = 0.0;
@@ -461,8 +501,7 @@ SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts,
     int total_moves = 0;
     std::set<std::string> distinct_moves;
 
-    for (const shogi::Position& start : starts) {
-        const MatchTrace trace = play_exploiter_match(start, plies, seesaw, shogi::Color::Black, exploiter_weights);
+    for (const MatchTrace& trace : traces) {
         const std::size_t n = trace.totals.size();
         for (std::size_t k = 0; k < n; ++k) {
             total_sum += trace.totals[k];

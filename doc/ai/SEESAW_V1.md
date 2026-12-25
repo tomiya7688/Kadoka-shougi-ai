@@ -62,7 +62,8 @@
 
 - `play_seesaw_match`: 両側を同じ（または別の）設定で指す mirror-match です。軌跡（`MatchTrace`）に各手後の合成値、RepairGain、USI、中央（5筋）の手数、分類ラベルを記録します。同じ入力では同じ軌跡になります。
 - `play_exploiter_match`: シーソーと exploiter の対局です。
-- `run_seesaw_benchmark`: 複数局面で exploiter 対局を行い、次の指標を集計します。平均合成値、崩し直後の RepairGain の平均、残存非対称度の平均、中央の手の割合、回復手数の平均、相手の手の強制性（王手・成り・取る手の割合）、手の多様性（全手の USI のうち異なるものの割合）。
+- `run_seesaw_benchmark`: 複数局面で exploiter 対局を行い、軌跡を `aggregate_seesaw_traces` へ渡します。
+- `aggregate_seesaw_traces`: 対局に依存しない純粋な集計です。軌跡の列から次の指標を求めます。平均合成値、崩し直後の RepairGain の平均、残存非対称度の平均、中央の手の割合、回復手数の平均、相手の手の強制性（王手・成り・取る手の割合）、手の多様性（全手の USI のうち異なるものの割合）。軌跡の配列長が手数と合わない場合は invalid_argument になります。
 
 ## overlay（#323 向け）
 
@@ -92,7 +93,7 @@
 | 9   | anti-symmetry exploiter        | 部分        | 合成値を最も下げる1手の選択と戦術ラベルの記録は達成。one-wing 攻撃・犠牲・強制王手列の探索は未実装（後述）                                             |
 | 10  | Pure/Reference registration    | 達成        | 6件の登録表と `ParticipantRegistry` への登録。重複拒否を試験                                                             |
 | 11  | #323 overlay                   | 部分        | overlay JSON（81マス・成分・RepairGain・選んだ手）は達成。描画は #323 の League GUI が未実装のため未達                               |
-| 12  | benchmark                      | 部分        | 対称性・RepairGain・残存非対称度・中央の手・回復手数・強制性・多様性は達成。Rating と anti-exploiter の他AIとの対局成績は、League 対局の実行基盤が必要なため未実装 |
+| 12  | benchmark                      | 部分        | 対称性・RepairGain・残存非対称度・中央の手・回復手数・強制性・多様性の集計（`aggregate_seesaw_traces`、固定軌跡で試験）は達成。Rating と anti-exploiter の他AIとの対局成績は、League 対局の実行基盤が必要なため未実装 |
 | 13  | mirror-match experiment        | 達成        | `play_seesaw_match`。同じ入力で同じ軌跡になることを試験                                                                  |
 
 ### 部分・未達の理由
@@ -107,11 +108,11 @@
 
 - 9（多手の対称性探索と exploiter の強制列）: 相手の応手列（犠牲・強制王手・one-wing 攻撃の連続）を読む探索が必要です。必要な仕様は、探索の深さ・枝刈り・打ち切り条件を #217 の Core 探索が提供する形です。#217 の探索 API が確定するまで、本節の depth = 2 を超える探索は仕様外とします。
 - 11（League GUI への overlay 描画）: 描画の仕様は #323 が定めます。`ui/` に League 画面の実装は見当たらず（確認時点の `ui/` は preset 系のみ）、overlay JSON のデータ契約までを本 Issue の範囲とします。
-- 12（Rating によるベンチマークと anti-exploiter の他AIとの成績）: `RatingStore`（`tools/ai_league`）は実装済みですが、対局結果を集めて渡す経路（対局結果 Store と Scheduler の接続）が未実装です。必要な仕様は、シーソーの対局結果を `RatingStore` の更新入力へ変換する規則と、比較対象の対局数・時間予算です。対局数の既定値は、この仕様が定まるまで定めません。
+- 12（Rating によるベンチマークと anti-exploiter の他AIとの成績）: 集計部分（固定軌跡からの指標計算）は完了し、依存しない部分は実装済みです。残りは `RatingStore`（`tools/ai_league`）への入力です。対局結果を集めて渡す経路（対局結果 Store と Scheduler の接続）が未実装のため、Rating の列は未実装です。必要な仕様は、シーソーの対局結果を `RatingStore` の更新入力へ変換する規則と、比較対象の対局数・時間予算です。対局数の既定値は、この仕様が定まるまで定めません。
 
 ## 検証
 
-- `kadoka_seesaw_test`（CTest 名 `kadoka_seesaw_test`）: 左右鏡映、成分、RepairGain、1手・2手の選択、preset、exploiter、Objective、登録表、登録の重複拒否、戦術分類、mirror-match、ベンチマーク、overlay を検査します。
+- `kadoka_seesaw_test`（CTest 名 `kadoka_seesaw_test`）: 左右鏡映、成分、RepairGain、1手・2手の選択、preset、exploiter、Objective、登録表、登録の重複拒否、戦術分類、mirror-match、ベンチマーク、固定軌跡からの集計（件数・割合・平均・回復手数・長さ不一致の拒否）、overlay を検査します。
 - 検査: `python3 tools/check_json_comments.py --files <変更したC++>` で JSON 風コメントを検査します。
 
 ## 関連

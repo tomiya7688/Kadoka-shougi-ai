@@ -262,6 +262,33 @@ struct SeesawBenchmark {
 /*
 {
   "責務": {
+    "aggregate_seesaw_traces": "対局の軌跡の列からベンチマーク指標を集計する（対局に依存しない純粋な集計）"
+  },
+  "処理": [
+    "1: 各軌跡の配列の長さが手数と一致するかを検査する",
+    "2: 全手の合成値・残存非対称度・RepairGain・分類ラベル・USI を順に数える",
+    "3: 相手の崩し直後の RepairGain・崩しからの回復手数・中央の手の数を数える",
+    "4: 件数の割合（0件なら0）と平均を求める"
+  ],
+  "引数": {
+    "traces": "対局の軌跡の列（各局面1件）"
+  },
+  "戻り値": [
+    "集計結果（軌跡が無ければ samples は 0 で他の指標も 0）"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "軌跡の配列の長さが totals と一致しなければ invalid_argument"
+  ]
+}
+*/
+[[nodiscard]] SeesawBenchmark aggregate_seesaw_traces(const std::vector<MatchTrace>& traces);
+
+/*
+{
+  "責務": {
     "build_symmetry_overlay_json": "#323 League GUI の盤面 overlay 用に、左右のマス対応と各種指標を JSON 文字列にする"
   },
   "処理": [
