@@ -121,6 +121,29 @@ GUI の判定条件、unused insurance の判定条件、CVaR 型の alpha は�
 - 経路の上限0、質量の超過、非有限の基準評価、未知の識別子を拒否すること。
 - 復旧探索の優先順が仕様どおりで、同順位は生成順を保つこと。範囲外の手の種類を拒否すること。
 
+## 仕様不足（#388）
+
+Issue #388 の本文に値・式・接続先が無く、この v1 では決めていない点です。上の「仕様不足の既定値」は担当判断で置いた値であり、正式な仕様が出るまで確定とは扱いません。
+
+- 生存の床（SurvivalFloor）の値: 本文に数値が無い。既存の `kSurvivalFloorCp` は仮の値（#388）。
+- 尾部の集約（CVaR 型）の alpha: 本文に値が無い。`kDefaultCvarAlpha` = 0.1 は仮の値（#388）。
+- λ（補償の重み）・μ（保険料の重み）・ν（補償外の重み）の値: 本文に数値が無い。既定値は仮（#388）。
+- 復旧の確率（RecoveryProbability）の求め方: 復旧探索の結果から何で測るかが未定（#388）。
+- 事故の質量（AccidentWeight）の求め方: 既存の SearchEvidence / Risk Search のどの値を使うかが未定（#388）。
+- 保険料の内訳（ImmediateValueSacrifice・TempoCost・PassivePieceCost・OpportunityCost）の計算式: 本文に式が無い（#388）。
+- 復旧探索の深さ R（shallow bounded）の値: 本文に数値が無い（#388）。
+- PolicyConfidence の算出方法と、低信頼の補償の割引率: 本文に式が無い（#388）。
+- RecoverySearchPolicy を既存 AlphaBeta へ接続する口（関数の形・引数）: 本文に指定が無い（#388）。
+
+依存先（未実装のまま残す部分）:
+
+- #308 の分布の値（CVaR 型の尾部集約、AccidentWeight の分布）
+- #317 の Registry への登録（Pure/Reference の登録）
+- #323 の Insurance Dashboard（Recovery Tree の描画）
+- #378 の SpecialtyObjective への接続（TurnContext の候補ごとの cache）
+- league／self-play の再評価基盤（dataset recipe の保存）
+- #16 メリースライム（expert の confidence による振り分け）
+
 ## 未決事項
 
 - CVaR 型の alpha（0.1、#388 仮の値）と既定値（上の表）は、対局での比較（same-base Insurance OFF・recovery-depth ablation）で決める。それまでは #388 の初期値を使う。
