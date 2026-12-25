@@ -27,8 +27,8 @@
 
 ## 既定値の決め方
 
-- ノード上限 20000: 既存の pure_tabu_search（#485）の既定値に合わせました。#196 の完了条件（時間・ノードの打切り）を満たすための桁の合わせであり、強さの根拠ではありません。実測後に見直します。
-- 時間上限 10000 ミリ秒: [時間制御 v1](../../development/TIME_CONTROL_V1.md) の既定（1手 10 秒）に合わせました。
+- ノード上限 20000（仮の値。#195 の測定後に見直す）: 既存の pure_tabu_search（#485）の既定値に合わせました。#196 の完了条件（時間・ノードの打切り）を満たすための桁の合わせであり、強さの根拠ではありません。
+- 時間上限 10000 ミリ秒（仮の値。#195 の測定後に見直す）: [時間制御 v1](../../development/TIME_CONTROL_V1.md) の既定（1手 10 秒）に合わせました。
 - 学習は必須にしません（非学習型）。[Issue #190](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/190) の「非学習型には学習を強制しない」に従います。
 
 ## 未実装（依存先）
@@ -52,3 +52,4 @@
 ## 検証
 
 - `kadoka_tsumeru_yatsu_policy_test`（CTest 登録）: 打切りの順序、不正な上限、fallback の順序と空の場合、守備専用依存の検出、登録情報の整合を確かめます。
+- 再現手順（#196）: 作業場の外のビルド先で `cmake -S <リポジトリ> -B <ビルド先> -DBUILD_TESTING=ON` を実行し、`cmake --build <ビルド先> --target kadoka_tsumeru_yatsu_policy_test -j1` でビルドした後、`ctest --test-dir <ビルド先> -R kadoka_tsumeru_yatsu_policy_test --output-on-failure` を実行します。終了コードが 0 なら成功です。
