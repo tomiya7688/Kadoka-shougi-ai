@@ -65,6 +65,7 @@ add_library(
   runtime/src/headless_match.cpp
   runtime/src/match_clock.cpp
   runtime/src/time_control_mode.cpp
+  runtime/src/resource_economy.cpp
   runtime/src/player_api.cpp
   runtime/src/process_ai_backend.cpp
   runtime/src/training_record.cpp
@@ -190,6 +191,10 @@ add_library(kadoka_shogi_best_manifest tools/kadoka_best/src/manifest.cpp
 add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
+
+# { 責務: [kadoka_shogi_resource_economy_identity: ボウケンシャAの参加者identity hashを提供する（#394）], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_resource_economy_identity runtime/src/resource_economy_identity.cpp)
+target_link_libraries(kadoka_shogi_resource_economy_identity PUBLIC kadoka_shogi_runtime kadoka_shogi_best_manifest)
 
 # { 責務: [kadoka_shogi_dataset_registry: 出自と用途を検証してDataset recordを保存する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_dataset_registry tools/dataset_registry/src/dataset_registry.cpp)
@@ -1126,6 +1131,14 @@ if(BUILD_TESTING)
   add_executable(time_control_mode_test tests/time_control_mode_test.cpp)
   target_link_libraries(time_control_mode_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME time_control_mode_test COMMAND time_control_mode_test)
+
+  add_executable(resource_economy_test tests/resource_economy_test.cpp)
+  target_link_libraries(resource_economy_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME resource_economy_test COMMAND resource_economy_test)
+
+  add_executable(resource_economy_identity_test tests/resource_economy_identity_test.cpp)
+  target_link_libraries(resource_economy_identity_test PRIVATE kadoka_shogi_resource_economy_identity)
+  add_test(NAME resource_economy_identity_test COMMAND resource_economy_identity_test)
 
   add_executable(time_forfeit_test tests/time_forfeit_test.cpp)
   target_link_libraries(time_forfeit_test PRIVATE kadoka_shogi_runtime)
