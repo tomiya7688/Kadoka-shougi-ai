@@ -448,6 +448,176 @@ RuleBundle parse_rules(std::string_view text, const std::string& version) {
     return bundle;
 }
 
+namespace {
+
+/*
+{ "責務": "check_name: 型名・述語名・定数名が空でなく英数字と下線だけか確かめる", "引数": { "text": "名前", "kind": "種類(エラー文用)" }, "エラー": "違反は std::invalid_argument" }
+*/
+void check_name(const std::string& text, const std::string& kind) {
+    if (text.empty()) {
+        throw std::invalid_argument(kind + " name must not be empty");
+    }
+    for (const char ch : text) {
+        if (std::isalnum(static_cast<unsigned char>(ch)) == 0 && ch != '_') {
+            throw std::invalid_argument("bad " + kind + " name: " + text);
+        }
+    }
+}
+
+/*
+{ "責務": "split_comma: カンマで分け、各要素の前後の空白を除く", "引数": { "text": "文字列" }, "戻り値": "要素の列" }
+*/
+std::vector<std::string> split_comma(const std::string& text) {
+    std::vector<std::string> parts;
+    std::string current;
+    for (const char ch : text) {
+        if (ch == ',') {
+            parts.push_back(trim(current));
+            current.clear();
+        } else {
+            current.push_back(ch);
+        }
+    }
+    parts.push_back(trim(current));
+    return parts;
+}
+
+/*
+{
+  "責務": "check_literal_types: 1つのリテラルの引数の個数・定数の領域・変数の型の一貫性を検査する",
+  "処理": "述語の宣言を引き、個数を比べる。定数は位置の型の領域に入るか確かめる。変数は初出の型を var_types に記録し、以後の出現が同じ型か照合する",
+  "引数": { "literal": "リテラル", "env": "型環境", "var_types": "変数名から型名への対応(追加と照合に使う)", "where": "エラー文に入れる場所" },
+  "エラー": "違反は std::invalid_argument"
+}
+*/
+void check_literal_types(const Literal& literal, const TypeEnv& env, std::map<std::string, std::string>& var_types,
+                         const std::string& where) {
+    const auto declared = env.predicates.find(literal.predicate);
+    if (declared == env.predicates.end()) {
+        throw std::invalid_argument("undeclared predicate " + literal.predicate + " in " + where);
+    }
+    const std::vector<std::string>& types = declared->second;
+    if (types.size() != literal.args.size()) {
+        throw std::invalid_argument("arity mismatch for " + literal.predicate + " in " + where);
+    }
+    for (std::size_t i = 0; i < types.size(); ++i) {
+        const auto domain = env.domains.find(types[i]);
+        if (domain == env.domains.end()) {
+            throw std::invalid_argument("undeclared type " + types[i] + " in " + where);
+        }
+        const Term& term = literal.args[i];
+        if (term.variable) {
+            const auto seen = var_types.find(term.text);
+            if (seen == var_types.end()) {
+                var_types.emplace(term.text, types[i]);
+            } else if (seen->second != types[i]) {
+                throw std::invalid_argument("variable " + term.text + " has types " + seen->second + " and " +
+                                            types[i] + " in " + where);
+            }
+        } else if (domain->second.count(term.text) == 0) {
+            throw std::invalid_argument("constant " + term.text + " is not in type " + types[i] + " in " + where);
+        }
+    }
+}
+
+} // namespace
+
+TypeEnv parse_type_env(std::string_view text) {
+    TypeEnv env;
+    std::istringstream stream{std::string(text)};
+    std::string raw;
+    while (std::getline(stream, raw)) {
+        const std::size_t comment = raw.find('#');
+        const std::string line = trim(comment == std::string::npos ? raw : raw.substr(0, comment));
+        if (line.empty()) {
+            continue;
+        }
+        if (line.rfind("type ", 0) == 0) {
+            const std::size_t eq = line.find('=');
+            if (eq == std::string::npos) {
+                throw std::invalid_argument("type line needs '=': " + line);
+            }
+            const std::string name = trim(line.substr(5, eq - 5));
+            check_name(name, "type");
+            if (env.domains.count(name) != 0) {
+                throw std::invalid_argument("duplicate type: " + name);
+            }
+            std::set<std::string> values;
+            for (const std::string& value : split_comma(line.substr(eq + 1))) {
+                check_name(value, "constant");
+                if (is_variable_name(value)) {
+                    throw std::invalid_argument("constant must not start with an uppercase letter or '_': " + value);
+                }
+                if (!values.insert(value).second) {
+                    throw std::invalid_argument("duplicate constant " + value + " in type " + name);
+                }
+            }
+            env.domains.emplace(name, std::move(values));
+        } else if (line.rfind("pred ", 0) == 0) {
+            const std::string body = trim(line.substr(5));
+            const std::size_t open = body.find('(');
+            std::string name;
+            std::vector<std::string> types;
+            if (open == std::string::npos) {
+                name = body;
+            } else {
+                if (body.back() != ')') {
+                    throw std::invalid_argument("pred line must end with ')': " + line);
+                }
+                name = trim(body.substr(0, open));
+                const std::string inner = body.substr(open + 1, body.size() - open - 2);
+                if (!trim(inner).empty()) {
+                    for (const std::string& type : split_comma(inner)) {
+                        check_name(type, "type");
+                        types.push_back(type);
+                    }
+                }
+            }
+            check_name(name, "predicate");
+            if (env.predicates.count(name) != 0) {
+                throw std::invalid_argument("duplicate predicate declaration: " + name);
+            }
+            env.predicates.emplace(name, std::move(types));
+        } else {
+            throw std::invalid_argument("type environment line must start with 'type ' or 'pred ': " + line);
+        }
+    }
+    for (const auto& [name, types] : env.predicates) {
+        for (const std::string& type : types) {
+            if (env.domains.count(type) == 0) {
+                throw std::invalid_argument("undeclared type " + type + " in predicate " + name);
+            }
+        }
+    }
+    return env;
+}
+
+void check_atom_types(const Atom& atom, const TypeEnv& env) {
+    Literal literal;
+    literal.predicate = atom.predicate;
+    for (const std::string& arg : atom.args) {
+        literal.args.push_back(Term{false, arg});
+    }
+    std::map<std::string, std::string> no_vars;
+    check_literal_types(literal, env, no_vars, "fact " + literal_to_text(literal));
+}
+
+void check_bundle_types(const RuleBundle& bundle, const TypeEnv& env) {
+    for (const Rule& rule : bundle.rules) {
+        const std::string where = "rule " + rule.id;
+        std::map<std::string, std::string> var_types;
+        check_literal_types(rule.head, env, var_types, where);
+        for (const Literal& literal : rule.body) {
+            check_literal_types(literal, env, var_types, where);
+        }
+        for (const std::vector<Literal>& exception : rule.exceptions) {
+            for (const Literal& literal : exception) {
+                check_literal_types(literal, env, var_types, where);
+            }
+        }
+    }
+}
+
 std::size_t fact_add(FactBase& base, const Atom& atom, const std::string& source, Truth truth) {
     const std::string key = atom_key(atom);
     const auto found = base.index.find(key);

@@ -626,10 +626,77 @@ void test_evaluation_and_promotion() {
     assert(!decide_promotion(more_rules, no_gain).allowed);
 }
 
+/*
+{ "責務": "test_typed_signatures: 型宣言の解析、引数の個数・定数の領域・変数の型の一貫性、未宣言の拒否を確かめる（Issue #445）" }
+*/
+void test_typed_signatures() {
+    const char* const kEnvText = "# 型と述語の宣言\n"
+                                 "type Move = m1, m2\n"
+                                 "type Square = s1, s2\n"
+                                 "pred supports(Move)\n"
+                                 "pred opposes(Move)\n"
+                                 "pred can_move(Move)\n"
+                                 "pred to(Move, Square)\n"
+                                 "pred ready\n";
+    const TypeEnv env = parse_type_env(kEnvText);
+    assert(env.domains.size() == 2);
+    assert(env.predicates.at("to").size() == 2);
+    assert(env.predicates.at("ready").empty());
+
+    // 型が揃った規則は通る（引数0の述語と定数を含む）
+    const RuleBundle good = parse_rules("rule G1 prio=1 truth=exact : supports(M) :- can_move(M), to(M, s1), ready.\n"
+                                        "rule G2 prio=1 truth=exact : opposes(M) :- can_move(M), not to(M, s2).",
+                                        "t");
+    check_bundle_types(good, env);
+
+    // 引数の個数の違い（Issue #445）
+    const RuleBundle arity = parse_rules("rule A1 prio=1 truth=exact : supports(M) :- can_move(M, s1).", "t");
+    expect_throws([&] { check_bundle_types(arity, env); });
+
+    // 未宣言の述語は拒否する（Issue #445: 型未宣言の述語は推論に入れない）
+    const RuleBundle undeclared =
+        parse_rules("rule U1 prio=1 truth=exact : supports(M) :- can_move(M), mystery(M).", "t");
+    expect_throws([&] { check_bundle_types(undeclared, env); });
+
+    // 定数が位置の型の領域に無い（s9 は Square ではない）
+    const RuleBundle constant = parse_rules("rule C1 prio=1 truth=exact : supports(M) :- can_move(M), to(M, s9).", "t");
+    expect_throws([&] { check_bundle_types(constant, env); });
+
+    // 同じ変数が Move と Square の位置に現れる（S は Move、M は Square として使われる）
+    const RuleBundle conflict =
+        parse_rules("rule V1 prio=1 truth=exact : supports(M) :- can_move(M), can_move(S), to(S, M).", "t");
+    expect_throws([&] { check_bundle_types(conflict, env); });
+
+    // 例外の中の型違いも拒否する
+    const RuleBundle exception_bad =
+        parse_rules("rule E1 prio=1 truth=exact : supports(M) :- can_move(M) unless to(M, m2).", "t");
+    expect_throws([&] { check_bundle_types(exception_bad, env); });
+
+    // 事実の検査: 宣言どおりの基底は通り、個数・領域の違いは拒否する
+    check_atom_types(Atom{"to", {"m1", "s2"}}, env);
+    check_atom_types(Atom{"ready", {}}, env);
+    expect_throws([&] { check_atom_types(Atom{"to", {"m1"}}, env); });
+    expect_throws([&] { check_atom_types(Atom{"to", {"s1", "s2"}}, env); });
+    expect_throws([&] { check_atom_types(Atom{"nothing", {"m1"}}, env); });
+
+    // 型宣言テキストの誤り
+    expect_throws([] { (void)parse_type_env("type Move = X1"); });                   // 大文字で始まる定数
+    expect_throws([] { (void)parse_type_env("type Move = m1, m1"); });               // 重複した定数
+    expect_throws([] { (void)parse_type_env("type Move = m1\ntype Move = m2"); });   // 重複した型名
+    expect_throws([] { (void)parse_type_env("pred p(Nope)"); });                     // 未宣言の型の参照
+    expect_throws([] { (void)parse_type_env("type A = a\npred p(A\n"); });           // 括弧が閉じていない
+    expect_throws([] { (void)parse_type_env("type A = a\npred p(A)\npred p(A)"); }); // 重複した述語
+    expect_throws([] { (void)parse_type_env("rule X prio=1 truth=exact : p(a) :- q(a)."); }); // 行の種類違い
+
+    // 既定の規則束は型宣言が無いので拒否される（型を与えない経路は検査されない）
+    expect_throws([] { check_bundle_types(default_bundle(), TypeEnv{}); });
+}
+
 } // namespace
 
 int main() {
     test_dsl_and_validation();
+    test_typed_signatures();
     test_inference_three_valued();
     test_decision_mate_and_capture();
     test_conflict_and_unknown();

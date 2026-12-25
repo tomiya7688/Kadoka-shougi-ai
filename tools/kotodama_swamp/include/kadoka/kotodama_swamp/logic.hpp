@@ -275,6 +275,54 @@ struct InferenceReport {
 
 /*
 {
+  "責務": "TypeEnv: 有限領域の型と、述語の引数の型宣言を保持する（Issue #445 の型付き述語）",
+  "フィールド": {
+    "domains": "型名から定数の集合への対応。定数は英大文字・下線で始めない英数字と下線だけ",
+    "predicates": "述語名から引数の型名の列への対応。引数0の述語は空の列"
+  },
+  "補足": "規則 DSL の本文には埋め込まず、別テキスト（type / pred 行）で与える。宣言の無い述語は型検査で拒否する"
+}
+*/
+struct TypeEnv {
+    std::map<std::string, std::set<std::string>> domains;
+    std::map<std::string, std::vector<std::string>> predicates;
+};
+
+/*
+{
+  "責務": "parse_type_env: 型宣言テキストを TypeEnv にする。1行1宣言、# 以降は注釈",
+  "処理": "行頭が 'type NAME = c1, c2' なら有限領域を、'pred NAME(T1,T2)' なら述語の引数型を登録する。引数0は 'pred NAME' も可",
+  "引数": { "text": "型宣言の文字列" },
+  "戻り値": "型環境",
+  "エラー": "構文違反・未宣言の型の参照・重複した型名や述語名・不正な定数名は std::invalid_argument"
+}
+*/
+[[nodiscard]] TypeEnv parse_type_env(std::string_view text);
+
+/*
+{
+  "責務": "check_atom_types: 基底の述語の引数の個数と型を型環境で検査する",
+  "処理": "述語が宣言済みで、引数の個数が一致し、定数が引数型の領域に入ることを確かめる。未宣言の述語は拒否する",
+  "引数": { "atom": "基底の述語", "env": "型環境" },
+  "戻り値": "なし（違反は例外で示す）",
+  "エラー": "違反は std::invalid_argument（述語名と引数を含む）"
+}
+*/
+void check_atom_types(const Atom& atom, const TypeEnv& env);
+
+/*
+{
+  "責務": "check_bundle_types: 規則束の全リテラルについて引数の個数・定数の領域・変数の型の一貫性を検査する",
+  "処理": "頭部・本体・例外の全リテラルを対象にする。同じ変数が異なる型の位置に現れたら拒否する。定数は位置の型の領域に入らねばならない。未宣言の述語は拒否する",
+  "引数": { "bundle": "規則束", "env": "型環境" },
+  "戻り値": "なし（違反は例外で示す。規則IDを含む）",
+  "エラー": "違反は std::invalid_argument"
+}
+*/
+void check_bundle_types(const RuleBundle& bundle, const TypeEnv& env);
+
+/*
+{
   "責務": "fact_add: 事実を追加する。同じ基底が既にあれば確かさを強い方へ上げる",
   "引数": { "base": "事実の集合", "atom": "基底の述語", "source": "出典", "truth": "確かさ" },
   "戻り値": "事実ID"
