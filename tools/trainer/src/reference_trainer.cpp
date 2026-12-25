@@ -9,6 +9,11 @@
 namespace kadoka::shogi::training {
 namespace {
 
+// {
+//   責務: [validate_config: 学習設定の epochs と checkpoint_interval_epochs が 0 でないことを確かめる],
+//   引数: [config: 検査する学習設定],
+//   エラー: [0 のときは std::invalid_argument]
+// }
 void validate_config(const TrainingConfig& config) {
     if (config.epochs == 0) {
         throw std::invalid_argument("training epochs must be greater than zero");
@@ -18,6 +23,11 @@ void validate_config(const TrainingConfig& config) {
     }
 }
 
+// {
+//   責務: [validate_examples: 各データの入力と正解が空でないことを確かめる],
+//   引数: [examples: 検査するデータ],
+//   エラー: [空の入力または正解があるときは std::invalid_argument]
+// }
 void validate_examples(std::span<const TrainingExample> examples) {
     for (const TrainingExample& example : examples) {
         if (example.input.empty() || example.target.empty()) {
@@ -26,6 +36,11 @@ void validate_examples(std::span<const TrainingExample> examples) {
     }
 }
 
+// {
+//   責務: [escape_json: JSON の文字列の中で必要な文字（引用符・バックスラッシュ・制御文字）を逃がす],
+//   引数: [value: 逃がす前の文字列],
+//   戻り値: [JSON の文字列の中に置ける文字列]
+// }
 std::string escape_json(std::string_view value) {
     std::string escaped;
     for (const unsigned char ch : value) {
@@ -51,6 +66,12 @@ std::string escape_json(std::string_view value) {
 
 } // namespace
 
+// {
+//   責務: [serialize_training_config: 学習設定を安定したJSON風の文字列にする],
+//   引数: [config: 学習設定（0の項目は拒否）],
+//   戻り値: [kadoka.training_config の版1の文字列],
+//   エラー: [不正な設定は std::invalid_argument]
+// }
 std::string serialize_training_config(const TrainingConfig& config) {
     validate_config(config);
     std::ostringstream out;
@@ -61,10 +82,21 @@ std::string serialize_training_config(const TrainingConfig& config) {
     return out.str();
 }
 
+// {
+//   責務: [ReferenceTrainer::id: 参照実装のIDを返す],
+//   戻り値: [kadoka.reference_memorizer.v1]
+// }
 std::string ReferenceTrainer::id() const {
     return "kadoka.reference_memorizer.v1";
 }
 
+// {
+//   責務: [ReferenceTrainer::train: 訓練データの正解の出現数を epoch ごとに積み、進捗とチェックポイントを hook へ渡す],
+//   引数: [training: 訓練データ] [validation: 検証データ] [config: 学習設定] [callbacks: 任意のhook],
+//   処理: [1: 設定と入力を検査する] [2: epoch ごとに出現数を積み、訓練・検証を評価する] [3: 進捗を渡し、間隔の倍数と最終epochでチェックポイントを渡す],
+//   戻り値: [epochごとの進捗の履歴],
+//   エラー: [不正な設定・入力・空の訓練データは std::invalid_argument]
+// }
 TrainingResult ReferenceTrainer::train(
     std::span<const TrainingExample> training,
     std::span<const TrainingExample> validation,
@@ -106,6 +138,12 @@ TrainingResult ReferenceTrainer::train(
     return result;
 }
 
+// {
+//   責務: [ReferenceTrainer::evaluate: 覚えた正解と一致する件数から正解率を計算する（学習状態は変えない）],
+//   引数: [examples: 評価するデータ],
+//   戻り値: [件数・正解数・正解率（件数0のとき正解率0）],
+//   エラー: [入力が不正な時は std::invalid_argument]
+// }
 EvaluationMetrics ReferenceTrainer::evaluate(
     std::span<const TrainingExample> examples) const {
     validate_examples(examples);
@@ -128,6 +166,10 @@ EvaluationMetrics ReferenceTrainer::evaluate(
     return metrics;
 }
 
+// {
+//   責務: [ReferenceTrainer::serialize_checkpoint: 入力ごとの正解の件数を checkpoint 用のJSON文字列にする],
+//   戻り値: [kadoka.reference_trainer_checkpoint の版1の文字列]
+// }
 std::string ReferenceTrainer::serialize_checkpoint() const {
     std::ostringstream out;
     out << "{\"schema\":\"kadoka.reference_trainer_checkpoint\",\"version\":1,\"model\":{";
