@@ -151,6 +151,7 @@
 | [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                                      |
 | [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                                        |
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                                      |
+| [Dataset Registry の系譜・漏洩防止・公開（V0 設計案）](ai/DATASET_REGISTRY_LINEAGE_V0.md)     | 内容ID・複数親DAG・学習と評価の漏洩検査・電源断の模擬                                     |
 | [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                                |
 | [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                                       |
 | [Danger Flags Adapter v1](training/DANGER_FLAGS_ADAPTER_V1.md)                | 局ごとの解析記録から危険手の判定ファイル（採用判定の入力）を作る                                  |
