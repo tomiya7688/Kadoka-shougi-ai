@@ -989,9 +989,23 @@ add_dependencies(kadoka_shogi_pure_candidates kadoka_rule_check)
 target_include_directories(kadoka_shogi_pure_candidates PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_candidates/include)
 target_link_libraries(kadoka_shogi_pure_candidates PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_pure_candidates_registry: 探索・乱数選択の名前なしAI 11 候補の競技個体を共通 ParticipantRegistry へ登録する（Issue #493）], 依存: [kadoka_shogi_pure_candidates] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_candidates_registry tools/pure_candidates/src/pure_candidates_registry.cpp)
+set_target_properties(kadoka_shogi_pure_candidates_registry PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+add_dependencies(kadoka_shogi_pure_candidates_registry kadoka_rule_check)
+target_include_directories(kadoka_shogi_pure_candidates_registry
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_candidates/include)
+target_link_libraries(kadoka_shogi_pure_candidates_registry PUBLIC kadoka_shogi_pure_candidates kadoka_shogi_best_manifest)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_candidates_test: 乱数の決定性、minimax と αβ の一致、fixture の正解、一様性の χ²、ε・softmax・top-k・中央値・UCT の規約を検証する（Issue #493）], 依存: [kadoka_shogi_pure_candidates] }
   add_executable(kadoka_pure_candidates_test tests/pure_candidates_test.cpp)
   target_link_libraries(kadoka_pure_candidates_test PRIVATE kadoka_shogi_pure_candidates)
   add_test(NAME kadoka_pure_candidates_test COMMAND kadoka_pure_candidates_test)
+
+  # { 責務: [kadoka_pure_candidates_registry_test: 11 候補の個体 ID・Engine の name・Registry 登録と保存復元・総当たり対局カードを検証する（Issue #493）], 依存: [kadoka_shogi_pure_candidates_registry] [kadoka_shogi_league_scheduler] }
+  add_executable(kadoka_pure_candidates_registry_test tests/pure_candidates_registry_test.cpp)
+  target_link_libraries(kadoka_pure_candidates_registry_test PRIVATE kadoka_shogi_pure_candidates_registry
+                                                                     kadoka_shogi_league_scheduler)
+  add_test(NAME kadoka_pure_candidates_registry_test COMMAND kadoka_pure_candidates_registry_test)
 endif()

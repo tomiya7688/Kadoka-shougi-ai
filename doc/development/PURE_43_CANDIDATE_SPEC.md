@@ -1,7 +1,7 @@
 # 名前なし43候補の実装着手仕様と共通契約
 
 - 目的: 名前なしPure AIの第6次・第7次の43候補について、実装の前に確認する共通契約と、候補ごとの着手仕様と対象 Issue を定めます。
-- 状態: 実装中（11件を実装。Registry 登録と学習型は未実装。欠落リストの承認は主担当が行います）
+- 状態: 実装中（11件を実装し、Registry 登録と league 登録（総当たり対局カードの作成）を済ませました。学習型は未実装。欠落リストの承認は主担当が行います）
 - 最終確認日: 2026-12-25
 - 関連: [名前なし手法単体AIの構築キュー](PURE_TECHNIQUE_AI_QUEUE.md)、[名前なしReference AIの個別設計（#474〜#489）](PURE_REFERENCE_AI_DESIGN.md)、[AI構築キュー](AI_BUILD_QUEUE.md)、[競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V1.md)、[探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)
 
@@ -146,7 +146,7 @@ Core の合法手生成と終端判定だけを使う候補を `tools/pure_candi
 | 未着手（実装可能、今回は時間切れ） | `pure_proof_number_search`、`pure_random_branch_point`、`pure_cfr`、`pure_genetic_programming_evaluator`、`pure_td_lambda`、`pure_q_learning`、`pure_sarsa`                                                                                                                                      | 依存は無いが、この回では実装しなかった。次の作業で実装する                                                                         |
 | 既存（本作業の対象外）       | `pure_tree`、`pure_random_avoid`                                                                                                                                                                                                                                                            | `pure_tree` は既存の [Pure Tree v1](../ai/tree/PURE_TREE_V1.md) を使う。`pure_random_avoid` は #207 との同一性判定が必要 |
 
-Registry（`kind`、`layer`、`model_id`、`orchestrator_config_hash`）への登録と、リーグ（`ai_league`）の対局ハーネスは、この段階では未実装です。主担当が #493 の判断を出してから行います。
+Registry への登録は、実装済みの 11 件について `tools/pure_candidates/include/kadoka/pure_candidates/pure_candidates_registry.hpp` の `register_candidate_participants` で行います（#493）。`kind` は既存 Registry v1 の `classical`、`layer` は `raw` を使います。依頼の `kind=pure_candidate`、`layer=pure` は v1 の列挙に無いため採りません。追加すると保存形式と解析の変更になり、この作業の範囲を超えるためです（#493 の判断が必要）。`model_id` と `family` は `pure_<手法>`、`model_version` は `v1`、`orchestrator_config_hash` は mode=none の正規化 map の hash です（#493）。リーグ（`ai_league`）へは、登録した Registry を `create_schedule` に渡して総当たりの対局カードを作ります（#493）。対局ハーネスの実行（`run_headless_match`）と学習型は、この段階では行いません（#493）。
 
 ## 未完了（#493）
 
