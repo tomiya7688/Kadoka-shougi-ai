@@ -22,6 +22,7 @@ using kadoka::ai_technique::softmax;
 using kadoka::ai_technique::td0_target;
 using kadoka::ai_technique::td0_update;
 using kadoka::ai_technique::td_lambda_targets;
+using kadoka::ai_technique::td_lambda_trace_step;
 using kadoka::ai_technique::weighted_td0_update;
 
 void expect(bool condition, const char* message) {
@@ -84,6 +85,60 @@ void test_td_lambda_by_hand() {
         "values must be one longer than rewards");
 }
 
+// TD(lambda) の逐次更新の手計算。学習率 0.5、割引 1、lambda 0.5。
+// 1 手目は局面 0 で報酬 1（TD 誤差 1）、2 手目は局面 1 で報酬 1 を受けると、評価は {0.75, 0.5, 0}。
+void test_td_lambda_trace_by_hand() {
+    std::vector<double> values{0.0, 0.0, 0.0};
+    std::vector<double> traces{0.0, 0.0, 0.0};
+    const double first =
+        td_lambda_trace_step(std::span<double>(values), std::span<double>(traces), 0, 1.0, 0.0, 1.0, 0.5, 0.5);
+    expect(near(first, 1.0), "first trace step error by hand");
+    expect(near(values[0], 0.5) && near(values[1], 0.0), "first trace step values by hand");
+    expect(near(traces[0], 0.5) && near(traces[1], 0.0), "first trace step traces by hand");
+    const double second =
+        td_lambda_trace_step(std::span<double>(values), std::span<double>(traces), 1, 1.0, 0.0, 1.0, 0.5, 0.5);
+    expect(near(second, 1.0), "second trace step error by hand");
+    expect(near(values[0], 0.75) && near(values[1], 0.5) && near(values[2], 0.0), "second trace step values by hand");
+    expect(near(traces[0], 0.25) && near(traces[1], 0.5) && near(traces[2], 0.0), "second trace step traces by hand");
+}
+
+// 合成データ: lambda 0 の逐次更新は TD(0) と同じ。報酬 0.5 を繰り返すと評価は 0.5 へ収束する。
+void test_td_lambda_trace_converges_on_synthetic_reward() {
+    std::vector<double> values{0.0, 0.0};
+    std::vector<double> traces{0.0, 0.0};
+    for (int step = 0; step < 300; ++step) {
+        td_lambda_trace_step(std::span<double>(values), std::span<double>(traces), 0, 0.5, 0.0, 1.0, 0.0, 0.1);
+    }
+    expect(std::abs(values[0] - 0.5) < 1e-9, "td lambda trace converges to the synthetic reward");
+    expect(near(values[1], 0.0), "untouched state stays unchanged when lambda is 0");
+}
+
+// 拒否: 長さの違い、範囲外の添字、負の適格度、範囲外の lambda と学習率。
+void test_td_lambda_trace_rejections() {
+    std::vector<double> values{0.0, 0.0};
+    std::vector<double> traces{0.0};
+    expect_throw<std::invalid_argument>(
+        [&] { td_lambda_trace_step(std::span<double>(values), std::span<double>(traces), 0, 1.0, 0.0, 1.0, 0.5, 0.5); },
+        "trace size mismatch must be rejected");
+    traces.assign(2, 0.0);
+    expect_throw<std::invalid_argument>(
+        [&] { td_lambda_trace_step(std::span<double>(values), std::span<double>(traces), 2, 1.0, 0.0, 1.0, 0.5, 0.5); },
+        "state out of range must be rejected");
+    traces[0] = -0.1;
+    expect_throw<std::invalid_argument>(
+        [&] { td_lambda_trace_step(std::span<double>(values), std::span<double>(traces), 0, 1.0, 0.0, 1.0, 0.5, 0.5); },
+        "negative trace must be rejected");
+    traces[0] = 0.0;
+    expect_throw<std::invalid_argument>(
+        [&] { td_lambda_trace_step(std::span<double>(values), std::span<double>(traces), 0, 1.0, 0.0, 1.0, 1.5, 0.5); },
+        "lambda out of range must be rejected");
+    expect_throw<std::invalid_argument>(
+        [&] { td_lambda_trace_step(std::span<double>(values), std::span<double>(traces), 0, 1.0, 0.0, 1.0, 0.5, 0.0); },
+        "zero step size must be rejected");
+    expect(near(values[0], 0.0) && near(values[1], 0.0) && near(traces[0], 0.0),
+           "rejected trace step must not change the state");
+}
+
 // softmax は確率の和が 1 で、大きな論理値でも有限のまま。
 void test_softmax_properties() {
     const std::vector<double> logits{0.0, 0.0};
@@ -117,8 +172,8 @@ void test_policy_learns_synthetic_bandit() {
 void test_weighted_update() {
     expect(near(weighted_td0_update(0.2, 1.2, 0.5, 0.5), 0.45), "weighted td0 by hand");
     expect(near(weighted_td0_update(0.2, 1.2, 0.5, 0.0), 0.2), "zero weight leaves value unchanged");
-    expect_throw<std::invalid_argument>(
-        [] { weighted_td0_update(0.0, 1.0, 0.5, -0.1); }, "negative weight must be rejected");
+    expect_throw<std::invalid_argument>([] { weighted_td0_update(0.0, 1.0, 0.5, -0.1); },
+                                        "negative weight must be rejected");
 }
 
 // Q 学習の教師値。報酬 1、次局面の最大行動価値 0.7、割引 0.5 で 1.35。advantage 重みは手計算と上限。
@@ -134,8 +189,7 @@ void test_q_and_advantage_weight() {
 void test_self_play_targets() {
     const std::vector<double> z = self_play_outcome_targets(3, 1.0);
     expect(near(z[0], 1.0) && near(z[1], -1.0) && near(z[2], 1.0), "self-play alternates perspective");
-    expect_throw<std::invalid_argument>(
-        [] { self_play_outcome_targets(3, 1.5); }, "result above 1 must be rejected");
+    expect_throw<std::invalid_argument>([] { self_play_outcome_targets(3, 1.5); }, "result above 1 must be rejected");
 }
 
 // 蒸留の勾配。同じ論理値なら 0。生徒が強い方向は教師に向かう（g0 = e/(e+1) - 1/2、温度 1）。
@@ -156,7 +210,7 @@ void test_multi_task_and_ensemble() {
     const std::vector<double> losses{1.0, 2.0};
     const std::vector<double> weights{0.5, 0.25};
     expect(near(multi_task_loss(std::span<const double>(losses), std::span<const double>(weights)), 1.0),
-        "multi-task loss by hand");
+           "multi-task loss by hand");
     const std::vector<double> members{1.0, 2.0, 3.0};
     expect(near(ensemble_predict(std::span<const double>(members)), 2.0), "ensemble mean by hand");
     expect(near(ensemble_member_update(0.2, 1.2, 0.5, false), 0.2), "excluded member is unchanged");
@@ -170,17 +224,15 @@ void test_rejections() {
     expect_throw<std::invalid_argument>([] { td0_update(0.0, 1.0, 1.5); }, "step size above 1 must be rejected");
     expect_throw<std::invalid_argument>([] { td0_target(std::nan(""), 0.0, 0.5); }, "nan reward must be rejected");
     const std::vector<double> empty;
-    expect_throw<std::invalid_argument>(
-        [&] { n_step_return(std::span<const double>(empty), 0.0, 0.5); }, "empty rewards must be rejected");
-    expect_throw<std::invalid_argument>(
-        [&] { softmax(std::span<const double>(empty)); }, "empty logits must be rejected");
+    expect_throw<std::invalid_argument>([&] { n_step_return(std::span<const double>(empty), 0.0, 0.5); },
+                                        "empty rewards must be rejected");
+    expect_throw<std::invalid_argument>([&] { softmax(std::span<const double>(empty)); },
+                                        "empty logits must be rejected");
     const std::vector<double> logits{0.0, 0.0};
-    expect_throw<std::invalid_argument>(
-        [&] { reinforce_logit_update(std::span<const double>(logits), 2, 1.0, 0.1); },
-        "action out of range must be rejected");
-    expect_throw<std::invalid_argument>(
-        [&] { reinforce_logit_update(std::span<const double>(logits), 0, 1.0, 0.0); },
-        "zero learning rate must be rejected");
+    expect_throw<std::invalid_argument>([&] { reinforce_logit_update(std::span<const double>(logits), 2, 1.0, 0.1); },
+                                        "action out of range must be rejected");
+    expect_throw<std::invalid_argument>([&] { reinforce_logit_update(std::span<const double>(logits), 0, 1.0, 0.0); },
+                                        "zero learning rate must be rejected");
     expect_throw<std::invalid_argument>(
         [&] { reinforce_logit_update(std::span<const double>(logits), 0, std::nan(""), 0.1); },
         "nan advantage must be rejected");
@@ -194,6 +246,9 @@ int main() {
         test_td0_converges_on_synthetic_target();
         test_n_step_by_hand();
         test_td_lambda_by_hand();
+        test_td_lambda_trace_by_hand();
+        test_td_lambda_trace_converges_on_synthetic_reward();
+        test_td_lambda_trace_rejections();
         test_softmax_properties();
         test_policy_gradient_by_hand();
         test_policy_learns_synthetic_bandit();

@@ -190,8 +190,8 @@ inline std::vector<double> softmax(std::span<const double> logits) {
   "エラー": { "std::invalid_argument": "列が空、添字が範囲外、有利さ・学習率が不正" }
 }
 */
-inline std::vector<double> reinforce_logit_update(
-    std::span<const double> logits, std::size_t action, double advantage, double learning_rate) {
+inline std::vector<double> reinforce_logit_update(std::span<const double> logits, std::size_t action, double advantage,
+                                                  double learning_rate) {
     if (action >= logits.size()) {
         throw std::invalid_argument("action is out of range");
     }
@@ -271,8 +271,8 @@ inline double weighted_td0_update(double value, double target, double step_size,
   "エラー": { "std::invalid_argument": "報酬が空、values の長さが n + 1 でない、値・割引・lambda が範囲外" }
 }
 */
-inline std::vector<double> td_lambda_targets(
-    std::span<const double> rewards, std::span<const double> values, double discount, double lambda) {
+inline std::vector<double> td_lambda_targets(std::span<const double> rewards, std::span<const double> values,
+                                             double discount, double lambda) {
     if (rewards.empty()) {
         throw std::invalid_argument("rewards must not be empty");
     }
@@ -302,7 +302,68 @@ inline std::vector<double> td_lambda_targets(
 
 /*
 {
-  "責務": { "q_learning_target": "Q 学習の教師値（報酬と次局面の行動価値の最大値の割引和）を求める" },
+  "責務": { "td_lambda_trace_step": "表形式の TD(lambda)（累積の適格度トレース）で1手ぶんの逐次更新を行う" },
+  "処理": [
+    "delta = reward + discount * next_value - values[state] を、更新前の評価から求める",
+    "traces[state] に 1 を加える（今の局面を累積トレースに載せる）",
+    "全状態 s について values[s] += step_size * delta * traces[s] を行う",
+    "全状態 s について traces[s] *= discount * lambda で減衰させる",
+    "lambda = 0 なら TD(0) の更新（今の局面だけが変わる）になる"
+  ],
+  "引数": {
+    "values": "状態ごとの評価値（更新される。有限）",
+    "traces": "状態ごとの適格度（更新される。有限で 0 以上。values と同じ長さ）",
+    "state": "今の局面の添字（values の範囲内）",
+    "reward": "この手で得た報酬（有限）",
+    "next_value": "次局面の評価値（有限。終局なら 0 を渡す）",
+    "discount": "割引率。[0, 1]。既定値は持たない（呼び出し側が指定する）",
+    "lambda": "TD(lambda) の lambda。[0, 1]",
+    "step_size": "学習率。(0, 1]。既定値は持たない（呼び出し側が指定する）"
+  },
+  "戻り値": { "td_error": "今回の TD 誤差 delta（更新前の評価から求めた値）" },
+  "副作用": "values と traces を in-place で更新する。検査で例外となった場合は変更しない",
+  "エラー": { "std::invalid_argument": "長さが違う、添字が範囲外、値・割引・lambda・学習率が範囲外、traces に負の値がある" }
+}
+*/
+inline double td_lambda_trace_step(std::span<double> values, std::span<double> traces, std::size_t state, double reward,
+                                   double next_value, double discount, double lambda, double step_size) {
+    if (values.size() != traces.size()) {
+        throw std::invalid_argument("traces must have the same size as values");
+    }
+    if (state >= values.size()) {
+        throw std::invalid_argument("state is out of range");
+    }
+    for (const double value : values) {
+        require_finite(value, "value");
+    }
+    for (const double trace : traces) {
+        require_finite(trace, "trace");
+        if (trace < 0.0) {
+            throw std::invalid_argument("trace must not be negative");
+        }
+    }
+    require_finite(reward, "reward");
+    require_finite(next_value, "next_value");
+    require_discount(discount);
+    require_finite(lambda, "lambda");
+    if (lambda < 0.0 || lambda > 1.0) {
+        throw std::invalid_argument("lambda must be in [0, 1]");
+    }
+    require_step_size(step_size);
+
+    // 更新前の評価から TD 誤差を求める。以降の更新で values[state] は変わる。
+    const double delta = reward + discount * next_value - values[state];
+    traces[state] += 1.0;
+    for (std::size_t s = 0; s < values.size(); ++s) {
+        values[s] += step_size * delta * traces[s];
+        traces[s] *= discount * lambda;
+    }
+    return delta;
+}
+
+/*
+{
+  "責務": { "q_learning_target":"Q 学習の教師値（報酬と次局面の行動価値の最大値の割引和）を求める" },
   "処理": ["target = reward + discount * max(next_q_values) を返す"],
   "引数": {
     "reward": "報酬（有限）",
@@ -397,8 +458,8 @@ inline std::vector<double> self_play_outcome_targets(std::size_t plies, double f
   "エラー": { "std::invalid_argument": "列が空・長さ違い、値が有限でない、温度が正の有限値でない" }
 }
 */
-inline std::vector<double> distillation_gradient(
-    std::span<const double> student_logits, std::span<const double> teacher_logits, double temperature) {
+inline std::vector<double> distillation_gradient(std::span<const double> student_logits,
+                                                 std::span<const double> teacher_logits, double temperature) {
     if (student_logits.size() != teacher_logits.size()) {
         throw std::invalid_argument("student and teacher logits must have the same length");
     }

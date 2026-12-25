@@ -183,11 +183,13 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 | `distillation_gradient`                     | g[i] = (softmax(s / T)[i] − softmax(t / T)[i]) / T                                    | 温度は正、長さは同じ                           |
 | `multi_task_loss`                           | Σ weights[k] × losses[k]                                                              | 重みは 0 以上                             |
 | `ensemble_predict`、`ensemble_member_update` | 平均、採用（included）されたメンバーだけ TD(0) 式で更新                                                   | 予測は空でない                              |
+| `td_lambda_trace_step` | 表形式の累積の適格度トレースで1手ぶんの逐次更新。δ = r + γV(次) − V(今)、トレースに 1 を加えてから全状態を δ × トレースで更新し、トレースを γλ で減衰 | λ と γ は [0, 1]、学習率は (0, 1\]、長さと添字、トレースは 0 以上 |
 
 - 試験: `kadoka_ai_technique_learning_updates_test`。手計算との一致、合成データ（一定の教師値への収束、2 腕バンディットで報酬の腕の確率が 0.9 超）、拒否の各経路。
 - 試験で使う学習率 0.1・0.5、有利さ 2.0、重み 0.5 などは手計算用の値です（#211 仮）。実験の規模の値は実験計画で定めます。
 - 重み付き学習: `source_strength × confidence` を各更新へ掛けます。系統ごとの掛け方は「決定した仕様（#211）」に書きます。
-- 未実装: TD(lambda) の適格度トレースによる逐次更新、Self-play のリーグ登録、Distillation の教師モデルの読込、Multi-task のカリキュラムの進行。
+- TD(lambda) の逐次更新（`td_lambda_trace_step`）は合成データと手計算で試験します（手計算は学習率 0.5、割引 1、λ 0.5 の 2 手）。
+- 未実装: Self-play のリーグ登録、Distillation の教師モデルの読込、Multi-task のカリキュラムの進行。
 
 ## 未実装（依存先）
 
