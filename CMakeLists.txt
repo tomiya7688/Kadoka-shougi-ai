@@ -1155,6 +1155,9 @@ endif()
 if(BUILD_TESTING)
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
+  # 学習時の分岐の揺らぎ（#510）を対局 runner へ接続した検査
+  add_test(NAME usi_match_branch_fluctuation_test COMMAND ${Python3_EXECUTABLE}
+                                                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/branch_fluctuation_test.py)
 endif()
 
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }
