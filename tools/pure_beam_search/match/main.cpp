@@ -17,6 +17,11 @@
 #include <string>
 #include <vector>
 
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/resource.h>
+#define KADOKA_HAS_RUSAGE 1
+#endif
+
 using namespace kadoka::shogi;
 using namespace kadoka::shogi::runtime;
 
@@ -192,6 +197,28 @@ double percentile95(std::vector<double> times) {
 } // namespace
 
 // {
+//   責務: [peak_rss_kb: このプロセスの最大常駐メモリ（KB）を返す（メモリ計測 #474）],
+//   戻り値: [最大常駐メモリ（KB）。取得できない環境では -1],
+//   副作用: [なし],
+//   エラー: [取得に失敗した場合は -1 を返す]
+// }
+long peak_rss_kb() {
+#ifdef KADOKA_HAS_RUSAGE
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0) {
+        return -1;
+    }
+#if defined(__APPLE__)
+    return static_cast<long>(usage.ru_maxrss / 1024); // macOS は バイト単位
+#else
+    return static_cast<long>(usage.ru_maxrss); // Linux は KB 単位
+#endif
+#else
+    return -1;
+#endif
+}
+
+// {
 //   責務: [main: 固定seedの対局を行い、勝敗・非合法出力・着手時間・悪手率を表示する],
 //   引数: [games: 対局数（引数1、既定4）] [seed: 基準seed（引数2、既定1）] [node_limit: 両者の探索ノード数（引数3、既定20000）] [max_plies: 手数の上限（引数4、既定200）] [time_ms: 1手の時間上限（引数5、既定0）],
 //   戻り値: [正常終了時0、非合法出力があれば1、不正な引数は2],
@@ -280,6 +307,13 @@ int main(int argc, char** argv) {
               << " beam_blunder_rate=" << rate(beam_blunders, beam_moves)
               << " baseline_blunder_rate=" << rate(base_blunders, base_moves)
               << " beam_nodes_per_move=" << rate(beam_nodes, beam_moves)
-              << " baseline_nodes_per_move=" << rate(base_nodes, base_moves) << "\n";
+              << " baseline_nodes_per_move=" << rate(base_nodes, base_moves);
+    const long rss_kb = peak_rss_kb();
+    if (rss_kb >= 0) {
+        std::cout << " peak_rss_kb=" << rss_kb;
+    } else {
+        std::cout << " peak_rss_kb=unavailable";
+    }
+    std::cout << "\n";
     return illegal_outputs == 0 ? 0 : 1;
 }

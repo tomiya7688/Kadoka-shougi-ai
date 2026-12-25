@@ -67,6 +67,7 @@ Issue #474〜#489 の16件は、標準手法（Beam Search、EXP3 など）を�
 - 同一時間予算の対照対局（#474 追記）: `kadoka_pure_beam_match 10 1 5000 160 200`（seed 1、10局、1手の時間上限 200 ms、両者とも同じ時間上限。ノード上限は時間上限が有効な時は使わない）。結果は Beam 0 勝、基準 5 勝、引き分け 5。Beam の勝率（引き分けを0.5勝）は 0.25。非合法出力 0。着手時間の95パーセンタイルは Beam 200.3 ms、基準 239.7 ms（基準は時間上限を超えることがある）。悪手率は Beam 0.419、基準 0.143。1手のノード数は Beam 10359、基準 4080。同じ時間でも Beam は基準に劣る。10局では統計的な差は判定できない。
 - リーグ登録（#474 追記）: `tools/pure_beam_search/include/kadoka/beam/beam_league.hpp` と `tools/pure_beam_search/src/beam_league.cpp` に、`tools/pure_thompson` の `thompson_league` と同じ形の `run_pure_beam_league`（Registry 登録、`create_schedule` の総当たり、`run_headless_match` で対局、ログ作成）を置いた。CMake の登録は `kadoka_shogi_pure_beam_league`。個体は `make_pure_beam_participant`（既定）と `make_pure_beam_participant(options)`（探索設定ごと）で作り、重複させない。リーグ対局の試験（`tests/pure_beam_league_test.cpp`）は、既定設定の2個体の総当たり、設定の違う2個体の総当たり（ID と hash が別）、3個体の総当たり（6局・各組2局・不正手0）を確かめる。
 - 連続王手の千日手（#474 追記）: `test_continuous_check_perpetual` で、黒が飛車の王手を4手1周で続けて4回目の出現になる局面を作り、Core の判定（王手側の負け）どおり黒がその王手を選ばず、根の値が正のままであることを確かめる。
+- メモリ計測（#474 追記）: `kadoka_pure_beam_match` の summary に `peak_rss_kb` を出す。プロセスの最大常駐メモリ（POSIX の getrusage、Linux は KB、macOS は換算）で、取得できない環境では `unavailable` と書く。同じ行に p95 着手時間（`beam_p95_ms`・`baseline_p95_ms`）と悪手率・ノード数も出す。プロセス全体の値なので、Beam と基準の個別のメモリは分けて記録しない（仮の値は入れない）。
 - 限界と未実施（#474）: 白黒の両方が王手を続ける場合は未試験。根手ごとの評価回数は結果の `roots` に残すが、対局ログには出していない。
 
 ## pure_flat_monte_carlo（#475）
