@@ -256,4 +256,42 @@ struct LatencyReport {
 */
 [[nodiscard]] LatencyReport measure_forward_latency(const DoorsNetwork& network, std::size_t iterations);
 
+/*
+{
+  "責務": { "ScalingRow": "規模 1 段分のサイズ指標（時間は含まない）を保持する" },
+  "フィールド": {
+    "preset": "規模の名前",
+    "width": "隠れ層の幅",
+    "depth": "隠れ層の数",
+    "parameters": "パラメータ数",
+    "parameter_bytes": "重みの保持に要するバイト数（単精度）",
+    "flops_per_forward": "方策と価値を計算する 1 回の順伝播の演算量",
+    "flops_per_value": "価値だけを計算する 1 回の順伝播の演算量"
+  },
+  "補足": ["時間（遅延）は実行環境に依存するため含めない。GPU の VRAM は未計測（#320）"]
+}
+*/
+struct ScalingRow {
+    DoorsPreset preset{DoorsPreset::Tiny};
+    std::size_t width{0};
+    std::size_t depth{0};
+    std::size_t parameters{0};
+    std::size_t parameter_bytes{0};
+    std::size_t flops_per_forward{0};
+    std::size_t flops_per_value{0};
+};
+
+/*
+{
+  "責務": { "scaling_table": "全規模の寸法と演算量を Tiny から Experimental の順に並べる（時間は測らない、#320）" },
+  "処理": [
+    "各規模の設定から DoorsNetwork を決定的に作る",
+    "パラメータ数・バイト数・演算量を読み、規模の順に行を作る"
+  ],
+  "戻り値": { "rows": "規模 5 段分の行。順序は DoorsPreset の宣言順" },
+  "補足": ["同じ設定なら同じ値を返すため、規模間の比較の基準として使う。遅延は measure_forward_latency で別に測る"]
+}
+*/
+[[nodiscard]] std::vector<ScalingRow> scaling_table();
+
 } // namespace kadoka::shogi::doors

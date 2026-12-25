@@ -365,6 +365,43 @@ void test_participant_registration() {
     DOORS_CHECK(threw);
 }
 
+/*
+{
+  "責務": { "test_scaling_table": "規模の表が 5 段で、寸法・バイト数・演算量が単調に増え、各段が個別の網と一致することを確かめる" },
+  "処理": [
+    "行数は 5、順序は Tiny から Experimental",
+    "各行のパラメータ数・バイト数・演算量が preset_config の網と一致する",
+    "規模が進むとパラメータ数と順伝播の演算量が増える"
+  ]
+}
+*/
+void test_scaling_table() {
+    const std::vector<kd::ScalingRow> rows = kd::scaling_table();
+    DOORS_CHECK(rows.size() == 5);
+    if (rows.size() != 5) {
+        return;
+    }
+    const kd::DoorsPreset expected[] = {
+        kd::DoorsPreset::Tiny,  kd::DoorsPreset::Small,        kd::DoorsPreset::Standard,
+        kd::DoorsPreset::Large, kd::DoorsPreset::Experimental,
+    };
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const kd::DoorsNetworkConfig config = kd::preset_config(expected[i]);
+        const kd::DoorsNetwork network(config);
+        DOORS_CHECK(rows[i].preset == expected[i]);
+        DOORS_CHECK(rows[i].width == config.hidden_width);
+        DOORS_CHECK(rows[i].depth == config.trunk_depth);
+        DOORS_CHECK(rows[i].parameters == network.parameter_count());
+        DOORS_CHECK(rows[i].parameter_bytes == rows[i].parameters * sizeof(float));
+        DOORS_CHECK(rows[i].flops_per_forward == network.flops_per_forward());
+        DOORS_CHECK(rows[i].flops_per_value == network.flops_per_value());
+        if (i > 0) {
+            DOORS_CHECK(rows[i].parameters > rows[i - 1].parameters);
+            DOORS_CHECK(rows[i].flops_per_forward > rows[i - 1].flops_per_forward);
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -374,6 +411,7 @@ int main() {
     test_policy_index_is_injective();
     test_network_dimensions_and_determinism();
     test_latency_report();
+    test_scaling_table();
     test_direct_policy_engine();
     test_policy_value_search_budget();
     test_participant_registration();

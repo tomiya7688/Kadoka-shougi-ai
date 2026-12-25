@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -370,6 +371,41 @@ LatencyReport measure_forward_latency(const DoorsNetwork& network, std::size_t i
     report.parameter_bytes = report.parameters * sizeof(float);
     report.flops = network.flops_per_forward();
     return report;
+}
+
+/*
+{
+  "責務": { "scaling_table": "全規模の寸法と演算量を Tiny から Experimental の順に並べる（時間は測らない、#320）" },
+  "処理": [
+    "各規模の設定から DoorsNetwork を決定的に作る",
+    "パラメータ数・バイト数・演算量を読み、規模の順に行を作る"
+  ],
+  "戻り値": { "rows": "規模 5 段分の行。順序は DoorsPreset の宣言順" },
+  "補足": ["同じ設定なら同じ値を返すため、規模間の比較の基準として使う。遅延は measure_forward_latency で別に測る"]
+}
+*/
+std::vector<ScalingRow> scaling_table() {
+    const DoorsPreset presets[] = {
+        DoorsPreset::Tiny, DoorsPreset::Small, DoorsPreset::Standard, DoorsPreset::Large, DoorsPreset::Experimental,
+    };
+
+    std::vector<ScalingRow> rows;
+    rows.reserve(std::size(presets));
+    for (const DoorsPreset preset : presets) {
+        const DoorsNetworkConfig config = preset_config(preset);
+        const DoorsNetwork network(config);
+
+        ScalingRow row;
+        row.preset = preset;
+        row.width = config.hidden_width;
+        row.depth = config.trunk_depth;
+        row.parameters = network.parameter_count();
+        row.parameter_bytes = row.parameters * sizeof(float);
+        row.flops_per_forward = network.flops_per_forward();
+        row.flops_per_value = network.flops_per_value();
+        rows.push_back(row);
+    }
+    return rows;
 }
 
 } // namespace kadoka::shogi::doors

@@ -2,7 +2,7 @@
 
 - 目的: 手作りの評価を入れず、低水準の局面表現から巨大なネットワークの算術だけで方策と価値を得る公式AI（Issue #320）の v1 設計と、実装の範囲を示します。
 - 状態: 一部実装（baseline）。学習・League 対局・スケーリング計測は未実装です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -86,6 +86,8 @@ Doors v1 は、盤・持ち駒・手番だけの one-hot 入力から、方策�
 
 `measure_forward_latency` は開始局面の入力で順伝播の平均と最短の時間（ミリ秒）、パラメータ数、重みのバイト数（単精度 4 バイト）、演算量（積和 2 回と数える）を返します。CPU のため VRAM の代わりにバイト数を記録します。GPU の VRAM と GPU 時間は未計測です（#320）。
 
+`scaling_table` は 5 規模のパラメータ数・バイト数・演算量を Tiny から Experimental の順に返します。時間は測りません。同じ設定なら同じ値になるため、規模間の比較の基準に使います。
+
 ## League 登録
 
 `make_doors_participant` は次の個体を作ります。
@@ -125,7 +127,7 @@ Doors v1 は、盤・持ち駒・手番だけの one-hot 入力から、方策�
 | multiple architecture benchmark | 未実装（ResNet・Transformer 等の比較。v1 は全結合のみ） |
 | fixed-budget search mode | 実装済み（1 手先の子評価） |
 | self-play / dataset training | 未実装 |
-| scaling benchmark | 未実装（計測の関数はあるが、規模を並べた表の作成は未実施） |
+| scaling benchmark | 一部（`scaling_table` で規模ごとのパラメータ・バイト数・演算量を出す。時間の計測と規模間の強さの比較は未実施） |
 | compute/latency/VRAM計測 | 一部（CPU の時間・パラメータ・バイト・演算量。VRAM は未計測） |
 | GTX1080 Standard | 未実装（規模の定義は暫定。GPU の計測と GPU 実装は未了） |
 | AI Pool / League登録 | 一部（参加個体の登録まで。対局は未実装） |
@@ -134,6 +136,20 @@ Doors v1 は、盤・持ち駒・手番だけの one-hot 入力から、方策�
 | pure_end_to_end_policy_value_v1 | 未実装（Reference の名前は割り当て未定） |
 | pure_giant_neural_evaluator_v1 | 未実装（同上） |
 | 賢者メリースライムExpert I/F | 未実装 |
+
+## 仕様不足（#320）
+
+次の項目は、この実装だけでは完了できません。推測の値は置かず、依存先を書いて残します。
+
+- 学習の仕組み（教師データ、自己対局、損失、CPU と GPU の選択）。依存: #320 の学習パイプライン（別作業）。
+- self-play / dataset training と historical checkpoints。依存: 学習の仕組みの決定。
+- multiple architecture benchmark（ResNet・Transformer 等）。依存: #320 の別構成の実装。
+- GPU 実装、GPU の VRAM と GPU 時間の計測、GTX1080 Standard の実測。依存: #320 の GPU 実装（別作業）。
+- League の対局実行（`run_*_league`）と AI Pool 登録の完了。依存: 対局実行の基盤（#320 の別作業）。
+- 履歴つき入力と千日手判定。依存: #217 の履歴付き局面の API。
+- Reference 名（`pure_end_to_end_policy_value_v1`、`pure_giant_neural_evaluator_v1`）。依存: #317 の Reference 登録。
+- 賢者メリースライムExpert I/F。依存: #16 の Neural Policy/Value Expert の I/F。
+- 不気味な種との同条件比較と mechanistic probe。依存: 学習済みの重みと対局実行の基盤。
 
 ## 未解決事項
 
