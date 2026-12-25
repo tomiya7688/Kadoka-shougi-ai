@@ -182,7 +182,7 @@ AI が独自のルール実装を持つ場合でも、コアは権威を保ち�
 
 既存の C++ `Engine::search(Position, SearchLimits)` インターフェースは、ネイティブエンジン向けの内部的な利便レイヤーであり、外部/公開のゲームプロトコルとして扱ってはなりません。アダプターは、ゲーム向けのプレイヤー契約とエンジン固有の内部探索 API の間を変換してよいです。
 
-`doc/specifications/ENGINE_RUNTIME.ja.md` を参照してください。
+[エンジン実行時の契約（日本語正本）](../specifications/ENGINE_RUNTIME.ja.md) を参照してください。
 
 ## Obake 規則
 
