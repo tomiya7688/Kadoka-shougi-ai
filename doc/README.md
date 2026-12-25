@@ -46,6 +46,7 @@
 | [対局結果契約](specifications/GAME_OUTCOME.md)                                     | 結果（result）と理由（reason）を分けた `GameOutcome` の値  |
 | [対局時計と時間切れ負け](specifications/MATCH_CLOCK.md)                                 | 公式の対局時計と時間切れの扱い                             |
 | [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.ja.md)               | GUIなしで2つのエンジンを対戦させる仕様                       |
+| [指し直しの対局列](specifications/REPLAY_SERIES_ORCHESTRATOR.md)                     | 千日手・持将棋の指し直しで先後を入れ替え、勝者を Player A/B で返す層 |
 | [USI 対局ランナー](specifications/USI_MATCH_RUNNER.md)                             | 外部 USI エンジン同士の勝率と信頼区間を測る仕様                  |
 | [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                     | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件       |
 | [ユーザー登録 AI とユーザーのリーグ](specifications/USER_REGISTERED_LEAGUE_V1.md)           | ユーザーが AI を登録し、リーグを作って対局と Rating を見る流れ       |
