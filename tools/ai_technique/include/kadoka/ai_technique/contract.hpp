@@ -433,4 +433,31 @@ Metrics checked_evaluate(T& trainer, std::span<const Experience<Move>> batch) {
     return trainer.evaluate(batch);
 }
 
+/*
+{
+  "責務": { "GameAdapterLike": "ゲーム固有の盤面を Strategy / Trainer から隠す Game Adapter の形を、コンパイル時に検査する（設計書 4.3）" },
+  "要求": [
+    "legal_moves(State) が Move の列（std::vector<Move> へ変換可能）を返す",
+    "apply(State, Move) が State を返す（引数の局面は変更しない。実装の規則）",
+    "outcome(State) が呼べる（戻り値の型は Adapter が決める。未終局は empty）",
+    "side_to_move(State) が呼べる（戻り値の型は Adapter が決める）",
+    "state_key(State) が文字列へ変換可能",
+    "features(State) が std::vector<double> へ変換可能"
+  ],
+  "補足": [
+    "outcome と side_to_move の型は、ゲームごとの Outcome と Side の定義（#208 の後続、各ゲームの Adapter）に委ねる",
+    "学習用の特徴量の版（schema）の検査は Trainer 側（#211）で行う"
+  ]
+}
+*/
+template <class A, class State, class Move>
+concept GameAdapterLike = requires(const A& adapter, const State& state, const Move& move) {
+    { adapter.legal_moves(state) } -> std::convertible_to<std::vector<Move>>;
+    { adapter.apply(state, move) } -> std::same_as<State>;
+    adapter.outcome(state);
+    adapter.side_to_move(state);
+    { adapter.state_key(state) } -> std::convertible_to<std::string>;
+    { adapter.features(state) } -> std::convertible_to<std::vector<double>>;
+};
+
 } // namespace kadoka::ai_technique

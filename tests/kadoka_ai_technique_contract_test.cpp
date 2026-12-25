@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -18,6 +19,7 @@ using kadoka::ai_technique::Decision;
 using kadoka::ai_technique::DecisionRequest;
 using kadoka::ai_technique::Experience;
 using kadoka::ai_technique::ExperienceSource;
+using kadoka::ai_technique::GameAdapterLike;
 using kadoka::ai_technique::is_valid_technique_id;
 using kadoka::ai_technique::Metrics;
 using kadoka::ai_technique::Split;
@@ -461,6 +463,74 @@ void test_trainer_contract() {
         "checked_evaluate must reject train experiences");
 }
 
+// {
+//   責務: [NimAdapter: Nim の局面を扱う試験用 Game Adapter（GameAdapterLike の検査用）]
+// }
+struct NimAdapter {
+    // {
+    //   責務: [legal_moves: 残りの石から合法手の列を返す]
+    //   戻り値: [1〜min(3, stones) の取る数]
+    // }
+    std::vector<int> legal_moves(const NimState& stones) const { return legal_nim(stones); }
+
+    // {
+    //   責務: [apply: 取る数を適用した後継局面を返す（引数は変更しない）]
+    // }
+    NimState apply(const NimState& stones, const int& take) const { return stones - take; }
+
+    // {
+    //   責務: [outcome: 石が0なら手番側の負け（0.0）を返す。未終局は empty]
+    // }
+    std::optional<double> outcome(const NimState& stones) const {
+        if (stones == 0) {
+            return 0.0;
+        }
+        return std::nullopt;
+    }
+
+    // {
+    //   責務: [side_to_move: Nim は1人の手番のみを持つため、常に 0 を返す]
+    // }
+    int side_to_move(const NimState&) const { return 0; }
+
+    // {
+    //   責務: [state_key: 石の数を文字列のキーにする]
+    // }
+    std::string state_key(const NimState& stones) const { return std::to_string(stones); }
+
+    // {
+    //   責務: [features: 石の数を1要素の特徴量にする]
+    // }
+    std::vector<double> features(const NimState& stones) const { return {static_cast<double>(stones)}; }
+};
+
+// {
+//   責務: [BrokenAdapter: apply を持たない不完全な Adapter（GameAdapterLike が拒否することの検査用）]
+// }
+struct BrokenAdapter {
+    std::vector<int> legal_moves(const NimState& stones) const { return legal_nim(stones); }
+    std::optional<double> outcome(const NimState&) const { return std::nullopt; }
+    int side_to_move(const NimState&) const { return 0; }
+    std::string state_key(const NimState& stones) const { return std::to_string(stones); }
+    std::vector<double> features(const NimState& stones) const { return {static_cast<double>(stones)}; }
+};
+
+static_assert(GameAdapterLike<NimAdapter, NimState, int>);
+static_assert(!GameAdapterLike<BrokenAdapter, NimState, int>);
+
+// {
+//   責務: [test_game_adapter_contract: Nim の Adapter で合法手、後継局面、終局、特徴量を確かめる]
+// }
+void test_game_adapter_contract() {
+    const NimAdapter adapter;
+    expect(adapter.legal_moves(2) == std::vector<int>({1, 2}), "legal moves must be 1 and 2 with two stones");
+    expect(adapter.apply(5, 3) == 2, "apply must return the successor state");
+    expect(!adapter.outcome(3).has_value(), "unfinished state must have no outcome");
+    expect(adapter.outcome(0).has_value(), "finished state must have an outcome");
+    expect(adapter.state_key(7) == "7", "state key must be the stone count");
+    expect(adapter.features(4) == std::vector<double>({4.0}), "features must be the stone count");
+}
+
 } // namespace
 
 int main() {
@@ -473,6 +543,7 @@ int main() {
         test_training_config();
         test_splits();
         test_trainer_contract();
+        test_game_adapter_contract();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

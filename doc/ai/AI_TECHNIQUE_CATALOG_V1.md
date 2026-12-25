@@ -310,6 +310,7 @@ StrategyEngine<State, Move>（新規。#208）
 | `TrainingConfig` / `validate_training_config` | 由来ごとの比率が [0, 1]、合計 1 | 実装・試験済み |
 | `validate_splits` | 同じ対局が train と heldout に両方入ると拒否 | 実装・試験済み |
 | `TrainerLike` / `checked_train` / `checked_evaluate` | 4.4 の契約。train に heldout、heldout に train が混ざると拒否 | 実装・試験済み |
+| `GameAdapterLike` | 4.3 の Game Adapter の形（`legal_moves`、`apply`、`outcome`、`side_to_move`、`state_key`、`features`）をコンパイル時に検査する。`outcome` と `side_to_move` の戻り値の型は各ゲームの Adapter に委ねる | 実装・試験済み（toy の Nim で検査） |
 
 既存設計からの変更は次のとおりです（理由つき）。
 
@@ -323,7 +324,7 @@ StrategyEngine<State, Move>（新規。#208）
 | 項目 | 依存先 | 理由 |
 | ---- | ---- | ---- |
 | `StrategyEngine`（`Engine` への接続、`SearchResult` への変換） | 既存 `Engine`、`Position` を使う Game Adapter（#208 の後続） | Shougi 固有の型に依存するため、ヘッダのみの範囲に入らない |
-| Game Adapter（`legal_moves`、`apply`、`outcome`、`features` など） | ゲームごとの盤面実装 | ゲーム固有のため、各ゲームの実装で作る |
+| Game Adapter の各ゲームの実装（`legal_moves`、`apply`、`outcome`、`features` など） | ゲームごとの盤面実装 | 形（`GameAdapterLike`）は 4.8 で定めた。ゲーム固有のため、各ゲームの実装で作る |
 | Manifest v1 の項目と検証 | #209 | Manifest の JSON Schema は #209 で定める |
 | Learning の `checkpoint_id` と既存 `Trainer` との統合 | #211（既存 `tools/reference_trainer` との判断） | 学習基盤に依存する |
 | 学習による分類の判定、閾値の実測 | 学習基盤と対局評価 | 学習と対局の結果が必要。本 Issue では実測しない |
