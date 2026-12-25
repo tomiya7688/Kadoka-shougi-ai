@@ -2,7 +2,7 @@
 
 - 目的: 配布成果物そのものの SHA-256 と、生成元（GitHub Actions の workflow）の検証手順を定めます。
 - 状態: 一部実装です。Linux の tar.gz の checksum と attestation は実装済みです。Windows（Authenticode）と macOS（Developer ID、notarization）は証明書待ちで未実施です（#152）。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 承認: 未承認（主担当の判断待ち）
 - 関連文書: [1.0.0 リリース到達条件](1.0.0.md)、[リリース前E2E検査](RELEASE_E2E.md)、[ユーザー指示の記録](../development/USER_DIRECTIVES.md)（D-01 から D-18 の方針を含みます）
 
@@ -58,7 +58,20 @@ gh attestation verify SHA256SUMS --repo tomiya7688/Kadoka-shougi-ai
 - 署名者の名義: attestation の署名者は CI の workflow です。Tomiya 名義の証明書は無いため、Tomiya は作者表記としてのみ使います。
 - 承認: 未承認（主担当の判断待ち）。
 
+## 仕様不足（#152）
+
+次の項目は仕様が決まっていないため、推測では実装していません。主担当が決めるまで未実装のままにします。
+
+- Windows の証明書: 公開配布に使う Code Signing Certificate の種類（OV / EV / クラウド署名）、発行元、鍵の保管場所（HSM やクラウド署名サービス）が未決です。RFC 3161 の時刻印サーバも未決です。
+- macOS の証明書: Developer ID の証明書、notarization に使う資格情報の保管方法が未決です。配布形態（.app / .pkg / .dmg）も未決です。
+- 署名者の名義: attestation の署名者は CI の workflow です。Tomiya 名義の証明書で署名するかは未決です。
+- 公開の gate: tag push（`v*`）で自動公開するか、手動で公開するかが未決です。現在の workflow は公開しません。
+- Android / Package / Container: この repo は APK / AAB、Python package、npm、container image を生成していません。生成する時の方式（Play App Signing、trusted publishing、digest 固定など）は、その作業で決めます。
+- 既存の公開成果物: GitHub Release の一覧（REST API、2026-12-25 確認）は 0 件でした。公開済みの成果物が無いため、再署名・再公開の対象はありません。ただし、この確認は主担当が後で再確認します。
+- 承認: 未承認です（主担当の判断待ち）。
+
 ## 関連
 
 - ワークフロー: `.github/workflows/release-artifacts.yml`
+- 回帰検査: `tests/release_artifacts_workflow_test.py`（`python3 -m unittest tests/release_artifacts_workflow_test.py`）
 - 既存の検査: [リリース前E2E検査](RELEASE_E2E.md)（配布一式の中身を検査します。checksum は行いません）
