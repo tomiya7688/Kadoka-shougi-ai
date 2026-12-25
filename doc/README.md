@@ -86,10 +86,12 @@
 | ------------------------------------------------------------------------- | ---------------------------------------------------- |
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                             | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)                 | データセットプールの偏りを測る指標                                    |
+| [アンサンブル多様性指標 v1](specifications/ENSEMBLE_DIVERSITY_METRICS.md)        | アンサンブルの多数決の強さ、誤り相関、一意正解の寄与を測る指標（一部実装） |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                         | リーグに参加する個体の登録                                        |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                   | リーグの対局の組み方と実行順                                       |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                     | Rating と不確実性の更新方式                                    |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                                          |
+| [Diversity-Regularized Ensemble v1（純粋部分）](ai/ENSEMBLE_DIVERSITY_REGULARIZER_V1.md) | アンサンブルの予測不一致率と多様性を入れた損失 |
 | [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)               | Kadoka Best の構成の記録形式                                 |
 | [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                                     | 再評価の queue、予算付き実行、再開 cursor                          |
 | [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)              | 再評価する局面の優先順位付け                                       |
