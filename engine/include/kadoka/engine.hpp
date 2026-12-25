@@ -170,6 +170,20 @@ class Engine {
     [[nodiscard]] virtual MutualImpasseResponse respond_to_mutual_impasse_offer(const Position&) {
         return MutualImpasseResponse::Decline;
     }
+
+    // {
+    //   責務: [observe_move_feedback: Runtime が受理または拒否した自分の手を探索器へ知らせる]
+    //   引数: [
+    //     position: 手を提案された局面（指す前の局面）,
+    //     move: 提案された手,
+    //     accepted: Core が受理したなら true、拒否（IllegalMove）なら false
+    //   ]
+    //   戻り値: [なし]
+    //   副作用: 既定では何もしない。拒否情報を使う探索器だけが override して状態を更新する
+    //   エラー: なし
+    //   補足: 既存の派生クラスは変更なしで動く。Runtime の再試行を探索器が知るための口
+    // }
+    virtual void observe_move_feedback(const Position&, const Move&, bool) {}
 };
 
 } // namespace kadoka::shogi

@@ -1,8 +1,8 @@
 #include "kadoka/runtime/headless_match.hpp"
 
 #include "kadoka/impasse.hpp"
-#include "kadoka/runtime/impasse_outcome.hpp"
 #include "kadoka/repetition.hpp"
+#include "kadoka/runtime/impasse_outcome.hpp"
 #include "kadoka/terminal.hpp"
 
 #include <cstddef>
@@ -33,10 +33,8 @@ std::optional<Color> repetition_loser(RepetitionStatus status) {
     return std::nullopt;
 }
 
-bool apply_automatic_impasse_if_ready(
-    const std::vector<Position>& history,
-    const MatchLimits& limits,
-    MatchResult& result) {
+bool apply_automatic_impasse_if_ready(const std::vector<Position>& history, const MatchLimits& limits,
+                                      MatchResult& result) {
     if (limits.automatic_impasse_rule == AutomaticImpasseRule::Disabled) {
         return false;
     }
@@ -52,11 +50,8 @@ bool apply_automatic_impasse_if_ready(
 
 } // namespace
 
-MatchResult run_headless_match(
-    Engine& black_engine,
-    Engine& white_engine,
-    const Position& initial_position,
-    const MatchLimits& limits) {
+MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const Position& initial_position,
+                               const MatchLimits& limits) {
     MatchResult result;
     result.final_position = initial_position;
 
@@ -79,22 +74,13 @@ MatchResult run_headless_match(
 
         bool move_applied = false;
         for (std::uint32_t attempt = 0; attempt < limits.max_engine_attempts_per_turn; ++attempt) {
-            const SearchLimits search_limits =
-                clock.effective_search_limits(side, configured_search_limits);
-            const TurnResult turn = run_engine_turn(
-                engine,
-                result.final_position,
-                search_limits
-            );
+            const SearchLimits search_limits = clock.effective_search_limits(side, configured_search_limits);
+            const TurnResult turn = run_engine_turn(engine, result.final_position, search_limits);
 
-            const ClockChargeResult clock_charge =
-                clock.charge(side, turn.decision_time);
+            const ClockChargeResult clock_charge = clock.charge(side, turn.decision_time);
             result.clock = clock.snapshot();
             if (clock_charge.time_forfeit) {
-                result.outcome = make_win_outcome(
-                    opposite(side),
-                    GameEndReason::TimeForfeit
-                );
+                result.outcome = make_win_outcome(opposite(side), GameEndReason::TimeForfeit);
                 result.stopped_side.reset();
                 return result;
             }
@@ -130,19 +116,11 @@ MatchResult run_headless_match(
                     continue;
                 }
 
-                Engine& opponent = engine_for(
-                    opposite(side),
-                    black_engine,
-                    white_engine
-                );
-                const MutualImpasseResponse response =
-                    opponent.respond_to_mutual_impasse_offer(result.final_position);
+                Engine& opponent = engine_for(opposite(side), black_engine, white_engine);
+                const MutualImpasseResponse response = opponent.respond_to_mutual_impasse_offer(result.final_position);
                 if (response == MutualImpasseResponse::Accept) {
                     const MutualImpasseResult impasse =
-                        adjudicate_mutual_impasse_points(
-                            result.final_position,
-                            limits.mutual_impasse_policy
-                        );
+                        adjudicate_mutual_impasse_points(result.final_position, limits.mutual_impasse_policy);
                     result.outcome = mutual_impasse_outcome(impasse);
                     result.stopped_side.reset();
                     return result;
@@ -152,9 +130,11 @@ MatchResult run_headless_match(
 
             if (turn.status == TurnStatus::IllegalMove) {
                 ++illegal_counter_for(side, result);
+                engine.observe_move_feedback(result.final_position, turn.search_result->best_move, false);
                 continue;
             }
 
+            engine.observe_move_feedback(result.final_position, turn.search_result->best_move, true);
             result.accepted_moves.push_back(turn.search_result->best_move);
             result.final_position = *turn.next_position;
             history.push_back(result.final_position);
