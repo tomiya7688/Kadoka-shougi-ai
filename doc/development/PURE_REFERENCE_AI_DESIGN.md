@@ -410,7 +410,7 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 - 入力: `SearchRequest` の局面、履歴、`node_limit`、`time_limit`、`depth_limit`。評価器は固定の `MaterialEvaluator` です（#482 の実装の要約）。
 - 出力: `SearchResult` の `best_move`、根の backup 値（`score_cp`）、展開回数（`nodes`）、`depth`（#482）。
 - 既定値と理由: 深さ上限 4、展開回数 2000 は暫定 preset で、比較の結果を見て直します（#482 の実装の要約）。Issue #482 には根拠の記載がありません。仕様不足です。`incremental_repetition` の既定 true の根拠も書かれていません（#482）。
-- 依存先: Core（`kadoka::shogi::Engine`、`generate_legal_moves`、`after_move`、千日手判定）、`MaterialEvaluator`（`tools/alpha_beta`）、`make_registry_participant`（`tools/kadoka_best`）。
+- 依存先: Core（`kadoka::shogi::Engine`、`generate_legal_moves`、`after_move`、千日手判定）、`MaterialEvaluator`（`tools/alpha_beta`）、`kadoka::pure_best_first::make_registry_participant`（`tools/pure_best_first_search`、#473 で所在を確認）。
 - 仕様不足: 既定値の根拠、`incremental_repetition` の既定 true の根拠（#482）。
 
 
@@ -627,7 +627,7 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 - 入力: 固定の特徴 schema `pure_cma_es.features.v1`（`material_diff`、`king_safety_diff`）、重みの次元 d、乱数 seed、探索予算（深さ、ノード、時間、最大手数）、開始局面（seed から作る数手）（#486 の実装状況）。
 - 出力: 学習後の `SearchResult`。学習記録は `kadoka.pure_cma_es.record.v1`、対局ログは `kadoka.pure_cma_es.game_log.v1` に保存します（#486）。
 - 既定値と理由: σ0=0.1、λ=4+floor(3 ln d)（Issue #486 v1）。初期重みの 1 は「仮の値」です（#486）。昇格の margin 0 は同点を昇格させない決めで、根拠は書かれていません。
-- 依存先: 固定相手の `alpha_beta.material`、`ParticipantRegistry`（`tools/kadoka_best`）、`create_schedule` と `run_league`（`tools/ai_league`）、Core。掲載先は `doc/development/FIRST_LEAGUE_ROSTER.md` です（#486）。
+- 依存先: 固定相手の `alpha_beta.material`、`ParticipantRegistry`（`tools/kadoka_best`）、`kadoka::league::create_schedule`（`tools/ai_league`）と `kadoka::pure_cma_es` の `run_league`（`tools/pure_cma_es`、#473 で所在を確認）、Core。掲載先は `doc/development/FIRST_LEAGUE_ROSTER.md` です（#486）。
 - 仕様不足: 初期重みの値、悪手判定の閾値 300cp と深さ 2 の根拠、特徴 2 種の選定根拠（原典の再現ではなく提案です）（#486）。
 
 
