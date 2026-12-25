@@ -80,10 +80,10 @@ Issue の意図に「Retrieval-aware training」「positive retrieval（役立�
 ### 融合と Base への安全な戻り（Fusion と Fallback）
 
 1. Base の αβ 探索（深さ3、ノード上限 200000、MaterialEvaluator）で最善手を求めます。合法手が無ければ終わります。
-1. 縮退段階を決めます。索引が使えなければ Off（理由: IndexUnavailable）。ノード予算が 1000000 以上なら Full、100000 以上なら ReducedTopK（件数を半分）、10000 以上なら HotOnly（新しい 64 件）、それ未満なら Off（理由: Deadline）。
-1. 検索と検証で票を得ます。検索で例外が出たら Base に戻します（IndexUnavailable）。票が無ければ Base（NoVotes）。
-1. 票のある手と Base の手だけを、1手読みの評価（手番側の視点）へ寄与を加えて比べます。評価 = 1手読みの評価 + bonus_cp × 寄与（bonus_cp 既定 150 cp）。基準手より guard_cp（既定 200 cp）以上悪い手は採りません。記憶が触れていない手は動かしません。
-1. 最も良い手を採ります。Base と同じなら BaseKept、異なれば MemoryAdopted です。
+2. 縮退段階を決めます。索引が使えなければ Off（理由: IndexUnavailable）。ノード予算が 1000000 以上なら Full、100000 以上なら ReducedTopK（件数を半分）、10000 以上なら HotOnly（新しい 64 件）、それ未満なら Off（理由: Deadline）。
+3. 検索と検証で票を得ます。検索で例外が出たら Base に戻します（IndexUnavailable）。票が無ければ Base（NoVotes）。
+4. 票のある手と Base の手だけを、1手読みの評価（手番側の視点）へ寄与を加えて比べます。評価 = 1手読みの評価 + bonus_cp × 寄与（bonus_cp 既定 150 cp）。基準手より guard_cp（既定 200 cp）以上悪い手は採りません。記憶が触れていない手は動かしません。
+5. 最も良い手を採ります。Base と同じなら BaseKept、異なれば MemoryAdopted です。
 
 ### 数値の扱い
 
