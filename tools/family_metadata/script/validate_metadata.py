@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import re
 from pathlib import Path
@@ -29,19 +30,41 @@ OPTIONAL_OBJECT_FIELDS = (
 )
 # 共通の任意の配列項目。
 OPTIONAL_ARRAY_FIELDS = ("dataset_provenance", "benchmark_results")
-ABSOLUTE_PATH_PATTERN = re.compile(r"^(/|[A-Za-z]:[\\/]|file://)")
-CREATED_AT_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# 文字列の中の http・https の URL。URL の中の "/" は絶対パスとして扱わない。
+URL_PATTERN = re.compile(r"https?://[^\s\"'<>]*", re.IGNORECASE)
+# 値の先頭または区切り文字の直後にある、絶対パス・~/・UNC・Windows の絶対パス・file:// を探す。
+ABSOLUTE_PATH_PATTERN = re.compile(
+    r"(?<![^\s\"'(=,;])(?:/\S|~/|[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|file://)"
+)
+CREATED_AT_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 
 
 # {
-#   "責務": "値の中に、端末固有の絶対パスや file:// の文字列があるかを再帰的に調べる",
+#   "責務": "日付の文字列が YYYY-MM-DD の形式で、かつ暦として存在する日付かを確かめる",
+#   "引数": {"text": "検査する日付の文字列"},
+#   "戻り値": "形式が正しく暦として存在すれば True、そうでなければ False"
+# }
+def _is_valid_created_at(text: str) -> bool:
+    if not CREATED_AT_PATTERN.match(text):
+        return False
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+# {
+#   "責務": "値の中に、端末固有の絶対パス・~/・UNC・file:// の文字列があるかを再帰的に調べる",
 #   "引数": {"value": "検査する JSON 値", "location": "エラー表示用の項目名"},
-#   "戻り値": "見つかった項目名の list（無ければ空）"
+#   "戻り値": "見つかった項目名の list（無ければ空）",
+#   "補足": ["http・https の URL は先に取り除いてから調べる"]
 # }
 def _find_absolute_paths(value: object, location: str) -> list[str]:
     found: list[str] = []
     if isinstance(value, str):
-        if ABSOLUTE_PATH_PATTERN.match(value):
+        text = URL_PATTERN.sub(" ", value)
+        if ABSOLUTE_PATH_PATTERN.search(text):
             found.append(location)
     elif isinstance(value, dict):
         for key, child in value.items():
@@ -132,7 +155,7 @@ def validate(path: Path, expected_game: str | None) -> list[str]:
             errors.append(f"{path}: META112 {field} must be a non-empty string")
 
     created_at = data.get("created_at")
-    if isinstance(created_at, str) and not CREATED_AT_PATTERN.match(created_at):
+    if isinstance(created_at, str) and not _is_valid_created_at(created_at):
         errors.append(f"{path}: META110 created_at must be YYYY-MM-DD")
 
     if isinstance(data.get("dataset_provenance"), list):

@@ -157,7 +157,29 @@ class FamilyMetadataTest(unittest.TestCase):
         self.assertEqual(self._codes(data), [])
 
     # {
-    #   "責務": {"test_optional_types": "任意項目の型が違う場合に拒否されることを確かめる"},
+    #   "責務": {"test_absolute_path_inside_text_is_rejected": "文中に埋め込まれた絶対パスが拒否されることを確かめる"},
+    #   "処理": ["'see /home/u/x' のような文と ~/ の値を入れて検査する"],
+    #   "戻り値": "いずれも META109 になること"
+    # }
+    def test_absolute_path_inside_text_is_rejected(self) -> None:
+        for value in ("see /home/u/x", "weights in ~/models/a.bin"):
+            with self.subTest(value=value):
+                data = self._base()
+                data["source"] = {"note": value}
+                self.assertEqual(self._codes(data), ["109"])
+
+    # {
+    #   "責務": {"test_unc_path_is_rejected": "UNC 形式の共有パスが拒否されることを確かめる"},
+    #   "処理": ["\\\\server\\share\\model.bin を入れて検査する"],
+    #   "戻り値": "META109 になること"
+    # }
+    def test_unc_path_is_rejected(self) -> None:
+        data = self._base()
+        data["source"] = {"local_path": "\\\\server\\share\\model.bin"}
+        self.assertEqual(self._codes(data), ["109"])
+
+    # {
+    #   "責務": {"test_optional_types":"任意項目の型が違う場合に拒否されることを確かめる"},
     #   "処理": ["format_version の型、search_config の型、benchmark_results の型を崩して検査する"],
     #   "戻り値": "META112、META107、META108 がそれぞれ出ること"
     # }
