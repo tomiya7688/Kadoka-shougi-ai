@@ -155,6 +155,19 @@ Issue #211 の本文には次の値・規則の指定がありません。この
 | 学習率・学習の規模の値 | 未定義。学習は実行していない（#211） | 実験計画 |
 | 学習と検証の分割 | 呼び出し側の責務（#211） | Dataset Splitter の接続 |
 
+### Raw / Integrated の更新契約（#211 の実装範囲と残り）
+
+- 実装範囲（依存しない部分）: `tools/ai_technique/include/kadoka/ai_technique/layer_update_contract.hpp` に、2 層の入出力の型と `raw_update`、`integrated_update` を置きます。式は `learning_updates.hpp` の `weighted_td0_update`、`ensemble_predict`、`ensemble_member_update` だけを使い、新しい式は作りません。
+  - Raw: 単一の評価値を、`teacher_target` と重み（`source_strength` × `confidence` を想定）で教師値へ近づけます。重み 1 なら `td0_update` と一致します。
+  - Integrated: 構成要素（component）の組の評価値を、採用された要素だけ更新します。予測は更新前の平均です。採用されない要素は値を変えません。
+- 仮の定義（#211。Issue 本文に指定がないため推測しない）: Raw は単一の学習器、Integrated は構成要素の組とします。層名は manifest の `raw`、`integrated` と同じ綴りです。
+- 試験: `kadoka_ai_technique_layer_update_contract_test`（手計算、Raw と `td0_update` の一致、採用されない要素の不変、合成データの収束、層名、拒否の各経路）。
+- 残り（依存先または未決定）:
+  - 構成要素ごとの重み（現在は全要素で共通の重み）の規則は未決定です。
+  - 方策（論理値）の Raw / Integrated の更新は未実装です（`reinforce_logit_update` と合わせる規則が未定）。
+  - Integrated の構成要素の管理・保存、manifest への層ごとの接続の既定値は未実装です（依存: #428 と既存の manifest 節）。
+  - 学習本体（実データ）と Game Adapter（#208）への接続は、依存のため含みません。
+
 ## 実装の配置
 
 | ファイル | 役割 |
@@ -166,6 +179,8 @@ Issue #211 の本文には次の値・規則の指定がありません。この
 | `tests/trainer_manifest_test.cpp` | manifest の層、config、hash、学習率の再読込、不正入力の拒否 |
 | `tools/ai_technique/include/kadoka/ai_technique/learning_updates.hpp` | 系統別の純粋な更新式（TD、n-step、TD(lambda)、方策、Q、advantage 重み、自己対局、蒸留、多課題、アンサンブル） |
 | `tests/kadoka_ai_technique_learning_updates_test.cpp` | 上記の手計算、合成データ、拒否 |
+| `tools/ai_technique/include/kadoka/ai_technique/layer_update_contract.hpp` | Raw / Integrated の更新契約（型と入出力）。式は `learning_updates.hpp` を使う |
+| `tests/kadoka_ai_technique_layer_update_contract_test.cpp` | 上記の手計算、式の一致、合成データ、拒否 |
 
 ## 関連
 

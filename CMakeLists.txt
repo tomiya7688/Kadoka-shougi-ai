@@ -739,6 +739,11 @@ if(BUILD_TESTING)
   target_include_directories(kadoka_ai_technique_learning_updates_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
   add_test(NAME kadoka_ai_technique_learning_updates_test COMMAND kadoka_ai_technique_learning_updates_test)
 
+  # { 責務: [kadoka_ai_technique_layer_update_contract_test: Raw / Integrated の更新契約の手計算・式の一致・拒否をCTestで検証する], 依存: [ヘッダのみ（tools/ai_technique/include）] }
+  add_executable(kadoka_ai_technique_layer_update_contract_test tests/kadoka_ai_technique_layer_update_contract_test.cpp)
+  target_include_directories(kadoka_ai_technique_layer_update_contract_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+  add_test(NAME kadoka_ai_technique_layer_update_contract_test COMMAND kadoka_ai_technique_layer_update_contract_test)
+
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
   target_link_libraries(kadoka_match_scheduler_test PRIVATE kadoka_shogi_league_scheduler)
