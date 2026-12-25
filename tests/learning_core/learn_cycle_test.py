@@ -67,7 +67,7 @@ class LearnCycleTest(unittest.TestCase):
 
     # {
     #   "責務": {"test_should_trigger_every_n": "N 局ごとの契機が局数で決まり、リアルタイムは偽になることを確かめる"},
-    #   "処理": ["N 未満で偽、N ちょうどで真を調べる", "リアルタイムは偽を調べる", "N が 0 以下なら ValueError を期待する"],
+    #   "処理": ["N 未満で偽、N ちょうどで真を調べる", "リアルタイムは偽を調べる", "N が 0 以下なら ValueError を期待する", "N が未指定なら ValueError を期待する"],
     #   "引数": {},
     #   "戻り値": []
     # }
@@ -91,6 +91,8 @@ class LearnCycleTest(unittest.TestCase):
             learn_cycle.should_trigger(
                 learn_cycle.TRIGGER_EVERY_N, "game_end", 1, every_n=0
             )
+        with self.assertRaises(ValueError):
+            learn_cycle.should_trigger(learn_cycle.TRIGGER_EVERY_N, "game_end", 1)
 
     # {
     #   "責務": {"test_decide_adoption": "目的指標が上がり安全指標が許容内のときだけ採用することを確かめる"},

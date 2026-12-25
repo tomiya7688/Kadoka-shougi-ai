@@ -15,9 +15,6 @@ TRIGGER_EVERY_N = "every_n"
 TRIGGER_REALTIME = "realtime"
 TRIGGERS = (TRIGGER_GAME_END, TRIGGER_EVERY_N, TRIGGER_REALTIME)
 
-# N 局ごとの既定の局数。仮の値、Issue #428 で実測して決める
-DEFAULT_EVERY_N_GAMES = 50
-
 
 # {
 #   "責務": {"next_step": "完了済みの段階から、次に進むべき段階を返す"},
@@ -40,28 +37,31 @@ def next_step(done: Iterable[str]) -> Optional[str]:
 #   "責務": {"should_trigger": "学習を開始する契機かどうかを判定する"},
 #   "処理": [
 #     "trigger が終局ごとなら、終局イベントのときだけ真",
-#     "trigger が N 局ごとなら、前回からの局数が every_n 以上のとき真",
+#     "trigger が N 局ごとなら、前回からの局数が every_n 以上のとき真（every_n は必須。既定値は置かない）",
 #     "trigger がリアルタイムなら、本関数では偽（後続の単位で扱う）"
 #   ],
 #   "引数": {
 #     "trigger": "契機の名前（TRIGGERS のいずれか）",
 #     "event": "今回のイベント（終局なら TRIGGER_GAME_END）",
 #     "games_since_last": "前回の学習からの局数",
-#     "every_n": "N 局ごとの局数（1 以上）"
+#     "every_n": "N 局ごとの局数（1 以上）。trigger が N 局ごとのときだけ使い、それ以外では無視する。既定値は無い（設計書の仕様不足 #428 を参照）"
 #   },
 #   "戻り値": {"due": "学習を開始すべきなら真"},
-#   "エラー": {"ValueError": "trigger が未知、または every_n が 1 未満のとき"}
+#   "エラー": {"ValueError": "trigger が未知、N 局ごとで every_n が無いか 1 未満のとき"}
 # }
 def should_trigger(
     trigger: str,
     event: str,
     games_since_last: int,
-    every_n: int = DEFAULT_EVERY_N_GAMES,
+    every_n: Optional[int] = None,
 ) -> bool:
     if trigger not in TRIGGERS:
         raise ValueError(f"未知の契機です: {trigger!r}")
-    if every_n < 1:
-        raise ValueError(f"N 局ごとの局数は 1 以上である必要があります: {every_n!r}")
+    if trigger == TRIGGER_EVERY_N:
+        if every_n is None:
+            raise ValueError("N 局ごとの契機には every_n の指定が必要です")
+        if every_n < 1:
+            raise ValueError(f"N 局ごとの局数は 1 以上である必要があります: {every_n!r}")
     if trigger == TRIGGER_GAME_END:
         return event == TRIGGER_GAME_END
     if trigger == TRIGGER_EVERY_N:
