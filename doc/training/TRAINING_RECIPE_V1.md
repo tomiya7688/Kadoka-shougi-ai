@@ -2,7 +2,7 @@
 
 - 目的: 1つの公式モデル世代の作成に使った入力と設定を記録する、v1 マニフェストの形式を定めます。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
 
@@ -92,3 +92,11 @@ v1 の書き込み側は、コンパクトな UTF-8 の JSON を出力します�
 再現用の `config_hash` は `compute_config_hash` で計算できます。この関数は `effective_config` を先に正規化してから SHA-256 を求めるため、空白やキーの順序だけが違う同じ設定は同じ値になります。検証は表記だけを確認し、保存された値と設定の一致は確認しません。既定値と退けた案は [公式学習レシピの再現用hashの既定値](../ai/TRAINING_RECIPE_REPRODUCTION_HASH_V1.md) に記録します。
 
 マニフェストには、source weights とデータセットごとの倍率を設定どおりに保存します。学習のコードがそれらをどう適用するかを決めます。直列化の処理では、正規化などによる変更は行いません。
+
+## 完了条件の対応状況と依存（#14）
+
+- 完了済み（ソース）: recipe schema、validation、serialization、config_hash の計算、単体試験（`training_recipe_test`）、本ページ。対応するソースは `tools/training_recipe/` と `tests/training_recipe_test.cpp` です（#14）。
+- autotune_config_id と evaluation_result_id の存在照合は未実装です。依存先は自動調整の設定レジストリと評価結果の保存（[自動調整の戦略](AUTO_TUNING_STRATEGY_V1.md)、[昇格判定](../specifications/CHAMPION_GATE.md)）で、そのレジストリ API が無いため、現時点では空でない文字列の検査に留めます（#14）。
+- champion_generation の世代間の単調増加の照合は未実装です。依存先は公式モデルの世代を保存する記録です。その記録が無いため、このページでは値の範囲だけを検証します（#14）。
+- 学習の実行で生成された config_hash と、この関数で計算した値の照合は未実装です。依存先は学習の実行処理です。学習の実行には runner（tools/heavy_job/run_heavy_slot.sh）が main に必要ですが、この時点では main に入っていません（runner 未着）。そのため学習は実行していません（#14）。
+- 既定値の根拠と退けた案は [公式学習レシピの再現用hashの既定値](../ai/TRAINING_RECIPE_REPRODUCTION_HASH_V1.md) に記録します（#14）。
