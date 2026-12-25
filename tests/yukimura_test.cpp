@@ -246,6 +246,41 @@ void test_manifest() {
     require(manifest.network_version == kadoka::yukimura::kNetworkVersion, "manifest version must match");
 }
 
+// {
+//   責務: [test_simd_matches_scalar: 出力層の AVX2 推論（対応時）がスカラーの基準と完全に一致することを確かめる],
+//   処理: [1: seed を変えた重みと乱数の隠れ層で 200 回比べる] [2: 両手番で output_raw_simd と output_raw_scalar を比べる] [3: evaluate が割った値と一致することを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致なら runtime_error]
+// }
+void test_simd_matches_scalar() {
+    std::mt19937 rng(12345u);
+    std::uniform_int_distribution<std::int32_t> value_dist(-1000, 1000);
+    // 学習の既定の上限（±2^20）より大きい重みも含め、整数の積が 64 ビットに収まることを確かめる。
+    std::uniform_int_distribution<std::int32_t> weight_dist(-(1 << 30), 1 << 30);
+    for (int trial = 0; trial < 200; ++trial) {
+        Network network = kadoka::yukimura::make_random_network(static_cast<std::uint32_t>(trial + 1));
+        for (auto& weight : network.output_weights)
+            weight = weight_dist(rng);
+        network.output_bias = weight_dist(rng);
+        Accumulator accumulator;
+        for (auto& row : accumulator.values)
+            for (auto& value : row)
+                value = value_dist(rng);
+        for (const auto color : {kadoka::shogi::Color::Black, kadoka::shogi::Color::White}) {
+            const std::int64_t expected = kadoka::yukimura::output_raw_scalar(network, accumulator, color);
+            require(kadoka::yukimura::output_raw_simd(network, accumulator, color) == expected,
+                    "SIMD output must equal the scalar output");
+            require(kadoka::yukimura::evaluate(network, accumulator, color) ==
+                        static_cast<int>(expected / kadoka::yukimura::kOutputDivisor),
+                    "evaluate must divide the scalar output");
+        }
+    }
+    // 対応の有無は環境で変わるため、値は問わない（対応が無ければスカラーへ戻る）。
+    static_cast<void>(kadoka::yukimura::simd_available());
+}
+
 } // namespace
 
 int main() {
@@ -259,6 +294,7 @@ int main() {
         test_training_reduces_loss();
         test_training_rejects_invalid_options();
         test_manifest();
+        test_simd_matches_scalar();
     } catch (const std::exception& error) {
         std::cerr << "yukimura_test failed: " << error.what() << '\n';
         return 1;

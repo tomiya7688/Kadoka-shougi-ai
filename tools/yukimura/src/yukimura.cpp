@@ -3,6 +3,7 @@
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <istream>
 #include <ostream>
@@ -11,6 +12,10 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#if defined(__x86_64__) && defined(__GNUC__)
+#include <immintrin.h>
+#endif
 
 namespace kadoka::yukimura {
 
@@ -247,6 +252,48 @@ std::int64_t output_raw(const Network& network, const Accumulator& accumulator, 
     return raw;
 }
 
+#if defined(__x86_64__) && defined(__GNUC__)
+#define KADOKA_YUKIMURA_AVX2 1
+
+// {
+//   責務: [output_raw_avx2: AVX2 で出力層の内積を求める。output_raw と同じ値を返す],
+//   処理: [1: 8 要素ずつ両視点を 0〜kActivationMax に丸める] [2: 32 ビット同士の積を 64 ビットで2系列に分けて足す] [3: 4 レーンを合計しバイアスを足す],
+//   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
+//   戻り値: [raw: kOutputDivisor で割る前の値],
+//   副作用: [なし],
+//   エラー: [なし]。AVX2 非対応の CPU で呼んではならない（呼び出し側が判定する）
+// }
+__attribute__((target("avx2"))) std::int64_t output_raw_avx2(const Network& network, const Accumulator& accumulator,
+                                                             Color side_to_move) {
+    const int own = color_index(side_to_move);
+    const int other = 1 - own;
+    const __m256i zero = _mm256_setzero_si256();
+    const __m256i max_value = _mm256_set1_epi32(kActivationMax);
+    __m256i sum = _mm256_setzero_si256();
+    for (int h = 0; h < kHidden; h += 8) {
+        const __m256i a = _mm256_min_epi32(
+            _mm256_max_epi32(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(&accumulator.values[own][h])), zero),
+            max_value);
+        const __m256i b = _mm256_min_epi32(
+            _mm256_max_epi32(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(&accumulator.values[other][h])), zero),
+            max_value);
+        const __m256i wa = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(&network.output_weights[h]));
+        const __m256i wb = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(&network.output_weights[kHidden + h]));
+        // _mm256_mul_epi32 は各64ビットレーンの下位32ビットの符号付き積を64ビットで返す。奇数要素は右へ32ビットずらして同じ計算をする。
+        sum = _mm256_add_epi64(sum, _mm256_mul_epi32(a, wa));
+        sum = _mm256_add_epi64(sum, _mm256_mul_epi32(_mm256_srli_epi64(a, 32), _mm256_srli_epi64(wa, 32)));
+        sum = _mm256_add_epi64(sum, _mm256_mul_epi32(b, wb));
+        sum = _mm256_add_epi64(sum, _mm256_mul_epi32(_mm256_srli_epi64(b, 32), _mm256_srli_epi64(wb, 32)));
+    }
+    alignas(32) std::array<std::int64_t, 4> lanes{};
+    _mm256_store_si256(reinterpret_cast<__m256i*>(lanes.data()), sum);
+    std::int64_t raw = network.output_bias;
+    for (std::int64_t lane : lanes)
+        raw += lane;
+    return raw;
+}
+#endif
+
 // {
 //   責務: [write_u32: 4バイトの little-endian で書く],
 //   引数: [out: 書き込み先] [value: 値],
@@ -365,8 +412,28 @@ void apply_move(const Network& network, const Position& before, const Move& move
     }
 }
 
+std::int64_t output_raw_scalar(const Network& network, const Accumulator& accumulator, Color side_to_move) {
+    return output_raw(network, accumulator, side_to_move);
+}
+
+bool simd_available() {
+#if defined(KADOKA_YUKIMURA_AVX2)
+    return __builtin_cpu_supports("avx2");
+#else
+    return false;
+#endif
+}
+
+std::int64_t output_raw_simd(const Network& network, const Accumulator& accumulator, Color side_to_move) {
+#if defined(KADOKA_YUKIMURA_AVX2)
+    if (simd_available())
+        return output_raw_avx2(network, accumulator, side_to_move);
+#endif
+    return output_raw(network, accumulator, side_to_move);
+}
+
 int evaluate(const Network& network, const Accumulator& accumulator, Color side_to_move) {
-    return static_cast<int>(output_raw(network, accumulator, side_to_move) / kOutputDivisor);
+    return static_cast<int>(output_raw_simd(network, accumulator, side_to_move) / kOutputDivisor);
 }
 
 int evaluate_position(const Network& network, const Position& position) {
