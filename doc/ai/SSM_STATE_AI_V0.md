@@ -1,7 +1,7 @@
 # 翡翠山の秘水 v0 設計（State Space Model 型 AI）
 
 - 目的: 選択的状態空間モデル（SSM）で着手列と局面差分を逐次圧縮し、固定サイズの再帰状態から Policy / WDL を推定する第2回リーグ候補の設計を定めます。
-- 状態: 設計のみ（未実装）。コード・学習 recipe・測定は未着手です。実装は依存先の完了後に行います。
+- 状態: 一部実装。固定サイズの再帰状態（更新・clone・復元・因果性）の核を `tools/ssm_state` に実装しました。Policy / WDL の頭、学習 recipe、局面差分の特徴化、比較と測定は未実装で、依存先の完了後に行います。
 - 最終確認日: 2026-12-25
 - 関連文書: [ISSUES_550-550（#550 の完了条件）](../ai_catalog/ISSUES_550-550.md)、[ヒトモドキ（Transformer 履歴型、#315）](../ai_catalog/ISSUES_356-302.md)、[Issue カタログ（README）](../README.md)
 
@@ -45,6 +45,18 @@
 - 実装容易性のために最終設計を縮小しません。
 - 外部棋譜を絶対正解として扱いません。
 
+## 実装済みの範囲（#550）
+
+- 場所: `tools/ssm_state/include/kadoka/ssm/selective_state_model.hpp`、`tools/ssm_state/src/selective_state_model.cpp`。試験は `tests/ssm_state_model_test.cpp`（CMake の `ssm_state_model_test`）です。
+- 更新式: 入力 x_t から、減衰 a = sigmoid(W_a x_t + b_a)、入力ゲート g = sigmoid(W_g x_t + b_g)、候補値 c = tanh(W_c x_t) を作り、h_t = a ⊙ h_(t-1) + g ⊙ c で更新します。
+- 固定サイズ: 状態は state_dim 個の double だけを持ちます（`state_bytes()` は入力数によらず一定）。
+- 分岐と復元: 値のコピーを分岐（clone）として使います。`snapshot()` / `restore()` で分岐点へ戻せます。
+- 因果性: 時点 t の状態は入力 1..t だけで決まります（未来の入力を読みません）。
+- 決定性: パラメータは固定 seed から splitmix64 で作ります。同じ seed と入力なら同じ状態になります。
+- 値の扱い: state_dim = 16、input_dim = 8、seed = 550 は本文に根拠がないため、仮の値（#550）です。測定の前に決めません。
+- 未実装（依存: #550 の学習 recipe）: Policy / WDL の頭と学習済みの重み。
+- 未実装（依存: 局面差分の特徴化の設計。Core の履歴は既存）: 着手列と局面差分を入力特徴へ変換する部分。
+
 ## 受入条件
 
 1. 固有アルゴリズムの fixture（状態更新・clone・復元の決定的な試験）。
@@ -53,20 +65,20 @@
 4. 未見相手との対局。
 5. 棋力・速度・メモリ・停止遵守（時間・node・取消）の測定。
 
-受入条件はいずれも未実装です。
+1 の固有アルゴリズムの fixture は、核の試験（`ssm_state_model_test`）で一部実装済みです。2〜5 は未実装です。
 
 ## 完了条件の状態
 
 | 項目 | 状態 | 依存 |
 | --- | --- | --- |
-| 選択的状態空間モデルの再帰状態（固定サイズ） | 未実装 | なし（設計のみ） |
-| 着手列・局面差分の逐次入力 | 未実装 | Core の履歴（既存） |
-| 分岐時の状態 clone と復元 | 未実装 | 再帰状態の実装 |
-| Policy / WDL の出力 | 未実装 | 再帰状態の実装 |
+| 選択的状態空間モデルの再帰状態（固定サイズ） | 実装済み（`tools/ssm_state`、仮の値（#550）） | なし |
+| 着手列・局面差分の逐次入力 | 未実装（核は任意の入力特徴を受ける） | 局面差分の特徴化の設計 |
+| 分岐時の状態 clone と復元 | 実装済み（`test_branch_clone`、`test_snapshot_restore`） | なし |
+| Policy / WDL の出力 | 未実装 | 学習 recipe（未実装、依存: #550） |
 | 履歴なし・GRU・Transformer の同予算比較 | 未実装 | 未実装（依存: #315） |
 | 経路型との比較 | 未実装 | 未実装（依存: #17） |
-| 因果入力の検証（未来を読まないこと） | 未実装 | 再帰状態の実装 |
-| 履歴欠損・長期依存・同一局面異履歴の検証 | 未実装 | 再帰状態の実装 |
+| 因果入力の検証（未来を読まないこと） | 実装済み（`test_causality`） | なし |
+| 履歴欠損・長期依存・同一局面異履歴の検証 | 一部実装（`test_missing_history_reset`、`test_long_dependency`、`test_history_order`。局面の特徴化は未接続） | 局面差分の特徴化の設計 |
 | 自己対局と探索改善教師による学習 | 未実装 | 学習 recipe（未実装） |
 | League / Registry への登録 | 未実装 | 未実装（依存: #550 の AI 本体） |
 | 設定 hash・provenance | 未実装 | 学習 recipe（未実装） |

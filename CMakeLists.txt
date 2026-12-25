@@ -405,6 +405,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
 endif()
 
+# { 責務: [kadoka_ssm_state: 選択的状態空間モデルの固定サイズ再帰状態（更新・clone・復元）を提供する。Policy/WDLの頭と学習は未実装（依存: #550）], 依存: [] }
+add_library(kadoka_ssm_state tools/ssm_state/src/selective_state_model.cpp)
+target_include_directories(kadoka_ssm_state PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ssm_state/include)
+target_compile_features(kadoka_ssm_state PUBLIC cxx_std_20)
+
+if(BUILD_TESTING)
+  # { 責務: [ssm_state_model_test: 固定サイズ、決定性、因果性、分岐clone、復元、履歴欠損、入力検査を検証する], 依存: [kadoka_ssm_state] }
+  add_executable(ssm_state_model_test tests/ssm_state_model_test.cpp)
+  target_link_libraries(ssm_state_model_test PRIVATE kadoka_ssm_state)
+  add_test(NAME ssm_state_model_test COMMAND ssm_state_model_test)
+endif()
+
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
 add_library(kadoka_dataset_splitter tools/dataset_split/src/dataset_splitter.cpp)
 
