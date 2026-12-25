@@ -1,15 +1,19 @@
 #include "kadoka/present_reasoner/present_reasoner.hpp"
 
 #include <atomic>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
 namespace {
 
 using kadoka::present_reasoner::hanging_balance_cp;
+using kadoka::present_reasoner::is_pass_converged;
 using kadoka::present_reasoner::make_present_only_input;
+using kadoka::present_reasoner::passes_within_budget;
 using kadoka::present_reasoner::PresentDecision;
 using kadoka::present_reasoner::PresentOnlyInput;
 using kadoka::present_reasoner::PresentReasonerConfig;
@@ -345,6 +349,97 @@ void test_hanging_balance_startpos_is_zero() {
     require(hanging_balance_cp(Position::startpos()) == 0, "the start position should have no hanging piece");
 }
 
+/*
+{
+  "責務": { "test_pass_converged_rule": "収束の規則が、評価値と最善行動の両方の一致だけで真になることを確かめる" },
+  "処理": [
+    "両方が一致する場合に真になることを確かめる",
+    "評価値だけ、または最善行動だけが違う場合に偽になることを確かめる",
+    "最善行動が無い段（nullopt）同士は一致とし、片方だけの場合は偽になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "なし": "テスト内の値だけを使う" },
+  "エラー": { "std::runtime_error": "期待と違う場合" }
+}
+*/
+void test_pass_converged_rule() {
+    require(is_pass_converged(10, 10, std::optional<std::size_t>{3}, std::optional<std::size_t>{3}),
+            "equal value and top should converge");
+    require(!is_pass_converged(10, 11, std::optional<std::size_t>{3}, std::optional<std::size_t>{3}),
+            "a changed value should not converge");
+    require(!is_pass_converged(10, 10, std::optional<std::size_t>{3}, std::optional<std::size_t>{4}),
+            "a changed top action should not converge");
+    require(is_pass_converged(0, 0, std::nullopt, std::nullopt),
+            "two passes without candidates should converge when the value is equal");
+    require(!is_pass_converged(0, 0, std::nullopt, std::optional<std::size_t>{0}),
+            "a pass without candidates and a pass with one should not converge");
+}
+
+/*
+{
+  "責務": { "test_budget_passes": "予算から段数を切り詰める純粋関数の値、下限、上限、拒否を確かめる" },
+  "処理": [
+    "予算が無い場合は要求段数をそのまま返すことを確かめる",
+    "ノード予算と時間予算のそれぞれで段数が切り詰められることを確かめる",
+    "両方の予算がある場合は小さい方になることを確かめる",
+    "1段分に満たない予算でも 1 段を返すことを確かめる",
+    "要求段数が範囲外、または1段あたりの費用が 0 の場合に拒否することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "なし": "テスト内の値だけを使う" },
+  "エラー": { "std::runtime_error": "期待と違う場合" }
+}
+*/
+void test_budget_passes() {
+    require(passes_within_budget(8, std::nullopt, 0, std::nullopt, 0) == 8,
+            "without budgets the requested passes should be kept");
+    require(passes_within_budget(32, std::nullopt, 0, std::nullopt, 0) == 32,
+            "kMaxPasses should be reachable without budgets");
+    require(passes_within_budget(8, std::optional<std::uint64_t>{100}, 10, std::nullopt, 0) == 8,
+            "a node budget of 100 at 10 per pass should allow 8 passes");
+    require(passes_within_budget(16, std::optional<std::uint64_t>{100}, 10, std::nullopt, 0) == 10,
+            "a node budget of 100 at 10 per pass should cap 16 passes to 10");
+    require(passes_within_budget(16, std::nullopt, 0, std::optional<std::uint64_t>{35}, 10) == 3,
+            "a time budget of 35 ms at 10 ms per pass should cap to 3 passes");
+    require(passes_within_budget(16, std::optional<std::uint64_t>{100}, 10, std::optional<std::uint64_t>{20}, 10) == 2,
+            "when both budgets are set the smaller cap should win");
+    require(passes_within_budget(4, std::optional<std::uint64_t>{5}, 10, std::nullopt, 0) == 1,
+            "a budget below one pass should still run one pass");
+    require(passes_within_budget(32, std::optional<std::uint64_t>{1000000}, 1, std::nullopt, 0) == 32,
+            "a large budget should not exceed kMaxPasses");
+
+    bool rejected_requested_zero = false;
+    bool rejected_requested_over_max = false;
+    bool rejected_zero_node_cost = false;
+    bool rejected_zero_time_cost = false;
+    try {
+        (void)passes_within_budget(0, std::nullopt, 0, std::nullopt, 0);
+    } catch (const std::invalid_argument&) {
+        rejected_requested_zero = true;
+    }
+    try {
+        (void)passes_within_budget(33, std::nullopt, 0, std::nullopt, 0);
+    } catch (const std::invalid_argument&) {
+        rejected_requested_over_max = true;
+    }
+    try {
+        (void)passes_within_budget(4, std::optional<std::uint64_t>{100}, 0, std::nullopt, 0);
+    } catch (const std::invalid_argument&) {
+        rejected_zero_node_cost = true;
+    }
+    try {
+        (void)passes_within_budget(4, std::nullopt, 0, std::optional<std::uint64_t>{100}, 0);
+    } catch (const std::invalid_argument&) {
+        rejected_zero_time_cost = true;
+    }
+    require(rejected_requested_zero, "requested passes=0 should be rejected");
+    require(rejected_requested_over_max, "requested passes above kMaxPasses should be rejected");
+    require(rejected_zero_node_cost, "a zero node cost with a node budget should be rejected");
+    require(rejected_zero_time_cost, "a zero time cost with a time budget should be rejected");
+}
+
 int main() {
     try {
         test_startpos_input();
@@ -359,6 +454,8 @@ int main() {
         test_hanging_balance_counts_undefended_pieces();
         test_hanging_balance_skips_defended_pieces();
         test_hanging_balance_startpos_is_zero();
+        test_pass_converged_rule();
+        test_budget_passes();
     } catch (const std::exception& error) {
         std::cerr << "present_reasoner_test failed: " << error.what() << '\n';
         return EXIT_FAILURE;

@@ -210,6 +210,61 @@ void validate_present_only_input(const PresentOnlyInput& input);
 
 /*
 {
+  "責務": { "is_pass_converged": "前段と今段の評価値・最善行動が両方一致したかを返す。収束による段の打ち切り規則（#414 の StaticConvergence の v0 版）" },
+  "処理": [
+    "評価値が前段と等しいかを調べる",
+    "最善行動が前段と等しいかを調べる（両方が nullopt の場合も等しいとする）",
+    "両方が等しい場合だけ真を返す"
+  ],
+  "引数": {
+    "previous_value": "前段の評価値（手番側から見た素材収支）",
+    "value": "今段の評価値",
+    "previous_top": "前段の最善行動の添字。合法手が無い段は nullopt",
+    "top": "今段の最善行動の添字。合法手が無い段は nullopt"
+  },
+  "戻り値": { "converged": "評価値と最善行動の両方が一致すれば真" },
+  "副作用": { "なし": "引数を変更しない" },
+  "補足": [
+    "1段目は前段が無いため呼ばない（呼び出し側の責務）",
+    "潜在表現の差分（latent_delta）は見ない。#414 の仕様不足のため未実装"
+  ]
+}
+*/
+[[nodiscard]] bool is_pass_converged(int previous_value, int value, std::optional<std::size_t> previous_top,
+                                     std::optional<std::size_t> top);
+
+/*
+{
+  "責務": { "passes_within_budget": "段数の要求を、ノード数と時間の予算の内に収まる段数へ切り詰める純粋関数（#414 の時間・ノード予算）" },
+  "処理": [
+    "要求段数が 1 以上 kMaxPasses 以下かを検査する",
+    "ノード予算があれば、ノード予算を1段あたりのノード数で割った段数を上限にする",
+    "時間予算があれば、時間予算を1段あたりの時間で割った段数を上限にする",
+    "要求段数と上限の小さい方を取り、1 以上 kMaxPasses 以下に収める"
+  ],
+  "引数": {
+    "requested_passes": "要求する段数（1 以上 kMaxPasses 以下）",
+    "node_budget": "全体のノード数の予算。nullopt なら制限しない",
+    "nodes_per_pass": "1段あたりのノード数。node_budget があるときは 1 以上",
+    "time_budget_ms": "全体の時間の予算（ミリ秒）。nullopt なら制限しない",
+    "ms_per_pass": "1段あたりの時間（ミリ秒）。time_budget_ms があるときは 1 以上"
+  },
+  "戻り値": { "passes": "予算内で回してよい段数。1 以上 kMaxPasses 以下" },
+  "副作用": { "なし": "引数を変更しない。時計や計数器を読まない" },
+  "エラー": { "std::invalid_argument": "要求段数が範囲外、または予算がある時に1段あたりの費用が 0" },
+  "補足": [
+    "予算が1段分に満たない場合も、判断には必ず1段を回すため 1 を返す。予算を超えうるため、呼び出し側は予算を別に検査すること",
+    "ノード数と時間は呼び出し側が測る値。この関数は測定を行わない",
+    "既定値は持たない。予算を指定しない（nullopt）場合は要求段数だけで決まる（#414）"
+  ]
+}
+*/
+[[nodiscard]] unsigned passes_within_budget(unsigned requested_passes, std::optional<std::uint64_t> node_budget,
+                                            std::uint64_t nodes_per_pass, std::optional<std::uint64_t> time_budget_ms,
+                                            std::uint64_t ms_per_pass);
+
+/*
+{
   "責務": { "PresentStaticReasoner": "現在局面と合法手だけから、段数を指定して静的に判断する推論器" },
   "フィールド": { "config_": "段数などの設定" },
   "処理": [

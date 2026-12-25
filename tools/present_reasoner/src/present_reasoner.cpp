@@ -331,6 +331,83 @@ double action_score_cp(const Position& position, const Move& move) {
 
 /*
 {
+  "責務": { "is_pass_converged": "前段と今段の評価値・最善行動が両方一致したかを返す。収束による段の打ち切り規則（#414 の StaticConvergence の v0 版）" },
+  "処理": [
+    "評価値が前段と等しいかを調べる",
+    "最善行動が前段と等しいかを調べる（両方が nullopt の場合も等しいとする）",
+    "両方が等しい場合だけ真を返す"
+  ],
+  "引数": {
+    "previous_value": "前段の評価値",
+    "value": "今段の評価値",
+    "previous_top": "前段の最善行動の添字",
+    "top": "今段の最善行動の添字"
+  },
+  "戻り値": { "converged": "評価値と最善行動の両方が一致すれば真" },
+  "副作用": { "なし": "引数を変更しない" }
+}
+*/
+bool is_pass_converged(int previous_value, int value, std::optional<std::size_t> previous_top,
+                       std::optional<std::size_t> top) {
+    return previous_value == value && previous_top == top;
+}
+
+/*
+{
+  "責務": { "passes_within_budget": "段数の要求を、ノード数と時間の予算の内に収まる段数へ切り詰める純粋関数（#414 の時間・ノード予算）" },
+  "処理": [
+    "要求段数が 1 以上 kMaxPasses 以下かを検査する",
+    "ノード予算があれば、1段あたりのノード数の検査をしてから、予算を割った段数を上限にする",
+    "時間予算があれば、1段あたりの時間の検査をしてから、予算を割った段数を上限にする",
+    "要求段数と上限の小さい方を取り、1 以上 kMaxPasses 以下に収める"
+  ],
+  "引数": {
+    "requested_passes": "要求する段数",
+    "node_budget": "全体のノード数の予算。nullopt なら制限しない",
+    "nodes_per_pass": "1段あたりのノード数",
+    "time_budget_ms": "全体の時間の予算（ミリ秒）。nullopt なら制限しない",
+    "ms_per_pass": "1段あたりの時間（ミリ秒）"
+  },
+  "戻り値": { "passes": "予算内で回してよい段数。1 以上 kMaxPasses 以下" },
+  "副作用": { "なし": "引数を変更しない。時計や計数器を読まない" },
+  "エラー": { "std::invalid_argument": "要求段数が範囲外、または予算がある時に1段あたりの費用が 0" },
+  "補足": [
+    "予算が1段分に満たない場合も 1 を返す。判断には必ず1段を回すため。予算を超えうるので、呼び出し側は予算を別に検査すること",
+    "ノード数と時間は呼び出し側が測る値。この関数は測定しない"
+  ]
+}
+*/
+unsigned passes_within_budget(unsigned requested_passes, std::optional<std::uint64_t> node_budget,
+                              std::uint64_t nodes_per_pass, std::optional<std::uint64_t> time_budget_ms,
+                              std::uint64_t ms_per_pass) {
+    if (requested_passes < 1 || requested_passes > kMaxPasses) {
+        throw std::invalid_argument("present_reasoner: requested passes must be in [1, kMaxPasses]");
+    }
+    std::uint64_t cap = kMaxPasses;
+    if (node_budget.has_value()) {
+        if (nodes_per_pass == 0) {
+            throw std::invalid_argument("present_reasoner: nodes_per_pass must be at least 1 when node budget is set");
+        }
+        const std::uint64_t by_nodes = *node_budget / nodes_per_pass;
+        cap = by_nodes < cap ? by_nodes : cap;
+    }
+    if (time_budget_ms.has_value()) {
+        if (ms_per_pass == 0) {
+            throw std::invalid_argument("present_reasoner: ms_per_pass must be at least 1 when time budget is set");
+        }
+        const std::uint64_t by_time = *time_budget_ms / ms_per_pass;
+        cap = by_time < cap ? by_time : cap;
+    }
+    // 1段も回せない予算でも、判断には必ず1段を回す（#414 の安全側の既定値）。
+    if (cap < 1) {
+        cap = 1;
+    }
+    const std::uint64_t passes = requested_passes < cap ? requested_passes : cap;
+    return static_cast<unsigned>(passes);
+}
+
+/*
+{
   "責務": { "PresentStaticReasoner": "設定を受け取り、段数の範囲を検査して推論器を作る" },
   "引数": { "config": "段数などの設定" },
   "副作用": { "設定": "内部の設定を保存する" },
@@ -390,7 +467,8 @@ PresentDecision PresentStaticReasoner::decide(const PresentOnlyInput& input, con
         decision.pass_top_actions.push_back(top);
         decision.value_cp = value;
         decision.passes_run = pass;
-        if (pass >= 2 && decision.pass_values[pass - 2] == value && decision.pass_top_actions[pass - 2] == top) {
+        if (pass >= 2 &&
+            is_pass_converged(decision.pass_values[pass - 2], value, decision.pass_top_actions[pass - 2], top)) {
             decision.converged = true;
             decision.stop_reason = StopReason::Converged;
             break;
