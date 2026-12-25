@@ -2,7 +2,7 @@
 
 - 目的: 公式AI「涙のハートゴーレム」（Issue #309）の核として、選ばなかった手の後悔（regret）から方針を更新する CFR 系の部品と、反実仮想学習データの schema を提供します。
 - 状態: 実装済み（テスト付き、CMake に登録済み）。将棋の本体統合、Deep CFR、リーグ登録、公式 manifest は未実装です。
-- 最終確認日: 2026-12-22
+- 最終確認日: 2026-12-25
 - 親ページ: [AI の一覧（doc/ai）](../../README.md)
 - Issue: #309（親 #205、関連 #16 #302）
 
@@ -16,7 +16,7 @@
 - Kuhn ポーカーを使う CFR の参照実装 `KuhnCfrSolver`。ゲーム値と exploitability（最良応答との差）を厳密に測れます。
 - 累積後悔（regret model）と平均戦略（average strategy model）を別の artifact として保存・読み込みし、途中から再開できる仕組み。
 - 反実仮想学習データの schema、評価の出どころと信頼度（provenance / confidence）、後悔の目標の生成。実際に選んだ手は目標にしません。
-- Active Regret Reanalysis の優先度付き選択（再解析はしません）。
+- Active Regret Reanalysis の優先度付き選択と、呼び出し側の評価関数で指定手を再解析して評価を更新する `relabel_sample`（将棋エンジンへの接続は未実装）。
 - 人が編集する手動の調整シート。読み込みは明示的に呼んだ時だけで、学習は値を書き換えません。
 
 ## 学習の扱い（主担当の判断）
@@ -93,7 +93,7 @@ CMake の登録名は `kadoka_tears_golem` です。標準ライブラリだけ�
 - [x] regret / average-strategy model分離: 別の artifact で保存・読み込み。
 - [x] counterfactual dataset schema: `CounterfactualSample` と検査。
 - [x] candidate provenance/confidence: 候補ごとに持ち、目標へ引き継ぐ。
-- [~] Active Regret Reanalysis: 優先度付きの選択のみ。再解析の実行と relabel は未実装。
+- [~] Active Regret Reanalysis: 優先度付きの選択と、評価関数を与える `relabel_sample` まで。将棋エンジンによる再解析の実行は未実装（依存: 将棋アダプタと探索エンジン接続）。
 - [ ] complete-information向けcounterfactual learning: 将棋への統合は未実装（schema と目標生成のみ）。
 - [~] imperfect-information exploitability評価: Kuhn で厳密に測定。Mahjong のアダプタは未実装。
 - [ ] same-compute ablation: 未実装。
@@ -109,6 +109,18 @@ CMake の登録名は `kadoka_tears_golem` です。標準ライブラリだけ�
 - 再解析の件数と優先度の式は仮です（#309）。採用条件の閾値は実測後に定めます。
 - Deep CFR のニューラル近似器と、同一計算量の ablation は未着手です。
 
+## 仕様不足（#309）
+
+次の項目は、依存先の未実装部分を待つため本 v1 には書きません。推測の値は置きません。
+
+- 公式AI manifest: 依存: 公式AIの登録仕様（#16、#302 の Preset/Trainer 分離の後）。
+- Deep CFR training pipeline: 依存: ニューラル近似器と学習基盤（Issue 本文の Deep CFR 構成候補の確定）。
+- complete-information向けcounterfactual learning（将棋統合）: 依存: 将棋の Game Adapter と履歴付き局面（#217）、多エンジン relabel の接続。
+- Active Regret Reanalysis の実行: 依存: 将棋の探索エンジンへの接続（`relabel_sample` の評価関数に渡す実装）。再解析の件数・優先度の式は仮（上の表）。
+- same-compute ablation / held-out opponent評価: 依存: AI Pool と対局基盤（#302 の方針、League）。同一計算量の予算の単位（時間・ノード・反復）は未定。
+- AI Pool / League登録と賢者メリースライムExpert I/F: 依存: League 基盤と Meta-AI（#16）。
+- checkpoint の世代管理: 依存: 学習の保存先と世代の方針（#498 #500 の学習契約）。
+
 ## 承認
 
 承認: 主担当 / 承認日: 2026-12-22
@@ -116,4 +128,5 @@ CMake の登録名は `kadoka_tears_golem` です。標準ライブラリだけ�
 ## 検証
 
 - `ctest --test-dir build -R tears_golem` で `tears_golem_test` が通ること。
+- 再解析の relabel は、未選択候補の評価が既存より信頼度の高い再解析で置き換わること、低い信頼度では残ること、元の学習データが変わらないこと、合法手外・出どころ違いを拒否することを確認します。
 - 試験は、未選択候補からの後悔、完全情報の空項目、信頼度の付与、regret model と average model の分離、再開の一致、exploitability の収束、artifact の拒否を確認します。

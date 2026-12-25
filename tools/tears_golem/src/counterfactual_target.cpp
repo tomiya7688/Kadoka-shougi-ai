@@ -176,4 +176,50 @@ std::vector<ReanalysisCandidate> select_reanalysis_queue(std::vector<ReanalysisC
     return queue;
 }
 
+CounterfactualSample relabel_sample(const CounterfactualSample& sample, const std::vector<std::string>& actions,
+                                    const CandidateEvaluator& evaluator) {
+    validate_counterfactual_sample(sample);
+    if (!evaluator) {
+        throw std::invalid_argument("evaluator が空です");
+    }
+    std::set<std::string> seen;
+    for (const auto& action : actions) {
+        if (std::find(sample.legal_candidates.begin(), sample.legal_candidates.end(), action) ==
+            sample.legal_candidates.end()) {
+            throw std::invalid_argument("再解析する手が合法手にありません: " + action);
+        }
+        if (!seen.insert(action).second) {
+            throw std::invalid_argument("再解析する手が重複しています: " + action);
+        }
+    }
+    CounterfactualSample updated = sample;
+    for (const auto& action : actions) {
+        const CandidateEvaluation fresh = evaluator(action);
+        if (fresh.action != action) {
+            throw std::invalid_argument("再解析の結果の手が要求と一致しません: " + action);
+        }
+        if (fresh.source != CandidateSource::kReanalysis) {
+            throw std::invalid_argument("再解析の結果の出どころは kReanalysis である必要があります: " + action);
+        }
+        if (fresh.value && !std::isfinite(*fresh.value)) {
+            throw std::invalid_argument("再解析の評価値は有限である必要があります: " + action);
+        }
+        require_unit(fresh.confidence, "再解析の信頼度");
+        const auto found = std::find_if(updated.evaluations.begin(), updated.evaluations.end(),
+                                        [&action](const CandidateEvaluation& e) { return e.action == action; });
+        if (found == updated.evaluations.end()) {
+            updated.evaluations.push_back(fresh);
+            continue;
+        }
+        // 値が無かった候補に値が入る場合、または信頼度が高くなる場合だけ置き換える（浅い評価で再解析の結果を消さない）。
+        const bool gains_value = !found->value && fresh.value;
+        const bool more_confident = fresh.value && fresh.confidence > found->confidence;
+        if (gains_value || more_confident) {
+            *found = fresh;
+        }
+    }
+    validate_counterfactual_sample(updated);
+    return updated;
+}
+
 } // namespace kadoka::tears_golem

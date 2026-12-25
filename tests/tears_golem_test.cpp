@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <iostream>
 #include <optional>
 #include <span>
@@ -17,6 +18,7 @@ namespace {
 
 using kadoka::tears_golem::ArtifactMeta;
 using kadoka::tears_golem::CandidateEvaluation;
+using kadoka::tears_golem::CandidateEvaluator;
 using kadoka::tears_golem::CandidateSource;
 using kadoka::tears_golem::CfrConfig;
 using kadoka::tears_golem::CounterfactualSample;
@@ -407,6 +409,68 @@ void test_reanalysis_queue() {
     require(ordered[0].state_ref == "y" && ordered[1].state_ref == "z", "同点の順序が決定的ではありません");
 }
 
+// {
+//   責務: [test_reanalysis_relabel: 再解析の評価の置き換え規則、元の学習データを変えないこと、不正な再解析結果の拒否を検証する],
+//   処理: [1: 値の無い候補に再解析の値を入れる] [2: 信頼度が下がる再解析では既存の評価を残す] [3: 元の学習データが変わらないことを確かめる] [4: 合法手外・出どころ違い・手の不一致を拒否する] [5: 更新後の後悔の目標を確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検証に失敗すると std::runtime_error]
+// }
+void test_reanalysis_relabel() {
+    CounterfactualSample sample;
+    sample.game = "shogi";
+    sample.state_ref = "state-1";
+    sample.model_version = "model-1";
+    sample.legal_candidates = {"7g7f", "2g2f", "6i7h"};
+    sample.actual_action = "7g7f";
+    sample.evaluations = {
+        CandidateEvaluation{"7g7f", 0.1, CandidateSource::kShallowGuess, 0.3, std::nullopt, std::nullopt, std::nullopt,
+                            "shallow"},
+        CandidateEvaluation{"2g2f", std::nullopt, CandidateSource::kShallowGuess, 0.0, std::nullopt, std::nullopt,
+                            std::nullopt, ""},
+    };
+    const CandidateEvaluator evaluator = [](const std::string& action) {
+        if (action == "2g2f") {
+            return CandidateEvaluation{"2g2f",       0.5,   CandidateSource::kReanalysis, 0.9, std::nullopt, 16,
+                                       std::nullopt, "deep"};
+        }
+        return CandidateEvaluation{"7g7f",       0.2,  CandidateSource::kReanalysis, 0.2, std::nullopt, std::nullopt,
+                                   std::nullopt, "low"};
+    };
+    const auto updated = kadoka::tears_golem::relabel_sample(sample, {"2g2f", "7g7f"}, evaluator);
+    require(sample.evaluations.size() == 2 && !sample.evaluations[1].value, "元の学習データが変わりました");
+    require(updated.evaluations.size() == 2 && updated.evaluations[1].value && *updated.evaluations[1].value == 0.5 &&
+                updated.evaluations[1].source == CandidateSource::kReanalysis,
+            "値の無い候補に再解析の値が入っていません");
+    require(updated.evaluations[0].value && *updated.evaluations[0].value == 0.1 &&
+                updated.evaluations[0].provenance == "shallow",
+            "信頼度が下がる再解析で既存の評価が置き換わりました");
+    const auto targets = kadoka::tears_golem::make_regret_targets(updated);
+    require(targets.size() == 1 && targets[0].action == "2g2f" && near(targets[0].instantaneous_regret, 0.4, 1e-12) &&
+                near(targets[0].confidence, 0.3, 1e-12),
+            "再解析後の後悔の目標が不正です");
+
+    bool rejected = false;
+    try {
+        (void)kadoka::tears_golem::relabel_sample(sample, {"9i9h"}, evaluator);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "合法手外の手を拒否できません");
+    const CandidateEvaluator shallow = [](const std::string& action) {
+        return CandidateEvaluation{action,       0.3, CandidateSource::kShallowGuess, 0.5, std::nullopt, std::nullopt,
+                                   std::nullopt, ""};
+    };
+    rejected = false;
+    try {
+        (void)kadoka::tears_golem::relabel_sample(sample, {"2g2f"}, shallow);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "出どころが kReanalysis でない結果を拒否できません");
+}
+
 } // namespace
 
 int main() {
@@ -423,6 +487,7 @@ int main() {
         {"regret_targets", test_regret_targets},
         {"sample_validation", test_sample_validation},
         {"reanalysis_queue", test_reanalysis_queue},
+        {"reanalysis_relabel", test_reanalysis_relabel},
     };
     for (const auto& [name, test] : tests) {
         try {
