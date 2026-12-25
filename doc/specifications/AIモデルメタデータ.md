@@ -77,7 +77,7 @@ metadataはモデルの識別、由来、要求環境、再現性、license、be
 
 重複する項目（`model_id`、`model_version`、`architecture`と`model_type`、`license`、`source.repository`と`source_reference`、`runtime_requirements.runtime`と`runtime_id`、`distribution.kind`と`source_kind`）は、`validate_metadata.py --manifest <model_manifest>` で値の一致を検査します（META120からMETA126）。対応と既定値の理由は[既定値の判断](../ai/AI_MODEL_METADATA_V1_DEFAULTS.md)にまとめます。
 
-将棋側のModel Registry manifestはIssue #10で別途定義します。この共通metadataはその候補packageの横断情報を受け持ち、downloadやRegistry APIは実装しません。
+将棋側のModel Registry manifestはIssue #10で別途定義します（未実装。依存: #10）。この共通metadataはその候補packageの横断情報を受け持ち、downloadやRegistry APIは実装しません（未実装。依存: #10）。
 
 ## 兄弟repoの対応表
 
