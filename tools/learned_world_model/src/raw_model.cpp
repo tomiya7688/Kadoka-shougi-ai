@@ -87,21 +87,21 @@ const RawModelShape& RawModel::shape() const noexcept {
 //   責務: [initial_inference: 観測から潜在状態を作り、policy と value を予測する],
 //   処理: [1: 観測の長さを検証する] [2: representation で潜在状態を作る] [3: 潜在状態の長さと有限性を検証する] [4: prediction で出力を作り検証する],
 //   引数: [observation: 観測（長さは observation_dim）],
-//   戻り値: [output: 初期の潜在状態に対する policy と value],
+//   戻り値: [output: 初期の潜在状態と、その policy と value],
 //   副作用: [なし],
 //   エラー: [観測の長さ不一致、出力の長さ不一致、非有限値は invalid_argument]
 // }
-PredictionOutput RawModel::initial_inference(std::span<const double> observation) const {
+RawModel::InitialOutput RawModel::initial_inference(std::span<const double> observation) const {
     require_size(observation.size(), shape_.observation_dim, "observation");
     require_finite(observation, "observation");
 
-    const Latent latent = representation_->encode(observation);
+    Latent latent = representation_->encode(observation);
     require_size(latent.size(), shape_.latent_dim, "latent");
     require_finite(latent, "latent");
 
     PredictionOutput output = prediction_->predict(latent);
     validate_output(output, shape_.policy_size);
-    return output;
+    return {std::move(output), std::move(latent)};
 }
 
 // {

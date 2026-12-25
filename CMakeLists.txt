@@ -476,8 +476,9 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
-# { 責務: [kadoka_shogi_learned_world_model: MuZero系 Raw Model（representation / dynamics / prediction）の共通境界と合成・次元検証を提供する（学習・探索は含まない）], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_learned_world_model tools/learned_world_model/src/raw_model.cpp)
+# { 責務: [kadoka_shogi_learned_world_model: MuZero系 Raw Model（representation / dynamics / prediction）の共通境界と合成・次元検証、unroll の純粋ロジックを提供する（学習本体・探索は含まない）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_learned_world_model tools/learned_world_model/src/raw_model.cpp
+                                             tools/learned_world_model/src/unroll.cpp)
 
 target_include_directories(kadoka_shogi_learned_world_model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/learned_world_model/include)
 
@@ -486,6 +487,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_learned_world_model_test tests/learned_world_model_test.cpp)
   target_link_libraries(kadoka_learned_world_model_test PRIVATE kadoka_shogi_learned_world_model)
   add_test(NAME kadoka_learned_world_model_test COMMAND kadoka_learned_world_model_test)
+
+  # { 責務: [kadoka_learned_world_model_unroll_test: replay・教師値・unroll・損失値を確かめる（Issue #221）], 依存: [kadoka_shogi_learned_world_model] }
+  add_executable(kadoka_learned_world_model_unroll_test tests/learned_world_model_unroll_test.cpp)
+  target_link_libraries(kadoka_learned_world_model_unroll_test PRIVATE kadoka_shogi_learned_world_model)
+  add_test(NAME kadoka_learned_world_model_unroll_test COMMAND kadoka_learned_world_model_unroll_test)
 endif()
 
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }

@@ -14,7 +14,7 @@ namespace kadoka::learned_world_model {
 
 // {
 //   責務: [Latent: 潜在状態の値の列。次元は RawModelShape::latent_dim に一致する],
-//   補足: [入出力の型は仕様不足 1（Issue #221）の決定待ち。ここでは double の列として仮に置く]
+//   補足: [長さ latent_dim の平らな double の列に決定（Issue #221）。理由は MUZERO_WORLD_MODEL_V1.md]
 // }
 using Latent = std::vector<double>;
 
@@ -144,14 +144,32 @@ class RawModel {
     [[nodiscard]] const RawModelShape& shape() const noexcept;
 
     // {
+    //   責務: [InitialOutput: 初期推論の policy・value と、unroll に引き継ぐ潜在状態を保持する],
+    //   フィールド: [latent: representation が作った潜在状態]
+    // }
+    struct InitialOutput : PredictionOutput {
+        Latent latent;
+    };
+
+    // {
     //   責務: [initial_inference: 観測から潜在状態を作り、policy と value を予測する],
     //   処理: [1: 観測の長さを検証する] [2: representation で潜在状態を作る] [3: 潜在状態の長さを検証する] [4: prediction で出力を作り検証する],
     //   引数: [observation: 観測（長さは observation_dim）],
-    //   戻り値: [output: 初期の潜在状態に対する policy と value（潜在状態は含まない）],
+    //   戻り値: [output: 初期の潜在状態と、その policy と value],
     //   副作用: [なし],
     //   エラー: [観測の長さ不一致、出力の長さ不一致、非有限値は invalid_argument]
     // }
-    [[nodiscard]] PredictionOutput initial_inference(std::span<const double> observation) const;
+    [[nodiscard]] InitialOutput initial_inference(std::span<const double> observation) const;
+
+    // {
+    //   責務: [RecurrentOutput: 再帰推論の次の潜在状態、reward、policy と value を保持する],
+    //   フィールド: [next_latent: 次の潜在状態] [reward: 予測 reward] [prediction: policy と value]
+    // }
+    struct RecurrentOutput {
+        Latent next_latent;
+        double reward = 0.0;
+        PredictionOutput prediction;
+    };
 
     // {
     //   責務: [recurrent_inference: 潜在状態と行動から次の状態を作り、reward・policy・value を予測する],
@@ -161,11 +179,6 @@ class RawModel {
     //   副作用: [なし],
     //   エラー: [潜在状態の長さ不一致、行動の範囲外、出力の不正は invalid_argument]
     // }
-    struct RecurrentOutput {
-        Latent next_latent;
-        double reward = 0.0;
-        PredictionOutput prediction;
-    };
     [[nodiscard]] RecurrentOutput recurrent_inference(std::span<const double> latent, std::size_t action) const;
 
   private:
