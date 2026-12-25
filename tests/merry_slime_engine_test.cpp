@@ -580,6 +580,54 @@ void test_history_contract() {
     require(engine->telemetry().rule_decided == 0, "a short history must not apply the rule");
 }
 
+// {
+//   責務: [test_terminal: 合法手が無い終局局面では探索せず投了を返し、候補を作らないことを確かめる],
+//   処理: [1: 後手玉が1aで詰んでいる局面を作り合法手が無いことを確かめる] [2: 探索結果が投了で停止理由がno_legal_movesになることを確かめる]
+// }
+void test_terminal() {
+    // 後手玉1aは、先手の飛1cの王手、歩2c援護の金2bで詰んでいる。
+    const auto mated = shogi::Position::from_sfen("8k/7G1/7PR/9/9/9/9/9/4K4 w - 1");
+    require(shogi::generate_legal_moves(mated).empty(), "the test position must have no legal move");
+    auto engine = make_engine({}, "t", [](std::size_t) { return 1.0; });
+    const auto result = engine->search(mated, {});
+    require(result.action == shogi::EngineAction::Resign, "a position without legal moves must resign");
+    require(engine->telemetry().stop_reason == "no_legal_moves", "stop reason should be no_legal_moves");
+    require(engine->telemetry().candidates == 0, "no candidate should be scored in a terminal position");
+}
+
+// {
+//   責務: [test_tie_order: 全候補が同点のときrandomizer=0では合法手の列挙順の先頭を、何度呼んでも同じ手として選ぶことを確かめる],
+//   処理: [1: 全候補に同じ値を与える] [2: 3回の探索で先頭の合法手が選ばれることを確かめる] [3: seedを変えても同じ手になることを確かめる]
+// }
+void test_tie_order() {
+    const auto pos = shogi::Position::startpos();
+    const auto moves = shogi::generate_legal_moves(pos);
+    for (int run = 0; run < 3; ++run) {
+        MerrySlimeConfig config;
+        config.seed = 7 + run;
+        auto engine = make_engine(config, "tie", [](std::size_t) { return 0.5; });
+        const auto result = engine->search(pos, {});
+        require(same_move(result.best_move, moves.front()), "a tie at randomizer=0 must pick the first legal move");
+        require(!engine->telemetry().randomized, "randomizer=0 must not randomize on ties");
+    }
+}
+
+// {
+//   責務: [test_all_failed_info: 全部品が失敗したときの合法手先頭への戻りが、理由と停止情報として記録されることを確かめる],
+//   処理: [1: 全部品を例外にする] [2: 探索情報にfallback=first_legalが含まれることを確かめる] [3: 失敗数が候補数（合法手数）と一致することを確かめる]
+// }
+void test_all_failed_info() {
+    const auto pos = shogi::Position::startpos();
+    const auto moves = shogi::generate_legal_moves(pos);
+    std::vector<std::shared_ptr<const merry_slime::RootScorer>> only{std::make_shared<ThrowingScorer>()};
+    MerrySlimeEngine engine({}, std::move(only));
+    const auto result = engine.search(pos, {});
+    require(result.info.find("fallback=first_legal") != std::string::npos,
+            "info should record the first-legal fallback");
+    require(engine.telemetry().provider_failures == moves.size(), "each failed candidate must be counted once");
+    require(engine.telemetry().stop_reason == "complete", "provider failures must not stop the search");
+}
+
 } // namespace
 
 // {
@@ -602,6 +650,9 @@ int main() {
         test_history_perpetual_loss();
         test_history_perpetual_win();
         test_history_contract();
+        test_terminal();
+        test_tie_order();
+        test_all_failed_info();
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
         return 1;

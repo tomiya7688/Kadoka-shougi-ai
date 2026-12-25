@@ -82,6 +82,12 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 `tests/merry_slime_engine_test.cpp`: 部品差し替え、統合、randomizer=0 の再現性、固定 seed の再現性と同等集合内選択、明確差での不発、cancel・時間上限・Strict、不正設定。履歴つき探索として、同一局面の4回目が引き分けになり部品の高評価より劣ること、連続王手をしている側の4回目が負けになること、相手の連続王手の4回目が勝ちになること、履歴の不正（空・末尾不一致）の拒否、短い履歴が履歴なしと同じ結果になることを確かめます。
 
+加えて次を確かめます（Issue #16 の完了条件「tests」の補強）。
+
+- 終局（合法手が無い局面）: 探索せず投了を返し、停止理由 `no_legal_moves`、候補 0 件になること（`test_terminal`）。
+- 同点（全候補が同値）: randomizer=0 では合法手の列挙順の先頭を選び、seed を変えても同じ手になること（`test_tie_order`）。
+- 全部品の失敗: 情報に `fallback=first_legal` が残り、失敗数が候補数と一致し、停止理由は `complete` のままであること（`test_all_failed_info`）。
+
 ## NNUE風 value（PriorProvider 実体）
 
 `tools/merry_slime/.../nnue_value_prior.hpp`: 小さい単層NNUE風value（CPU・float）。特徴量は手番側視点の盤（相対色2×駒種14×81マス）と持ち駒（2×7）で、clipped ReLU の後に出力重みで内積します。`NnueWeights::load`（テキスト形式 `KMNNUE1 <hidden>`）で重みを読み込みます。学習は行いません。`NnueValuePrior` は着手後の局面の評価を符号反転して根視点の `FusionInput` にします。加算順が固定のため、同一build・同一入力で同じ値です。テストは `tests/merry_slime_nnue_prior_test.cpp`（往復・不正入力・再現性）です。Expert・Novelty・Scout の実体は main に無く、Issue #16 の後続段階です。
@@ -138,6 +144,8 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 完了条件のうち、依存の無い部分（統合 I/F・決定論モード・障害隔離・試験・設計書）を実装・確認しました。以下は依存先があるため未実装です。
 
+- 先後反転の対称性試験（Issue #16 の「先後反転」）: 盤の色反転を作る共通ヘルパーが main に無いため未実装です。依存先は Core の反転ユーティリティです（#16）。
+- 候補単位の `Evidence{value,bound,proof,cost,version}` 契約: #443 の ExpertEvidence が main に無いため、現状は `FusionInput`（value・scale・weight・confidence）だけで統合します。依存先は #443 です（#16）。
 - StrategyEngine・Game Adapter・Manifest との統合（依存先）
 - 学習との統合、ML 学習（#66 の学習基盤と実行器が前提。Issue の非対象でもあります）
 - 定跡 DB・PriorProvider の実体（OpeningProvider、定跡 DB 本体は Issue の非対象）
