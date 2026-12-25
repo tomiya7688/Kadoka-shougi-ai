@@ -29,7 +29,8 @@ BOARD_SIDE = 9
 #     "policy_dim": "方策の出力次元",
 #     "mode": "hybrid（CNN と Attention）/ cnn_only（Attention を使わない）/ attention_only（CNN を使わない）",
 #     "cnn_blocks": "Attention の前に置く残差ブロック数（局所の成熟度の sweep 軸）。attention_only では使わない",
-#     "dim": "トークン幅 D。CNN のチャンネル数と Attention の幅を兼ねる",
+#     "cnn_channels": "局所 CNN のチャンネル数（Issue #402 の Hihiru-M 候補は 128）。attention_only では使わない",
+#     "dim": "トークン幅 D。CNN の出力は 1x1 畳み込みで D に合わせる（cnn_channels と D は別の値にできる）",
 #     "attn_layers": "Attention 層数。cnn_only では使わない",
 #     "heads": "Attention のヘッド数。dim の約数",
 #     "fusion": "sequential（CNN → Attention → ヘッド）/ residual（エンコーダ出力に CNN トークンを足してからヘッド）",
@@ -37,7 +38,7 @@ BOARD_SIDE = 9
 #     "pos": "learned（81 升の学習埋め込み）/ file_rank（筋と段の埋め込みの和）/ none（対照）"
 #   },
 #   "補足": [
-#     "既定値は初期値で、実測に基づく調整は Issue #402 で行う",
+#     "既定値は Issue #402 の Hihiru-M 初期候補（CNN 128ch・6 ブロック、D=192、Attention 2 層、6 ヘッド）に合わせた初期値で、実測に基づく調整は Issue #402 で行う",
 #     "持駒の入力形式は共有 feature schema（#397-#401 と調整中）が未確定のため、この版では盤面面だけを使う",
 #     "C（interleaved）融合と相対位置バイアスは未実装。依存: 共有 feature schema と学習実行（#428）"
 #   ]
@@ -47,17 +48,18 @@ class HybridSpec:
     in_shape: Tuple[int, int, int]
     policy_dim: int
     mode: str = "hybrid"
-    cnn_blocks: int = 4  # 初期値、Issue #402（Local maturity sweep で 2/4/6/10 を比較）
-    dim: int = 192  # 初期値、Issue #402（2 層 192D を基準）
-    attn_layers: int = 2  # 初期値、Issue #402（Attention budget の基準）
-    heads: int = 4  # 初期値、Issue #402（192 は 4・6・8 で割り切れる）
+    cnn_blocks: int = 6  # 初期値、Issue #402（Hihiru-M 候補の残差ブロック 6。Local maturity sweep で 3/6/10 を比較）
+    cnn_channels: int = 128  # 初期値、Issue #402（Hihiru-M 候補の CNN チャンネル 128）
+    dim: int = 192  # 初期値、Issue #402（Hihiru-M 候補のトークン幅 D=192）
+    attn_layers: int = 2  # 初期値、Issue #402（Attention budget の基準、2 層）
+    heads: int = 6  # 初期値、Issue #402（Hihiru-M 候補の 6 ヘッド。192 は 6 で割り切れる）
     fusion: str = "sequential"
     context: str = "none"
     pos: str = "learned"
 
     # {
     #   "責務": {"__post_init__": "設定値の組み合わせを検査する"},
-    #   "処理": ["盤が 9x9 か確かめる", "列挙値と数値の範囲を確かめる", "dim が heads で割り切れるか確かめる"],
+    #   "処理": ["盤が 9x9 か確かめる", "列挙値と数値の範囲を確かめる", "cnn_channels・dim が正か確かめる", "dim が heads で割り切れるか確かめる"],
     #   "引数": {},
     #   "戻り値": [],
     #   "エラー": {"ValueError": "盤が 9x9 でない、列挙外の値、範囲外、dim が heads で割り切れない"}
@@ -73,8 +75,8 @@ class HybridSpec:
         ):
             if value not in allowed:
                 raise ValueError(f"{name} は {allowed} のいずれかです: {value}")
-        if self.cnn_blocks < 0 or self.attn_layers < 0 or self.dim <= 0 or self.heads <= 0:
-            raise ValueError("cnn_blocks・attn_layers は 0 以上、dim・heads は正の数である必要があります")
+        if self.cnn_blocks < 0 or self.attn_layers < 0 or self.dim <= 0 or self.heads <= 0 or self.cnn_channels <= 0:
+            raise ValueError("cnn_blocks・attn_layers は 0 以上、dim・heads・cnn_channels は正の数である必要があります")
         if self.mode != "cnn_only" and self.dim % self.heads != 0:
             raise ValueError("dim は heads で割り切れる必要があります")
 
@@ -86,19 +88,20 @@ class HybridSpec:
 
 
 # {
-#   "責務": {"LocalBoardCNN": "盤面面を残差 CNN で局所特徴にする。9x9 を保つ"},
-#   "フィールド": {"stem": "入力の 3x3 畳み込み", "blocks": "残差ブロック列"}
+#   "責務": {"LocalBoardCNN": "盤面面を残差 CNN で局所特徴にし、トークン幅 D の面へ合わせる。9x9 を保つ"},
+#   "フィールド": {"stem": "入力の 3x3 畳み込み（cnn_channels）", "blocks": "残差ブロック列", "proj": "cnn_channels と dim が違うときの 1x1 畳み込み（同じなら恒等）"}
 # }
 class LocalBoardCNN(nn.Module):
-    # {"責務": {"__init__": "層を作る"}, "処理": ["入力の畳み込みを作る", "残差ブロックを cnn_blocks 個並べる"], "引数": {"in_channels": "入力の面の数", "spec": "HybridSpec"}, "戻り値": []}
+    # {"責務": {"__init__": "層を作る"}, "処理": ["入力の畳み込みを cnn_channels で作る", "残差ブロックを cnn_blocks 個並べる", "cnn_channels と dim が違えば 1x1 畳み込みで dim に合わせる"], "引数": {"in_channels": "入力の面の数", "spec": "HybridSpec"}, "戻り値": []}
     def __init__(self, in_channels: int, spec: HybridSpec) -> None:
         super().__init__()
-        self.stem = nn.Sequential(nn.Conv2d(in_channels, spec.dim, 3, padding=1, bias=False), nn.BatchNorm2d(spec.dim), nn.ReLU())
-        self.blocks = nn.Sequential(*[_ResBlock(spec.dim) for _ in range(spec.cnn_blocks)])
+        self.stem = nn.Sequential(nn.Conv2d(in_channels, spec.cnn_channels, 3, padding=1, bias=False), nn.BatchNorm2d(spec.cnn_channels), nn.ReLU())
+        self.blocks = nn.Sequential(*[_ResBlock(spec.cnn_channels) for _ in range(spec.cnn_blocks)])
+        self.proj = nn.Identity() if spec.cnn_channels == spec.dim else nn.Conv2d(spec.cnn_channels, spec.dim, 1)
 
-    # {"責務": {"forward": "盤面面を局所特徴の面にする"}, "処理": ["stem を通す", "残差ブロックを順に通す"], "引数": {"planes": "(N, C, 9, 9)"}, "戻り値": {"feature": "(N, dim, 9, 9)"}}
+    # {"責務": {"forward": "盤面面を局所特徴の面にする"}, "処理": ["stem を通す", "残差ブロックを順に通す", "proj で dim のチャンネルに合わせる"], "引数": {"planes": "(N, C, 9, 9)"}, "戻り値": {"feature": "(N, dim, 9, 9)"}}
     def forward(self, planes: Any) -> Any:
-        return self.blocks(self.stem(planes))
+        return self.proj(self.blocks(self.stem(planes)))
 
 
 # {

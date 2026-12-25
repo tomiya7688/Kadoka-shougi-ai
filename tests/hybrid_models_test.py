@@ -28,7 +28,7 @@ POLICY_DIM = 10
 
 def _small(**kwargs) -> HybridSpec:
     # テストを速くするための小さな設定。既定値は本体の HybridSpec 側
-    base = dict(in_shape=IN_SHAPE, policy_dim=POLICY_DIM, cnn_blocks=2, dim=16, attn_layers=1, heads=2)
+    base = dict(in_shape=IN_SHAPE, policy_dim=POLICY_DIM, cnn_blocks=2, cnn_channels=16, dim=16, attn_layers=1, heads=2)
     base.update(kwargs)
     return HybridSpec(**base)
 
@@ -90,8 +90,10 @@ class HybridModelStructureTest(unittest.TestCase):
             model.eval()
             x.grad = None
             tokens = model.forward_tokens(x)
-            # 文脈トークンが無い設定なので先頭が升 0（(0,0)）
-            tokens[0, 0].sum().backward()
+            # 文脈トークンが無い設定なので先頭が升 0（(0,0)）。
+            # 末尾の LayerNorm の出力は和が一定のため、sum() では勾配が常に 0 になる。非一様な重みで重み付き和を取る
+            weights = torch.linspace(-1.0, 1.0, tokens.shape[-1])
+            (tokens[0, 0] * weights).sum().backward()
             return x.grad[0, far_index].abs().sum().item()
 
         torch.manual_seed(0)
@@ -101,10 +103,10 @@ class HybridModelStructureTest(unittest.TestCase):
         self.assertEqual(cnn_only_grad, 0.0)
         self.assertGreater(hybrid_grad, 0.0)
 
-    # {"責務": {"test_default_spec_values": "既定値が Issue #402 の初期値（D=192・Attention 2 層・CNN 4 ブロック）であることを確かめる"}, "処理": ["既定の HybridSpec を作る", "既定の構造を作ってパラメータ数が正であることを見る"], "引数": {}, "戻り値": []}
+    # {"責務": {"test_default_spec_values": "既定値が Issue #402 の Hihiru-M 初期候補（CNN 128ch・6 ブロック、D=192、Attention 2 層、6 ヘッド）であることを確かめる"}, "処理": ["既定の HybridSpec を作る", "既定の構造を作ってパラメータ数が正であることを見る"], "引数": {}, "戻り値": []}
     def test_default_spec_values(self):
         spec = HybridSpec(in_shape=IN_SHAPE, policy_dim=POLICY_DIM)
-        self.assertEqual((spec.cnn_blocks, spec.dim, spec.attn_layers, spec.heads), (4, 192, 2, 4))
+        self.assertEqual((spec.cnn_blocks, spec.cnn_channels, spec.dim, spec.attn_layers, spec.heads), (6, 128, 192, 2, 6))
         self.assertGreater(count_parameters(build_hybrid(spec)), 0)
         self.assertEqual(spec.to_dict()["in_shape"], list(IN_SHAPE))
 
@@ -126,6 +128,8 @@ class HybridSpecValidationTest(unittest.TestCase):
             _small(dim=18, heads=4)
         with self.assertRaises(ValueError):
             _small(cnn_blocks=-1)
+        with self.assertRaises(ValueError):
+            _small(cnn_channels=0)
 
 
 class HybridGainTest(unittest.TestCase):
