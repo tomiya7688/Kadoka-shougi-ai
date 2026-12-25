@@ -88,6 +88,20 @@ threshold は min_threshold 以上 max_threshold 以下に収める
 | 保存個体からの branch rollout と novelty score の局面データへの付与 | [#228](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/228) |
 | dataset への書き出しと保存形式 | dataset registry の探索元の形式 |
 
+## 仕様不足（#250）
+
+Issue #250 の本文だけでは、次の点が決まりません。推測で実装せず、未決定として残します。
+
+| 不足している点 | 内容 | 決めるべき場所 |
+| --- | --- | --- |
+| 挙動記述子の数値化 | 「新しい局面分布・戦型・リスク傾向」を、どの指標で次元の揃った実数にするかが本文にない | #236 の behavior descriptor 候補 |
+| Novelty archive と QD archive の境界 | 分離とは書かれているが、QD 側のセル分割と Novelty 側の容量・閾値の関係が未定義 | #236 |
+| 保存する単位 | 「dataset generator として保存する」の対象が個体か局面か未定義 | dataset registry の探索元の形式 |
+| 強AI再評価の対象と予算 | 保存個体のどれを何件、どの予算で再評価するかが未定義 | Multi-engine Relabeling v1、#212 |
+| 強AI再評価後の扱い | 再評価後の教師利用の条件（例: 勝率や評価差の閾値）が未定義 | Multi-engine Relabeling v1 |
+
+この節の項目が決まるまで、既定値と不変条件（`exploration_only` の固定、`pending` からの遷移なし）だけを実装の基準にします。
+
 ## テスト
 
 `tests/kadoka_novelty_archive_test.cpp` は次を検証します。
