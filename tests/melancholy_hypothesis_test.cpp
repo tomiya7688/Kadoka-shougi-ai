@@ -519,6 +519,41 @@ void test_identity_metrics() {
     expect(coverage.has_value() && *coverage == 0.5, "改訂カバー率が手計算の 1/2 と一致しない（#418）");
 }
 
+/*
+{
+  "責務": { "test_ablation_gain": "FalsificationGain（Full - SupportOnly）の計算と、比較できない入力の未定義扱いを検証する（#418）" },
+  "処理": ["正常な差、未測定、欠損、重複の各入力で戻り値を確認する"],
+  "副作用": ["なし"]
+}
+*/
+void test_ablation_gain() {
+    const std::vector<AblationScore> ok = {
+        {AblationConfig::NoHypotheses, 0.40},
+        {AblationConfig::SupportOnly, 0.50},
+        {AblationConfig::Full, 0.75},
+    };
+    const std::optional<double> gain = falsification_gain(ok);
+    expect(gain.has_value() && *gain == 0.25, "FalsificationGain が Full - SupportOnly と一致しない（#418）");
+
+    const std::vector<AblationScore> unmeasured = {
+        {AblationConfig::SupportOnly, std::nullopt},
+        {AblationConfig::Full, 0.75},
+    };
+    expect(!falsification_gain(unmeasured).has_value(), "未測定の得点を差に使ってしまう（#418）");
+
+    const std::vector<AblationScore> missing = {
+        {AblationConfig::Full, 0.75},
+    };
+    expect(!falsification_gain(missing).has_value(), "SupportOnly が無いのに差が定義される（#418）");
+
+    const std::vector<AblationScore> duplicate = {
+        {AblationConfig::SupportOnly, 0.50},
+        {AblationConfig::SupportOnly, 0.60},
+        {AblationConfig::Full, 0.75},
+    };
+    expect(!falsification_gain(duplicate).has_value(), "同じ構成の重複を曖昧なまま差に使ってしまう（#418）");
+}
+
 } /* namespace */
 
 int main() {
@@ -536,6 +571,7 @@ int main() {
         test_compute_split();
         test_journal();
         test_identity_metrics();
+        test_ablation_gain();
     } catch (const std::exception& error) {
         std::cerr << "melancholy_hypothesis_test failed: " << error.what() << '\n';
         return 1;

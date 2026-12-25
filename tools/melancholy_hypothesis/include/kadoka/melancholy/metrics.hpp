@@ -9,7 +9,9 @@
 
 #include "kadoka/melancholy/hypothesis.hpp"
 
+#include <cstdint>
 #include <optional>
+#include <vector>
 
 namespace kadoka::melancholy {
 
@@ -84,5 +86,62 @@ std::optional<double> revision_coverage_rate(const HypothesisSet& set);
 }
 */
 HypothesisMetrics compute_metrics(const HypothesisSet& set);
+
+/*
+{
+  "責務": { "AblationConfig": "どこか物憂げな少女（#418）の ablation 比較の構成名を表す。実対局の実行は含まず、結果の集計だけに使う" },
+  "値": {
+    "NoHypotheses": "仮説を使わない基底エンジン",
+    "HypothesesNoFalsification": "仮説はあるが反証を行わない",
+    "SupportOnly": "支持の証拠だけを集める（反証なし）",
+    "FalsificationEnabled": "反証を有効にする",
+    "NoRevision": "改訂を行わない",
+    "NoJournal": "永続ジャーナルを使わない",
+    "Full": "全機能を有効にする"
+  },
+  "補足": ["Issue #418 の ablation 必須7構成に対応する。対局の実行は #418 の League 登録（未実装）に依存する"]
+}
+*/
+enum class AblationConfig : std::uint8_t {
+    NoHypotheses,
+    HypothesesNoFalsification,
+    SupportOnly,
+    FalsificationEnabled,
+    NoRevision,
+    NoJournal,
+    Full
+};
+
+/*
+{
+  "責務": { "AblationScore": "1つの ablation 構成（#418）の得点を保持する。得点の単位（勝率など）は呼び出し側が決め、ここでは閾値を持たない" },
+  "フィールド": {
+    "config": "構成の名前",
+    "score": "得点。未測定なら nullopt"
+  },
+  "副作用": ["なし"]
+}
+*/
+struct AblationScore {
+    AblationConfig config = AblationConfig::Full;
+    std::optional<double> score;
+};
+
+/*
+{
+  "責務": { "falsification_gain": "主要指標 FalsificationGain（#418）= Full の得点 - SupportOnly の得点を求める" },
+  "処理": [
+    "構成 Full と SupportOnly の得点をそれぞれ1件ずつ探す",
+    "どちらかが無い、または得点が未測定（nullopt）なら未定義を返す",
+    "同じ構成が複数あれば曖昧なので未定義を返す",
+    "両方そろえば差を返す"
+  ],
+  "引数": { "scores": "ablation 構成ごとの得点の列" },
+  "戻り値": { "gain": "Full - SupportOnly の差。比較できなければ nullopt" },
+  "副作用": ["なし"],
+  "補足": ["差の正負や大きさの採用判定の閾値は持たない（閾値は実測後に定義する、#418）"]
+}
+*/
+std::optional<double> falsification_gain(const std::vector<AblationScore>& scores);
 
 } /* namespace kadoka::melancholy */

@@ -160,4 +160,38 @@ HypothesisMetrics compute_metrics(const HypothesisSet& set) {
     return metrics;
 }
 
+/*
+{
+  "責務": { "falsification_gain": "ablation の Full と SupportOnly の得点差（#418）を求める" },
+  "処理": [
+    "Full と SupportOnly の出現数を数え、それぞれ得点を保持する",
+    "どちらかが0件または2件以上なら未定義を返す",
+    "どちらかの得点が未測定なら未定義を返す",
+    "Full の得点から SupportOnly の得点を引いて返す"
+  ],
+  "引数": { "scores": "ablation 構成ごとの得点の列" },
+  "戻り値": { "gain": "Full - SupportOnly。比較できなければ nullopt" },
+  "副作用": ["なし"]
+}
+*/
+std::optional<double> falsification_gain(const std::vector<AblationScore>& scores) {
+    std::optional<double> full;
+    std::optional<double> support_only;
+    int full_count = 0;
+    int support_count = 0;
+    for (const AblationScore& entry : scores) {
+        if (entry.config == AblationConfig::Full) {
+            ++full_count;
+            full = entry.score;
+        } else if (entry.config == AblationConfig::SupportOnly) {
+            ++support_count;
+            support_only = entry.score;
+        }
+    }
+    if (full_count != 1 || support_count != 1 || !full.has_value() || !support_only.has_value()) {
+        return std::nullopt;
+    }
+    return *full - *support_only;
+}
+
 } /* namespace kadoka::melancholy */
