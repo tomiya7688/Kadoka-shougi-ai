@@ -217,6 +217,27 @@ struct DetailResource {
 /*
 {
   "責務": {
+    "RecommendedProfile": "権限要求から推奨する組み込みプロファイルの名前と理由を保持する"
+  },
+  "フィールド": {
+    "name": "推奨するプロファイル名（strict / standard / permissive のいずれか）",
+    "reason": "推奨の理由（日本語）"
+  },
+  "補足": [
+    "推奨は表示のみに使い、利用者の許可方針や判定を変えない"
+  ]
+}
+*/
+struct RecommendedProfile {
+    std::string name{};
+    std::string reason{};
+
+    friend bool operator==(const RecommendedProfile&, const RecommendedProfile&) = default;
+};
+
+/*
+{
+  "責務": {
     "PackageDetailView": "パッケージ詳細画面の全セクションを、機械可読な構造体として保持する"
   },
   "フィールド": {
@@ -224,6 +245,7 @@ struct DetailResource {
     "security": "#64 の判定結果（拒否理由、権限一覧、資源の合計、警告）",
     "signature": "署名の状態",
     "resources": "計算資源の比較（CPU・RAM・VRAM・実行環境の固定順）",
+    "recommended": "権限要求から推奨する組み込みプロファイル（名前と理由）",
     "machine_stated": "利用者の機器情報が入力されていればtrue"
   },
   "補足": [
@@ -236,6 +258,7 @@ struct PackageDetailView {
     SecurityView security{};
     DetailSignature signature{};
     std::vector<DetailResource> resources{};
+    RecommendedProfile recommended{};
     bool machine_stated{false};
 };
 
@@ -323,7 +346,8 @@ struct PackageDetailView {
     "1: 識別情報と SHA-256 の形式を確認する",
     "2: build_security_view で #64 の判定・権限一覧・資源の合計を作る",
     "3: 署名の記録から署名の状態と補足を決める",
-    "4: CPU・RAM・VRAM・実行環境の順に、要求と申告値を比較する"
+    "4: CPU・RAM・VRAM・実行環境の順に、要求と申告値を比較する",
+    "5: 権限要求から推奨プロファイルを決める"
   ],
   "引数": {
     "record": "パッケージの記録一式",
@@ -350,6 +374,35 @@ struct PackageDetailView {
 /*
 {
   "責務": {
+    "recommend_security_profile": "権限要求の種類から、拒否されない最も厳しい組み込みプロファイルを推奨する"
+  },
+  "処理": [
+    "1: 権限要求が無ければ strict を推奨する",
+    "2: strict、standard、permissive の順に、要求された権限のいずれも deny でないものを選ぶ",
+    "3: permissive は deny を含まないため、通常はここで必ず選ばれる"
+  ],
+  "引数": {
+    "permissions": "パッケージの manifest の権限宣言"
+  },
+  "戻り値": {
+    "recommended": "推奨する組み込みプロファイルの名前と理由"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  },
+  "補足": [
+    "機器情報と資源の要求は見ない。判定（許可・拒否）も変えない"
+  ]
+}
+*/
+[[nodiscard]] RecommendedProfile recommend_security_profile(const ai_pkg::ManifestPermissions& permissions);
+
+/*
+{
+  "責務": {
     "format_package_detail": "詳細画面の view model を日本語の複数行テキストへ整える"
   },
   "処理": [
@@ -357,7 +410,9 @@ struct PackageDetailView {
     "2: 判定（許可・拒否）と拒否理由を、コードと対応の案内つきで並べる",
     "3: 権限要求を理由つきで並べ、許可の有無を付ける",
     "4: 署名の状態を日本語ラベルで示す",
-    "5: 資源の比較を固定順に並べ、警告を最後に並べる"
+    "5: 資源の比較を固定順に並べる",
+    "6: 推奨プロファイルを名前と理由つきで示す",
+    "7: 警告を最後に並べる"
   ],
   "引数": {
     "view": "整形する詳細画面の view model"
