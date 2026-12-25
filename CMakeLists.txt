@@ -142,6 +142,26 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_cross_entropy: 交差エントロピー法の標本・分布更新と Core 向けの探索 Engine を提供する（Issue #487）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_pure_cross_entropy tools/pure_cross_entropy_method/src/cross_entropy.cpp
+                                            tools/pure_cross_entropy_method/src/cem_engine.cpp)
+set_target_properties(kadoka_shogi_pure_cross_entropy PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_cross_entropy kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_cross_entropy
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cross_entropy_method/include)
+
+target_link_libraries(kadoka_shogi_pure_cross_entropy PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_pure_cross_entropy_league: 交差エントロピー法個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #487）], 依存: [kadoka_shogi_pure_cross_entropy] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_cross_entropy_league tools/pure_cross_entropy_method/src/cem_league.cpp)
+set_target_properties(kadoka_shogi_pure_cross_entropy_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(
+  kadoka_shogi_pure_cross_entropy_league PUBLIC kadoka_shogi_pure_cross_entropy kadoka_shogi_runtime
+                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1022,6 +1042,17 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_cross_entropy_method_test: 交差エントロピー法の分布・精鋭更新・予算・中断・千日手履歴・Registry・対局ハーネスを検証する（Issue #487）], 依存: [kadoka_shogi_pure_cross_entropy] [kadoka_shogi_pure_cross_entropy_league] }
+  add_executable(pure_cross_entropy_method_test tests/pure_cross_entropy_method_test.cpp)
+  target_link_libraries(pure_cross_entropy_method_test PRIVATE kadoka_shogi_pure_cross_entropy
+                                                               kadoka_shogi_pure_cross_entropy_league)
+  add_test(NAME pure_cross_entropy_method_test COMMAND pure_cross_entropy_method_test)
+  if(MSVC)
+    target_compile_options(pure_cross_entropy_method_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_cross_entropy_method_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
