@@ -1,7 +1,7 @@
 # 学習ファミリの共通 Trainer 契約（v1）
 
 - 目的: TD・Policy・Value・Offline RL・Distillation など学習の系統を、同じ契約（観測された手と教師の分離、出所、共通設定、checkpoint、検証）で扱えるように定めます。
-- 状態: 一部実装（契約、軽量 reference 実装、Raw / Integrated 向け manifest の作成、#205 の共通 Trainer I/F への接続はテスト付き。系統ごとの学習器と、model・checkpoint の命名規則は未実装）
+- 状態: 一部実装（契約、軽量 reference 実装、Raw / Integrated 向け manifest の作成、#205 の共通 Trainer I/F への接続はテスト付き。Value 系統の reference 学習器（`value_trainer.hpp`、線形回帰）はテスト付き。TD・Policy・Policy+Value などの系統ごとの学習器は依存先として保留（#211））
 - 最終確認日: 2026-12-25
 - 親ページ: [学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)
 - 関連: [Trainer v1](TRAINER_V1.md)、[Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)、[教師データの出所と過学習の防止 v1](TRAINING_DATA_SOURCES_V1.md)、[Training Sample v1](TRAINING_SAMPLE_V1.md)、[Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md)
@@ -25,15 +25,15 @@
 ## 範囲
 
 - 対象（本 v1）: 学習1件の契約、共通設定の検査と写像、checkpoint 照合値の作成、検証の平均二乗誤差、Raw / Integrated 向け Kadoka Best Manifest の作成。
-- 対象外（未実装）: 系統ごとの学習器、重み付き学習、検証の分割、dataset の登録、model・checkpoint の id と version の命名規則。
+- 対象外（未実装）: TD・Policy・Policy+Value などの系統ごとの学習器（Value のみ実装）、重み付き学習、検証の分割、dataset の登録、model・checkpoint の id と version の命名規則。
 
 ## Issue #211 の対象と現在の状態
 
 | 対象（Issue 本文） | 本 v1 での扱い | 状態 |
 | --- | --- | --- |
-| TD / n-step / TD(lambda) | `LearningFamily::td`、`n_step_td`、`td_lambda` の識別子 | 識別子のみ。学習器は未実装（依存: 系統ごとの学習器の Issue） |
-| Policy / Value / Q | `LearningFamily::policy`、`value`、`q` | 識別子のみ。学習器は未実装（依存: 同上） |
-| Policy+Value | `LearningFamily::policy_value` | 識別子のみ。未実装（依存: 同上） |
+| TD / n-step / TD(lambda) | `LearningFamily::td`、`n_step_td`、`td_lambda` の識別子 | 識別子のみ。学習器は保留（仕様不足（#211）: 次の局面と報酬の記録形式が契約に無い） |
+| Policy / Value / Q | `LearningFamily::policy`、`value`、`q` | Value は `value_trainer.hpp` の reference 学習器（線形回帰。`make_value_trainer`）を実装済み（テスト: `value_trainer_test`）。Policy は手の分布の教師が契約に無く保留（依存: 手の分布を教師値とする仕様の Issue）。Q は未実装（依存: 同上） |
+| Policy+Value | `LearningFamily::policy_value` | 識別子のみ。学習器は保留（仕様不足（#211）: Policy の手の分布の教師が契約に無い） |
 | Offline RL / advantage-weighted learning | `LearningFamily::offline_rl`。強さ・確からしさは `TrainingRecord` に保持 | 識別子と入力の形のみ。重み付けは未実装（依存: 重み付き学習の Trainer） |
 | Self-play / league learning | `LearningFamily::self_play`。出所は `DatasetProvenance` | 識別子のみ。リーグとの接続は未実装（依存: リーグ学習の Issue） |
 | Distillation | `LearningFamily::distillation`。教師値は教師モデルの出力を入れる | 識別子のみ。未実装（依存: 蒸留の Issue） |
@@ -111,10 +111,13 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 
 ## 未実装（依存先）
 
-- Raw / Integrated への接続（仕様不足）: manifest の作成は実装済みです。ただし model と checkpoint の id と version の付け方（命名規則）と、manifest の `package_version` の決め方は、設計書に定義がありません。この v1 では呼び出し側が値を渡し、契約は空でないことだけを検査します。命名規則の既定値は [Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) の「学習器由来の参照の既定値」に定めました（#211。理由と退けた案も同じ節にあります）。
+- Raw / Integrated への接続（既定値で実装済み、#211）: manifest の作成は実装済みです。model と checkpoint の id と version の付け方（命名規則）と、manifest の `package_version` の既定値は [Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) の「学習器由来の参照の既定値」に定めました（#211。理由と退けた案も同じ節にあります）。この v1 の manifest 作成は、呼び出し側が渡す値を検査します。既定値を自動では入れません。
 - manifest の config の key（`trainer_family`、`feature_count`、`learning_rate`、`seed`、`trainer_config_hash`、`dataset_version`）は v1 の仮決めです（#211）。Issue 本文に指定がないため、変更するときは本書と tests/trainer_manifest_test.cpp を更新します。
 - 重み付き学習: `source_strength` と `confidence` を損失の重みに使う学習器は未実装です（依存: 系統ごとの学習器の Issue）。`LinearSgdTrainer` は重みを使いません。
-- 系統ごとの学習器: TD、Policy、Value、Offline RL、Distillation などの更新式は未実装です（依存: それぞれの学習の Issue）。
+- 系統ごとの学習器（Value は実装済み）: TD、Policy、Policy+Value、Offline RL、Distillation などの更新式は未実装です。
+  - TD（仕様不足（#211））: 1 件ずつの TrainingRecord に次の局面と報酬が無く、TD の教師（r + γV(s')）を作れません。遷移の記録形式を決める必要があります。
+  - Policy と Policy+Value（仕様不足（#211））: 教師は 1 つのスカラー（teacher_target）だけで、手の分布を表せません。observed_action を正解として学ばせないため、手の分布の教師の形式を決める必要があります。
+  - Offline RL、Distillation などは、それぞれの学習の Issue に依存します。
 - 検証の分割と dataset の登録: 学習と検証の分割は呼び出し側の責務です（依存: [Dataset Registry v1](DATASET_REGISTRY_V1.md) と [Dataset Splitter v1](DATASET_SPLITTER_V1.md) の接続）。
 
 ## 実装の配置
@@ -126,6 +129,8 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 | `tests/trainer_contract_test.cpp` | 分離、出所、写像、checkpoint 復元、検証、系統名の検査 |
 | `tools/reference_trainer/include/kadoka/training/trainer_manifest.hpp`、`src/trainer_manifest.cpp` | Raw / Integrated 向け manifest の作成 |
 | `tests/trainer_manifest_test.cpp` | manifest の層、config、hash、学習率の再読込、不正入力の拒否 |
+| `tools/reference_trainer/include/kadoka/training/value_trainer.hpp` | Value 系統の共通設定から線形回帰の学習器を作る（ヘッダのみ）。学習データは teacher_target だけを使う |
+| `tests/value_trainer_test.cpp` | 系統の拒否、手計算（1 件の更新後に予測が教師値と一致）、指された手の非影響、種の決定性、検証の誤差の減少、不正入力の拒否 |
 
 ## 関連
 

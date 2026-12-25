@@ -1109,6 +1109,11 @@ if(BUILD_TESTING)
   add_executable(trainer_manifest_test tests/trainer_manifest_test.cpp)
   target_link_libraries(trainer_manifest_test PRIVATE kadoka_shogi_reference_trainer)
   add_test(NAME trainer_manifest_test COMMAND trainer_manifest_test)
+
+  # { 責務: [value_trainer_test: Value 系統の共通設定から作る学習器と学習データの検査・手計算・決定性をCTestに登録する], 依存: [kadoka_shogi_reference_trainer] }
+  add_executable(value_trainer_test tests/value_trainer_test.cpp)
+  target_link_libraries(value_trainer_test PRIVATE kadoka_shogi_reference_trainer)
+  add_test(NAME value_trainer_test COMMAND value_trainer_test)
 endif()
 
 # { 責務: [kadoka_shogi_user_model_e2e: 指し手を採点する線形モデルと、作成・登録・読込のパイプラインを提供する], 依存: [kadoka_rule_check]
