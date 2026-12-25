@@ -102,8 +102,8 @@ void validate_evaluation(std::span<const Move> legal_moves, const BadMoveEvaluat
 //              [min_confidence: これ以上の confidence の評価だけを有効とする（[0, 1] の有限値）]
 // }
 struct SafetySelectionConfig {
-    double unsafe_threshold = 0.5;
-    double min_confidence = 0.0;
+    double unsafe_threshold = 0.5;  // 仮の値（#15）
+    double min_confidence = 0.0;  // 仮の値（#15）
 };
 
 // {
@@ -147,7 +147,7 @@ class RuleBasedBadMoveEvaluator final : public BadMoveEvaluator {
     //   副作用: [なし],
     //   エラー: [std::invalid_argument: 値が正の有限値でない場合]
     // }
-    explicit RuleBasedBadMoveEvaluator(double full_loss_value = 10.0);
+    explicit RuleBasedBadMoveEvaluator(double full_loss_value = 10.0);  // 仮の値（#15）
 
     // {
     //   責務: [name: 評価器の表示名を返す],

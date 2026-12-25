@@ -49,24 +49,24 @@ void require_optional_unit(const std::optional<double>& value, const std::string
 double piece_loss_value(const shogi::PieceType type) noexcept {
     switch (type) {
     case shogi::PieceType::Pawn:
-        return 1.0;
+        return 1.0;  // 仮の値（#15）
     case shogi::PieceType::Lance:
     case shogi::PieceType::Knight:
-        return 3.0;
+        return 3.0;  // 仮の値（#15）
     case shogi::PieceType::Silver:
     case shogi::PieceType::Gold:
     case shogi::PieceType::ProPawn:
     case shogi::PieceType::ProLance:
     case shogi::PieceType::ProKnight:
     case shogi::PieceType::ProSilver:
-        return 5.0;
+        return 5.0;  // 仮の値（#15）
     case shogi::PieceType::Bishop:
-        return 8.0;
+        return 8.0;  // 仮の値（#15）
     case shogi::PieceType::Rook:
     case shogi::PieceType::Horse:
-        return 10.0;
+        return 10.0;  // 仮の値（#15）
     case shogi::PieceType::Dragon:
-        return 12.0;
+        return 12.0;  // 仮の値（#15）
     case shogi::PieceType::King:
     case shogi::PieceType::None:
         return 0.0;
