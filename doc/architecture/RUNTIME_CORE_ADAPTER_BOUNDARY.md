@@ -106,27 +106,27 @@ White Engine ──┘                              ↑           │
 - seedをPositionや通常のPlayerObservationへ埋め込んだり、game IDから暗黙に導出したりしません。
 - 現行共通API・process protocolに共通seed転送がないため、backendをまたぐ同一seed再現性は保証されません。共通契約にseedを追加するときは、各backendへの伝達・記録・再現テストを同時に定義します。
 
-## 既定値と退けた案
+## 採用する決定と退けた案
 
-既定値（現行の決定）:
+採用する決定（現行の決定、#59）:
 
-- 共通のSearchLimits・PlayerObservation・process protocolにはseedを追加しない。
-- 確率的処理のseedは、その実行を所有する設定（Engine・Training・benchmark）から明示的に渡し、実行記録へ保存する。
-- backendをまたぐ同一seedの再現性は保証しない。
-- 依存境界の表は、既存の依存を列挙すると同時に新規コードの設計規則として扱う。
+- 共通のSearchLimits・PlayerObservation・process protocolにはseedを追加しない。（#59）
+- 確率的処理のseedは、その実行を所有する設定（Engine・Training・benchmark）から明示的に渡し、実行記録へ保存する。（#59）
+- backendをまたぐ同一seedの再現性は保証しない。（#59）
+- 依存境界の表は、既存の依存を列挙すると同時に新規コードの設計規則として扱う。（#59）
 
-退けた案:
+退けた案（#59）:
 
-- PlayerObservationやPositionへseedを埋め込む案: 観測と対局状態にseedが混ざり、Coreの規則結果とRuntimeの乱数が結び付くため退けた。
-- game IDからseedを暗黙導出する案: 同じ対局の再現条件が隠れ、実行記録から追跡できないため退けた。
-- global mutable stateにseedを置く案: 並列実行や別backendで値が混ざるため退けた。
-- Creator/Training/AnalysisからRuntime/Coreへの逆依存を許す案: 学習ツールがmatch-time層の内部に入り込むため退けた。
+- PlayerObservationやPositionへseedを埋め込む案: 観測と対局状態にseedが混ざり、Coreの規則結果とRuntimeの乱数が結び付くため退けた。（#59）
+- game IDからseedを暗黙導出する案: 同じ対局の再現条件が隠れ、実行記録から追跡できないため退けた。（#59）
+- global mutable stateにseedを置く案: 並列実行や別backendで値が混ざるため退けた。（#59）
+- Creator/Training/AnalysisからRuntime/Coreへの逆依存を許す案: 学習ツールがmatch-time層の内部に入り込むため退けた。（#59）
 
-未実装（依存先）:
+未実装（依存先、#59）:
 
-- 共通seed転送と、backendをまたぐ同一seedの再現テスト: 依存先は各backendのseed受け渡し実装と、学習・対局評価の基盤（#59）。
-- Dynamic library / networkのtransport: 依存先は具体的transport実装。
-- 学習によるクラスタリングや閾値の実測: 依存先は学習基盤と対局評価。本書では扱わない。
+- 共通seed転送と、backendをまたぐ同一seedの再現テスト: 依存先は各backendのseed受け渡し実装と、学習・対局評価の基盤。（#59）
+- Dynamic library / networkのtransport: 依存先は具体的transport実装。（#59）
+- 学習によるクラスタリングや閾値の実測: 依存先は学習基盤と対局評価。本書では扱わない。（#59）
 
 ## 禁止する依存・迂回例
 
