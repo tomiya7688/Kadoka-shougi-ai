@@ -32,10 +32,10 @@ inline constexpr const char* kEngineName = "pure_ssstar";
 inline constexpr unsigned kDefaultDepth = 3;
 
 // 既定のノード展開上限（node_limit が空のとき）。
-inline constexpr std::uint64_t kEngineNodeLimit = 1000000;
+inline constexpr std::uint64_t kEngineNodeLimit = 1000000; // 仮の値（#483）
 
 // 既定の保持ノード数上限。超えると完了した深さの結果へ戻す（メモリ上限の代わり）。
-inline constexpr std::size_t kEngineMaxArenaNodes = 300000;
+inline constexpr std::size_t kEngineMaxArenaNodes = 300000; // 仮の値（#483）
 
 /*
 {

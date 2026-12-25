@@ -19,10 +19,10 @@ namespace kadoka::pure_ssstar {
 using NodeId = std::uint64_t;
 
 // 既定のノード展開上限（葉の評価を含む）。
-inline constexpr std::uint64_t kDefaultNodeLimit = 1000000;
+inline constexpr std::uint64_t kDefaultNodeLimit = 1000000; // 仮の値（#483）
 
 // 既定の保持ノード数上限（メモリ上限の代わり）。
-inline constexpr std::size_t kDefaultMaxArenaNodes = 1000000;
+inline constexpr std::size_t kDefaultMaxArenaNodes = 1000000; // 仮の値（#483）
 
 /*
 {
