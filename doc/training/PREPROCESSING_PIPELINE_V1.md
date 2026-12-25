@@ -1,5 +1,10 @@
 # Training Preprocessing Pipeline v1
 
+- 目的: 解析済みの ParsedRecord を、学習前の入力へ再現可能に変換する前処理パイプラインの仕様を示す（Issue #41）。
+- 状態: 現行（v1）。ソースと試験は実装済み。学習の実行は runner（tools/heavy_job/run_heavy_slot.sh）が main に入るまで行わない。runner 未着。
+- 最終確認日: 2026-12-25
+- 要約: 除外・手番正規化・左右反転・重複除去の段を順に合成し、段の順序を版付き JSON で保存・復元する。保存先のファイル入出力は呼び出し側が決める。学習ターゲット生成と学習本体は範囲外。
+
 ## Purpose
 
 Convert parser `ParsedRecord` values into reproducible training inputs before
