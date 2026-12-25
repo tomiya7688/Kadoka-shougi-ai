@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <iomanip>
 #include <istream>
 #include <limits>
 #include <ostream>
@@ -357,7 +358,8 @@ TrainingTemplate learner_training_template(LearningFamily family) {
     case LearningFamily::n_step_td:
         tmpl.display_name = "n-step TD 価値学習";
         h.push_back(discount);
-        h.push_back({"n_step", 1, 1024, 1, true}); // 上限は仮（#211）。既定の 1 は TD(0) と同じ
+        h.push_back({"n_step", 1, 1024, 1,
+                     true}); // 既定値は探索の初期値。範囲の上限は仮（#211）。実際の値は tune_parameters が選ぶ
         break;
     case LearningFamily::td_lambda:
         tmpl.display_name = "TD(lambda) 価値学習";
@@ -382,8 +384,9 @@ TrainingTemplate learner_training_template(LearningFamily family) {
     case LearningFamily::offline_rl:
         tmpl.display_name = "オフラインRL（advantage重み）";
         tmpl.trainer_type = TrainerType::Supervised;
-        h.push_back({"beta", 1e-6, 1e6, 1.0, false});        // 範囲は仮（#211）
-        h.push_back({"max_weight", 1e-6, 1e6, 20.0, false}); // 範囲と既定値 20 は仮（#211）
+        h.push_back({"beta", 1e-6, 1e6, 1.0, false}); // 範囲は仮（#211）。値は tune_parameters が選ぶ
+        h.push_back(
+            {"max_weight", 1e-6, 1e6, 20.0, false}); // 範囲と既定値 20 は仮（#211）。値は tune_parameters が選ぶ
         break;
     case LearningFamily::self_play:
         tmpl.display_name = "自己対局の結果学習";
@@ -391,7 +394,7 @@ TrainingTemplate learner_training_template(LearningFamily family) {
     case LearningFamily::distillation:
         tmpl.display_name = "蒸留";
         tmpl.trainer_type = TrainerType::Supervised;
-        h.push_back({"temperature", 1e-6, 1e6, 1.0, false}); // 範囲は仮（#211）。1 は分布を変えない
+        h.push_back({"temperature", 1e-6, 1e6, 1.0, false}); // 範囲は仮（#211）。値は tune_parameters が選ぶ
         break;
     case LearningFamily::multi_task:
         tmpl.display_name = "多課題学習（価値と方策）";
@@ -401,8 +404,9 @@ TrainingTemplate learner_training_template(LearningFamily family) {
         break;
     case LearningFamily::ensemble:
         tmpl.display_name = "アンサンブル（Integrated層）";
-        h.push_back({"member_count", 2, 64, 2, true});                // 上限は仮（#211）
-        h.push_back({"inclusion_probability", 0.0, 1.0, 0.5, false}); // 既定値 0.5 は仮（#211）
+        h.push_back({"member_count", 2, 64, 2, true}); // 上限は仮（#211）。値は tune_parameters が選ぶ
+        h.push_back({"inclusion_probability", 0.0, 1.0, 0.5,
+                     false}); // 既定値は探索の初期値（#211）。値は tune_parameters が選ぶ
         break;
     default:
         throw std::invalid_argument("unknown learning family");
@@ -485,13 +489,14 @@ std::vector<LearnerRecord> read_learner_records(std::istream& in) {
 
 std::vector<LearnerRecord> synthetic_learner_records() {
     // 値は動作確認用の合成データ（#211）。手 a を指した系列は結果 1、手 b の系列は -1 とする。
+    // 局面は系列をまたいで同じキーを使う（同じ局面の繰り返しが無いと、検証で学習率を比べられないため）。
     std::vector<LearnerRecord> records;
     for (int episode = 0; episode < 4; ++episode) {
         const bool good = episode % 2 == 0;
         const double result = good ? 1.0 : -1.0;
         for (int ply = 0; ply < 3; ++ply) {
             records.push_back({"synthetic-" + std::to_string(episode),
-                               "s" + std::to_string(episode) + "-" + std::to_string(ply),
+                               "s" + std::to_string(ply),
                                good ? "a" : "b",
                                ply == 2 ? result : 0.0,
                                result,
@@ -529,6 +534,188 @@ LearnerReport train_learner(LearnerModel& model, const std::vector<LearnerRecord
     LearnerReport report{records.size(), records.size() * epochs, diagnose(next, records)};
     model = std::move(next);
     return report;
+}
+
+namespace {
+
+/*
+{
+  "責務": { "is_tunable": "自動調整の対象（既定値が仮の項目と学習率。#211）かを返す" },
+  "引数": { "name": "パラメータ名" },
+  "戻り値": { "tunable": "対象なら true" }
+}
+*/
+bool is_tunable(const std::string& name) {
+    static const std::set<std::string> names{
+        "learning_rate", "n_step", "beta", "max_weight", "temperature", "member_count", "inclusion_probability"};
+    return names.count(name) != 0;
+}
+
+/*
+{
+  "責務": { "tuning_candidates": "調整対象の候補値を作る（範囲内、昇順、重複なし）" },
+  "処理": [
+    "確率（inclusion_probability）は 0.1 刻み",
+    "整数は範囲の下限から2倍ずつ",
+    "その他は 10 の累乗（範囲の端は範囲に収めて含める）"
+  ],
+  "引数": { "range": "調整対象の範囲" },
+  "戻り値": { "values": "候補値の列" }
+}
+*/
+std::vector<double> tuning_candidates(const HyperparameterRange& range) {
+    std::vector<double> values;
+    if (range.name == "inclusion_probability") {
+        for (int i = 1; i <= 9; ++i)
+            values.push_back(i / 10.0);
+    } else if (range.integer) {
+        for (double value = range.minimum; value <= range.maximum; value *= 2.0)
+            values.push_back(value);
+    } else {
+        const int low = static_cast<int>(std::floor(std::log10(range.minimum)));
+        const int high = static_cast<int>(std::ceil(std::log10(range.maximum)));
+        for (int exponent = low; exponent <= high; ++exponent)
+            values.push_back(std::min(range.maximum, std::max(range.minimum, std::pow(10.0, exponent))));
+    }
+    std::sort(values.begin(), values.end());
+    values.erase(std::unique(values.begin(), values.end()), values.end());
+    return values;
+}
+
+/*
+{
+  "責務": { "validation_loss": "検証の行で診断し、評価値・方策・Q の誤差の和を返す" },
+  "引数": { "model": "学習済みモデル", "records": "検証の行" },
+  "戻り値": { "loss": "損失（計算できない時は無限大）" }
+}
+*/
+double validation_loss(const LearnerModel& model, const std::vector<LearnerRecord>& records) {
+    const auto metrics = diagnose(model, records);
+    double loss = 0.0;
+    for (const char* name : {"value_mse", "policy_nll", "q_mse"}) {
+        const auto found = metrics.find(name);
+        if (found != metrics.end())
+            loss += found->second;
+    }
+    return std::isfinite(loss) ? loss : std::numeric_limits<double>::infinity();
+}
+
+} // namespace
+
+TuningResult tune_parameters(LearningFamily family, const std::map<std::string, double>& fixed,
+                             const std::vector<LearnerRecord>& records, std::uint64_t seed) {
+    if (records.empty())
+        throw std::invalid_argument("学習データがありません");
+    check_records(family, records);
+
+    // 系列を初出の順に番号づけし、系列単位の K 折に分ける（K は系列数と 4 の小さい方。系列が1つだけなら K = 1）
+    std::map<std::string, std::size_t> order;
+    for (const LearnerRecord& record : records)
+        order.emplace(record.episode, order.size());
+    const std::size_t count = order.size();
+    const std::size_t folds = count < 2 ? 1 : std::min<std::size_t>(count, 4);
+    struct Fold {
+        std::vector<LearnerRecord> training;
+        std::vector<LearnerRecord> validation;
+    };
+    std::vector<Fold> splits(folds);
+    for (const LearnerRecord& record : records) {
+        const std::size_t index = order.at(record.episode);
+        for (std::size_t fold = 0; fold < folds; ++fold) {
+            if (folds == 1) {
+                // 系列が1つだけの時は学習データで代用する（検証の値は参考程度）
+                splits[fold].training.push_back(record);
+                splits[fold].validation.push_back(record);
+            } else {
+                (index % folds == fold ? splits[fold].validation : splits[fold].training).push_back(record);
+            }
+        }
+    }
+
+    const TrainingTemplate tmpl = learner_training_template(family);
+    const auto merged = [&](const std::map<std::string, double>& chosen) {
+        std::map<std::string, double> parameters = fixed;
+        parameters.insert(chosen.begin(), chosen.end());
+        return parameters;
+    };
+    // 各折で学習し、検証損失の平均を返す
+    const auto score = [&](const std::map<std::string, double>& chosen) {
+        double total = 0.0;
+        for (const Fold& split : splits) {
+            LearnerModel model = make_learner_model(family, merged(chosen), seed);
+            train_learner(model, split.training, "tuning-split");
+            total += validation_loss(model, split.validation);
+        }
+        return total / static_cast<double>(folds);
+    };
+
+    TuningResult result;
+    // 検証に使った系列の数（各系列は1回ずつ検証に使う。系列が1つだけの時は 0）
+    result.validation_episodes = count < 2 ? 0 : count;
+    std::map<std::string, double> chosen;
+    double best_score = score(chosen);
+
+    // 学習率を先に調整し、残りを順に調整する（1周の座標降下）
+    std::vector<HyperparameterRange> targets;
+    for (const HyperparameterRange& range : tmpl.hyperparameters)
+        if (range.name == "learning_rate" && fixed.count(range.name) == 0)
+            targets.push_back(range);
+    for (const HyperparameterRange& range : tmpl.hyperparameters)
+        if (range.name != "learning_rate" && is_tunable(range.name) && fixed.count(range.name) == 0)
+            targets.push_back(range);
+
+    for (const HyperparameterRange& range : targets) {
+        const bool log_scale = range.name != "inclusion_probability" && !range.integer;
+        std::vector<double> candidates = tuning_candidates(range);
+        candidates.insert(candidates.begin(), range.default_value); // 既定値を先に評価する
+        // 既定値は現在の最良として評価済みなので、同点では既定値（先に評価した値）を残す
+        double best_value = range.default_value;
+        const auto try_value = [&](double value) {
+            if (!(value >= range.minimum && value <= range.maximum))
+                return;
+            std::map<std::string, double> trial = chosen;
+            trial[range.name] = value;
+            const double trial_score = score(trial);
+            if (trial_score < best_score) {
+                best_score = trial_score;
+                best_value = value;
+            }
+        };
+        for (const double value : candidates)
+            try_value(value);
+        if (log_scale) {
+            const double step = std::sqrt(10.0);
+            try_value(best_value * step);
+            try_value(best_value / step);
+        }
+        chosen[range.name] = best_value;
+    }
+    result.values = chosen;
+    result.validation_score = best_score;
+    return result;
+}
+
+std::string content_dataset_version(const std::vector<LearnerRecord>& records) {
+    std::ostringstream text;
+    text.precision(17);
+    for (const LearnerRecord& record : records) {
+        text << record.episode << '\t' << record.state << '\t' << record.action << '\t' << record.reward << '\t'
+             << record.target << '\t' << record.source_strength << '\t' << record.confidence << '\t';
+        for (const std::string& action : record.actions)
+            text << action << ',';
+        text << '\t';
+        for (const double logit : record.teacher_logits)
+            text << logit << ',';
+        text << '\n';
+    }
+    std::uint64_t hash = 14695981039346656037ULL; // FNV-1a 64bit
+    for (const unsigned char byte : text.str()) {
+        hash ^= byte;
+        hash *= 1099511628211ULL;
+    }
+    std::ostringstream out;
+    out << "records-" << std::hex << std::setw(16) << std::setfill('0') << hash;
+    return out.str();
 }
 
 void save_learner_model(const LearnerModel& model, std::ostream& out) {

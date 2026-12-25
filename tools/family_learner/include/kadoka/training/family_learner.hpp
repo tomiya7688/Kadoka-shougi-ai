@@ -164,6 +164,54 @@ LearnerReport train_learner(LearnerModel& model, const std::vector<LearnerRecord
 
 /*
 {
+  "責務": { "TuningResult": "学習データから選んだ調整値と、その検証の結果" },
+  "フィールド": {
+    "values": "選んだ値。呼び出し側が指定した名前は含めない",
+    "validation_episodes": "検証に使った系列の数（各系列は1回ずつ検証に使う）。0 は系列が1つだけで、学習データを代用したことを表す",
+    "validation_score": "選んだ値の検証損失（小さいほど良い）"
+  }
+}
+*/
+struct TuningResult {
+    std::map<std::string, double> values{};
+    std::uint64_t validation_episodes{0};
+    double validation_score{0.0};
+};
+
+/*
+{
+  "責務": { "tune_parameters": "指定されていない調整対象の値を、学習データから検証損失が最小になる値として選ぶ" },
+  "処理": [
+    "系列を K 折に分ける（K は系列数と 4 の小さい方。系列が1つだけなら学習データで代用する）",
+    "学習率を先に、続けて各調整対象を、既定値と対数の目盛り（または2の累乗、確率は0.1刻み）で評価する",
+    "対数の目盛りでは最良の値の前後に √10 倍と 1/√10 倍を追加で評価する",
+    "各折は学習用で学習し、検証用の診断値（value_mse、policy_nll、q_mse の和）の平均で比べる。同点は先に評価した値"
+  ],
+  "引数": {
+    "family": "学習の系統",
+    "fixed": "呼び出し側が指定した値（調整しない）",
+    "records": "学習データ",
+    "seed": "乱数の種（学習と検証で同じ種を使う）"
+  },
+  "戻り値": { "result": "選んだ値と検証の結果" },
+  "エラー": { "std::invalid_argument": "データが空、列が足りない" }
+}
+*/
+[[nodiscard]] TuningResult tune_parameters(LearningFamily family, const std::map<std::string, double>& fixed,
+                                           const std::vector<LearnerRecord>& records, std::uint64_t seed);
+
+/*
+{
+  "責務": { "content_dataset_version": "学習データの内容から dataset の版を作る（同じ内容なら同じ版）" },
+  "処理": ["各行の全フィールドを固定の書式の文字列にし、FNV-1a 64bit のハッシュを取る"],
+  "引数": { "records": "学習データ" },
+  "戻り値": { "version": "\"records-\" と16桁の16進数" }
+}
+*/
+[[nodiscard]] std::string content_dataset_version(const std::vector<LearnerRecord>& records);
+
+/*
+{
   "責務": { "save_learner_model": "モデルをテキストで書き出す" },
   "引数": { "model": "モデル", "out": "出力先" },
   "戻り値": { "void": "なし" },

@@ -1,6 +1,7 @@
 #include "kadoka/training/family_learner.hpp"
 
 #include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -167,5 +168,46 @@ int main() {
           "方策に合法手が無い");
     std::istringstream good("# comment\ne\tlnsgkgsnl b - 1\ta\t0\t1\t1\t1\ta,b\t-\n");
     check(training::read_learner_records(good).front().state == "lnsgkgsnl b - 1", "空白を含むキー");
+
+    // 自動調整: 指定した値は変えず、調整対象は範囲内、同じ入力なら同じ結果
+    const auto synthetic = training::synthetic_learner_records();
+    const auto fixed_rate = training::tune_parameters(LearningFamily::policy, {{"learning_rate", 0.5}}, synthetic, 1);
+    check(fixed_rate.values.count("learning_rate") == 0, "指定された学習率は調整しない");
+    const auto tuned = training::tune_parameters(LearningFamily::offline_rl, {}, synthetic, 1);
+    check(tuned.values.count("learning_rate") == 1 && tuned.values.count("beta") == 1 &&
+              tuned.values.count("max_weight") == 1,
+          "調整対象の値を選ぶ");
+    check(tuned.values.at("learning_rate") >= 1e-5 && tuned.values.at("learning_rate") <= 1.0, "選んだ学習率は範囲内");
+    check(tuned.validation_episodes == 4, "合成データは4系列すべてを検証に使う");
+    check(std::isfinite(tuned.validation_score), "検証損失は有限");
+    const auto again = training::tune_parameters(LearningFamily::offline_rl, {}, synthetic, 1);
+    check(again.values == tuned.values, "同じ入力なら同じ値");
+    // 信号のあるデータ（どの局面も教師値 0.5）では、学習しない小さな学習率は選ばれない
+    std::vector<training::LearnerRecord> signal;
+    for (int episode = 0; episode < 4; ++episode)
+        for (int ply = 0; ply < 2; ++ply)
+            signal.push_back({"e" + std::to_string(episode),
+                              "s" + std::to_string(ply),
+                              "a",
+                              0.0,
+                              0.5,
+                              1.0,
+                              1.0,
+                              {"a", "b"},
+                              {1.0, -1.0}});
+    const auto learned = training::tune_parameters(LearningFamily::value, {}, signal, 1);
+    check(learned.values.at("learning_rate") > 0.01 && learned.validation_score < 1e-3,
+          "信号のあるデータでは学習率を選び、検証損失が小さくなる");
+    check(rejects([] { (void)training::tune_parameters(LearningFamily::value, {}, {}, 0); }), "空のデータを拒否");
+    const auto single = training::tune_parameters(LearningFamily::value, {}, {synthetic.front()}, 0);
+    check(single.validation_episodes == 0, "系列が1つだけの時は学習データで代用する");
+
+    // dataset の版は学習データの内容から作る
+    const std::string version = training::content_dataset_version(synthetic);
+    check(version.rfind("records-", 0) == 0 && version.size() == 8 + 16, "版の書式");
+    check(version == training::content_dataset_version(synthetic), "同じ内容なら同じ版");
+    auto changed = synthetic;
+    changed.back().reward += 0.5;
+    check(training::content_dataset_version(changed) != version, "内容が違えば版も違う");
     return failures == 0 ? 0 : 1;
 }

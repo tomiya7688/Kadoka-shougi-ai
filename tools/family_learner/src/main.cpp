@@ -132,19 +132,25 @@ std::string train(const std::vector<std::string>& args) {
     if (model_path.empty())
         throw std::invalid_argument("--model が必要です");
 
-    // 合成データだけは版を省略できる。実データの版は呼び出し側が指定する。
+    // 合成データは版を省略でき、内容から版を作る。実データの版は呼び出し側が指定する（出所の記録）。
     std::vector<training::LearnerRecord> records;
     if (data_path.empty()) {
         records = training::synthetic_learner_records();
         if (dataset_version.empty())
-            dataset_version = "synthetic-v1";
+            dataset_version = training::content_dataset_version(records);
     } else {
+        if (dataset_version.empty())
+            throw std::invalid_argument("--data を指定する時は --dataset-version が必要です");
         std::ifstream in(data_path, std::ios::binary);
         if (!in)
             throw std::runtime_error("学習データを開けません");
         records = training::read_learner_records(in);
     }
 
+    // 指定されていない調整対象（学習率など）は、学習データの検証損失で選ぶ
+    const training::TuningResult tuning = training::tune_parameters(*family, overrides, records, seed.value_or(0));
+    for (const auto& [name, value] : tuning.values)
+        overrides.emplace(name, value);
     training::LearnerModel model = training::make_learner_model(*family, overrides, seed.value_or(0));
     if (resume) {
         std::ifstream in(model_path, std::ios::binary);
@@ -180,8 +186,15 @@ std::string train(const std::vector<std::string>& args) {
     out.precision(17);
     out << "{\"learner\":" << json_string(learner) << ",\"model\":" << json_string(model_path)
         << ",\"records\":" << report.records << ",\"updates\":" << report.updates
-        << ",\"epochs_done\":" << model.epochs_done << ",\"metrics\":{";
+        << ",\"epochs_done\":" << model.epochs_done << ",\"dataset_version\":" << json_string(dataset_version)
+        << ",\"tuned\":{";
     bool first = true;
+    for (const auto& [name, value] : tuning.values) {
+        out << (first ? "" : ",") << json_string(name) << ":" << value;
+        first = false;
+    }
+    out << "},\"validation_episodes\":" << tuning.validation_episodes << ",\"metrics\":{";
+    first = true;
     for (const auto& [name, value] : report.metrics) {
         out << (first ? "" : ",") << json_string(name) << ":" << value;
         first = false;
