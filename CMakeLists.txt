@@ -526,6 +526,21 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
+  # { 責務: [kadoka_kani_kani_test: 夕焼けガニの専門領域の特徴量・状態・経路・許容値・ノード上限・キャッシュ・比較基準・Registry登録・不正入力を検証する], 依存: [kadoka_shogi_kani_kani] }
+  add_executable(kadoka_kani_kani_test tests/kani_kani_test.cpp)
+  target_link_libraries(kadoka_kani_kani_test PRIVATE kadoka_shogi_kani_kani)
+  add_test(NAME kadoka_kani_kani_test COMMAND kadoka_kani_kani_test)
+
+  # { 責務: [kadoka_kani_structures_test: 夕焼けガニの分岐の優先度・網羅率・二枚銀の協調攻撃グラフの端点検査と辺の数・専門 leaderboard の順位を検証する], 依存: [kadoka_shogi_kani_kani] }
+  add_executable(kadoka_kani_structures_test tests/kani_kani_structures_test.cpp)
+  target_link_libraries(kadoka_kani_structures_test PRIVATE kadoka_shogi_kani_kani)
+  add_test(NAME kadoka_kani_structures_test COMMAND kadoka_kani_structures_test)
+
+  # { 責務: [kadoka_kani_forecast_test: 夕焼けガニの二枚銀の協調攻撃グラフの6項の評価・攻撃の停滞の予測と対応の選択・不正入力の拒否を検証する], 依存: [kadoka_shogi_kani_kani] }
+  add_executable(kadoka_kani_forecast_test tests/kani_kani_forecast_test.cpp)
+  target_link_libraries(kadoka_kani_forecast_test PRIVATE kadoka_shogi_kani_kani)
+  add_test(NAME kadoka_kani_forecast_test COMMAND kadoka_kani_forecast_test)
+
   # { 責務: [kadoka_pure_simulated_annealing_test: Simulated Annealingの停止・近傍・温度0・冷却・校正・予算・最良の独立性・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_simulated_annealing] }
   add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
@@ -596,6 +611,16 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 # { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
+
+# { 責務: [kadoka_shogi_kani_kani: 夕焼けガニのカニカニ銀専門領域（所属度・状態・攻撃モデル）と専門選択のEngine・Registry個体を提供する（Issue #341）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_kani_kani tools/kani_kani/src/crab_analysis.cpp
+                                   tools/kani_kani/src/specialist_structures.cpp
+                                   tools/kani_kani/src/claw_evaluation.cpp
+                                   tools/kani_kani/src/stall_forecast.cpp
+                                   tools/kani_kani/src/yuuyake_kani_engine.cpp)
+target_include_directories(kadoka_shogi_kani_kani
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kani_kani/include)
+target_link_libraries(kadoka_shogi_kani_kani PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
 
 # { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp
