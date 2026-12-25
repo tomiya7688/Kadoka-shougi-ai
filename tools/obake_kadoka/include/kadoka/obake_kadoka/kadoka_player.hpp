@@ -32,6 +32,7 @@ using kadoka::shogi::Square;
 //     many_places_threshold: many_places と判定する粗い機動性の下限（#216 の仮の初期値）,
 //     max_attempts_per_turn: 同一手番で Kadoka が提案を試す上限（既定 3。#216 で決定）,
 //     memory_weight: 一局の中で拒否された候補 1 回あたりの減点（既定 6。#216 の仮の初期値。league の結果で自動的には変えない）,
+//     hypothesis_weight: 一局のルール仮説（駒種・相対方向・取る有無）の評価に掛ける係数（既定 6。#216 の仮の初期値。自動更新なし）,
 //     distraction_rate: 1 手番で気散らし（みかん等）が起きる確率（既定 0.2。#216 の仮の初期値。手で決める。自動更新なし）,
 //     distraction_budget_drop: 気散らしが起きた時に探索予算へ掛ける減少量（既定 0.1。#216 の仮の初期値）
 //   ]
@@ -44,6 +45,7 @@ struct KadokaConfig {
     std::uint32_t many_places_threshold = 4;
     std::uint32_t max_attempts_per_turn = 3;
     double memory_weight = 6.0;
+    double hypothesis_weight = 6.0;
     double distraction_rate = 0.2;
     double distraction_budget_drop = 0.1;
 };
@@ -73,7 +75,8 @@ struct LeagueSummary {
 //     captured_value: 移動先に見える相手駒の駒価値（無ければ 0）,
 //     guard_count: 指した後に玉の隣に見える自分の駒数（玉が無ければ 0）,
 //     rough_mobility: 動かす駒の粗い移動先数,
-//     score: 駒損・玉の安全・機動性の重み付き和（乱数を含まない）
+//     score: 駒損・玉の安全・機動性の重み付き和（乱数を含まない）,
+//     hypothesis: ルール仮説の キー（駒種・相対方向・距離・取る有無）。拒否と受理の統計を引く
 //   ]
 // }
 struct KadokaCandidate {
@@ -84,6 +87,7 @@ struct KadokaCandidate {
     std::uint32_t guard_count = 0;
     std::uint32_t rough_mobility = 0;
     double score = 0.0;
+    std::string hypothesis;
 };
 
 // {
@@ -93,7 +97,8 @@ struct KadokaCandidate {
 //     usi: 提案した手の USI 表記（投了や終局の場合は空）,
 //     reasons: 理由コードの列（selected_here, can_capture, many_places, legal_fallback, no_candidate, retry_exhausted）,
 //     distraction: 今回の気散らしの理由コード（mikan, window, sound のいずれか。起きなければ空）,
-//     budget_scale: 探索予算に掛ける倍率（気散らしが起きれば 1 から distraction_budget_drop を引いた値。通常は 1）
+//     budget_scale: 探索予算に掛ける倍率（気散らしが起きれば 1 から distraction_budget_drop を引いた値。通常は 1）,
+//     hypothesis: 提案した手のルール仮説キー（合法手一覧からの提案は空）
 //   ]
 // }
 struct KadokaChoice {
@@ -102,6 +107,7 @@ struct KadokaChoice {
     std::vector<std::string> reasons;
     std::string distraction;
     double budget_scale = 1.0;
+    std::string hypothesis;
 };
 
 // {
@@ -224,7 +230,8 @@ class KadokaRetryState {
 //   責務: [KadokaEpisodeMemory: 一局の中で拒否された候補と受理の回数を覚え、同じ拒否の繰り返しを減点する（段階 2）]
 //   フィールド: [
 //     rejected: USI ごとの拒否回数,
-//     accepted_count: 受理された手の回数
+//     accepted_count: 受理された手の回数,
+//     hypotheses: ルール仮説のキーごとの拒否回数と受理回数
 //   ]
 //   補足: 対局をまたいで持ち越さない。終局・新規対局では reset で完全に空へ戻す
 // }
@@ -233,24 +240,40 @@ class KadokaEpisodeMemory {
     // {
     //   責務: [record_rejection: Core が拒否した候補を一局の記憶へ加える]
     //   引数: [
-    //     usi: 拒否された候補の USI
+    //     usi: 拒否された候補の USI,
+    //     hypothesis: 拒否された候補のルール仮説キー（空なら仮説は更新しない）
     //   ]
     //   戻り値: [なし]
-    //   副作用: その USI の拒否回数を 1 増やす
+    //   副作用: その USI の拒否回数を 1 増やし、仮説キーの拒否回数を 1 増やす
     //   エラー: なし
     // }
-    void record_rejection(const std::string& usi);
+    void record_rejection(const std::string& usi, const std::string& hypothesis = "");
 
     // {
     //   責務: [record_acceptance: Core が受理した手を一局の記憶へ加える]
     //   引数: [
-    //     usi: 受理された手の USI
+    //     usi: 受理された手の USI,
+    //     hypothesis: 受理された手のルール仮説キー（空なら仮説は更新しない）
     //   ]
     //   戻り値: [なし]
-    //   副作用: 受理回数を 1 増やす
+    //   副作用: 受理回数を 1 増やし、仮説キーの受理回数を 1 増やす
     //   エラー: なし
     // }
-    void record_acceptance(const std::string& usi);
+    void record_acceptance(const std::string& usi, const std::string& hypothesis = "");
+
+    // {
+    //   責務: [hypothesis_score: ルール仮説の拒否と受理の回数から、粗い評価値を返す]
+    //   引数: [
+    //     hypothesis: 評価するルール仮説のキー
+    //   ]
+    //   戻り値: [
+    //     (受理回数 - 拒否回数) / (1 + 受理回数 + 拒否回数)。未知のキーは 0。値は -1 より大きく 1 より小さい
+    //   ]
+    //   副作用: なし
+    //   エラー: なし
+    //   補足: 回数が増えるほど 0 から離れるが、有界なので一つの仮説が他の評価を支配しない
+    // }
+    [[nodiscard]] double hypothesis_score(const std::string& hypothesis) const;
 
     // {
     //   責務: [reset: 終局または新規対局で記憶を完全に空へ戻す]
@@ -285,8 +308,15 @@ class KadokaEpisodeMemory {
     [[nodiscard]] std::uint32_t accepted_count() const;
 
   private:
+    // 仮説キーごとの拒否回数と受理回数
+    struct HypothesisCounts {
+        std::uint32_t rejected = 0;
+        std::uint32_t accepted = 0;
+    };
+
     std::map<std::string, std::uint32_t> rejected_{};
     std::uint32_t accepted_count_{0};
+    std::map<std::string, HypothesisCounts> hypotheses_{};
 };
 
 // {

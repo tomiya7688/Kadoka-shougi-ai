@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -296,6 +297,34 @@ int main() {
         memory.reset();
         assert(memory.penalty("7g7f", 6.0) == 0.0);
         assert(memory.accepted_count() == 0);
+    }
+
+    // ルール仮説: 同じ型の手は同じキーになり、拒否と受理の回数から有界な評価値を作る。リセットで空へ戻る
+    {
+        const std::vector<KadokaCandidate> candidates =
+            generate_candidates(Position::from_sfen(kStartSfen), KadokaConfig{});
+        const auto find_candidate = [&](const std::string& usi) {
+            return std::find_if(candidates.begin(), candidates.end(),
+                                [&](const KadokaCandidate& candidate) { return candidate.usi == usi; });
+        };
+        const auto pawn_a = find_candidate("7g7f");
+        const auto pawn_b = find_candidate("2g2f");
+        assert(pawn_a != candidates.end() && pawn_b != candidates.end());
+        assert(!pawn_a->hypothesis.empty());
+        assert(pawn_a->hypothesis == pawn_b->hypothesis);
+
+        KadokaEpisodeMemory memory;
+        assert(memory.hypothesis_score(pawn_a->hypothesis) == 0.0);
+        memory.record_rejection("7g7f", pawn_a->hypothesis);
+        memory.record_rejection("2g2f", pawn_b->hypothesis);
+        memory.record_acceptance("7g7f", pawn_a->hypothesis);
+        // (受理 1 - 拒否 2) / (1 + 1 + 2) = -0.25
+        assert(std::abs(memory.hypothesis_score(pawn_a->hypothesis) + 0.25) < 1e-12);
+        // 空のキーは仮説を更新しない
+        memory.record_rejection("9h9i");
+        assert(memory.hypothesis_score("") == 0.0);
+        memory.reset();
+        assert(memory.hypothesis_score(pawn_a->hypothesis) == 0.0);
     }
 
     // 気散らし: 同じ seed なら同じ列になり、率 0 では起きず、率 1 では必ず理由と予算倍率を持つ

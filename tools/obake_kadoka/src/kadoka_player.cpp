@@ -256,6 +256,33 @@ std::size_t choose_index(const std::vector<double>& totals, std::mt19937_64& rng
 }
 
 // {
+//   責務: [hypothesis_key: 候補の手からルール仮説のキーを作る（駒種・相対方向と距離・取る有無）]
+//   処理: [
+//     1 移動の差を手番から見た向きに直す（白は盤の向きが逆なので符号を反転する）,
+//     2 駒種、相対の筋と段の差、取る手かどうかを文字列にする
+//   ]
+//   引数: [
+//     from: 移動元の升,
+//     to: 移動先の升,
+//     piece_type: 動かす駒の種類,
+//     captures: 移動先に相手の駒があるか,
+//     sign: 手番から見た向き（黒は 1、白は -1）
+//   ]
+//   戻り値: [
+//     仮説のキー（例: 駒種番号:筋の差,段の差:取るなら x、取らないなら -）
+//   ]
+//   副作用: なし
+//   エラー: なし
+//   補足: 同じ型の手は同じキーになる。盤上の位置は含めない（局所の一般化のため）
+// }
+std::string hypothesis_key(Square from, Square to, PieceType piece_type, bool captures, int sign) {
+    const int dfile = (static_cast<int>(to.file) - static_cast<int>(from.file)) * sign;
+    const int drank = (static_cast<int>(to.rank) - static_cast<int>(from.rank)) * sign;
+    return std::to_string(static_cast<int>(piece_type)) + ":" + std::to_string(dfile) + "," + std::to_string(drank) +
+           ":" + (captures ? "x" : "-");
+}
+
+// {
 //   責務: [check_config: 設定の重みと上限が有効かを検査する]
 //   引数: [
 //     config: 検査する設定
@@ -275,7 +302,8 @@ void check_config(const KadokaConfig& config) {
     if (config.max_attempts_per_turn == 0) {
         throw std::invalid_argument("max_attempts_per_turn は 1 以上である必要があります");
     }
-    const double memory_and_rates[] = {config.memory_weight, config.distraction_rate, config.distraction_budget_drop};
+    const double memory_and_rates[] = {config.memory_weight, config.hypothesis_weight, config.distraction_rate,
+                                       config.distraction_budget_drop};
     for (double value : memory_and_rates) {
         if (!std::isfinite(value) || value < 0.0) {
             throw std::invalid_argument("KadokaConfig の記憶と気散らしの値は 0 以上の有限値である必要があります");
@@ -378,6 +406,7 @@ std::vector<KadokaCandidate> generate_candidates(const Position& position, const
                 candidate.rough_mobility = mobility;
                 candidate.score = config.material_weight * captured + config.king_guard_weight * guards +
                                   config.mobility_weight * mobility;
+                candidate.hypothesis = hypothesis_key(from, to, piece.type, !occupant.empty(), sign);
                 candidates.push_back(std::move(candidate));
             }
         }
@@ -389,18 +418,35 @@ std::vector<KadokaCandidate> generate_candidates(const Position& position, const
     return candidates;
 }
 
-void KadokaEpisodeMemory::record_rejection(const std::string& usi) {
+void KadokaEpisodeMemory::record_rejection(const std::string& usi, const std::string& hypothesis) {
     ++rejected_[usi];
+    if (!hypothesis.empty()) {
+        ++hypotheses_[hypothesis].rejected;
+    }
 }
 
-void KadokaEpisodeMemory::record_acceptance(const std::string& usi) {
+void KadokaEpisodeMemory::record_acceptance(const std::string& usi, const std::string& hypothesis) {
     (void)usi;
     ++accepted_count_;
+    if (!hypothesis.empty()) {
+        ++hypotheses_[hypothesis].accepted;
+    }
 }
 
 void KadokaEpisodeMemory::reset() {
     rejected_.clear();
     accepted_count_ = 0;
+    hypotheses_.clear();
+}
+
+double KadokaEpisodeMemory::hypothesis_score(const std::string& hypothesis) const {
+    const auto found = hypotheses_.find(hypothesis);
+    if (found == hypotheses_.end()) {
+        return 0.0;
+    }
+    const double accepted = static_cast<double>(found->second.accepted);
+    const double rejected = static_cast<double>(found->second.rejected);
+    return (accepted - rejected) / (1.0 + accepted + rejected);
 }
 
 double KadokaEpisodeMemory::penalty(const std::string& usi, double weight) const {
@@ -531,7 +577,8 @@ std::optional<KadokaChoice> KadokaPlayer::propose(const runtime::PlayerObservati
             continue;
         }
         const double memory_penalty = memory_.penalty(candidate.usi, config_.memory_weight);
-        totals.push_back(candidate.score + noise - memory_penalty);
+        const double hypothesis_term = config_.hypothesis_weight * memory_.hypothesis_score(candidate.hypothesis);
+        totals.push_back(candidate.score + noise - memory_penalty + hypothesis_term);
         pool.push_back(std::move(candidate));
     }
 
@@ -546,6 +593,7 @@ std::optional<KadokaChoice> KadokaPlayer::propose(const runtime::PlayerObservati
     KadokaChoice choice;
     choice.action = runtime::PlayerAction::move_action(chosen.move);
     choice.usi = chosen.usi;
+    choice.hypothesis = chosen.hypothesis;
     choice.reasons.push_back(kReasonSelectedHere);
     if (chosen.captured_value > 0) {
         choice.reasons.push_back(kReasonCanCapture);
@@ -563,10 +611,10 @@ void KadokaPlayer::report(const KadokaChoice& proposed, const runtime::ActionRes
     }
     if (result.status == runtime::ActionResultStatus::Illegal) {
         retry_.record_rejection(proposed.usi);
-        memory_.record_rejection(proposed.usi);
+        memory_.record_rejection(proposed.usi, proposed.hypothesis);
     } else {
         retry_.reset();
-        memory_.record_acceptance(proposed.usi);
+        memory_.record_acceptance(proposed.usi, proposed.hypothesis);
     }
 }
 

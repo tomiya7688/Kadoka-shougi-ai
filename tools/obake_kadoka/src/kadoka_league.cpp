@@ -65,6 +65,7 @@ best::Participant make_kadoka_participant(const KadokaConfig& config) {
         {"many_places_threshold", std::to_string(config.many_places_threshold)},
         {"max_attempts_per_turn", std::to_string(config.max_attempts_per_turn)},
         {"memory_weight", number_text(config.memory_weight)},
+        {"hypothesis_weight", number_text(config.hypothesis_weight)},
         {"distraction_rate", number_text(config.distraction_rate)},
         {"distraction_budget_drop", number_text(config.distraction_budget_drop)},
     });

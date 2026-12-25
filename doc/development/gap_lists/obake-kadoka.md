@@ -2,13 +2,13 @@
 
 - 目的: 対象 AI の設計にあって未実装の項目を、完了条件ごとに一覧にします。
 
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-25
 
 - AI 本体: 未作成（キュー未着手のため、このリストの「未実装」が実装の全体になります）
 
 - 読み方: 「未実装」は、実装が見つからなかったもの。「未確認」は、設計書や Issue 本文を読めなかったもの（実装の有無ではありません）。
 
-- 状態: 段階 1 を実装（設計 [OBAKE_KADOKA_V1](../../ai/OBAKE_KADOKA_V1.md)。段階 2 以降は未実装）
+- 状態: 段階 1 と段階 2 を実装し、ルール仮説（完了条件 11）を追加（設計 [OBAKE_KADOKA_V1](../../ai/OBAKE_KADOKA_V1.md)）。表は 2026-12-25 時点の実装に合わせた。承認欄は変えていない
 
 - 位置づけ: [AI 構築キュー](../AI_BUILD_QUEUE.md) の手順3 の下書き。実装の根拠にはまだしない。
 
@@ -22,33 +22,33 @@
 
 ## 1. 完了条件の表
 
-| 項目                                                         | Issue          | 設計書                                                           | 実装                                                                                                                                                                                | 状態                            |
-| ---------------------------------------------------------- | -------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| 1. Kadoka Player の不完全候補生成                                  | #216           | 未作成                                                           | 未実装（engines/obake_kadoka なし）                                                                                                                                                      | 未実装                           |
-| 2. Kadoka Brain / Thought Trace                            | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
-| 3. 「....ここ」「取れる」「これ沢山動く」の reason code                      | #216           | 未作成                                                           | 未実装（台詞・reason code の文字列検索で該当なし）                                                                                                                                                   | 未実装                           |
-| 4. IllegalMove → 同一手番 retry が既存 Runtime 契約上で動く             | #216, #84      | `doc/specifications/PLAYER_JSON_AND_GAME_HISTORY.md`（#84 の契約） | 部分: `runtime/src/turn_runner.cpp` が IllegalMove を返す。`runtime/src/headless_match.cpp:153` が `max_engine_attempts_per_turn`（既定3、`headless_match.hpp:27`）で再試行。拒否理由を Engine へ返す経路は未確認 | 部分（headless のみ・拒否情報の受け渡しは未確認） |
-| 5. GUI で「ここ」/勝敗発言/画像表示を接続                                  | #216, #87      | 未作成                                                           | 未実装（#87 の illegal 表示は未実装。ui/ に該当なし）                                                                                                                                               | 未実装                           |
-| 6. presentation 無効時は演出なしで再計算                               | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
-| 7. headless league に参加                                     | #216, #84      | 未作成                                                           | 基盤あり: `runtime/include/kadoka/runtime/headless_match.hpp`、`tools/ai_league/`。Kadoka の参加登録は未実装                                                                                     | 未実装（基盤のみ）                     |
-| 8. legal game data と rejected telemetry を分離                | #216, #6       | 未作成                                                           | 未実装。TurnStatus::IllegalMove と illegal 件数カウンタ（headless_match.hpp:44-45）はあるが、rejected の別 sidecar 保存は見つからず                                                                           | 未実装                           |
-| 9. Dataset Registry の provenance へ接続                       | #216, #13, #14 | `doc/training/DATASET_REGISTRY_V1.md`                         | 基盤あり: `tools/dataset_registry/`（#13 は closed）。Kadoka の provenance 接続は未実装                                                                                                          | 未実装（接続先のみ存在）                  |
-| 10. 一局限定の KadokaEpisodeMemory                              | #216           | 未作成                                                           | 未実装。名前の近いものとして `tools/specialty/include/kadoka/specialty/episode_state.hpp`（対局ごとの状態の共通I/F）があるが別物で未確認                                                                              | 未実装                           |
-| 11. accepted / IllegalMove から粗いルール仮説を更新                    | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
-| 12. EpisodeMemory を次の手番の探索へ反映                              | #216, #217     | 未作成                                                           | 未実装。#217（履歴付き SearchRequest）は open                                                                                                                                                | 未実装（#217 依存）                  |
-| 13. 終局・新規対局で EpisodeMemory を完全リセット                         | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
-| 14. EpisodeMemory の更新を Thought Trace へ記録                   | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
-| 15. fixed seed reproducibility                             | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
-| 16. KadokaDistraction（みかん等の reason code 化）                 | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
-| 17. Distraction が探索 budget へ軽微に影響                          | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
-| 18. EpisodeMemory と Distraction の分離                        | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
-| 19. Distraction を seed/config で再現                          | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
-| 20. lightweight benchmark                                  | #216           | 未作成                                                           | 未実装（tools・engine・runtime・ui・tests で lightweight / microbenchmark / obake_kadoka / KadokaPlayer を検索し該当なし）                                                                          | 読了（Issue 本文を確認）               |
-| 21. Random baseline へ明確に勝ち越す                               | #216           | 未作成                                                           | 未実装（Kadoka 本体なし）。Random 側 baseline suite は未確認                                                                                                                                     | 未実装                           |
-| 22. Maru baseline へ僅かに勝ち越す                                 | #216, #203     | 未作成（#203 も未作成）                                                | 未実装。`engines/obake_maru/` は origin/main に無い（#203 は未実装）                                                                                                                            | 未実装（#203 依存）                  |
-| 23. 通常 AI へ勝つための高性能評価関数を追加しない                              | #216           | —                                                             | 該当（禁止条項）。現時点で違反する実装は無い                                                                                                                                                            | 充足（検査対象外）                     |
-| 24. League balance benchmark（先後・複数 seed・version/config 記録） | #216, #428     | 未作成。`doc/specifications/LEAGUE_DIVERSITY_METRICS.md` は関連      | 未実装。#428 は open                                                                                                                                                                   | 未実装                           |
-| 25. tests / docs                                           | #216           | 未作成                                                           | 未実装（`tests/` に Kadoka 系テストなし）                                                                                                                                                     | 未実装                           |
+| 項目 | Issue | 設計書 | 実装 | 状態 |
+| --- | --- | --- | --- | --- |
+| 1. Kadoka Player の不完全候補生成 | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | `tools/obake_kadoka/`（段階 1） | 済 |
+| 2. Kadoka Brain / Thought Trace | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | `KadokaChoice`（理由・気散らし・仮説キー）。Thought Trace の詳細（寄与・再試行番号・版）は未実装 | 部分 |
+| 3. 「....ここ」「取れる」「これ沢山動く」の reason code | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | `selected_here` `can_capture` `many_places` を実装。「....ここ」は presentation の台詞へ変換（`presentation_lines`） | 済 |
+| 4. IllegalMove → 同一手番 retry が既存 Runtime 契約上で動く | #216, #84 | `doc/specifications/PLAYER_JSON_AND_GAME_HISTORY.md` | headless で動作（`KadokaEngine` と `observe_move_feedback`、段階 2）。拒否理由は `ActionResult` で受ける（決定済み） | 済（headless） |
+| 5. GUI で「ここ」/勝敗発言/画像表示を接続 | #216, #87 | [設計](../../ai/OBAKE_KADOKA_V1.md) | 台詞の文字列のみ。`ui/` に Kadoka の画面が無く、画像と勝敗の接続は未実装 | 未着手 |
+| 6. presentation 無効時は演出なしで再計算 | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | `presentation_enabled` で台詞を空にし、提案は変えない（テスト済み） | 済 |
+| 7. headless league に参加 | #216, #84 | [設計](../../ai/OBAKE_KADOKA_V1.md) | `make_kadoka_participant` と `measure_against` を実装。league の定期実行への本登録は未実装 | 部分 |
+| 8. legal game data と rejected telemetry を分離 | #216, #6 | `doc/specifications/`（#6 は未作成） | 未実装。TrainingRecord（#6）が依存先で、仕様不足（#216） | 仕様不足（#6 未実装） |
+| 9. Dataset Registry の provenance へ接続 | #216, #13, #14 | `doc/training/DATASET_REGISTRY_V1.md` | 接続先（`tools/dataset_registry/`）はあるが、Kadoka の provenance 登録は未実装 | 未着手 |
+| 10. 一局限定の `KadokaEpisodeMemory` | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | 段階 2 で実装（拒否の減点、受理の計数） | 済 |
+| 11. accepted / IllegalMove から粗いルール仮説を更新 | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) のルール仮説の節 | 型（駒種・相対方向・取る有無）ごとの拒否と受理の回数から評価値を作る（`hypothesis_weight`）。テスト済み | 済 |
+| 12. EpisodeMemory を次の手番の探索へ反映 | #216, #217 | [設計](../../ai/OBAKE_KADOKA_V1.md) | 候補の総合点へ反映（減点と仮説）。#217 の履歴付き探索（千日手・連続王手）は未接続 | 部分（#217 依存） |
+| 13. 終局・新規対局で EpisodeMemory を完全リセット | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | `reset_episode` で記憶と仮説を空へ戻す（テスト済み） | 済 |
+| 14. EpisodeMemory の更新を Thought Trace へ記録 | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | 未実装（Thought Trace に記憶の内容が無い） | 未着手 |
+| 15. fixed seed reproducibility | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | 提案列の再現を試験で確認（段階 1 から） | 済 |
+| 16. KadokaDistraction（みかん等の reason code 化） | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | `mikan` `window` `sound` を実装（段階 2） | 済 |
+| 17. Distraction が探索 budget へ軽微に影響 | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | `budget_scale` を返すだけ。探索予算への接続は headless の探索器に口が無く未実装 | 部分 |
+| 18. EpisodeMemory と Distraction の分離 | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | 別の乱数で分離し、試験で確認（段階 2） | 済 |
+| 19. Distraction を seed/config で再現 | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | 試験で確認（段階 2） | 済 |
+| 20. lightweight benchmark | #216 | — | 未実装 | 未着手 |
+| 21. Random baseline へ明確に勝ち越す | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) の判断記録 | 測定済み（40 局、勝ち 0、引き分け 40、負け 0）。未達。候補（駒打ち・成り・王手）の追加が必要 | 未達 |
+| 22. Maru baseline へ僅かに勝ち越す | #216, #203 | — | `engines/obake_maru/` が無い（#203 未実装）。仕様不足（#203 依存） | 仕様不足（#203） |
+| 23. 通常 AI へ勝つための高性能評価関数を追加していない | #216 | — | 該当（禁止条項）。現時点で違反する実装は無い | 充足（検査対象外） |
+| 24. League balance benchmark（先後・複数 seed・version/config 記録） | #216, #428 | `doc/specifications/LEAGUE_DIVERSITY_METRICS.md` | 先後交互の `measure_against` と config hash は実装。複数 seed の集計と #428 の運用は未実装 | 部分 |
+| 25. tests / docs | #216 | [設計](../../ai/OBAKE_KADOKA_V1.md) | 試験は `obake_kadoka_player_test` と `obake_kadoka_league_test`。設計書を更新済み | 部分 |
 
 補足: 表の 1〜25 は本文の完了条件のうち、欠落の判断に必要な項目を統合したもの（本文は 30 項目。「presentation 無効」「ここ・勝敗・画像」等は同一実装のため統合）。
 
