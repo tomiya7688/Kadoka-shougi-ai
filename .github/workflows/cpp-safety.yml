@@ -49,6 +49,16 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Node 22を準備する
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Playwright（固定版）とChromiumを導入する（UI Analyzer試験用）
+        run: |
+          npm install --prefix build-safety/ui-tools playwright@1.63.0
+          npx --prefix build-safety/ui-tools playwright install --with-deps chromium
+
       - name: sanitizerを有効にして構成する
         run: >-
           cmake -S . -B build-safety
@@ -63,6 +73,7 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+          UI_ANALYZER_PLAYWRIGHT: ${{ github.workspace }}/build-safety/ui-tools/node_modules/playwright
         run: ctest --test-dir build-safety --output-on-failure
 
   # {

@@ -1,0 +1,59 @@
+name: UI Analyzer
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-analyzer-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-analyzer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Playwright (pinned) and Chromium
+        run: |
+          npm install --prefix build/ui-tools playwright@1.63.0
+          npx --prefix build/ui-tools playwright install --with-deps chromium
+
+      - name: Unit tests of the judgement rules
+        run: python3 -m unittest tests/ui_analyzer_rules_test.py -v
+
+      - name: Analyze main screens
+        env:
+          UI_ANALYZER_PLAYWRIGHT: ${{ github.workspace }}/build/ui-tools/node_modules/playwright
+        run: python3 tools/ui_analyzer/analyze.py --out build/ui-analyzer
+
+      - name: Regression fixtures must fail
+        env:
+          UI_ANALYZER_PLAYWRIGHT: ${{ github.workspace }}/build/ui-tools/node_modules/playwright
+        run: python3 -m unittest tests/ui_analyzer_e2e_test.py -v
+
+      - name: Upload analyzer report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-analyzer-report
+          path: build/ui-analyzer
+          if-no-files-found: ignore
