@@ -306,6 +306,11 @@ target_include_directories(kadoka_shogi_rating_store PUBLIC ${CMAKE_CURRENT_SOUR
 
 target_link_libraries(kadoka_shogi_rating_store PUBLIC kadoka_shogi_best_manifest)
 
+# { 責務: [kadoka_shogi_payoff_niche: 得点行列の循環検出とNashニッチを計算する], 依存: [なし] }
+add_library(kadoka_shogi_payoff_niche tools/ai_league/src/payoff_niche.cpp)
+
+target_include_directories(kadoka_shogi_payoff_niche PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
+
 # { 責務: [kadoka_shogi_confidence_scorer: 探索根拠から信頼度を計算する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_confidence_scorer tools/confidence_scorer/src/confidence_scorer.cpp)
 
@@ -733,6 +738,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_rating_store_test tests/kadoka_rating_store_test.cpp)
   target_link_libraries(kadoka_rating_store_test PRIVATE kadoka_shogi_rating_store)
   add_test(NAME kadoka_rating_store_test COMMAND kadoka_rating_store_test)
+
+  # { 責務: [payoff_niche_test: 循環検出、Nashニッチ、代表選びと入力拒否をCTestで検証する], 依存: [kadoka_shogi_payoff_niche] }
+  add_executable(payoff_niche_test tests/payoff_niche_test.cpp)
+  target_link_libraries(payoff_niche_test PRIVATE kadoka_shogi_payoff_niche)
+  add_test(NAME payoff_niche_test COMMAND payoff_niche_test)
   # { 責務: [kadoka_model_registry_test: manifest・互換判定・再読込の回帰検証をCTestへ登録する], 依存: [kadoka_shogi_model_registry] }
   add_executable(kadoka_model_registry_test tests/kadoka_model_registry_test.cpp)
   target_link_libraries(kadoka_model_registry_test PRIVATE kadoka_shogi_model_registry)
