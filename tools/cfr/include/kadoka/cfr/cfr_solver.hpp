@@ -7,13 +7,15 @@
   "補足": [
     "ゲーム木は呼び出し側が GameTree として与える。盤面・合法手の生成は含まない",
     "平均戦略が Nash 均衡へ近づく保証は2人ゼロ和に限る。多人数・一般和の麻雀では、各プレイヤーの regret を独立に更新するだけで、均衡への収束は保証しない",
-    "乱数を使わない。同じ木・同じ設定・同じ反復回数なら結果は bit 単位で一致する"
+    "run は乱数を使わない。同じ木・同じ設定・同じ反復回数なら結果は bit 単位で一致する",
+    "run_external_sampling は呼び出し側の std::mt19937_64 を使う。乱数の状態は保存形式に含めない（呼び出し側が所有する）"
   ]
 }
 */
 
 #include <cstddef>
 #include <cstdint>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -165,6 +167,30 @@ class CfrSolver {
 
     /*
     {
+      "責務": { "run_external_sampling": "外部サンプリングの MCCFR で反復を指定回数だけ進める（手番以外の行動と機会の節は乱数で1つ選ぶ）" },
+      "処理": [
+        "反復ごとに t を1増やし、現在の戦略を regret から作る（run と同じ）",
+        "プレイヤーごとに1回の標本の木をたどる。自分の手番は全行動をたどり、相手と機会の節は乱数で1つ選ぶ",
+        "自分の手番では瞬間 regret（v(a) − v）と、到達確率と標本の確率で割った戦略の寄与を集める",
+        "反復の終わりに run と同じ式で累積 regret と戦略の和を更新する"
+      ],
+      "引数": {
+        "iterations": "進める反復の回数",
+        "rng": "標本の選択に使う乱数生成器。呼び出し側が所有し、シードも呼び出し側が決める。状態は進む"
+      },
+      "副作用": { "状態": "iteration_・info_sets_ の regret と戦略の和が更新される。rng の状態が進む" },
+      "補足": [
+        "標本の確率は [0,1) の一様乱数を mt19937_64 の出力から作る（標準ライブラリの分布クラスは実装依存のため使わない）",
+        "1反復の期待値は run と一致する（不偏）。戦略の寄与は、自分の到達確率を標本の確率 q（機会と相手の確率の積）で割って補正する",
+        "相手と機会の節は標本で1つ選ぶため、regret の瞬間値は補正なしで v(a) − v を使う（q が π_{-i} と一致するため）",
+        "3人以上の一般和での収束は保証しない（CFR と同じ）"
+      ]
+    }
+    */
+    void run_external_sampling(std::size_t iterations, std::mt19937_64& rng);
+
+    /*
+    {
       "責務": { "iterations": "完了した反復数を返す" },
       "戻り値": { "count": "完了した反復数 t" }
     }
@@ -285,6 +311,47 @@ class CfrSolver {
     }
     */
     double walk(std::size_t node_index, std::size_t traverser, std::vector<double>& reach);
+
+    /*
+    {
+      "責務": { "begin_iteration": "反復の初めに、現在の戦略を regret から作り、寄与の集計を0にする" },
+      "副作用": { "状態": "sigma_・pending_regret_・pending_strategy_ を更新する" }
+    }
+    */
+    void begin_iteration();
+
+    /*
+    {
+      "責務": { "apply_pending": "反復の終わりに、集めた寄与で累積 regret と戦略の和を variant に応じて更新する" },
+      "処理": ["run と同じ式で、regret の減衰・瞬間 regret の加算と、戦略の和への重み付けの加算を行う"],
+      "引数": { "t": "今回の反復番号（1から数える）" },
+      "副作用": { "状態": "info_sets_ の regret と strategy_sum を更新する" }
+    }
+    */
+    void apply_pending(double t);
+
+    /*
+    {
+      "責務": { "sample_walk": "外部サンプリングの標本の木を1回たどり、traverser から見た値を返し、traverser の寄与を集める" },
+      "処理": [
+        "終端は traverser の効用を返す",
+        "機会の節は乱数で子を1つ選び、標本の確率 sampling に掛ける",
+        "traverser 以外の手番は、現在の戦略で行動を1つ選び、選んだ確率を sampling に掛ける（reach は変えない）",
+        "traverser の手番は全行動をたどり、regret の瞬間値と、reach・sampling で割った戦略の寄与を集める"
+      ],
+      "引数": {
+        "node_index": "たどる節の番号",
+        "traverser": "今回 regret を更新するプレイヤー",
+        "reach": "traverser 自身の到達確率（traverser の行動の積）。子へは行動の確率を掛けて渡す",
+        "sampling": "機会と相手の標本の確率の積（この節に至る標本の確率 q）。子へは選んだ確率を掛けて渡す",
+        "rng": "標本の選択に使う乱数生成器"
+      },
+      "戻り値": { "value": "traverser から見た、この節以下の標本による期待効用の推定値" },
+      "副作用": { "状態": "pending_regret_・pending_strategy_ に加算する。木の状態は変えない" }
+    }
+    */
+    double sample_walk(std::size_t node_index, std::size_t traverser, double reach, double sampling,
+                       std::mt19937_64& rng);
 
     /*
     {

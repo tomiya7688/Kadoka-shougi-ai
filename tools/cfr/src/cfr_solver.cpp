@@ -1,6 +1,6 @@
 /*
 {
-  "責務": "CFR・CFR+・DCFR の反復、平均戦略の計算、保存形式の読み書きを実装する（Issue #229）",
+  "責務": "CFR・CFR+・DCFR と外部サンプリングの MCCFR の反復、平均戦略の計算、保存形式の読み書きを実装する（Issue #229）",
   "依存": ["標準ライブラリのみ"]
 }
 */
@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -192,6 +193,45 @@ double strategy_weight(const CfrConfig& config, const double t) {
     return 1.0;
 }
 
+/*
+{
+  "責務": { "uniform01": "乱数生成器の出力から [0, 1) の一様な実数を作る" },
+  "処理": ["出力の上位53ビットを 2^-53 倍する（分布クラスは実装依存のため使わない）"],
+  "引数": { "rng": "乱数生成器。状態が1つ進む" },
+  "戻り値": { "value": "0 以上 1 未満の実数" }
+}
+*/
+double uniform01(std::mt19937_64& rng) {
+    return static_cast<double>(rng() >> 11) * 0x1.0p-53;
+}
+
+/*
+{
+  "責務": { "sample_index": "確率の列に従って、確率が正の添字を1つ選ぶ" },
+  "処理": [
+    "[0, 1) の一様な実数を1つ作り、確率の累積和が初めてそれを超える添字を返す",
+    "丸めで超えなかった場合は、確率が正の最後の添字を返す"
+  ],
+  "引数": { "probabilities": "合計が1の確率の列（空は呼び出し側で防ぐ）", "rng": "乱数生成器" },
+  "戻り値": { "index": "選んだ添字。その確率は正" }
+}
+*/
+std::size_t sample_index(const std::vector<double>& probabilities, std::mt19937_64& rng) {
+    const double draw = uniform01(rng);
+    double cumulative = 0.0;
+    std::size_t last_positive = 0;
+    for (std::size_t index = 0; index < probabilities.size(); ++index) {
+        if (probabilities[index] > 0.0) {
+            last_positive = index;
+            cumulative += probabilities[index];
+            if (draw < cumulative) {
+                return index;
+            }
+        }
+    }
+    return last_positive;
+}
+
 } /* namespace */
 
 CfrSolver::CfrSolver(GameTree tree, CfrConfig config) : tree_(std::move(tree)), config_(config) {
@@ -238,13 +278,7 @@ void CfrSolver::run(const std::size_t iterations) {
     const std::size_t slots = tree_.player_count + 1;
     for (std::size_t step = 0; step < iterations; ++step) {
         ++iteration_;
-        const double t = static_cast<double>(iteration_);
-
-        for (std::size_t set = 0; set < info_sets_.size(); ++set) {
-            sigma_[set] = normalize_positive(info_sets_[set].regret);
-            std::fill(pending_regret_[set].begin(), pending_regret_[set].end(), 0.0);
-            std::fill(pending_strategy_[set].begin(), pending_strategy_[set].end(), 0.0);
-        }
+        begin_iteration();
 
         /* 各プレイヤーについて、自分の情報集合の寄与を集める。機会の枠は末尾。 */
         std::vector<double> reach(slots, 1.0);
@@ -252,30 +286,95 @@ void CfrSolver::run(const std::size_t iterations) {
             walk(0, traverser, reach);
         }
 
-        const double weight = strategy_weight(config_, t);
-        for (std::size_t set = 0; set < info_sets_.size(); ++set) {
-            InfoSet& info = info_sets_[set];
-            for (std::size_t action = 0; action < info.actions; ++action) {
-                const double instant = pending_regret_[set][action];
-                double& regret = info.regret[action];
-                switch (config_.variant) {
-                case CfrVariant::Vanilla:
-                    regret += instant;
-                    break;
-                case CfrVariant::Plus:
-                    regret = std::max(regret + instant, 0.0);
-                    break;
-                case CfrVariant::Discounted: {
-                    const double factor =
-                        regret > 0.0 ? positive_discount(t, config_.alpha) : negative_discount(t, config_.beta);
-                    regret = factor * regret + instant;
-                    break;
-                }
-                }
-                info.strategy_sum[action] += weight * pending_strategy_[set][action];
+        apply_pending(static_cast<double>(iteration_));
+    }
+}
+
+void CfrSolver::run_external_sampling(const std::size_t iterations, std::mt19937_64& rng) {
+    for (std::size_t step = 0; step < iterations; ++step) {
+        ++iteration_;
+        begin_iteration();
+
+        /* 各プレイヤーについて、標本の木を1つたどって寄与を集める。到達確率と標本の確率は 1 から始める。 */
+        for (std::size_t traverser = 0; traverser < tree_.player_count; ++traverser) {
+            sample_walk(0, traverser, 1.0, 1.0, rng);
+        }
+
+        apply_pending(static_cast<double>(iteration_));
+    }
+}
+
+void CfrSolver::begin_iteration() {
+    for (std::size_t set = 0; set < info_sets_.size(); ++set) {
+        sigma_[set] = normalize_positive(info_sets_[set].regret);
+        std::fill(pending_regret_[set].begin(), pending_regret_[set].end(), 0.0);
+        std::fill(pending_strategy_[set].begin(), pending_strategy_[set].end(), 0.0);
+    }
+}
+
+void CfrSolver::apply_pending(const double t) {
+    const double weight = strategy_weight(config_, t);
+    for (std::size_t set = 0; set < info_sets_.size(); ++set) {
+        InfoSet& info = info_sets_[set];
+        for (std::size_t action = 0; action < info.actions; ++action) {
+            const double instant = pending_regret_[set][action];
+            double& regret = info.regret[action];
+            switch (config_.variant) {
+            case CfrVariant::Vanilla:
+                regret += instant;
+                break;
+            case CfrVariant::Plus:
+                regret = std::max(regret + instant, 0.0);
+                break;
+            case CfrVariant::Discounted: {
+                const double factor =
+                    regret > 0.0 ? positive_discount(t, config_.alpha) : negative_discount(t, config_.beta);
+                regret = factor * regret + instant;
+                break;
             }
+            }
+            info.strategy_sum[action] += weight * pending_strategy_[set][action];
         }
     }
+}
+
+double CfrSolver::sample_walk(const std::size_t node_index, const std::size_t traverser, const double reach,
+                              const double sampling, std::mt19937_64& rng) {
+    const GameNode& node = tree_.nodes[node_index];
+
+    if (node.kind == GameNodeKind::Terminal) {
+        return node.utilities[traverser];
+    }
+
+    if (node.kind == GameNodeKind::Chance) {
+        const std::size_t choice = sample_index(node.probabilities, rng);
+        return sample_walk(node.children[choice], traverser, reach, sampling * node.probabilities[choice], rng);
+    }
+
+    const std::size_t set = node_info_set_[node_index];
+    const std::vector<double>& sigma = sigma_[set];
+
+    if (node.player != traverser) {
+        /* 相手の手番は現在の戦略で1つ選ぶ。相手の到達確率は標本の確率に含まれるので、ここでは掛けない。 */
+        const std::size_t choice = sample_index(sigma, rng);
+        return sample_walk(node.children[choice], traverser, reach, sampling * sigma[choice], rng);
+    }
+
+    /* 自分の手番は全行動をたどる。機会と相手は標本で選ばれているので、regret の瞬間値は補正なしで使う。 */
+    const std::size_t actions = node.children.size();
+    std::vector<double> action_values(actions, 0.0);
+    double value = 0.0;
+    for (std::size_t action = 0; action < actions; ++action) {
+        action_values[action] = sample_walk(node.children[action], traverser, reach * sigma[action], sampling, rng);
+        value += sigma[action] * action_values[action];
+    }
+
+    /* 戦略の寄与は自分の到達確率 π_i と、この節に至る標本の確率 q で割った π_i σ(a) / q で集める（不偏）。 */
+    for (std::size_t action = 0; action < actions; ++action) {
+        pending_regret_[set][action] += action_values[action] - value;
+        pending_strategy_[set][action] += reach * sigma[action] / sampling;
+    }
+    return value;
 }
 
 std::uint64_t CfrSolver::iterations() const noexcept {

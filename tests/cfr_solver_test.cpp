@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <functional>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -380,6 +381,160 @@ void three_players_keep_vector_utility() {
     }
 }
 
+/*
+{
+  "責務": { "push_decision": "手番の節を木に追加して番号を返す（子は後から足す）" },
+  "引数": { "tree": "追加先の木", "player": "手番のプレイヤー", "info_set": "情報集合の名前" },
+  "戻り値": { "index": "追加した節の番号" }
+}
+*/
+std::size_t push_decision(GameTree& tree, const std::size_t player, const std::string& info_set) {
+    GameNode node;
+    node.kind = GameNodeKind::Decision;
+    node.player = player;
+    node.info_set = info_set;
+    tree.nodes.push_back(node);
+    return tree.nodes.size() - 1;
+}
+
+/*
+{
+  "責務": { "build_simultaneous": "2人が同時に2つの行動から選ぶ2x2の木を作る（後手は先手の行動を知らない）" },
+  "処理": [
+    "先手の節は情報集合 p0、後手の節は情報集合 p1 とし、後手の節は先手の行動ごとに1つずつ置く",
+    "with_chance が真なら、根は確率 0.3 と 0.7 の機会の節で、その先に先手の節が2つ並ぶ（先手は機会の結果を知らない）"
+  ],
+  "引数": {
+    "first_payoff": "先手の効用 [先手の行動][後手の行動]",
+    "second_payoff": "後手の効用 [先手の行動][後手の行動]",
+    "with_chance": "根に機会の節を置くか"
+  },
+  "戻り値": { "tree": "2人の木" }
+}
+*/
+GameTree build_simultaneous(const std::vector<std::vector<double>>& first_payoff,
+                            const std::vector<std::vector<double>>& second_payoff, const bool with_chance) {
+    GameTree tree;
+    tree.player_count = 2;
+    std::vector<std::size_t> first_nodes;
+    if (with_chance) {
+        GameNode root;
+        root.kind = GameNodeKind::Chance;
+        root.probabilities = {0.3, 0.7};
+        tree.nodes.push_back(root);
+        first_nodes.push_back(push_decision(tree, 0, "p0"));
+        first_nodes.push_back(push_decision(tree, 0, "p0"));
+        tree.nodes[0].children = first_nodes;
+    } else {
+        first_nodes.push_back(push_decision(tree, 0, "p0"));
+    }
+
+    for (const std::size_t first : first_nodes) {
+        for (std::size_t first_action = 0; first_action < 2; ++first_action) {
+            const std::size_t second = push_decision(tree, 1, "p1");
+            tree.nodes[first].children.push_back(second);
+            for (std::size_t second_action = 0; second_action < 2; ++second_action) {
+                const std::size_t terminal = add_terminal(
+                    tree, {first_payoff[first_action][second_action], second_payoff[first_action][second_action]});
+                tree.nodes[second].children.push_back(terminal);
+            }
+        }
+    }
+    return tree;
+}
+
+/*
+{
+  "責務": { "sampled_matching_pennies_is_mixed": "外部サンプリングの MCCFR が、マッチング・ペニーの混合均衡（各 1/2、期待効用 0）へ近づくことを確かめる" },
+  "処理": [
+    "機会の節の有無と3種類の variant で、同じシードの乱数から20000反復を行う",
+    "平均戦略が両者とも 1/2 の近く（許容差 0.03）、先手の期待効用が 0 の近くであることを確かめる",
+    "Plus では累積 regret が 0 以上であることを確かめる"
+  ],
+  "エラー": { "std::runtime_error": "収束しない、または regret が負のとき" }
+}
+*/
+void sampled_matching_pennies_is_mixed() {
+    const std::vector<std::vector<double>> first = {{1.0, -1.0}, {-1.0, 1.0}};
+    const std::vector<std::vector<double>> second = {{-1.0, 1.0}, {1.0, -1.0}};
+    const std::vector<CfrVariant> variants = {CfrVariant::Vanilla, CfrVariant::Plus, CfrVariant::Discounted};
+    for (const bool with_chance : {false, true}) {
+        for (const CfrVariant variant : variants) {
+            CfrConfig config;
+            config.variant = variant;
+            CfrSolver solver(build_simultaneous(first, second, with_chance), config);
+            std::mt19937_64 rng(20261225);
+            solver.run_external_sampling(20000, rng);
+            require(solver.iterations() == 20000, "反復数が 20000 ではありません");
+
+            const std::vector<double> p0 = solver.average_strategy("p0");
+            const std::vector<double> p1 = solver.average_strategy("p1");
+            require(std::fabs(p0[0] - 0.5) < 0.03 && std::fabs(p0[1] - 0.5) < 0.03,
+                    "先手の平均戦略が 1/2 の近くにありません");
+            require(std::fabs(p1[0] - 0.5) < 0.03 && std::fabs(p1[1] - 0.5) < 0.03,
+                    "後手の平均戦略が 1/2 の近くにありません");
+            const std::vector<double> utility = solver.average_expected_utility();
+            require(std::fabs(utility[0]) < 0.03, "先手の期待効用が 0 の近くにありません");
+
+            if (variant == CfrVariant::Plus) {
+                for (const double regret : solver.regret_sums("p0")) {
+                    require(regret >= 0.0, "CFR+ の累積 regret が負です（先手）");
+                }
+                for (const double regret : solver.regret_sums("p1")) {
+                    require(regret >= 0.0, "CFR+ の累積 regret が負です（後手）");
+                }
+            }
+        }
+    }
+}
+
+/*
+{
+  "責務": { "sampled_dominant_strategy_is_learned": "外部サンプリングの MCCFR が、2人とも支配行動（囚人のジレンマ型）を選ぶことを確かめる" },
+  "処理": [
+    "先手と後手の効用は、行動1が両方の相手の行動に対して行動0より良い対称な2x2の利得",
+    "5000反復の後、両者の平均戦略で行動1の確率が 0.95 より大きいことを確かめる"
+  ],
+  "エラー": { "std::runtime_error": "支配行動が学習されないとき" }
+}
+*/
+void sampled_dominant_strategy_is_learned() {
+    const std::vector<std::vector<double>> first = {{3.0, 0.0}, {5.0, 1.0}};
+    const std::vector<std::vector<double>> second = {{3.0, 5.0}, {0.0, 1.0}};
+    CfrSolver solver(build_simultaneous(first, second, false));
+    std::mt19937_64 rng(7);
+    solver.run_external_sampling(5000, rng);
+    require(solver.average_strategy("p0")[1] > 0.95, "先手が支配行動を学習できていません");
+    require(solver.average_strategy("p1")[1] > 0.95, "後手が支配行動を学習できていません");
+}
+
+/*
+{
+  "責務": { "sampling_is_reproducible": "同じ木・同じ設定・同じシードなら、標本の結果が保存形式まで bit 単位で一致することを確かめる" },
+  "処理": [
+    "同じ木と設定の2つのソルバーに、同じシードの乱数で200反復を行う",
+    "保存形式の文字列が一致し、反復数が 0 のままの生成器は状態を変えないことも確かめる"
+  ],
+  "エラー": { "std::runtime_error": "保存形式が一致しないとき" }
+}
+*/
+void sampling_is_reproducible() {
+    const std::vector<std::vector<double>> first = {{1.0, -1.0}, {-1.0, 1.0}};
+    const std::vector<std::vector<double>> second = {{-1.0, 1.0}, {1.0, -1.0}};
+    CfrSolver left(build_simultaneous(first, second, true));
+    CfrSolver right(build_simultaneous(first, second, true));
+    std::mt19937_64 left_rng(99);
+    std::mt19937_64 right_rng(99);
+    left.run_external_sampling(200, left_rng);
+    right.run_external_sampling(200, right_rng);
+    require(left.serialize() == right.serialize(), "同じシードの標本の結果が一致しません");
+
+    std::mt19937_64 untouched(99);
+    std::mt19937_64 reference(99);
+    left.run_external_sampling(0, untouched);
+    require(untouched == reference, "反復数が 0 のとき乱数の状態が進みました");
+}
+
 } /* namespace */
 
 int main() {
@@ -390,6 +545,9 @@ int main() {
         resume_matches_uninterrupted();
         bad_trees_are_rejected();
         three_players_keep_vector_utility();
+        sampled_matching_pennies_is_mixed();
+        sampled_dominant_strategy_is_learned();
+        sampling_is_reproducible();
     } catch (const std::exception& error) {
         std::cerr << "cfr_solver_test: 失敗: " << error.what() << "\n";
         return 1;
