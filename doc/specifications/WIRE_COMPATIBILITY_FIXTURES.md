@@ -31,6 +31,7 @@ CIはsource treeのfixtureパスをverifierへ直接渡さない。
 
 - `player_observation.json`
 - `player_observation_unknown_optional.json`
+- `player_observation_full_clock.json`（増分・秒読み・1手制限を含む全持ち時間）
 - `player_observation_unsupported_version.json`
 - `player_action_move.json`
 - `player_action_resign.json`
@@ -38,6 +39,7 @@ CIはsource treeのfixtureパスをverifierへ直接渡さない。
 - `action_result_accepted.json`
 - `action_result_illegal.json`
 - `board_state.jsonl`
+- `board_state_full_clock.jsonl`（増分・秒読み・1手制限を含む全持ち時間）
 - `board_state_unsupported_version.json`
 - `game_aux.jsonl`
 - `game_aux_unsupported_version.json`

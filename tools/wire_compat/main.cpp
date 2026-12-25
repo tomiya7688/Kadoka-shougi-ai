@@ -90,6 +90,17 @@ void validate_player_fixtures(const std::filesystem::path& root) {
     require(observation.clock.black.byoyomi_ms == 30000, "black byoyomi fixture changed");
     require(!observation.clock.per_move_limit_ms.has_value(), "per_move_limit fixture must remain null");
 
+    // 目的: 増分と1手制限を含む全項目の持ち時間が、配布物の中で往復することを確認する
+    const std::string full_clock_text = read_text(root / "player_observation_full_clock.json");
+    const PlayerObservation full_clock = deserialize_player_observation(full_clock_text);
+    require(serialize_player_observation(full_clock) == one_line(full_clock_text),
+            "full clock PlayerObservation canonical round-trip changed");
+    require(full_clock.clock.black.increment_ms == 2000 && full_clock.clock.white.increment_ms == 3000,
+            "PlayerObservation increment round-trip changed");
+    require(full_clock.clock.black.byoyomi_ms == 10000 && full_clock.clock.white.byoyomi_ms == 0,
+            "PlayerObservation byoyomi round-trip changed");
+    require(full_clock.clock.per_move_limit_ms == 5000, "PlayerObservation per_move_limit round-trip changed");
+
     const JsonPlayerObservationParser package_parser;
     const ReferenceInternalBoard reference = package_parser.parse_reference(observation_text);
     require(reference.initialized(), "AI package reference board was not initialized");
@@ -177,6 +188,18 @@ void validate_history_fixtures(const std::filesystem::path& root) {
     require(boards[0].ply == 0 && boards[1].ply == 1, "BoardState ply progression changed");
     require(boards[0].clock.black_main_ms == 60000 && boards[1].clock.black_main_ms == 59000,
             "BoardState clock round-trip changed");
+
+    // 目的: 増分と1手制限を含む BoardState の持ち時間が、配布物の中で往復することを確認する
+    const std::string full_board_text = read_text(root / "board_state_full_clock.jsonl");
+    const std::vector<BoardStateRecord> full_boards = deserialize_board_state_jsonl(full_board_text);
+    require(full_boards.size() == 1, "full clock BoardState fixture count changed");
+    require(serialize_board_state_jsonl(full_boards) == full_board_text,
+            "full clock BoardState JSONL canonical round-trip changed");
+    require(full_boards[0].clock.black_increment_ms == 2000 && full_boards[0].clock.white_increment_ms == 3000,
+            "BoardState increment round-trip changed");
+    require(full_boards[0].clock.black_byoyomi_ms == 10000 && full_boards[0].clock.white_byoyomi_ms == 0,
+            "BoardState byoyomi round-trip changed");
+    require(full_boards[0].clock.per_move_limit_ms == 5000, "BoardState per_move_limit round-trip changed");
 
     std::uint64_t expected_event_index = 0;
     for (const GameAuxRecord& event : events) {
