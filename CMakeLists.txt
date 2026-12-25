@@ -424,7 +424,7 @@ target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools
 target_link_libraries(kadoka_blame PUBLIC kadoka_shogi_bad_move_label)
 
 # { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する], 依存: [] }
-add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp)
+add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp tools/auto_tuning/src/population_training.cpp)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_blame_test: 責任の合計・範囲・未配分・合算・不正入力の拒否に加え、悪手ラベルから崩壊イベントへの変換（手数と深刻度の写し、変換後の範囲外深刻度の拒否）を検証する], 依存: [kadoka_blame] }
@@ -443,6 +443,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_auto_tuning_test tests/kadoka_auto_tuning_test.cpp)
   target_link_libraries(kadoka_auto_tuning_test PRIVATE kadoka_auto_tuning)
   add_test(NAME kadoka_auto_tuning_test COMMAND kadoka_auto_tuning_test)
+
+  # { 責務: [kadoka_population_training_test: 個体の逐次選択、下位の継承、範囲と再現性、不正入力の拒否を検証する], 依存: [kadoka_auto_tuning] }
+  add_executable(kadoka_population_training_test tests/kadoka_population_training_test.cpp)
+  target_link_libraries(kadoka_population_training_test PRIVATE kadoka_auto_tuning)
+  add_test(NAME kadoka_population_training_test COMMAND kadoka_population_training_test)
 endif()
 
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
