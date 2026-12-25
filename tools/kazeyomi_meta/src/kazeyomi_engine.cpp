@@ -12,6 +12,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace kadoka::shogi::kazeyomi {
@@ -466,6 +467,82 @@ SupportQuerySplit split_support_query(std::span<const Position> history, Color r
 
 /*
 {
+  "責務": { "validate_config": "内側ループの設定が使える値かを確かめ、使えなければ例外を投げる（設定とモデル版、#558）" },
+  "引数": { "config": "確かめる設定" },
+  "エラー": { "std::invalid_argument": "NaN、無限大、負の学習率または L2 係数があるとき" }
+}
+*/
+void validate_config(const KazeyomiConfig& config) {
+    for (const double value : config.theta0) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument("kazeyomi: theta0 は有限の値でなければならない（#558）");
+        }
+    }
+    if (!std::isfinite(config.inner_lr) || config.inner_lr < 0.0) {
+        throw std::invalid_argument("kazeyomi: inner_lr は 0 以上の有限の値でなければならない（#558）");
+    }
+    if (!std::isfinite(config.l2_reg) || config.l2_reg < 0.0) {
+        throw std::invalid_argument("kazeyomi: l2_reg は 0 以上の有限の値でなければならない（#558）");
+    }
+}
+
+/*
+{
+  "責務": { "validate_outer_config": "外側ループの設定が使える値かを確かめ、使えなければ例外を投げる（設定とモデル版、#558）" },
+  "引数": { "outer": "確かめる外側の設定" },
+  "エラー": { "std::invalid_argument": "NaN、無限大、負の学習率があるとき" }
+}
+*/
+void validate_outer_config(const OuterConfig& outer) {
+    if (!std::isfinite(outer.outer_lr) || outer.outer_lr < 0.0) {
+        throw std::invalid_argument("kazeyomi: outer_lr は 0 以上の有限の値でなければならない（#558）");
+    }
+}
+
+/*
+{
+  "責務": { "build_tasks": "局の記録を、相手・戦型・時間予算の組ごとの task にまとめ、各局を支持集合と問い合わせ集合に分ける（#558）" },
+  "引数": {
+    "records": "局の記録の列",
+    "support_size": "1局あたりの支持集合の件数の上限",
+    "query_size": "1局あたりの問い合わせ集合の件数の上限"
+  },
+  "戻り値": { "tasks": "出現順の task の列" }
+}
+*/
+std::vector<KazeyomiTask> build_tasks(std::span<const GameRecord> records, std::size_t support_size,
+                                      std::size_t query_size) {
+    std::vector<KazeyomiTask> tasks;
+    for (const GameRecord& record : records) {
+        // 同じ相手・戦型・時間予算の組の task を探し、無ければ出現順に新しく作る
+        KazeyomiTask* target = nullptr;
+        for (KazeyomiTask& task : tasks) {
+            if (task.opponent == record.opponent && task.style == record.style &&
+                task.time_budget_ms == record.time_budget_ms) {
+                target = &task;
+                break;
+            }
+        }
+        if (target == nullptr) {
+            KazeyomiTask created;
+            created.id = record.opponent + "/" + record.style + "/" + std::to_string(record.time_budget_ms) + "ms";
+            created.opponent = record.opponent;
+            created.style = record.style;
+            created.time_budget_ms = record.time_budget_ms;
+            tasks.push_back(std::move(created));
+            target = &tasks.back();
+        }
+        // 局ごとに支持と問い合わせを分け、同じ局の観測を両方に入れない
+        const SupportQuerySplit split =
+            split_support_query(std::span<const Position>(record.history), record.root, support_size, query_size);
+        target->support.insert(target->support.end(), split.support.begin(), split.support.end());
+        target->query.insert(target->query.end(), split.query.begin(), split.query.end());
+    }
+    return tasks;
+}
+
+/*
+{
   "責務": { "outer_update": "各 task で支持集合に内側ループ適応し、問い合わせ集合の勾配の平均で theta0 を動かす（一次近似の外側ループ、#558）" },
   "処理": [
     "反復ごとに、各 task を現在の theta0 から adapt_weights で適応させる（task の時間上限を使う）",
@@ -492,6 +569,8 @@ SupportQuerySplit split_support_query(std::span<const Position> history, Color r
 OuterResult outer_update(std::span<const KazeyomiTask> tasks, const KazeyomiConfig& config, const OuterConfig& outer,
                          const std::atomic<bool>& cancel,
                          std::optional<std::chrono::steady_clock::time_point> deadline) {
+    validate_config(config);
+    validate_outer_config(outer);
     OuterResult result;
     result.theta0 = config.theta0;
     for (std::uint32_t step = 0; step < outer.outer_steps; ++step) {
@@ -568,10 +647,13 @@ OuterResult outer_update(std::span<const KazeyomiTask> tasks, const KazeyomiConf
 /*
 {
   "責務": { "KazeyomiMetaEngine": "設定を受けて Engine を作る" },
-  "引数": { "config": "適応と予算の設定" }
+  "引数": { "config": "適応と予算の設定" },
+  "エラー": { "std::invalid_argument": "validate_config が拒否した設定" }
 }
 */
-KazeyomiMetaEngine::KazeyomiMetaEngine(KazeyomiConfig config) : config_(config) {}
+KazeyomiMetaEngine::KazeyomiMetaEngine(KazeyomiConfig config) : config_(config) {
+    validate_config(config_);
+}
 
 /*
 {

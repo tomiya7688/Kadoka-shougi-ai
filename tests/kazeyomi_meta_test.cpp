@@ -345,5 +345,100 @@ int main() {
         assert(changed);
     }
 
+    // 18. 設定の検査: NaN や負の学習率は例外、0 は ablation として許す（設定とモデル版、#558）
+    {
+        KazeyomiConfig nan_theta;
+        nan_theta.theta0[2] = std::nan("");
+        bool threw = false;
+        try {
+            validate_config(nan_theta);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        assert(threw);
+
+        KazeyomiConfig negative_lr;
+        negative_lr.inner_lr = -0.1;
+        threw = false;
+        try {
+            KazeyomiMetaEngine engine(negative_lr);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        assert(threw);
+
+        KazeyomiConfig zero_rates;
+        zero_rates.inner_lr = 0.0;
+        zero_rates.l2_reg = 0.0;
+        validate_config(zero_rates);
+        KazeyomiMetaEngine accepted(zero_rates);
+        assert(accepted.name() == "kazeyomi_meta_learning");
+    }
+
+    // 19. 外側の設定の検査: 負や NaN の outer_lr は outer_update が例外を投げる（#558）
+    {
+        bool threw = false;
+        try {
+            validate_outer_config(OuterConfig{1, -0.5});
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        assert(threw);
+
+        std::vector<Position> history;
+        const Color root = make_history(history);
+        const std::vector<Observation> observations = collect_support(history, root, 1);
+        const KazeyomiTask task{"t", "opponent", "style", 60000, observations, observations};
+        const std::atomic<bool> cancel{false};
+        threw = false;
+        try {
+            (void)outer_update(std::span<const KazeyomiTask>(&task, 1), KazeyomiConfig{}, OuterConfig{1, std::nan("")},
+                               cancel, std::nullopt);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        assert(threw);
+    }
+
+    // 20. 局の記録は相手・戦型・時間予算の組ごとの task にまとまり、出現順に並ぶ（task 分割、#558）
+    {
+        std::vector<Position> history;
+        const Color root = make_history(history);
+        const GameRecord first{"opp_a", "style_x", 100, root, history};
+        const GameRecord second{"opp_a", "style_x", 100, root, history};
+        const GameRecord other{"opp_b", "style_x", 100, root, history};
+        const GameRecord other_budget{"opp_a", "style_x", 200, root, history};
+        const std::vector<GameRecord> records{first, other, second, other_budget};
+        const std::vector<KazeyomiTask> tasks = build_tasks(records, 1, 0);
+        assert(tasks.size() == 3);
+        assert(tasks[0].id == "opp_a/style_x/100ms");
+        assert(tasks[0].time_budget_ms == 100);
+        assert(tasks[0].support.size() == 2);
+        assert(tasks[0].query.empty());
+        assert(tasks[1].id == "opp_b/style_x/100ms");
+        assert(tasks[1].support.size() == 1);
+        assert(tasks[2].id == "opp_a/style_x/200ms");
+        assert(tasks[2].time_budget_ms == 200);
+        assert(tasks[2].support.size() == 1);
+    }
+
+    // 21. 支持と問い合わせは局ごとに分かれ、支持 0 件なら問い合わせだけに入る。履歴の無い局は観測を足さない（#558）
+    {
+        std::vector<Position> history;
+        const Color root = make_history(history);
+        const GameRecord played{"opp", "style", 60000, root, history};
+        const GameRecord empty{"opp", "style", 60000, root, {}};
+        const std::vector<GameRecord> records{played, empty};
+        const std::vector<KazeyomiTask> tasks = build_tasks(records, 0, 1);
+        assert(tasks.size() == 1);
+        assert(tasks[0].support.empty());
+        assert(tasks[0].query.size() == 1);
+        // 同じ局を支持と問い合わせに二重に入れない: 支持 1 件・問い合わせ 1 件なら 2 件の観測が要る
+        const std::vector<KazeyomiTask> split_both = build_tasks(std::span<const GameRecord>(&played, 1), 1, 1);
+        assert(split_both.size() == 1);
+        assert(split_both[0].support.size() == 1);
+        assert(split_both[0].query.empty());
+    }
+
     return 0;
 }

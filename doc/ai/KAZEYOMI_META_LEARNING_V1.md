@@ -3,7 +3,7 @@
 ## 要約
 
 - 目的: 対局中に見える相手の手（少数の観測）から、方策の重みを内側ループで適応させる個体の設計と、最初の実装を定めます。
-- 状態: 実装済み（最小版と、外側ループの一次近似）。task の生成、対局による評価、登録は依存待ちで未実装です（[未実装](#未実装と未検証)）。
+- 状態: 実装済み（最小版、外側ループの一次近似、設定の検査、局の記録からの task 分割）。League の対局記録からの読み込み、対局による評価、登録は依存待ちで未実装です（[未実装](#未実装と未検証)）。
 - 最終確認日: 2026-12-25
 - 親ページ: [設計書の目次](../README.md)
 - 関連: Issue #558（本文）、#473（比較基準の `pure_meta_learning`）、#493（名前なしAIの統合判定）、[名前なし43候補の着手仕様](../development/PURE_43_CANDIDATE_SPEC.md)、[悪手評価I/F](katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)
@@ -13,7 +13,8 @@
 - 解決する問題: 相手や戦型が変わると、固定の方策は適応できません。Issue #558 は、少数の観測から方策を適応させ、未知の戦型と予算への転移を主目的とします。
 - 対象: 1手の探索（`Engine::search`）と、履歴つきの探索（`SearchRequest`）。履歴から相手の手を観測として取り出します。
 - 対象: 外側ループ（theta0 の学習）の一次近似を、task の列を入力として実行する関数。task の支持集合と問い合わせ集合は、履歴から取り出す形で用意します。
-- 対象外: League の対局記録から task を作る分割、Registry と League への登録、対局による棋力比較、速度とメモリの測定、先後交換と未見相手の評価。これらは依存待ちで未実装として [未実装](#未実装と未検証) に書きます。
+- 対象: 呼び出し側が作った局の記録（`GameRecord`）を、相手・戦型・時間予算の組ごとの task にまとめる関数（`build_tasks`、#558）。
+- 対象外: League の対局記録の読み込み、Registry と League への登録、対局による棋力比較、速度とメモリの測定、先後交換と未見相手の評価。これらは依存待ちで未実装として [未実装](#未実装と未検証) に書きます。
 
 ## 要件
 
@@ -44,6 +45,8 @@
 | `mean_nll_gradient` | 観測の集合の平均勾配（内側と外側で共用） | 同上 |
 | `split_support_query` | 履歴から支持集合と問い合わせ集合を分ける | 同上 |
 | `outer_update` | task の列で一次近似の外側ループを回し、theta0 を動かす | 同上 |
+| `validate_config` / `validate_outer_config` | 内側・外側の設定（NaN、負の学習率）を検査し、不正なら `std::invalid_argument` を投げる（#558） | 同上 |
+| `GameRecord` / `build_tasks` | 局の記録を、相手・戦型・時間予算の組ごとの task にまとめ、局ごとに支持と問い合わせに分ける（#558） | 同上 |
 | `KazeyomiTask` | 1 task（相手・戦型・時間予算と、その観測）の型 | `kazeyomi_engine.hpp` |
 | `KazeyomiMetaEngine` | 適応後の方策で合法手を選ぶ Engine | 同上 |
 
@@ -146,6 +149,11 @@ flowchart LR
   - 同じ入力なら、外側ループの結果は同じ（乱数を使わない）。
   - 中断旗、全体の時間上限に当たると、更新を捨てて止まる。
   - task の時間上限が 0 なら、適応は 0 ステップで、theta0 での問い合わせ勾配だけで更新する。
+- 設定と task 分割（`tests/kazeyomi_meta_test.cpp` の 18〜21）:
+  - NaN の theta0、負の inner_lr は `validate_config` と Engine の構築で `std::invalid_argument` になる。0 は許す（ablation）。
+  - 負や NaN の outer_lr は `validate_outer_config` と `outer_update` で `std::invalid_argument` になる。
+  - 局の記録は相手・戦型・時間予算の組ごとに出現順の task にまとまり、時間予算が違えば別の task になる。
+  - 支持 0 件・問い合わせ 1 件の分割では、観測が問い合わせだけに入る。履歴の無い局は観測を足さない。同じ局の観測は支持と問い合わせに二重に入らない。
 - 性能・セキュリティ: 未実施。速度、メモリ、棋力は測っていません（[未実装](#未実装と未検証)）。
 - 完了条件（本 v1 の範囲）: 上の正常系、異常系、外側ループの試験が通ること。
 
@@ -175,10 +183,11 @@ flowchart LR
 | 項目 | 状態 | Issue |
 | --- | --- | --- |
 | 外側ループの一次近似（`outer_update`） | 実装済み（試験あり）。学習の実行はしていない | #558 |
-| task の生成（League の対局記録から相手・戦型・予算ごとに分割し、支持と問い合わせに分ける） | 未実装。依存: League Dataset Export v1（`doc/training/LEAGUE_DATASET_EXPORT_V1.md`、games.jsonl の出力）と、Dataset Recipe Resolver v1（`doc/specifications/DATASET_RECIPE_RESOLVER.md`、独立データの宣言）。両者は既存だが、本件の入力としての接続は未実装。League 側の統合は #323 に依存（文書上は未実装） | #558 |
-| 外側ループの学習の実行と、学習後の `theta0` の採用 | 未実施。依存: 上の task の生成。採用の判定は League Learning Adoption Gate v1（`doc/training/LEAGUE_LEARNING_ADOPTION_V1.md`）で行う予定 | #558 |
-| 仮の値（theta0、adapt_steps、support_size、inner_lr、l2_reg、outer_steps、outer_lr）の測定による確定 | 未実施。仮のまま。依存: 上の task の生成 | #558 |
-| 適応前後の棋力、過適応、適応費用の対局評価 | 未実施。依存: task の生成と、League の対局実行（#323 の統合に依存） | #558 |
+| 局の記録からの task 分割（`build_tasks`） | 関数は実装済み（試験あり）。入力の `GameRecord` は呼び出し側が作る | #558 |
+| League の対局記録の読み込み（`GameRecord` を League の出力から作る） | 未実装。依存: League Dataset Export v1（`doc/training/LEAGUE_DATASET_EXPORT_V1.md`、games.jsonl の出力）と、Dataset Recipe Resolver v1（`doc/specifications/DATASET_RECIPE_RESOLVER.md`、独立データの宣言）。両者は既存だが、本件の入力としての接続は未実装。League 側の統合は #323 に依存（文書上は未実装） | #558 |
+| 外側ループの学習の実行と、学習後の `theta0` の採用 | 未実施。依存: League の対局記録の読み込み（上の表）。採用の判定は League Learning Adoption Gate v1（`doc/training/LEAGUE_LEARNING_ADOPTION_V1.md`）で行う予定 | #558 |
+| 仮の値（theta0、adapt_steps、support_size、inner_lr、l2_reg、outer_steps、outer_lr）の測定による確定 | 未実施。仮のまま。依存: League の対局記録の読み込み（上の表） | #558 |
+| 適応前後の棋力、過適応、適応費用の対局評価 | 未実施。依存: League の対局記録の読み込みと、League の対局実行（#323 の統合に依存） | #558 |
 | 同予算の純粋版との比較、固有手法を除いた ablation | 未実施。依存: 対局評価（上の行） | #558 |
 | 先後交換と未見相手での評価 | 未実施。依存: 対局評価（上の行）と、未見相手を含む League の対局組み（LEAGUE_MATCH_SCHEDULER_V1） | #558 |
 | 速度・メモリの測定 | 未実施。対局と同じ予算の条件が要るため、対局評価の後に行う | #558 |

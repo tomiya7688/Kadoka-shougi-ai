@@ -50,7 +50,7 @@ using FeatureVector = std::array<double, kFeatureCount>;
   },
   "補足": [
     "暫定 preset の値は本設定と一緒に記録する。確定は測定で行う（#558）",
-    "外側ループ（theta0 の学習）は未実装のため、theta0 は既定値の固定とする（#558）"
+    "外側ループ（outer_update）は関数として実装済み。Engine の theta0 は既定値の固定で、学習結果の接続は後続の作業とする（#558）"
   ]
 }
 */
@@ -273,6 +273,77 @@ struct OuterResult {
 
 /*
 {
+  "責務": { "validate_config": "内側ループの設定が使える値かを確かめ、使えなければ例外を投げる（設定とモデル版、#558）" },
+  "処理": [
+    "theta0 の各成分が有限かを確かめる",
+    "inner_lr と l2_reg が有限で 0 以上かを確かめる"
+  ],
+  "引数": { "config": "確かめる設定" },
+  "エラー": { "std::invalid_argument": "NaN、無限大、負の学習率または L2 係数があるとき" },
+  "補足": ["0 は許す。inner_lr = 0 と l2_reg = 0 は ablation として使うため（#558）"]
+}
+*/
+void validate_config(const KazeyomiConfig& config);
+
+/*
+{
+  "責務": { "validate_outer_config": "外側ループの設定が使える値かを確かめ、使えなければ例外を投げる（設定とモデル版、#558）" },
+  "処理": ["outer_lr が有限で 0 以上かを確かめる"],
+  "引数": { "outer": "確かめる外側の設定" },
+  "エラー": { "std::invalid_argument": "NaN、無限大、負の学習率があるとき" },
+  "補足": ["outer_lr = 0 は theta0 を動かさない ablation として許す（#558）"]
+}
+*/
+void validate_outer_config(const OuterConfig& outer);
+
+/*
+{
+  "責務": { "GameRecord": "task の作成に使う1局の記録。学習者の手番、相手と戦型と時間予算の組、局面履歴を持つ（task 分割の入力、#558）" },
+  "フィールド": {
+    "opponent": "相手の識別子。同じ相手の局を同じ task にまとめる",
+    "style": "戦型の識別子。同じ戦型の局を同じ task にまとめる",
+    "time_budget_ms": "この局の task に使う時間上限（ミリ秒）。同じ値の局だけを同じ task にまとめる",
+    "root": "学習者の手番（観測は相手の手だけを使う）",
+    "history": "局面履歴。初期局面から末尾までの局面列"
+  },
+  "補足": ["League の対局記録からの読み込みは未実装。入力は呼び出し側が作る（#558、設計書の未実装の項）"]
+}
+*/
+struct GameRecord {
+    std::string opponent;
+    std::string style;
+    std::uint32_t time_budget_ms{0};
+    Color root{Color::Black};
+    std::vector<Position> history;
+};
+
+/*
+{
+  "責務": { "build_tasks": "局の記録を、相手・戦型・時間予算の組ごとの task にまとめ、各局を支持集合と問い合わせ集合に分ける（#558）" },
+  "処理": [
+    "局を先頭から順に見て、相手・戦型・時間予算が同じ組の task を探す。無ければ新しく作る（出現順）",
+    "各局を split_support_query で支持集合と問い合わせ集合に分け、task の support と query に順に追加する",
+    "task の id は 相手/戦型/時間予算ms の形で作る"
+  ],
+  "引数": {
+    "records": "局の記録の列",
+    "support_size": "1局あたりの支持集合の件数の上限",
+    "query_size": "1局あたりの問い合わせ集合の件数の上限"
+  },
+  "戻り値": { "tasks": "出現順の task の列。履歴が無い局は観測を追加しない" },
+  "副作用": { "状態": "なし。乱数は使わない" },
+  "補足": [
+    "支持集合は局ごとに新しい順に取るため、1 task の支持集合は局の数だけ増えうる（#558）",
+    "同じ局を支持と問い合わせに二重に使わない（split_support_query の性質）",
+    "学習の実行と League との接続は未実施（設計書の未実装の項、#558）"
+  ]
+}
+*/
+[[nodiscard]] std::vector<KazeyomiTask> build_tasks(std::span<const GameRecord> records, std::size_t support_size,
+                                                    std::size_t query_size);
+
+/*
+{
   "責務": { "outer_update": "各 task で支持集合に内側ループ適応し、問い合わせ集合の勾配の平均で theta0 を動かす（一次近似の外側ループ、#558）" },
   "処理": [
     "反復ごとに、各 task を現在の theta0 から adapt_weights で適応させる（task の時間上限を使う）",
@@ -322,7 +393,8 @@ class KazeyomiMetaEngine final : public Engine {
     /*
     {
       "責務": { "KazeyomiMetaEngine": "設定を受けて Engine を作る" },
-      "引数": { "config": "適応と予算の設定。既定値は暫定 preset（#558）" }
+      "引数": { "config": "適応と予算の設定。既定値は暫定 preset（#558）" },
+      "エラー": { "std::invalid_argument": "validate_config が拒否した設定（NaN、無限大、負の学習率または L2 係数）" }
     }
     */
     explicit KazeyomiMetaEngine(KazeyomiConfig config = {});
