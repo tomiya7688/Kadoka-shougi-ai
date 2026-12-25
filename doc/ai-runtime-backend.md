@@ -169,6 +169,22 @@ Runtimeは、次の場合にエラーを報告します:
 
 転送用のコードはCoreに置いてはいけません。持続プロセス/セッションの管理、スクリプト実行環境、DLLの読み込み、ネットワーククライアントは、Runtimeまたはアダプタのモジュールに置きます。
 
+### Script Player 転送（Issue #65）
+
+Game 向けの公開 Player API v1（Issue #84）を、持続型のスクリプト実行環境へ接続する転送です。実装は `runtime/include/kadoka/runtime/script_player_transport.hpp` と `runtime/src/script_player_transport.cpp` にあります。
+
+- 1手ごとに、見える情報だけの `PlayerObservation` を JSON 1行で送る。送るのは局面・手番・持ち時間などの観察情報だけで、合法手の一覧、王手フラグ、千日手の履歴、game ID は送らない。
+- 応答行を `PlayerAction` として読み、`apply_player_action()` で合法性を判定する。Script AI が必要とする盤面・合法手・履歴は、AI 側が自前で保持する。
+- `ActionResult` を相手へ通知する。不正な手は `illegal` として通知し、Runtime の `Position` を変えず、同じ局面で再要求できる。
+- 応答時間は `response_timeout`（既定 5000 ms、`PersistentProcessBackendConfig` と同じ）で制限する。超過は `Timeout`、送信失敗・EOF は `ChannelClosed`、PlayerAction として解釈できない行は `MalformedAction` として、`Error` の結果に写す。
+- 子プロセスの起動は POSIX（fork/exec とパイプ）で行う。Windows の子プロセス通信は未対応で、構築時に例外を投げる。Windows 対応は Issue #65 の後続で扱う。
+
+退けた案: 合法手一覧や王手フラグを observation に含める案は、#84 の「見える情報だけ」に反するため退けた。AI 内部の SearchLimits を公開 Player API に含める案も、公開 API を AI 内部から分離する原則に反するため退けた。
+
+テストは `tests/script_player_transport_test.cpp`（CTest 名 `script_player_transport_test`）で、observation に禁止語（legal・check・repetition・game_id・search）が含まれないこと、不正な手で盤面が変わらないこと、Timeout・ChannelClosed・MalformedAction の写像を検証する。
+
+未実装（依存先）: Script AI の実際の起動設定（パッケージ sandbox 方針）、Model Hub 管理、対局履歴の最終出力は本 Issue の非対象で、それぞれの親ページの責務とする。
+
 ## 権威の規則
 
 バックエンドの結果は、常に非権威的です。
