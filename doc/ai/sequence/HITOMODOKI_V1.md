@@ -1,7 +1,7 @@
 # ヒトモドキ v1
 
 - 状態: v1 仕様（段階1: 因果的な履歴文脈と手動調整の入口まで。学習・Transformer は未実装）
-- 最終確認日: 2026-12-22
+- 最終確認日: 2026-12-25
 - 関連: Issue [#315](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/315)、親 #205、関連 #16 #302
 
 ## 要約
@@ -99,6 +99,18 @@ Issue は「AI Pool / League tuning」と「継続strength gate」を求めて�
 - KV cache と incremental inference。
 - AI Pool 登録、League 対局ハーネス、賢者メリースライムの Expert I/F、汎用 Preset との分離。
 - history shuffle と truncation の本格的な診断（学習モデルで行う）。
+
+## 仕様不足（#315）
+
+Issue #315 の残りの完了条件は、次の依存先が決まるまで実装しません。各項目の依存を次に示します。推測の値や仮の実装は置いていません。
+
+- Transformer baseline / Policy-Value の学習 / 事前学習: 依存: #217（履歴付き局面・合法手・終局判定の共通 I/F）、#498（全公式AIの実装接続仕様）、#500（学習・推論の固有契約、causal mask と padding の仕様）。
+- incremental inference / cache、search integration、search-inclusive latency: 依存: 上の学習モデル（KV cache の対象が決まるため）と、探索側の root prior / move ordering の I/F（#498）。
+- AI Pool / League 登録と League 対局: 依存: #517（AI Pool / League への実登録と League 実対局）、#546（RatingStore の冪等更新）。
+- 賢者メリースライムの Sequence Expert I/F: 依存: #518（メリースライム側の Expert 接続）、#16。
+- 汎用 Transformer / Game Sequence Preset との分離: 依存: #302（汎用 Preset / Model の方針）。本版は名前付き Engine の `hitomodoki` だけを登録対象とし、汎用 Preset は作りません。
+- history shuffle / truncation の本格的な診断（学習モデルの感度測定）: 依存: 上の学習モデル。固定規則の範囲では、文脈窓 0 と 1 の推移の違い、および token の並びの向きを `hitomodoki_test` で確かめています。
+- 学習データの lineage と評価データ漏洩防止: 依存: #547（Dataset Registry）。本版は学習データを使わないため、学習を始める時に決めます。
 
 ## 承認が必要な補完
 
