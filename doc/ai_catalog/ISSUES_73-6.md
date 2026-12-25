@@ -51,7 +51,7 @@
   - 実装範囲は「major blunder rate、catastrophic rate、survival length、draw rateのうち最低3つ」。
 - テスト観点:
   - 3つ以上の指標が算出されること。aggregate report が出ること。
-- 設計書: [LEAGUE_DIVERSITY_METRICS.md](../specifications/LEAGUE_DIVERSITY_METRICS.md) は多様性指標の文書で、防御性能の指標は未作成。
+- 設計書: [DEFENSE_METRICS_V1.md](../specifications/DEFENSE_METRICS_V1.md)（防御性能の指標 v1 の定義・既定値・未実装の依存先）。
 - 実装場所の探し方:
   - (1) 番号参照（tools tests engine）: 該当なし。
   - (2) 「blunder」「catastrophic」「survival」の rg -l -i: 該当なし。
