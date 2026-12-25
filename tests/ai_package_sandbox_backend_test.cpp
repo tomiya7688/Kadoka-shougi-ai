@@ -113,6 +113,29 @@ bool issues_contain(const std::vector<ManifestIssue>& issues, ManifestIssueCode 
 /*
 {
   "責務": {
+    "launch_issues_contain": "起動設定の問題一覧に指定の種類があるかを判定する"
+  },
+  "引数": {
+    "issues": "起動設定の問題一覧",
+    "code": "探す問題の種類"
+  },
+  "戻り値": {
+    "found": "1件以上あればtrue"
+  }
+}
+*/
+bool launch_issues_contain(const std::vector<LaunchConfigIssue>& issues, LaunchConfigIssueCode code) {
+    for (const LaunchConfigIssue& issue : issues) {
+        if (issue.code == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/*
+{
+  "責務": {
     "FixedCapabilityBackend": "テスト用に、強制できる項目を指定できるbackend"
   },
   "フィールド": {
@@ -455,6 +478,74 @@ int main() {
         CHECK(sandbox_feature_name(SandboxFeature::network) == "network");
         CHECK(sandbox_feature_name(SandboxFeature::vram_limit) == "vram_limit");
         CHECK(sandbox_feature_name(SandboxFeature::filesystem_write) == "filesystem_write");
+    }
+
+    // 29. 正しい起動設定には問題が無く、作業ディレクトリが空でも問題にならない
+    {
+        SandboxLaunchConfig launch{};
+        launch.executable = "/opt/ai/runner";
+        launch.arguments = {"--threads", "4"};
+        launch.environment = {{"PATH", "/usr/bin"}, {"CUDA_VISIBLE_DEVICES", "0"}};
+        CHECK(validate_launch_config(launch).empty());
+        CHECK(launch.working_directory.empty());
+    }
+
+    // 30. 実行ファイルが空の起動設定は empty_executable として報告される
+    {
+        const std::vector<LaunchConfigIssue> issues = validate_launch_config(SandboxLaunchConfig{});
+        CHECK(issues.size() == 1);
+        CHECK(launch_issues_contain(issues, LaunchConfigIssueCode::empty_executable));
+        CHECK(!issues.empty() && issues[0].path == "$.executable");
+    }
+
+    // 31. 引数・作業ディレクトリ・実行ファイルのNUL文字は、場所つきで報告される
+    {
+        SandboxLaunchConfig launch{};
+        launch.executable = std::string("/opt/ai/run\0ner", 15);
+        launch.arguments = {"ok", std::string("bad\0arg", 7)};
+        launch.working_directory = std::string("/tmp\0x", 6);
+        const std::vector<LaunchConfigIssue> issues = validate_launch_config(launch);
+        CHECK(issues.size() == 3);
+        CHECK(launch_issues_contain(issues, LaunchConfigIssueCode::nul_character));
+        CHECK(!issues.empty() && issues[0].path == "$.executable");
+        CHECK(issues.size() == 3 && issues[1].path == "$.arguments[1]");
+        CHECK(issues.size() == 3 && issues[2].path == "$.working_directory");
+    }
+
+    // 32. 環境変数名の空・'='の混入・重複は、それぞれ区別して報告される
+    {
+        SandboxLaunchConfig launch{};
+        launch.executable = "/opt/ai/runner";
+        launch.environment = {{"", "x"}, {"A=B", "y"}, {"PATH", "/usr/bin"}, {"PATH", "/bin"}};
+        const std::vector<LaunchConfigIssue> issues = validate_launch_config(launch);
+        CHECK(issues.size() == 3);
+        CHECK(launch_issues_contain(issues, LaunchConfigIssueCode::empty_environment_name));
+        CHECK(launch_issues_contain(issues, LaunchConfigIssueCode::environment_name_has_equals));
+        CHECK(launch_issues_contain(issues, LaunchConfigIssueCode::duplicate_environment_name));
+        CHECK(!issues.empty() && issues[0].path == "$.environment[0].name");
+    }
+
+    // 33. 形式が不正な起動設定は、許可があっても prepare で拒否され、理由が残る
+    {
+        const NullSandboxBackend backend{NullSandboxBackendOptions{true}};
+        SandboxLaunchConfig launch{};
+        launch.executable = "/opt/ai/runner";
+        launch.environment = {{"PATH", "/usr/bin"}, {"PATH", "/bin"}};
+        const SandboxPrepareResult result = backend.prepare(SandboxPolicy{}, launch);
+        CHECK(result.status == SandboxPrepareStatus::refused);
+        CHECK(result.unsupported_features.empty());
+        CHECK(!result.message.empty());
+    }
+
+    // 34. 既定の許可は未隔離を認めず、能力報告は同じ内容同士で等しいと判定される
+    {
+        const FixedCapabilityBackend fixed({SandboxFeature::network});
+        CHECK(!fixed.allows_unenforced_policy());
+        const NullSandboxBackend null_backend{};
+        CHECK(!null_backend.allows_unenforced_policy());
+        CHECK(NullSandboxBackend{NullSandboxBackendOptions{true}}.allows_unenforced_policy());
+        CHECK(null_backend.capabilities() == NullSandboxBackend{}.capabilities());
+        CHECK(!(fixed.capabilities() == null_backend.capabilities()));
     }
 
     std::printf("assertions: %d, failures: %d\n", g_assertions, g_failures);
