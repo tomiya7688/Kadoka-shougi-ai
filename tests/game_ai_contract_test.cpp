@@ -4,9 +4,11 @@
 #include <atomic>
 #include <cstdint>
 #include <iostream>
+#include <map>
 #include <optional>
 #include <random>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 using namespace kadoka::game_ai;
@@ -401,6 +403,28 @@ template <typename Operation> bool expect_logic_error(Operation operation) {
 }
 
 /* {
+  "責務": "expect_invalid_argument: 関数が std::invalid_argument を投げることを確かめる",
+  "処理": [
+    "1: 関数を実行する",
+    "2: std::invalid_argument が投げられたら true を返す",
+    "3: 投げられなければ false を返す"
+  ],
+  "引数": ["operation: 検査する処理"],
+  "戻り値": "invalid_argument が投げられたか",
+  "副作用": "なし",
+  "エラー": "invalid_argument 以外の例外はそのまま伝播する"
+}
+*/
+template <typename Operation> bool expect_invalid_argument(Operation operation) {
+    try {
+        operation();
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+/* {
   "責務": "main: 契約の型検査、Strategy の差し替え、順位表の検査、Trainer の再開を確かめる",
   "処理": [
     "1: Nim で Greedy を先手にして、石数が 4 の倍数でなければ必ず勝つことを確かめる",
@@ -482,6 +506,31 @@ int main() {
         check(trained == ToyCheckpoint{6, 3}, "train が合計と件数を求めること");
         const ToyCheckpoint resumed = trainer.resume(trained, {4}, budget);
         check(resumed == trainer.train({1, 2, 3, 4}, budget), "resume が train の全データ学習と一致すること");
+
+        DecisionLimits limits;
+        limits.time_limit_ms = 1000;
+        limits.node_limit = 10000;
+        check(canonical_config_json(limits_config_map(limits)) ==
+                  R"({"limits.node_limit":"10000","limits.time_limit_ms":"1000"})",
+              "制限の正規化 JSON がキーの辞書順で一致すること");
+        check(canonical_config_json(limits_config_map(DecisionLimits{})) == "{}",
+              "未指定の制限は設定 hash の入力に含まれないこと");
+        DecisionLimits zero_limits;
+        zero_limits.depth_limit = 0;
+        check(canonical_config_json(limits_config_map(zero_limits)) == R"({"limits.depth_limit":"0"})",
+              "0 の制限は \"0\" と書くこと");
+        DecisionLimits negative_time;
+        negative_time.time_limit_ms = -1;
+        check(expect_invalid_argument([&] { limits_config_map(negative_time); }), "負の時間を拒否すること");
+        const std::map<std::string, std::string> reserved{{"limits.depth_limit", "3"}};
+        check(expect_invalid_argument([&] { search_config_map(limits, reserved); }),
+              "手法の設定で limits. のキーを拒否すること");
+        const std::map<std::string, std::string> settings{{"seed", "7"}};
+        check(canonical_config_json(search_config_map(limits, settings)) ==
+                  R"({"limits.node_limit":"10000","limits.time_limit_ms":"1000","seed":"7"})",
+              "search の入力に制限と手法の設定を合わせること");
+        check(canonical_config_json({{"quote\"key", "back\\slash\n"}}) == R"({"quote\"key":"back\\slash\u000a"})",
+              "JSON の文字列を escape すること");
     } catch (const std::exception& error) {
         std::cerr << "game_ai_contract_test: " << error.what() << '\n';
         return 1;
