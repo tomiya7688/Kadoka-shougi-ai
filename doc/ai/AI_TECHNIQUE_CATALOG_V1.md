@@ -357,13 +357,39 @@ Issue #205 の完了条件のうち、次は子 Issue の実装が必要で、�
 | checkpoint の識別子 | 既存 `tools/reference_trainer` の `Trainer` を基底にするか | #211（カタログ 7 の 2） |
 | 分類の判定（学習の有無）の実測 | 学習と対局評価の結果 | #211、#214 |
 | Manifest の JSON から `TechniqueRegistration` を作る変換のうち、設定 hash の計算 | `DecisionLimits` の正規化規則（search・orchestrator・time_control の各 hash の入力）。決まるまで仮の hash は作らない（#205） | #208 |
-| Pure と Reference の区別（Manifest から `TechniqueClass` を作る） | Manifest に Pure・Reference を区別する項目がない。`kind` は classical・external・experimental だけで、2.2 の学習判定（対局結果で更新されるか）を表せない。4.12 では `is_learning` だけを返す | #209（Manifest の項目）、#211 |
 | 設定 hash の入力（#209 の config_hash） | 配布済みの config_hash は枝 `claude/ai-issue-209-w500-1798184050`（97e6559）にあり、main には未取り込み。Manifest 側の schema も枝の版と項目が一致しない（`training_required` など）。どちらを正とするかを決めていない | #209 |
 | Reference の checkpoint | C++ の `to_participant` は pure・reference に checkpoint を許さないが、2.2 は学習済みの固定モデルを Reference に含める。規則の食い違い | #211、#208 |
 | Manifest の `layer: any` | 共通 Pool の `LayerType` は raw・integrated・full だけ。4.12 では拒否する | #208、#209 |
 | #77 の記録テンプレートへの書き込み（4.7） | #77 の記録テンプレートの確定と、#214 の experiment 記録形式 | #77、#214 |
 
 子 Issue（#208 から #214）の状態は、この Issue の完了条件に含めて確認します。PR のマージだけでは完成しません。
+
+#### 決定: Pure と Reference の区別
+
+Manifest に項目を足さず、既存の `kind` と `training_required` から `TechniqueClass` を決めます。上から順に判定します。
+
+| 順 | Manifest の値 | `TechniqueClass` |
+| -- | ---- | ---- |
+| 1 | `kind` が `experimental` | `learning`（4.12 の現行の規則のまま） |
+| 2 | 1 以外で `training_required` が `true` | `reference` |
+| 3 | 1 以外で `training_required` が `false` | `pure` |
+
+- `training_required` は「動かすために学習（固定データでの一度だけの学習を含む）が要るか」と読みます。対局結果で更新されるかは、この項目では表しません。
+- 理由は次のとおりです。
+  - 2.2 の 3 は、固定のデータで一度だけ学習して更新しない固定モデルを Reference としています。3.2 の表も、固定モデルを持つ手法を「Reference（固定）」、学習の要らない手書きの評価を Pure としています。
+  - `training_required` は必須項目で、4.10 の schema と、枝にある #209 の版の両方にあります。#209 の変換は、項目の追加なしで分類を作れます。
+  - C++ の `to_participant` は Pure と Reference を同じく扱います（`kind=classical`、checkpoint なし）。区別は分類の名前だけに使うため、専用の項目は要りません。
+- 例（4.10 の 3 件）: `pure.uniform_random@1` と `search.alpha_beta@1` は `pure`、`learning.td_lambda@1` は `learning` です。固定の prior を持つ PUCT は、prior が学習済みなら `reference`、手書きなら `pure` です。
+- 学習の要らない手法を比較の基準に使っても、分類は `pure` です。比較の基準という役割は、分類の値にしません。
+
+| 退けた案 | 理由 |
+| ---- | ---- |
+| `kind`（または新しい項目）で区別する | `kind` は由来と Registry の種別を表します（4.6、4.10）。`pure`・`reference` の値を足すと意味が混ざります。新しい項目は schema と例の変更が要り、`training_required` と矛盾する値を書けます |
+| 外部の参照実装を呼ぶかで区別する | 2.1 の Reference は比較の基準の意味で、外部の呼び出しは条件ではありません。外部由来は `kind=external` で表せます。実行時の依存は Manifest にありません |
+| 区別しない（常に `pure`） | 登録の結果は同じですが、2.1 の 3 区分と `TechniqueClass::reference` が使われなくなります |
+
+- 反映の残り: `tools/ai_technique/manifest_registration.py` は `is_learning` だけを返します。上の表の実装は #209 の変換で行います。
+- 見直す条件: 学習済みでない固定モデルを Reference にする必要が出た時は、項目の追加を #209 で検討します。
 
 ### 4.12 Manifest から共通 Pool へ登録する入口（#205）
 
@@ -372,7 +398,7 @@ Issue #205 の完了条件のうち、次は子 Issue の実装が必要で、�
   2. `layer` が `any` の Manifest は拒否する（共通 Pool の層は raw・integrated・full）。
   3. `kind` が `experimental` のものを学習の個体とし、`supports_checkpoint` が `true` であることを確かめる。
   4. `to_registration_base` は `technique_id`、`layer`、`is_learning`、`supports_checkpoint` を返す。
-- 戻り値の `is_learning` と `TechniqueRegistration` の対応: `true` は `TechniqueClass::learning`、`false` は `pure` または `reference`。どちらにするかは Manifest に項目がないため決められず、4.11 の表に従って #209 と #211 で決めます。
+- 戻り値の `is_learning` と `TechniqueRegistration` の対応: `true` は `TechniqueClass::learning`、`false` は `pure` または `reference`。どちらにするかは 4.11 の「決定: Pure と Reference の区別」に従い、`training_required` で決めます。この入口は `training_required` をまだ返しません。
 - 設定 hash（`search_config_hash`、`orchestrator_config_hash`、`time_control_config_hash`）は、この入口では作りません。#208 の `DecisionLimits` の規則が決まってから、4.6 の規則で呼び出し側が作ります。
 - 試験: `tests/ai_technique_manifest_registration_test.py`（CTest の `kadoka_ai_technique_manifest_registration_test` に登録）。例の 3 件が通ること、`any`・checkpoint の欠落・未知の項目・形式違反を拒否することを確かめます。
 
