@@ -314,6 +314,13 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
+# { 責務: [kadoka_shogi_opponent_router: 相手の行動カテゴリの観測から信頼度を推定し、搾取とrobustの振り分け・使用回数の上限・損失によるrollbackを提供する。利得表からの robust 手（maxmin）と搾取手（期待利得最大）の純粋関数も含む], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_opponent_router tools/opponent_router/src/opponent_router.cpp
+                                          tools/opponent_router/src/matrix_policy.cpp)
+
+target_include_directories(kadoka_shogi_opponent_router
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/opponent_router/include)
+
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
                                    tools/relabeler/src/relabeler.cpp)
@@ -743,6 +750,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+
+  # { 責務: [kadoka_opponent_router_test: 相手モデルの推定式、信頼度の条件、使用回数の上限、rollbackと無効入力を検証する], 依存: [kadoka_shogi_opponent_router] }
+  add_executable(kadoka_opponent_router_test tests/opponent_router_test.cpp)
+  target_link_libraries(kadoka_opponent_router_test PRIVATE kadoka_shogi_opponent_router)
+  add_test(NAME kadoka_opponent_router_test COMMAND kadoka_opponent_router_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
