@@ -2,7 +2,7 @@
 
 - 状態: 現行
 - 目的: player、runtime、Shogi core の間の契約（1手API、結果、外部AIとの境界）を定めます。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 - 関連: [英語版（補助翻訳）](ENGINE_RUNTIME.md)、[文書言語方針](../architecture/DOCUMENTATION_POLICY.md)
 
 > 要約: この文書は、player 実装（human/native/external/script）と権威ある shogi core の間に位置する runtime 層の契約を定めます。game は通常のプレイヤーが知りうる情報だけを公開し、player は action を返し、game はその結果を報告します。runtime は指し手を core の合法性で検証してから正準局面を進めます。投了や入玉宣言などの非指し手の決定は、盤上の手として偽装せず明示的に扱います。
@@ -171,11 +171,95 @@ end
 
 バイナリ protocol の形式は、ゲーム間で同一である必要はありません。責務の境界は整合させておくべきです。
 
+## 期限と中断の契約（設計案 #544）
+
+> 要約: この節は、着手・持将棋の合意応答・外部プロセスの応答のすべてに期限（deadline）と中断の規則を統一する設計案です。時間の計測は runtime が行い、期限切れは「合意なし」または「その対話の結果の破棄」に変換します。期限切れは勝敗や不正手に直接変換せず、合法な再試行の契約を保ちます。強制停止のために、スレッドを安全でない方法で殺すことはしません。
+
+この節は設計案です。下の「未実装」の項目は、現行のコードには存在しません。静的監査（`runtime/src/headless_match.cpp` などの読み取り）の結果であり、ビルドと再現実験は未実施です。
+
+### 対象の対話と現状
+
+| 対話 | 現状 | 設計案 |
+| --- | --- | --- |
+| 着手（`Engine::search` / `AIBackend::decide()`） | `run_engine_turn` が `decision_time` を計測し、`MatchClock::effective_search_limits` で残り持ち時間から予算を渡す。 | 既存の計測と課金を維持する。期限超過時の中断を協調中断として追加する（未実装（依存: #545））。 |
+| 持将棋の合意応答（`respond_to_mutual_impasse_offer`） | `headless_match.cpp` の `MutualImpasseOffered` 分岐が、時間計測も期限の引渡しもなく同期呼び出しする。応答の時間は時計に課金されない。 | 応答者の時計で計測し、期限を渡す（未実装（依存: #545））。 |
+| 外部プロセスの応答 | `PersistentProcessBackendConfig::response_timeout`（既定 5000 ms）がある。 | 期限切れ時の中断とプロセス隔離の方針を定める（未実装（依存: #63, #79））。 |
+
+### 停止理由
+
+期限・中断に関わる停止理由は、次の列挙で表します（`InteractionStopReason`、案）。
+
+- `Completed`: 期限内に正常に応答した。
+- `Declined`: 相手が明示的に拒否した。
+- `NoResponse`: 期限切れまたは無応答。
+- `Cancelled`: 協調中断の要求に応じて止まった。
+- `ProcessTerminated`: 外部プロセスが終了または切断した。
+- `ProtocolError`: 応答の形式が不正だった。
+- `LateResponseDiscarded`: 期限後に届いた応答を破棄した。
+
+勝敗への変換は次のとおりです。
+
+- `NoResponse` と `Declined` は、持将棋では「合意なし」として扱い、対局を続けます。持将棋の承諾は明示的な `accept` だけで成立します。
+- `Cancelled` で中断された対話の結果は採用しません。
+- `ProcessTerminated` と `ProtocolError` は、既定では「合意なし」とします。外部プロセスの crash の方針は、`HEADLESS_MATCH_RUNTIME.ja.md` の保留事項のままです。
+
+### 時計課金の方針（案）
+
+- 着手: 既存どおり `decision_time` を手番側の時計に課金します。
+- 持将棋の合意応答: 応答の実時間を応答者の時計に課金します。期限は応答者の残り持ち時間と秒読みの合計を超えません。
+- 応答が期限を超えた場合、その応答は「合意なし」とします。応答者を時間切れで敗北させることはしません。承諾の遅延を敗北に変えると、安全側の既定値（合意なし）と矛盾するためです。
+- 拒否された申し出も、応答の時間を応答者の時計に課金します。
+
+### 期限の競合
+
+- 期限後に届いた応答は、`LateResponseDiscarded` として破棄し、対局結果に影響させません。
+- 期限判定は、応答を受け取った時刻（`std::chrono::steady_clock`）で行います。期限後の `accept` は無効です。
+- 着手と時間切れの競合は、既存の規則に従います。遅れて届いた `action` が時間切れの結果を覆すことはありません。
+
+### 中断の段階
+
+1. 協調中断: 期限に達すると、engine へ中断要求を渡します。要求は停止トークン（案）で表し、native engine は停止点で戻る義務を負います。
+2. 非協調の native engine: 協調しない場合でも、同じプロセス内のスレッドを強制終了しません。結果を破棄し、対局を未解決（`EngineUnresponsive`、案）で止めるか、プロセス隔離版へ移します（未実装（依存: #63, #79））。
+3. 外部プロセス: 期限に達すると終了を要求し、猶予の後にプロセス単位で強制終了します。猶予の時間は「仮の値（#544）」です。
+
+### ルールを知らない AI の合法な再試行
+
+- 期限切れと中断は `IllegalMove` ではありません。不正手の回数には加えません。
+- 同じ手番の時計は、既存の規則どおり消費します。
+- 再試行の回数は `max_engine_attempts_per_turn` に従います。期限切れで回数の上限を超えた場合は、既存の `EngineAttemptLimit` による未決着とします。
+- 局面は変わらないため、期限切れ後も同じ局面で同じ player に再び問い合わせられます。
+
+### インターフェースの口（案、未実装（依存: #63, #79, #545））
+
+```text
+InteractionDeadline { hard_deadline: steady_clock の時刻 }
+InteractionStopReason { Completed, Declined, NoResponse, Cancelled, ProcessTerminated, ProtocolError, LateResponseDiscarded }
+InteractionOutcome<T> { reason: InteractionStopReason, value: 任意の T }
+```
+
+`MutualImpasseResponse` の呼び出し経路は、この `InteractionOutcome` を返す形に統一します。既存の `respond_to_mutual_impasse_offer` の戻り値は、移行期間の互換のために残します。
+
+### テストの計画（未実装（テスト: なし））
+
+- 無応答: 期限切れを「合意なし」として扱い、対局が続くこと。時計が課金されること。
+- 明示的な拒否: 同じ手番で再試行でき、合意なしのまま続くこと。
+- 期限の競合: 期限後の `accept` が破棄されること。
+- 着手と時間切れの競合: 既存の規則で時間切れになり、遅れた `action` が結果を覆さないこと。
+- 再試行: `IllegalMove` と期限切れのカウンターが別であること。
+- 協調しない native engine: 強制停止せず、結果を破棄すること。
+
+### 仮の値（#544）
+
+| 項目 | 仮の値（#544） | 理由 | 確定に必要な測定 | Issue |
+| --- | --- | --- | --- | --- |
+| 持将棋の合意応答の期限 | 5000 ms（仮の値） | 外部プロセスの既定 `response_timeout` と揃える | 外部 AI の応答時間の分布 | #544 |
+| 協調中断後の猶予 | 500 ms（仮の値） | 根拠は本文にない | 協調中断の完了時間の測定 | #544 |
+
 ## 保留事項
 
 この層では、まだ次の事項を定義していません。
 
-- `SearchLimits` を超える timeout/cancellation の結果方針
+- `SearchLimits` を超える timeout/cancellation の結果方針の実装（設計案は「期限と中断の契約（設計案 #544）」を参照）
 - JSON/USI のシリアライズ
 - dataset のロギング
 

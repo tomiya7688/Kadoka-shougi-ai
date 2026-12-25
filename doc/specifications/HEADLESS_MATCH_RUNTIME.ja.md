@@ -113,6 +113,8 @@ winner/loser = present
 
 `EngineAction::DeclareEnteringKing` は、Core の宣言の裁定を呼び出します。`EngineAction::OfferMutualImpasse` は、明示的な相手の承諾/拒否の handshake を引き起こしてもかまいません。承諾された場合にのみ、選択された 24/27 点方式の Core 方針を適用します。既存の engine は、既定で拒否してもかまいません。
 
+現行の `headless_match.cpp` は、合意応答を時間計測と期限なしで同期呼び出ししており、応答時間を時計に課金していません。期限・課金・無応答の扱いの設計案は、`ENGINE_RUNTIME.ja.md` の「期限と中断の契約（設計案 #544）」にあります。実装は未実装（依存: #545）です。
+
 通常の公開 Player API は、盤面の観察 → player の action → 検証/結果のままであり、これらの手続きを要求しません。JSA の 500手による自動持将棋規則も同様に、選択可能な Runtime の規則プロファイルであり、PlayerObservation に注入される情報ではありません。
 
 ## 手数の安全ガード
