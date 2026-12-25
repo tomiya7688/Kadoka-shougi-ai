@@ -195,6 +195,16 @@ flowchart LR
 | 適応した方策を搾取（exploit）に使う設計 | 未決 | #558 |
 | 正式参加 | 対象外（別承認） | #558 |
 
+## 仕様不足（#558）
+
+Issue #558 の本文だけでは決まらない項目です。推測の値は置かず、依存先を書いて残します。
+
+- 独立データ recipe（学習に使う局の出所と、評価に使う局との分離）: 宣言の形式が未定です。依存: Dataset Recipe Resolver v1（`doc/specifications/DATASET_RECIPE_RESOLVER.md`）と、League 側の統合（#323）。
+- 外部棋譜の補助利用: 取り込みの形式と、重みへの使い方が未定です。依存: 外部棋譜の取り込み仕様（未作成）と、独立データ recipe の決定。
+- 既存の名前付き AI との重複照合: 本文とコードの照合を、本件の設計と既存の名前なし候補との間で行う基準が未定です。依存: [名前なし43候補の着手仕様](../development/PURE_43_CANDIDATE_SPEC.md) と #493 の統合判定。
+- 未見相手と未見戦型の定義（評価に使う相手の切り分け）: 依存: LEAGUE_MATCH_SCHEDULER_V1（`doc/training/LEAGUE_MATCH_SCHEDULER_V1.md`）と、対局評価（上の表）。
+- 戦型の分類: `GameRecord` の戦型の値をどの集合で定めるかが未定です。依存: League の対局記録の読み込み（上の表）。
+
 ## 関連資料
 
 - 実装: `tools/kazeyomi_meta/include/kadoka/kazeyomi/kazeyomi_engine.hpp`、`tools/kazeyomi_meta/src/kazeyomi_engine.cpp`
