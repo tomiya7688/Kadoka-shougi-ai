@@ -1,5 +1,6 @@
 #include "kadoka/dormant/dormant_library.hpp"
 
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -81,6 +82,43 @@ double dot(const std::vector<double>& weights, const std::vector<double>& featur
         sum += weights[i] * features[i];
     }
     return sum;
+}
+
+/*
+{
+  "責務": { "fnv_mix": "64 bit の値を FNV-1a のハッシュへ1バイトずつ混ぜる（#557 の設定とモデル版）" },
+  "処理": ["値の下位から上位へ8バイトを順に XOR し、FNV の素数を掛ける"],
+  "引数": {
+    "hash": "現在のハッシュ値",
+    "value": "混ぜる 64 bit の値"
+  },
+  "戻り値": { "hash": "混ぜた後のハッシュ値" },
+  "副作用": { "状態": "なし" }
+}
+*/
+std::uint64_t fnv_mix(std::uint64_t hash, std::uint64_t value) {
+    constexpr std::uint64_t kPrime = 0x100000001b3ULL;
+    for (int shift = 0; shift < 64; shift += 8) {
+        hash ^= (value >> shift) & 0xffULL;
+        hash *= kPrime;
+    }
+    return hash;
+}
+
+/*
+{
+  "責務": { "fnv_mix_double": "double のビット表現を FNV-1a のハッシュへ混ぜる（#557 の設定とモデル版）" },
+  "処理": ["double を IEEE 754 のビット表現の 64 bit 整数として fnv_mix へ渡す"],
+  "引数": {
+    "hash": "現在のハッシュ値",
+    "value": "混ぜる double"
+  },
+  "戻り値": { "hash": "混ぜた後のハッシュ値" },
+  "副作用": { "状態": "なし" }
+}
+*/
+std::uint64_t fnv_mix_double(std::uint64_t hash, double value) {
+    return fnv_mix(hash, std::bit_cast<std::uint64_t>(value));
 }
 
 } // namespace
@@ -297,6 +335,49 @@ std::size_t DormantLibrary::replay_size() const noexcept {
         total += reservoir.samples().size();
     }
     return total;
+}
+
+std::uint64_t DormantLibrary::model_version() const {
+    constexpr std::uint64_t kOffsetBasis = 0xcbf29ce484222325ULL;
+    std::uint64_t hash = kOffsetBasis;
+    hash = fnv_mix(hash, config_.dimension);
+    hash = fnv_mix(hash, config_.replay_capacity_per_generation);
+    hash = fnv_mix(hash, config_.replay_batch_size);
+    hash = fnv_mix_double(hash, config_.learning_rate);
+    hash = fnv_mix_double(hash, config_.distill_weight);
+    hash = fnv_mix(hash, config_.epochs);
+    hash = fnv_mix(hash, config_.seed);
+    for (const double weight : weights_) {
+        hash = fnv_mix_double(hash, weight);
+    }
+    for (const std::uint32_t owner : owner_) {
+        hash = fnv_mix(hash, owner);
+    }
+    for (const double teacher : teacher_) {
+        hash = fnv_mix_double(hash, teacher);
+    }
+    hash = fnv_mix(hash, current_);
+    hash = fnv_mix(hash, last_begun_);
+    hash = fnv_mix(hash, replay_cursor_);
+    hash = fnv_mix(hash, frozen_.size());
+    for (const std::uint32_t generation : frozen_) {
+        hash = fnv_mix(hash, generation);
+    }
+    hash = fnv_mix(hash, reservoirs_.size());
+    for (const ReplayReservoir& reservoir : reservoirs_) {
+        hash = fnv_mix(hash, reservoir.capacity());
+        hash = fnv_mix(hash, reservoir.seen());
+        hash = fnv_mix(hash, reservoir.samples().size());
+        for (const Sample& sample : reservoir.samples()) {
+            hash = fnv_mix(hash, sample.generation);
+            hash = fnv_mix_double(hash, sample.target);
+            hash = fnv_mix(hash, sample.features.size());
+            for (const double feature : sample.features) {
+                hash = fnv_mix_double(hash, feature);
+            }
+        }
+    }
+    return hash;
 }
 
 double forgetting_amount(double before_mse, double after_mse) {

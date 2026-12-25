@@ -362,6 +362,42 @@ void test_time_and_cancel() {
   "戻り値": {}
 }
 */
+void test_model_version() {
+    DormantConfig config;
+    config.dimension = 2;
+    config.replay_batch_size = 2;
+    config.epochs = 3;
+    const std::vector<Sample> data = {
+        Sample{{1.0, 0.0}, 1.0, 1},
+        Sample{{0.0, 1.0}, -1.0, 1},
+    };
+
+    DormantLibrary first(config);
+    DormantLibrary second(config);
+    const std::uint64_t initial = first.model_version();
+    check(initial == second.model_version(), "同じ設定の初期版番号が一致しない");
+    check(first.model_version() == initial, "版番号の取得で版番号が変わった");
+
+    DormantConfig other_seed = config;
+    other_seed.seed = config.seed + 1;
+    check(DormantLibrary(other_seed).model_version() != initial, "seed が違うのに版番号が同じ");
+
+    first.begin_generation(1, 1);
+    check(first.model_version() != initial, "世代の開始で版番号が変わらない");
+    second.begin_generation(1, 1);
+    check(first.model_version() == second.model_version(), "同じ入力順の世代開始で版番号が一致しない");
+
+    const std::uint64_t started = first.model_version();
+    (void)first.train_generation(data);
+    check(first.model_version() != started, "学習で版番号が変わらない");
+    (void)second.train_generation(data);
+    check(first.model_version() == second.model_version(), "同じ入力順の学習で版番号が一致しない");
+
+    const std::uint64_t trained = first.model_version();
+    first.end_generation();
+    check(first.model_version() != trained, "凍結で版番号が変わらない");
+}
+
 void test_invalid_usage() {
     DormantConfig config;
     config.dimension = 2;
@@ -466,6 +502,7 @@ int main() {
         test_invalid_usage();
         test_allocation_failure_keeps_state();
         test_unseen_split();
+        test_model_version();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_dormant_library_test failed: " << error.what() << '\n';
         return 1;

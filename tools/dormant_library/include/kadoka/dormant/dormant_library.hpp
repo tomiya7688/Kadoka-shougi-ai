@@ -299,6 +299,23 @@ class DormantLibrary {
     */
     [[nodiscard]] std::size_t replay_size() const noexcept;
 
+    /*
+    {
+      "責務": { "model_version": "設定と学習の状態から決定的な版番号を返す（#557 の設定とモデル版の共通要件）" },
+      "処理": [
+        "設定の各値、重み、所有世代、教師、学習中・凍結の世代、再生の巡回位置、各世代の標本庫の内容を FNV-1a の 64 bit ハッシュへ順に混ぜる",
+        "double は IEEE 754 のビット表現で混ぜるため、同じ状態なら同じ版番号になる"
+      ],
+      "戻り値": { "version": "版番号。学習や世代の開始・凍結で状態が変われば変わる" },
+      "副作用": { "状態": "なし" },
+      "補足": [
+        "乱数（splitmix64）の内部状態は公開していないため版番号に含めない。同じ設定と同じ入力順なら乱数も同じ状態になる（#557）",
+        "版番号は保存や比較のための識別子で、暗号学的な安全性は持たない（#557）"
+      ]
+    }
+    */
+    [[nodiscard]] std::uint64_t model_version() const;
+
   private:
     DormantConfig config_;
     std::vector<double> weights_;

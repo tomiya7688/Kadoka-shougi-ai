@@ -1,7 +1,7 @@
 # 冬眠する図書館 v1（Continual Learning 基幹）
 
 - 目的: Issue #557（冬眠する図書館：Continual Learning発展型AI）の基幹部として、世代ごとの重みの所有、凍結、再生標本庫、蒸留項の仕様と既定値を定めます。
-- 状態: 基幹 v1 実装（学習の核と学習の停止（時間制限・取り消し）まで。Engine 接続、League 登録、棋力評価は未実装。達成状況は後述）
+- 状態: 基幹 v1 実装（学習の核、学習の停止（時間制限・取り消し）、設定とモデル版の識別子まで。Engine 接続、League 登録、棋力評価は未実装。達成状況は後述）
 - 最終確認日: 2026-12-25
 
 ## 要約
@@ -82,7 +82,8 @@ v1 の基幹は、線形モデルに次の3つを入れたものです。
 | 不正入力・状態の順序違いの拒否 | 実装済み（単体試験 `test_invalid_usage`） |
 | 将棋の特徴量と教師（Core 由来のデータ） | 未実装。Core 由来の特徴量の仕様が未定のため仕様不足（#557） |
 | Engine 接続（時間・取り消し・合法手 fallback） | 未実装（#557） |
-| League 登録、設定とモデル版、独立データ recipe | 未実装（#557） |
+| 設定とモデル版 | 版番号を実装（`model_version`、試験 `test_model_version`）。設定・重み・所有・教師・凍結・標本庫の内容から FNV-1a で求める。乱数の内部状態は公開していないため含めない（#557） |
+| League 登録、独立データ recipe | 未実装（#557）。League の登録先と recipe の出所は仕様不足（#557） |
 | `pure_continual_learning` との同予算比較、固有手法の除去 ablation の学習比較 | 未実装（#557） |
 | 未見相手の holdout 分割 | 純粋関数のみ実装（`split_unseen_opponents`、試験 `test_unseen_split`）。対局の相手の識別番号の出所は仕様不足（#557） |
 | 先後交換、速度・メモリ・棋力の測定 | 未実装（#557）。先後交換は将棋の特徴量の仕様が未定のため仕様不足（#557） |
@@ -102,7 +103,7 @@ v1 の基幹は、線形モデルに次の3つを入れたものです。
 
 ## 検証
 
-- 単体試験: `kadoka_dormant_library_test`。標本庫の容量・再現性、設定の範囲、学習の減少、凍結の不変性、蒸留による忘却の低減、取り消しと期限による停止と再開、未見相手の分割、不正入力を確かめます。
+- 単体試験: `kadoka_dormant_library_test`。標本庫の容量・再現性、設定の範囲、学習の減少、凍結の不変性、蒸留による忘却の低減、取り消しと期限による停止と再開、未見相手の分割、版番号の決定性と状態による変化（`test_model_version`）、不正入力を確かめます。
 - 実行: `cmake --build <build-dir> --target kadoka_dormant_library_test -j2` のあと、`ctest -R kadoka_dormant_library_test` で確かめます。
 - 文書の検査: `python3 tools/check_docs.py doc` と `python3 tools/check_links.py doc/ai/DORMANT_LIBRARY_CL_V1.md`。
 
