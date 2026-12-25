@@ -1,8 +1,8 @@
 # 危険度を重視する探索戦略（最悪ケース・CVaR）（v1）
 
 - 目的: 相手の応手ごとの評価から、平均より厳しい応手を重視する危険度つきの評価を作る交換可能な `RiskSearchStrategy` の仕様を定めます。参照実装として最悪ケース（`WorstCaseStrategy`）と条件付きVaR（`CvarStrategy`）を置きます。
-- 状態: 実装済み（テスト付き、CMake に登録済み）。`BadMoveEvaluator` との接続は、本版の「BadMoveEvaluator との接続」節で設計します（型の定義は [BAD_MOVE_EVALUATOR_V1.md](../ai/katai_yatsu/BAD_MOVE_EVALUATOR_V1.md) にあります）。
-- 最終確認日: 2026-12-08
+- 状態: 実装済み（テスト付き、CMake に登録済み）。`BadMoveEvaluator` との接続（adapter `apply_bad_move_risk`）も実装済みで、テストは `kadoka_bad_move_risk_adapter_test` です。学習による閾値の実測と対局評価による採用判定は未実装（依存先: 学習基盤と対局評価、Issue #54）です。型の定義は [BAD_MOVE_EVALUATOR_V1.md](../ai/katai_yatsu/BAD_MOVE_EVALUATOR_V1.md) にあります。
+- 最終確認日: 2026-12-25
 - 親ページ: [着手選択器（Move Selector）の共通I/Fと2方式（v1）](MOVE_SELECTOR_V1.md)
 
 > **この文書は日本語正本（canonical document）です。**
@@ -33,7 +33,7 @@
 - `select_safest` は応手が無い候補手を除きます。同点は先の候補手を残します。使える候補が無ければ `nullopt` です。
 - 処理は純粋な計算です。乱数を使わないため、同じ入力なら同じ結果になります。
 
-## BadMoveEvaluator との接続（v1 設計）
+## BadMoveEvaluator との接続（v1 実装済み）
 
 `BadMoveEvaluator` の出力は「高いほど危険」（badness ∈ [0, 1]）で、`RiskSearchStrategy` は「高いほど良い」効用を集約します。両者の向きを揃えるため、adapter を次の規則で定めます。
 
@@ -49,6 +49,19 @@
 - 入力の `badness` が `[0, 1]` の外、または有限でない場合は `invalid_argument` です。
 - 候補手ごとの出力は入力と同じ順序で、件数も一致させます。
 - 同じ入力なら同じ結果になります。乱数を使いません。
+
+### 既定値と退けた案
+
+- 既定値: `full_loss_value` は `BadMoveEvaluator` の既定 10 を使います。新しい定数は作りません。CVaR の `alpha` には既定値を置かず、呼び出し側が指定します。
+- 退けた案: 効用を符号反転して `badness` と混ぜる案は、向きの取り違えを隠すため退けました。符号反転は adapter で明示的に行います。
+- 退けた案: `risk` を固定重みで `badness` や `collapse` と加算する案は、重みの根拠がないため退けました。v1 では加算しません。
+- 退けた案: 平均だけで候補手を選ぶ案は、崩れる応手を見落とすため退けました。本Issueの目的（最悪リスクを抑える）に反します。
+
+### 未実装（依存先）
+
+- 閾値（危険とみなす `risk` の境界、CVaR の `alpha` の推奨値）の実測による定義。依存先: 対局評価。実測前に値を決めません。
+- 学習によるクラスタリングや危険度の推定。依存先: 学習基盤。
+- 採用条件（同一条件の未学習評価で固有目的が改善すること）の判定。依存先: 対局評価。
 
 ### 対象外（後続Issue）
 
