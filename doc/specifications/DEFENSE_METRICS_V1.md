@@ -1,7 +1,7 @@
 # 防御性能 Metrics v1
 
 - 目的: 勝率以外に、大きな悪手の割合・破滅的な悪手を含む対局の割合・負けた対局の生存手数・引き分け率で防御性能を測る指標と、その集計レポートを定めます。
-- 状態: 実装済み（v1）。4 指標と補助指標 2 つの計算・集計レポート・テストは完成しています。対局データの生成と、未学習評価との比較による改善判定は未実装です（後述の「仕様不足（#72）」）。
+- 状態: 実装済み（v1）。4 指標と補助指標 2 つの計算・集計レポート・未学習評価との改善判定の計算と判定表・テストは完成しています。対局データの生成と、閾値の実測による確定は未実装です（後述の「仕様不足（#72）」）。
 - 最終確認日: 2026-12-25
 - 関連: [defense_metrics.py](../../tools/defense_metrics/defense_metrics.py)、[defense_metrics_test.py](../../tests/defense_metrics_test.py)、[リーグ多様性メトリクス](LEAGUE_DIVERSITY_METRICS.md)、[ISSUES_73-6 の #72 項](../ai_catalog/ISSUES_73-6.md)
 
@@ -68,7 +68,7 @@ Issue #72 の目的は「勝率以外の防御性能を評価できる metrics �
 
 ## 検証
 
-`tests/defense_metrics_test.py`（標準ライブラリの unittest、8 件）で次を確かめます。
+`tests/defense_metrics_test.py`（標準ライブラリの unittest、11 件）で次を確かめます。
 
 - 空入力では全指標が既定値になること。
 - 対局 3 件の手計算の期待値（major 2/9、catastrophic 1/3、survival 40.0、draw 1/3）と一致すること。
@@ -77,6 +77,8 @@ Issue #72 の目的は「勝率以外の防御性能を評価できる metrics �
 - 負の悪化量が 0 に丸められること、手が 0 件の対局を扱えること。
 - 不正な入力と負・非整数のしきい値で `ValueError` になること。0 のしきい値は許可されること。
 - 集計レポートに 4 指標と補助指標の名前が含まれること。
+- 改善判定が閾値どおりに「改善」「非改善」を返すこと、閾値が無い・差分が求められない時に「判定保留」になること、負の閾値と bool の閾値が `ValueError` になること。
+- 判定表に基準・候補・差分が出ること。
 
 実行は `python3 -I tests/defense_metrics_test.py` です。CMake の ctest `defense_metrics_test` にも登録しています。
 
@@ -86,11 +88,13 @@ Issue #72 の目的は「勝率以外の防御性能を評価できる metrics �
 | ---------------- | -------- | --------------------------------------------- |
 | 3+ metrics       | 完了（4 指標＋補助 2 指標） | `defense_metrics`、テストは `test_known_values`・`test_loss_and_safe_win_rate` など |
 | aggregate report | 完了       | `aggregate_report`                            |
-| tests            | 完了（8 件）  | `tests/defense_metrics_test.py`               |
+| tests            | 完了（11 件） | `tests/defense_metrics_test.py`               |
+| 改善判定の計算・表 | 完了（計算と表。閾値は未定） | `compare_metrics`・`comparison_report`      |
 
 ## 仕様不足（#72）
 
 - 対局記録の生成（対局ごとの `result`・`plies`、手ごとの `eval_drops` の出力）: 未実装（依存: 対局データを出力する仕組みと、評価値の記録。解析記録は [ANALYSIS_RECORD_V1](../training/ANALYSIS_RECORD_V1.md) を参照）。
-- 同一条件の未学習評価との比較による改善判定（採用条件）: 未実装（依存: 対局データと、実測に基づく閾値の確定）。
+- 同一条件の未学習評価との改善判定（採用条件）: 判定の計算（`compare_metrics`）と判定表（`comparison_report`）は実装済み。閾値（`min_loss_rate_drop`・`min_safe_win_rate_gain`）は引数で必ず指定し、既定値を置いていないため、閾値を指定しない間は「判定保留」になります（#72）。実際の判定は未実施（依存: 対局データと、実測に基づく閾値の確定）。
+- 採用条件の「既存制約を満たすこと」の中身: 仕様が未定のため、判定に含めていません（#72）。現時点では、敗率と安全な勝ち切り率の 2 指標だけで判定します。大きな悪手の割合・破滅的な悪手の割合は表に出すだけで、判定には使いません。
 - 安全な勝ち切り率の実データでの値: 関数は実装済み（`safe_win_rate`）。実際の対局記録での値の算出は未実装（依存: 対局データ）。
 - `catastrophic_cp` の実測に基づく確定: 未実装（依存: 対局データ）。

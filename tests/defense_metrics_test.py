@@ -161,5 +161,74 @@ class DefenseMetricsTest(unittest.TestCase):
             dm.aggregate_report([{"result": "x", "plies": 1, "eval_drops": []}])
 
 
+    # {
+    #   "責務": {"_baseline_and_candidate": "未学習評価と候補の対局記録を手計算用に 1 組ずつ作る"},
+    #   "処理": ["基準は負け 2 件・勝ち 2 件（安全）", "候補は負け 1 件・勝ち 3 件（安全）を作る"],
+    #   "戻り値": "(基準, 候補) の対局記録 list の組",
+    #   "補足": ["基準の敗率 0.5、候補の敗率 0.25、安全な勝ち切り率は両方 1.0"]
+    # }
+    @staticmethod
+    def _baseline_and_candidate() -> tuple[list[dict], list[dict]]:
+        base = [
+            {"result": "loss", "plies": 10, "eval_drops": [400]},
+            {"result": "loss", "plies": 20, "eval_drops": [0]},
+            {"result": "win", "plies": 30, "eval_drops": [10]},
+            {"result": "win", "plies": 40, "eval_drops": [20]},
+        ]
+        cand = [
+            {"result": "loss", "plies": 15, "eval_drops": [0]},
+            {"result": "win", "plies": 30, "eval_drops": [10]},
+            {"result": "win", "plies": 40, "eval_drops": [0]},
+            {"result": "win", "plies": 50, "eval_drops": [5]},
+        ]
+        return base, cand
+
+    # {
+    #   "責務": {"test_compare_verdict": "改善判定が閾値どおりに改善・非改善を返すことを確かめる"},
+    #   "処理": ["敗率の減少 0.25 と安全な勝ち切り率の増加 0.0 を求める", "閾値を変えて改善と非改善を確認する"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_compare_verdict(self) -> None:
+        base, cand = self._baseline_and_candidate()
+        r = dm.compare_metrics(base, cand, min_loss_rate_drop=0.2, min_safe_win_rate_gain=0.0)
+        self.assertAlmostEqual(r["delta"]["loss_rate_drop"], 0.25)
+        self.assertAlmostEqual(r["delta"]["safe_win_rate_gain"], 0.0)
+        self.assertEqual(r["verdict"], "改善")
+        r2 = dm.compare_metrics(base, cand, min_loss_rate_drop=0.3, min_safe_win_rate_gain=0.0)
+        self.assertEqual(r2["verdict"], "非改善")
+        r3 = dm.compare_metrics(base, cand, min_loss_rate_drop=0.2, min_safe_win_rate_gain=0.1)
+        self.assertEqual(r3["verdict"], "非改善")
+
+    # {
+    #   "責務": {"test_compare_pending": "閾値が無い時と差分が求められない時に判定保留になることを確かめる"},
+    #   "処理": ["閾値が None なら判定保留", "候補に勝ちが無く安全な勝ち切り率が None なら判定保留", "負の閾値と bool の閾値を拒否する"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_compare_pending_and_invalid(self) -> None:
+        base, cand = self._baseline_and_candidate()
+        self.assertEqual(dm.compare_metrics(base, cand, None, 0.0)["verdict"], "判定保留")
+        self.assertEqual(dm.compare_metrics(base, cand, 0.1, None)["verdict"], "判定保留")
+        no_win = [{"result": "loss", "plies": 5, "eval_drops": []}]
+        r = dm.compare_metrics(base, no_win, 0.0, 0.0)
+        self.assertIsNone(r["delta"]["safe_win_rate_gain"])
+        self.assertEqual(r["verdict"], "判定保留")
+        with self.assertRaises(ValueError):
+            dm.compare_metrics(base, cand, -0.1, 0.0)
+        with self.assertRaises(ValueError):
+            dm.compare_metrics(base, cand, True, 0.0)
+
+    # {
+    #   "責務": {"test_comparison_report": "判定表に基準・候補・判定の値が出ることを確かめる"},
+    #   "処理": ["閾値を指定した表に判定の語が出ることを確認する", "閾値が None の表に判定保留が出ることを確認する"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_comparison_report(self) -> None:
+        base, cand = self._baseline_and_candidate()
+        text = dm.comparison_report(base, cand, 0.2, 0.0)
+        self.assertIn("判定: 改善", text)
+        self.assertIn("| loss_rate | 0.5000 | 0.2500 | 0.2500 |", text)
+        self.assertIn("判定保留", dm.comparison_report(base, cand, None, None))
+
+
 if __name__ == "__main__":
     unittest.main()

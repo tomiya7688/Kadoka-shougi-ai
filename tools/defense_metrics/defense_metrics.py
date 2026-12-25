@@ -195,3 +195,115 @@ def aggregate_report(
         "",
     ]
     return "\n".join(lines)
+
+
+# {
+#   "責務": "同一条件の基準（未学習）と候補の指標を比べ、固有目的の改善を判定する",
+#   "処理": ["両方の defense_metrics を求める", "敗率の減少量と安全な勝ち切り率の増加量を求める",
+#           "閾値が両方指定された時だけ改善の可否を決める", "閾値が未指定なら判定を保留にする"],
+#   "引数": {
+#     "baseline_games": "未学習評価の対局記録の list",
+#     "candidate_games": "候補の対局記録の list（同一条件で得たもの）",
+#     "min_loss_rate_drop": "改善とみなす敗率の減少量の下限（小数）。None は判定保留。仮の値ではなく実測後に定義（#72）",
+#     "min_safe_win_rate_gain": "改善とみなす安全な勝ち切り率の増加量の下限（小数）。None は判定保留。実測後に定義（#72）",
+#     "major_cp": "major blunder とみなす悪化量の下限（既定 300）。仮の値、実測後に定義（#72）",
+#     "catastrophic_cp": "catastrophic とみなす悪化量の下限（既定 1000）。仮の値、実測後に定義（#72）"
+#   },
+#   "戻り値": "baseline・candidate の指標、差分 delta、verdict（改善／非改善／判定保留）を含む dict",
+#   "エラー": "入力や引数が不正な場合 ValueError（defense_metrics から伝播する）。閾値が負の場合も ValueError",
+#   "補足": ["差分が None（勝ちや負けが 0 件）の指標は判定に使わず、判定保留にする",
+#           "既存制約（採用条件の「既存制約」）は仕様が未定のため、この関数では判定に含めない（#72）"]
+# }
+def compare_metrics(
+    baseline_games: list[dict[str, Any]],
+    candidate_games: list[dict[str, Any]],
+    min_loss_rate_drop: float | None,
+    min_safe_win_rate_gain: float | None,
+    major_cp: int = DEFAULT_MAJOR_CP,
+    catastrophic_cp: int = DEFAULT_CATASTROPHIC_CP,
+) -> dict[str, Any]:
+    # 閾値は指定された時だけ検査する（None は判定保留）
+    for name, value in (("min_loss_rate_drop", min_loss_rate_drop),
+                        ("min_safe_win_rate_gain", min_safe_win_rate_gain)):
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{name} は数値または None である必要があります: {value!r}")
+        if value < 0:
+            raise ValueError(f"{name} は 0 以上である必要があります: {value!r}")
+
+    base = defense_metrics(baseline_games, major_cp=major_cp, catastrophic_cp=catastrophic_cp)
+    cand = defense_metrics(candidate_games, major_cp=major_cp, catastrophic_cp=catastrophic_cp)
+
+    # 敗率は下がるほど良く、安全な勝ち切り率は上がるほど良い（差分は改善の向きで正が良い）
+    loss_drop = base["loss_rate"] - cand["loss_rate"]
+    if base["safe_win_rate"] is None or cand["safe_win_rate"] is None:
+        safe_gain = None
+    else:
+        safe_gain = cand["safe_win_rate"] - base["safe_win_rate"]
+
+    # 閾値が無い、または差分が求められない時は判定を保留にする
+    if min_loss_rate_drop is None or min_safe_win_rate_gain is None or safe_gain is None:
+        verdict = "判定保留"
+    elif loss_drop >= min_loss_rate_drop and safe_gain >= min_safe_win_rate_gain:
+        verdict = "改善"
+    else:
+        verdict = "非改善"
+
+    return {
+        "baseline": base,
+        "candidate": cand,
+        "delta": {"loss_rate_drop": loss_drop, "safe_win_rate_gain": safe_gain},
+        "verdict": verdict,
+    }
+
+
+# {
+#   "責務": "compare_metrics の結果を、判定表の Markdown にして返す",
+#   "処理": ["compare_metrics で判定を求める", "基準・候補・差分を 1 つの表にする", "判定結果を表の下に書く"],
+#   "引数": {
+#     "baseline_games": "未学習評価の対局記録の list",
+#     "candidate_games": "候補の対局記録の list",
+#     "min_loss_rate_drop": "敗率の減少量の下限。None は判定保留（実測後に定義。#72）",
+#     "min_safe_win_rate_gain": "安全な勝ち切り率の増加量の下限。None は判定保留（実測後に定義。#72）",
+#     "major_cp": "major blunder とみなす悪化量の下限（既定 300）。仮の値、実測後に定義（#72）",
+#     "catastrophic_cp": "catastrophic とみなす悪化量の下限（既定 1000）。仮の値、実測後に定義（#72）"
+#   },
+#   "戻り値": "見出しと判定表を含む str",
+#   "エラー": "compare_metrics から伝播する ValueError",
+#   "補足": ["差分が None の時と None の指標は「-」と書く"]
+# }
+def comparison_report(
+    baseline_games: list[dict[str, Any]],
+    candidate_games: list[dict[str, Any]],
+    min_loss_rate_drop: float | None,
+    min_safe_win_rate_gain: float | None,
+    major_cp: int = DEFAULT_MAJOR_CP,
+    catastrophic_cp: int = DEFAULT_CATASTROPHIC_CP,
+) -> str:
+    result = compare_metrics(
+        baseline_games, candidate_games, min_loss_rate_drop, min_safe_win_rate_gain,
+        major_cp=major_cp, catastrophic_cp=catastrophic_cp,
+    )
+    base, cand, delta = result["baseline"], result["candidate"], result["delta"]
+
+    # 値が None なら「-」、そうでなければ指定桁の小数にする
+    def _fmt(value: Any, digits: int = 4) -> str:
+        return "-" if value is None else f"{value:.{digits}f}"
+
+    lines = [
+        "## 防御性能 改善判定（未学習評価との比較）",
+        "",
+        f"判定: {result['verdict']} / 敗率の減少量の下限: {_fmt(min_loss_rate_drop)} / "
+        f"安全な勝ち切り率の増加量の下限: {_fmt(min_safe_win_rate_gain)}",
+        "",
+        "| 指標 | 基準 | 候補 | 差分（改善の向き） |",
+        "| --- | --- | --- | --- |",
+        f"| n_games | {base['n_games']} | {cand['n_games']} | - |",
+        f"| loss_rate | {_fmt(base['loss_rate'])} | {_fmt(cand['loss_rate'])} | {_fmt(delta['loss_rate_drop'])} |",
+        f"| safe_win_rate | {_fmt(base['safe_win_rate'])} | {_fmt(cand['safe_win_rate'])} | {_fmt(delta['safe_win_rate_gain'])} |",
+        f"| major_blunder_rate | {_fmt(base['major_blunder_rate'])} | {_fmt(cand['major_blunder_rate'])} | - |",
+        f"| catastrophic_rate | {_fmt(base['catastrophic_rate'])} | {_fmt(cand['catastrophic_rate'])} | - |",
+        "",
+    ]
+    return "\n".join(lines)
