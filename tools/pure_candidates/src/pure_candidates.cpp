@@ -861,4 +861,318 @@ SearchResult UctEngine::search(const Position& position, const SearchLimits& lim
                        name() + " stop=" + stop + " visits=" + std::to_string(chosen.visits));
 }
 
+// ---- 証明数探索（PNS） ----
+
+namespace {
+
+// 証明数・反証数の表現上の上限。確定（0 または上限）と未確定（1）の表現に使う（#493 の内部表現）
+constexpr std::uint64_t kProofInf = std::numeric_limits<std::uint32_t>::max();
+
+/*
+{
+  "責務": { "saturating_add": "2 つの数の和を kProofInf で頭打ちにする" },
+  "引数": { "a": "加数", "b": "加数" },
+  "戻り値": { "sum": "a と b の和。kProofInf を超えるときは kProofInf" }
+}
+*/
+std::uint64_t saturating_add(std::uint64_t a, std::uint64_t b) {
+    return std::min(kProofInf, a + b);
+}
+
+/*
+{
+  "責務": { "PnsNode": "証明数探索の 1 節点（局面、親からの着手、証明数・反証数、子）を保持する" },
+  "フィールド": {
+    "position": "この節点の局面",
+    "move": "親からの着手",
+    "children": "展開済みの子の節点番号（合法手の順）",
+    "expanded": "展開済みか",
+    "frontier": "深さの上限に達した未確定の葉か（展開しない）",
+    "or_node": "根側の手番の節点か（根側の勝ちを証明する側）",
+    "proof": "証明数。0 なら根側の勝ちが証明済み",
+    "disproof": "反証数。0 なら根側の勝ちが反証済み",
+    "depth": "根からの深さ（手数）"
+  }
+}
+*/
+struct PnsNode {
+    Position position;
+    Move move{};
+    std::vector<std::size_t> children;
+    bool expanded{false};
+    bool frontier{false};
+    bool or_node{false};
+    std::uint64_t proof{1};
+    std::uint64_t disproof{1};
+    unsigned depth{0};
+};
+
+/*
+{
+  "責務": { "assign_leaf_values": "節点の証明数・反証数を、終局の確定または未確定の葉として設定する" },
+  "処理": [
+    "終局（終端判定、または合法手が無い）なら、勝者が根側なら証明済み、それ以外（根側の負け・千日手・持将棋）は反証済みにする",
+    "未終局で深さが上限に達した節点は frontier にし、pn=dn=1 とする（展開しない）",
+    "その他は pn=dn=1 の展開可能な葉にする"
+  ],
+  "引数": {
+    "node": "設定する節点",
+    "root_side": "根側の手番",
+    "max_depth": "木の深さの上限"
+  },
+  "副作用": { "node": "proof、disproof、frontier を設定する" }
+}
+*/
+void assign_leaf_values(PnsNode& node, Color root_side, unsigned max_depth) {
+    const TerminalPositionResult terminal = adjudicate_terminal_position(node.position);
+    bool finished = terminal.status != TerminalPositionStatus::Ongoing;
+    std::optional<Color> winner = terminal.winner;
+    if (!finished && generate_legal_moves(node.position).empty()) {
+        finished = true;
+        winner = opposite(node.position.side_to_move());
+    }
+    if (finished) {
+        node.frontier = false;
+        if (winner && *winner == root_side) {
+            node.proof = 0;
+            node.disproof = kProofInf;
+        } else {
+            node.proof = kProofInf;
+            node.disproof = 0;
+        }
+        return;
+    }
+    node.proof = 1;
+    node.disproof = 1;
+    node.frontier = node.depth >= max_depth;
+}
+
+/*
+{
+  "責務": { "backup": "展開済みの節点の証明数・反証数を、子から再計算する" },
+  "処理": [
+    "OR 節点は証明数が子の最小、反証数が子の和",
+    "AND 節点は証明数が子の和、反証数が子の最小"
+  ],
+  "引数": {
+    "tree": "探索木",
+    "index": "再計算する節点番号"
+  },
+  "副作用": { "tree": "節点の proof と disproof を更新する" }
+}
+*/
+void backup(std::vector<PnsNode>& tree, std::size_t index) {
+    if (tree[index].children.empty()) {
+        return;
+    }
+    std::uint64_t proof = 0;
+    std::uint64_t disproof = 0;
+    if (tree[index].or_node) {
+        proof = kProofInf;
+        for (std::size_t child : tree[index].children) {
+            proof = std::min(proof, tree[child].proof);
+            disproof = saturating_add(disproof, tree[child].disproof);
+        }
+    } else {
+        disproof = kProofInf;
+        for (std::size_t child : tree[index].children) {
+            proof = saturating_add(proof, tree[child].proof);
+            disproof = std::min(disproof, tree[child].disproof);
+        }
+    }
+    tree[index].proof = proof;
+    tree[index].disproof = disproof;
+}
+
+/*
+{
+  "責務": { "select_leaf": "根から最も証明しやすい経路をたどり、未展開の葉を返す" },
+  "処理": [
+    "OR 節点は証明数が最小の子、AND 節点は反証数が最小の子へ進む（同点は先頭）",
+    "展開済みでない節点に着いたら止める"
+  ],
+  "引数": {
+    "tree": "探索木",
+    "path": "たどった節点番号（根から葉まで）の出力先"
+  },
+  "戻り値": { "index": "選んだ未展開の葉の節点番号" },
+  "副作用": { "path": "経路を書き換える" }
+}
+*/
+std::size_t select_leaf(const std::vector<PnsNode>& tree, std::vector<std::size_t>& path) {
+    path.clear();
+    std::size_t index = 0;
+    path.push_back(index);
+    while (tree[index].expanded && !tree[index].children.empty()) {
+        const bool or_node = tree[index].or_node;
+        std::size_t best = tree[index].children.front();
+        for (std::size_t child : tree[index].children) {
+            const bool better =
+                or_node ? tree[child].proof < tree[best].proof : tree[child].disproof < tree[best].disproof;
+            if (better) {
+                best = child;
+            }
+        }
+        index = best;
+        path.push_back(index);
+    }
+    return index;
+}
+
+/*
+{
+  "責務": { "verify_proof": "証明木が根側の勝ちを正しく示しているかを、Core の終端判定と合法手で検査する" },
+  "処理": [
+    "証明数 0 でない節点は検査に通らない",
+    "未展開の証明済みの葉は、根側の勝ちの終局であることを再判定する",
+    "展開済みの節点は子の数が合法手の数と一致すること。OR は証明済みの子が 1 つ検査に通ること、AND は全ての子が検査に通ること"
+  ],
+  "引数": {
+    "tree": "探索木",
+    "index": "検査する節点番号",
+    "root_side": "根側の手番"
+  },
+  "戻り値": { "ok": "証明木が正しければ true" }
+}
+*/
+bool verify_proof(const std::vector<PnsNode>& tree, std::size_t index, Color root_side) {
+    const PnsNode& node = tree[index];
+    if (node.proof != 0) {
+        return false;
+    }
+    if (!node.expanded) {
+        const TerminalPositionResult terminal = adjudicate_terminal_position(node.position);
+        return terminal.status != TerminalPositionStatus::Ongoing && terminal.winner && *terminal.winner == root_side;
+    }
+    if (node.children.size() != generate_legal_moves(node.position).size()) {
+        return false;
+    }
+    if (node.or_node) {
+        for (std::size_t child : node.children) {
+            if (tree[child].proof == 0 && verify_proof(tree, child, root_side)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    for (std::size_t child : node.children) {
+        if (!verify_proof(tree, child, root_side)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+ProofNumberEngine::ProofNumberEngine(std::size_t max_expansions, unsigned max_depth)
+    : max_expansions_(max_expansions), max_depth_(max_depth) {}
+
+std::string ProofNumberEngine::name() const {
+    return "pure_proof_number_search";
+}
+
+SearchResult ProofNumberEngine::search(const Position& position, const SearchLimits& limits) {
+    const TerminalPositionResult root_terminal = adjudicate_terminal_position(position);
+    if (root_terminal.status != TerminalPositionStatus::Ongoing) {
+        return make_result(Move{}, 0, 0, 0, name() + " stop=terminal");
+    }
+    if (generate_legal_moves(position).empty()) {
+        return no_move_result(name());
+    }
+
+    // 展開数と深さの上限は、既定値と制限の小さい方にする
+    std::size_t expansion_cap = max_expansions_;
+    if (limits.node_limit) {
+        expansion_cap = std::min<std::size_t>(expansion_cap, static_cast<std::size_t>(*limits.node_limit));
+    }
+    unsigned depth_cap = max_depth_;
+    if (limits.depth_limit) {
+        depth_cap = std::min(depth_cap, *limits.depth_limit);
+    }
+    const auto start = std::chrono::steady_clock::now();
+    const Color root_side = position.side_to_move();
+
+    std::vector<PnsNode> tree;
+    PnsNode root;
+    root.position = position;
+    root.or_node = true;
+    assign_leaf_values(root, root_side, depth_cap);
+    tree.push_back(std::move(root));
+
+    std::uint64_t expansions = 0;
+    unsigned max_seen_depth = 0;
+    std::string stop = "determined";
+    std::vector<std::size_t> path;
+    while (tree[0].proof != 0 && tree[0].disproof != 0) {
+        if (expansions >= expansion_cap) {
+            stop = "node_limit";
+            break;
+        }
+        if (limits.time_limit && std::chrono::steady_clock::now() - start >= *limits.time_limit) {
+            stop = "time_limit";
+            break;
+        }
+        const std::size_t leaf_index = select_leaf(tree, path);
+        if (tree[leaf_index].frontier) {
+            stop = "frontier";
+            break;
+        }
+
+        // 選んだ葉を展開する。子は合法手の順に作る
+        const std::vector<Move> moves = generate_legal_moves(tree[leaf_index].position);
+        const unsigned child_depth = tree[leaf_index].depth + 1;
+        std::vector<std::size_t> child_indices;
+        child_indices.reserve(moves.size());
+        for (const Move& move : moves) {
+            PnsNode child;
+            child.position = tree[leaf_index].position.after_move(move);
+            child.move = move;
+            child.or_node = child.position.side_to_move() == root_side;
+            child.depth = child_depth;
+            assign_leaf_values(child, root_side, depth_cap);
+            child_indices.push_back(tree.size());
+            tree.push_back(std::move(child));
+        }
+        tree[leaf_index].children = child_indices;
+        tree[leaf_index].expanded = true;
+        max_seen_depth = std::max(max_seen_depth, child_depth);
+        ++expansions;
+
+        // 経路の節点を葉から根へ向かって再計算する
+        for (auto it = path.rbegin(); it != path.rend(); ++it) {
+            backup(tree, *it);
+        }
+    }
+
+    const PnsNode& root_node = tree[0];
+    const bool proven = root_node.proof == 0;
+    const bool check_ok = proven && verify_proof(tree, 0, root_side);
+    if (check_ok) {
+        std::size_t chosen = root_node.children.front();
+        for (std::size_t child : root_node.children) {
+            if (tree[child].proof == 0) {
+                chosen = child;
+                break;
+            }
+        }
+        return make_result(tree[chosen].move, kMateScore, expansions, max_seen_depth,
+                           name() + " stop=" + stop +
+                               " proven proof_check=ok expansions=" + std::to_string(expansions));
+    }
+
+    // 証明されない、反証された、または検査に通らない場合は静的評価の手に fallback する
+    std::string status = "unproven";
+    if (root_node.disproof == 0) {
+        status = "disproven";
+    } else if (proven) {
+        status = "proof_check_failed";
+    }
+    SearchResult result = EvaluationEngine().search(position, limits);
+    result.nodes = expansions + result.nodes;
+    result.info =
+        name() + " stop=" + stop + " " + status + " fallback=evaluation expansions=" + std::to_string(expansions);
+    return result;
+}
+
 } // namespace kadoka::shogi::pure_candidates

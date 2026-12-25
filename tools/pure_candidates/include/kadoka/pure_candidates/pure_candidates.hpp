@@ -605,4 +605,55 @@ class UctEngine final : public Engine {
     std::uint64_t seed_{1};
 };
 
+/*
+{
+  "責務": { "ProofNumberEngine": "根側の勝ちを証明数探索（PNS）で証明し、証明できたときだけ証明された手を返す。証明できなければ静的評価の手に fallback する（Issue #493）" },
+  "処理": [
+    "OR 節点（根側の手番）は pn の最小、AND 節点は pn の和で逆伝播する（dn は逆）",
+    "終局は Core の終端判定で確定し、千日手・持将棋は証明失敗として扱う",
+    "深さの上限に達した節点は展開せず未確定の葉として扱う。そこで探索を止める",
+    "証明の後に、証明木の検査（子の数と終端の再判定）を行う"
+  ],
+  "フィールド": {
+    "max_expansions": "展開数の既定の上限（#493 の初期値。個別 Issue 未定）",
+    "max_depth": "木の深さの既定の上限（#493 の初期値。個別 Issue 未定）"
+  },
+  "補足": ["決定的な探索で、乱数は使わない。証明できた根の手の評価値は kMateScore とする"]
+}
+*/
+class ProofNumberEngine final : public Engine {
+  public:
+    explicit ProofNumberEngine(std::size_t max_expansions = 1000, unsigned max_depth = 8);
+
+    /*
+    {
+      "責務": { "name": "Registry の識別子を返す" },
+      "戻り値": { "name": "pure_proof_number_search" }
+    }
+    */
+    [[nodiscard]] std::string name() const override;
+
+    /*
+    {
+      "責務": { "search": "証明数探索で根側の勝ちを証明し、証明された手か、評価による fallback の手を返す" },
+      "処理": [
+        "根が終局なら停止理由 terminal を返す。合法手が無ければ no_move_result を返す",
+        "展開数・時間・深さの上限まで、最も証明しやすい葉を 1 つ展開し、逆伝播する",
+        "根が証明されて検査が通れば、証明された子の手を返す（score_cp は kMateScore）",
+        "証明されない、または反証されたら、静的評価（EvaluationEngine）の手を返す"
+      ],
+      "引数": {
+        "position": "根局面",
+        "limits": "node_limit は展開数の上限を狭める。depth_limit は木の深さの上限を狭める。time_limit は経過時間の上限"
+      },
+      "戻り値": { "result": "手、評価値、節点数（展開数と fallback の節点数の和）、深さ、info（停止理由と検査の結果）" }
+    }
+    */
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+  private:
+    std::size_t max_expansions_{1000};
+    unsigned max_depth_{8};
+};
+
 } // namespace kadoka::shogi::pure_candidates

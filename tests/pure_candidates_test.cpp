@@ -1,6 +1,7 @@
 #undef NDEBUG
 #include "kadoka/movegen.hpp"
 #include "kadoka/pure_candidates/pure_candidates.hpp"
+#include "kadoka/terminal.hpp"
 
 #include <cassert>
 #include <cstddef>
@@ -360,6 +361,44 @@ void test_names_and_history() {
     check(MedianScoreRandomEngine().name() == "pure_median_score_random", "median score name");
     check(!MinimaxEngine().history_aware(), "minimax must not be history aware");
     check(!UctEngine().history_aware(), "uct must not be history aware");
+    check(ProofNumberEngine().name() == "pure_proof_number_search", "proof number name");
+    check(!ProofNumberEngine().history_aware(), "proof number must not be history aware");
+}
+
+/*
+{
+  "責務": { "test_proof_number_search": "証明数探索が 1 手詰めを証明して詰ませる手を返し、証明できない局面では評価へ fallback し、深さ 0 と予算 0 でも落ちないことを確かめる" },
+  "処理": [
+    "fixture は後手玉 5a、先手の飛 1c・香 6b・玉 5c。飛 1c-1a で詰む（香 6b は 6a を押さえ、5a は押さえない）",
+    "証明された手を指した後の局面が、後手の負けの終局であることを Core の終端判定で確かめる",
+    "startpos は予算 0 と深さ 0 で fallback になり、理由に停止理由が入ることを確かめる"
+  ]
+}
+*/
+void test_proof_number_search() {
+    const Position mate = Position::from_sfen("4k4/3L5/4K3R/9/9/9/9/9/9 b - 1");
+    ProofNumberEngine engine(1000, 8);
+    const SearchResult proof = engine.search(mate, SearchLimits{});
+    check(is_legal(mate, proof.best_move), "proof number search must return a legal move");
+    check(proof.info.find("proven proof_check=ok") != std::string::npos,
+          "proof number search must prove the one-move mate and pass the checker");
+    const TerminalPositionResult after = adjudicate_terminal_position(mate.after_move(proof.best_move));
+    check(after.status == TerminalPositionStatus::Checkmate && after.loser == Color::White,
+          "the proven move must give checkmate to white");
+    const SearchResult again = ProofNumberEngine(1000, 8).search(mate, SearchLimits{});
+    check(same_move(proof.best_move, again.best_move) && proof.nodes == again.nodes,
+          "proof number search must be deterministic");
+
+    const SearchResult budget_zero = ProofNumberEngine(0, 8).search(mate, SearchLimits{});
+    check(is_legal(mate, budget_zero.best_move), "zero budget must fall back to a legal move");
+    check(budget_zero.info.find("fallback=evaluation") != std::string::npos &&
+              budget_zero.info.find("unproven") != std::string::npos,
+          "zero budget must report the unproven fallback");
+
+    const Position start = Position::startpos();
+    const SearchResult depth_zero = ProofNumberEngine(1000, 0).search(start, SearchLimits{});
+    check(is_legal(start, depth_zero.best_move), "depth zero must fall back to a legal move");
+    check(depth_zero.info.find("stop=frontier") != std::string::npos, "depth zero must stop at the frontier");
 }
 
 } // namespace
@@ -375,6 +414,7 @@ int main() {
     test_median_rules();
     test_weighted_choice();
     test_uct();
+    test_proof_number_search();
     test_names_and_history();
     if (failures != 0) {
         std::printf("%d failure(s)\n", failures);
