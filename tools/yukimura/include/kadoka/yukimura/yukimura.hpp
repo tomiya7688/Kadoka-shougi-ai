@@ -45,6 +45,22 @@ inline constexpr std::uint32_t kNetworkVersion = 1;
 inline constexpr std::string_view kYukimuraId = "yukimura";
 
 // {
+//   責務: [KernelKind: 差分更新と推論の計算方式を選ぶ],
+//   値: [kAuto: AVX2 が使える CPU では AVX2、無ければスカラー] [kScalar: 常にスカラー（AVX2 との完全一致の試験に使う）],
+//   補足: [両者の結果は完全に一致する。AVX2 の実装は GCC / Clang の x86 でのみ有効（#305）]
+// }
+enum class KernelKind { kAuto, kScalar };
+
+// {
+//   責務: [avx2_available: この実行環境で AVX2 の計算方式が使えるかを返す],
+//   引数: [],
+//   戻り値: [available: 使えれば true（x86 の GCC / Clang で実行時に判定する）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] bool avx2_available();
+
+// {
 //   責務: [Accumulator: 黒視点と白視点それぞれの隠れ層の値（整数）を保持する],
 //   フィールド: [values: [0]が黒視点、[1]が白視点の隠れ層の値]
 //   補足: [整数の加減算のみなので、差分更新と全再計算は完全に一致する]
@@ -78,43 +94,47 @@ struct Network {
 // {
 //   責務: [refresh_accumulator: 局面から両視点の隠れ層を全再計算する],
 //   処理: [1: バイアスで初期化する] [2: 両視点の有効な特徴の重みを足す],
-//   引数: [network: 重み] [position: 局面（変更しない）] [accumulator: 結果を書く先],
+//   引数: [network: 重み] [position: 局面（変更しない）] [accumulator: 結果を書く先] [kernel: 計算方式（省略時は kAuto）],
 //   戻り値: [],
 //   副作用: [accumulator を上書きする],
 //   エラー: [持駒が19枚以上の局面は std::invalid_argument]
 // }
-void refresh_accumulator(const Network& network, const shogi::Position& position, Accumulator& accumulator);
+void refresh_accumulator(const Network& network, const shogi::Position& position, Accumulator& accumulator,
+                         KernelKind kernel = KernelKind::kAuto);
 
 // {
 //   責務: [apply_move: 合法手1手の差分で隠れ層を更新する（make 相当）],
 //   処理: [1: 手番側の玉が動いた視点だけ、動いた後の局面から全再計算する] [2: 他の視点は移動元の特徴を外し、移動先の特徴を入れる]
 //   [3: 取った駒は相手の駒を外し、手番側の持駒を1枚増やす] [4: 打った駒は持駒を1枚減らして盤上に入れる],
-//   引数: [network: 重み] [before: 指す前の局面（変更しない）] [move: 合法手] [accumulator: 指す前の値。指した後の値に書き換える],
+//   引数: [network: 重み] [before: 指す前の局面（変更しない）] [move: 合法手] [accumulator: 指す前の値。指した後の値に書き換える]
+//   [kernel: 計算方式（省略時は kAuto）],
 //   戻り値: [],
 //   副作用: [accumulator を書き換える],
 //   エラー: [move が不正なら std::invalid_argument（Position::after_move と同じ）]
 // }
 void apply_move(const Network& network, const shogi::Position& before, const shogi::Move& move,
-                Accumulator& accumulator);
+                Accumulator& accumulator, KernelKind kernel = KernelKind::kAuto);
 
 // {
 //   責務: [evaluate: 隠れ層の値から、手番側の視点のスコアを整数で求める],
 //   処理: [1: 手番側と相手側の隠れ層を 0〜kActivationMax に丸める] [2: 出力重みとの内積にバイアスを足す] [3: kOutputDivisor で割る],
-//   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
+//   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番] [kernel: 計算方式（省略時は kAuto）],
 //   戻り値: [score: 手番側の視点のスコア（大きいほど手番側に有利）],
 //   副作用: [なし],
 //   エラー: [なし]
 // }
-[[nodiscard]] int evaluate(const Network& network, const Accumulator& accumulator, shogi::Color side_to_move);
+[[nodiscard]] int evaluate(const Network& network, const Accumulator& accumulator, shogi::Color side_to_move,
+                           KernelKind kernel = KernelKind::kAuto);
 
 // {
 //   責務: [evaluate_position: 局面を全再計算してスコアを求める],
-//   引数: [network: 重み] [position: 局面（変更しない）],
+//   引数: [network: 重み] [position: 局面（変更しない）] [kernel: 計算方式（省略時は kAuto）],
 //   戻り値: [score: 手番側の視点のスコア],
 //   副作用: [なし],
 //   エラー: [refresh_accumulator と同じ]
 // }
-[[nodiscard]] int evaluate_position(const Network& network, const shogi::Position& position);
+[[nodiscard]] int evaluate_position(const Network& network, const shogi::Position& position,
+                                    KernelKind kernel = KernelKind::kAuto);
 
 // {
 //   責務: [save_network: 重みを版付きの2進形式で書く],
@@ -199,6 +219,7 @@ struct ChoiceResult {
     std::string_view profile{};
 };
 
+// 未決（#305）: 取消・hard deadline・ノード予算は未実装。扱いは設計書の「仕様不足（#305）」を参照。
 // {
 //   責務: [choose_move: 応答時間の帯に応じたαβ探索で、ユキムラの1手を選ぶ],
 //   処理: [1: 時間から帯を選ぶ] [2: NnueEvaluator で反復深化のαβ探索を行う] [3: 完了した最大深さの結果を返す],

@@ -12,6 +12,14 @@
 #include <utility>
 #include <vector>
 
+// AVX2 の計算方式は x86 の GCC / Clang でだけ有効にする。それ以外はスカラーのみ（#305）。
+#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__))
+#define KADOKA_YUKIMURA_AVX2 1
+#include <immintrin.h>
+#else
+#define KADOKA_YUKIMURA_AVX2 0
+#endif
+
 namespace kadoka::yukimura {
 
 namespace {
@@ -201,40 +209,90 @@ void active_features(const Position& position, Color perspective, std::vector<in
 }
 
 // {
-//   責務: [add_row: 特徴1つの重みを隠れ層に符号付きで足す],
+//   責務: [use_avx2: 計算方式の指定と CPU の対応から AVX2 を使うかを決める],
+//   引数: [kernel: 計算方式],
+//   戻り値: [use: AVX2 を使うなら true],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+bool use_avx2(KernelKind kernel) {
+    return kernel == KernelKind::kAuto && avx2_available();
+}
+
+// {
+//   責務: [add_row_scalar: 特徴1つの重みを隠れ層に符号付きで足す（スカラー）],
 //   引数: [network: 重み] [feature: 特徴番号] [sign: +1 か -1] [row: 隠れ層の値],
 //   戻り値: [],
 //   副作用: [row を書き換える]
 // }
-void add_row(const Network& network, int feature, int sign, std::array<std::int32_t, kHidden>& row) {
+void add_row_scalar(const Network& network, int feature, int sign, std::array<std::int32_t, kHidden>& row) {
     const std::size_t base = static_cast<std::size_t>(feature) * kHidden;
     for (int h = 0; h < kHidden; ++h)
         row[h] += sign * network.feature_weights[base + h];
 }
 
+#if KADOKA_YUKIMURA_AVX2
+static_assert(kHidden % 8 == 0, "AVX2 kernel expects the hidden size to be a multiple of 8");
+
+// {
+//   責務: [add_row_avx2: 特徴1つの重みを隠れ層に符号付きで足す（AVX2、8要素ずつ）],
+//   引数: [network: 重み] [feature: 特徴番号] [sign: +1 か -1] [row: 隠れ層の値],
+//   戻り値: [],
+//   副作用: [row を書き換える],
+//   補足: [整数の加減算だけなので、スカラーと結果が完全に一致する]
+// }
+__attribute__((target("avx2"))) void add_row_avx2(const Network& network, int feature, int sign,
+                                                  std::array<std::int32_t, kHidden>& row) {
+    const std::int32_t* weights = network.feature_weights.data() + static_cast<std::size_t>(feature) * kHidden;
+    std::int32_t* out = row.data();
+    for (int h = 0; h < kHidden; h += 8) {
+        const __m256i w = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(weights + h));
+        const __m256i r = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(out + h));
+        const __m256i sum = sign > 0 ? _mm256_add_epi32(r, w) : _mm256_sub_epi32(r, w);
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(out + h), sum);
+    }
+}
+#endif
+
+// {
+//   責務: [add_row: 特徴1つの重みを隠れ層に符号付きで足す。計算方式で AVX2 かスカラーを選ぶ],
+//   引数: [network: 重み] [feature: 特徴番号] [sign: +1 か -1] [row: 隠れ層の値] [kernel: 計算方式],
+//   戻り値: [],
+//   副作用: [row を書き換える]
+// }
+void add_row(const Network& network, int feature, int sign, std::array<std::int32_t, kHidden>& row, KernelKind kernel) {
+#if KADOKA_YUKIMURA_AVX2
+    if (use_avx2(kernel)) {
+        add_row_avx2(network, feature, sign, row);
+        return;
+    }
+#endif
+    add_row_scalar(network, feature, sign, row);
+}
+
 // {
 //   責務: [refresh_row: 視点1つの隠れ層を全再計算する],
-//   引数: [network: 重み] [position: 局面] [perspective: 視点] [row: 結果を書く先],
+//   引数: [network: 重み] [position: 局面] [perspective: 視点] [row: 結果を書く先] [kernel: 計算方式],
 //   戻り値: [],
 //   副作用: [row を上書きする]
 // }
 void refresh_row(const Network& network, const Position& position, Color perspective,
-                 std::array<std::int32_t, kHidden>& row) {
+                 std::array<std::int32_t, kHidden>& row, KernelKind kernel) {
     row = network.feature_bias;
     std::vector<int> features;
     active_features(position, perspective, features);
     for (int feature : features)
-        add_row(network, feature, 1, row);
+        add_row(network, feature, 1, row, kernel);
 }
 
 // {
-//   責務: [output_raw: 出力層の内積（スケール前）を整数で求める],
+//   責務: [output_raw_scalar: 出力層の内積（スケール前）を整数で求める（スカラー）],
 //   処理: [1: 手番側と相手側の隠れ層を 0〜kActivationMax に丸める] [2: 出力重みとの内積にバイアスを足す],
 //   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
 //   戻り値: [raw: kOutputDivisor で割る前の値],
 //   副作用: [なし]
 // }
-std::int64_t output_raw(const Network& network, const Accumulator& accumulator, Color side_to_move) {
+std::int64_t output_raw_scalar(const Network& network, const Accumulator& accumulator, Color side_to_move) {
     const int own = color_index(side_to_move);
     const int other = 1 - own;
     std::int64_t raw = network.output_bias;
@@ -245,6 +303,70 @@ std::int64_t output_raw(const Network& network, const Accumulator& accumulator, 
         raw += std::int64_t{network.output_weights[kHidden + h]} * b;
     }
     return raw;
+}
+
+#if KADOKA_YUKIMURA_AVX2
+// {
+//   責務: [output_raw_avx2: 出力層の内積（スケール前）を AVX2 で求める（8要素ずつ、積は64bit）],
+//   処理: [1: 8要素ずつ 0〜kActivationMax に丸める] [2: 32bit の積を偶数・奇数の64bit レーンで足す] [3: 最後に横に足してバイアスを足す],
+//   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
+//   戻り値: [raw: kOutputDivisor で割る前の値],
+//   副作用: [なし],
+//   補足: [積と和を64bitで行うため、スカラーと結果が完全に一致する]
+// }
+__attribute__((target("avx2"))) std::int64_t output_raw_avx2(const Network& network, const Accumulator& accumulator,
+                                                             Color side_to_move) {
+    const int own = color_index(side_to_move);
+    const int other = 1 - own;
+    const __m256i zero = _mm256_setzero_si256();
+    const __m256i max_value = _mm256_set1_epi32(kActivationMax);
+    __m256i even_sum = zero; // 偶数位置の積の64bit和
+    __m256i odd_sum = zero;  // 奇数位置の積の64bit和
+
+    for (int h = 0; h < kHidden; h += 8) {
+        // 手番側の視点（丸めた値と出力重み）
+        const __m256i own_value =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(accumulator.values[own].data() + h));
+        const __m256i a_own = _mm256_min_epi32(_mm256_max_epi32(own_value, zero), max_value);
+        const __m256i w_own = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(network.output_weights.data() + h));
+        // 相手側の視点
+        const __m256i other_value =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(accumulator.values[other].data() + h));
+        const __m256i a_other = _mm256_min_epi32(_mm256_max_epi32(other_value, zero), max_value);
+        const __m256i w_other =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(network.output_weights.data() + kHidden + h));
+
+        even_sum = _mm256_add_epi64(even_sum, _mm256_mul_epi32(a_own, w_own));
+        odd_sum =
+            _mm256_add_epi64(odd_sum, _mm256_mul_epi32(_mm256_srli_epi64(a_own, 32), _mm256_srli_epi64(w_own, 32)));
+        even_sum = _mm256_add_epi64(even_sum, _mm256_mul_epi32(a_other, w_other));
+        odd_sum =
+            _mm256_add_epi64(odd_sum, _mm256_mul_epi32(_mm256_srli_epi64(a_other, 32), _mm256_srli_epi64(w_other, 32)));
+    }
+
+    alignas(32) std::int64_t lanes[8];
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(lanes), even_sum);
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(lanes + 4), odd_sum);
+    std::int64_t raw = network.output_bias;
+    for (std::int64_t lane : lanes)
+        raw += lane;
+    return raw;
+}
+#endif
+
+// {
+//   責務: [output_raw: 出力層の内積（スケール前）を整数で求める。計算方式で AVX2 かスカラーを選ぶ],
+//   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番] [kernel: 計算方式],
+//   戻り値: [raw: kOutputDivisor で割る前の値],
+//   副作用: [なし]
+// }
+std::int64_t output_raw(const Network& network, const Accumulator& accumulator, Color side_to_move,
+                        KernelKind kernel = KernelKind::kAuto) {
+#if KADOKA_YUKIMURA_AVX2
+    if (use_avx2(kernel))
+        return output_raw_avx2(network, accumulator, side_to_move);
+#endif
+    return output_raw_scalar(network, accumulator, side_to_move);
 }
 
 // {
@@ -318,12 +440,23 @@ Network make_random_network(std::uint32_t seed) {
     return network;
 }
 
-void refresh_accumulator(const Network& network, const Position& position, Accumulator& accumulator) {
-    refresh_row(network, position, Color::Black, accumulator.values[0]);
-    refresh_row(network, position, Color::White, accumulator.values[1]);
+void refresh_accumulator(const Network& network, const Position& position, Accumulator& accumulator,
+                         KernelKind kernel) {
+    refresh_row(network, position, Color::Black, accumulator.values[0], kernel);
+    refresh_row(network, position, Color::White, accumulator.values[1], kernel);
 }
 
-void apply_move(const Network& network, const Position& before, const Move& move, Accumulator& accumulator) {
+bool avx2_available() {
+#if KADOKA_YUKIMURA_AVX2
+    static const bool supported = __builtin_cpu_supports("avx2") != 0;
+    return supported;
+#else
+    return false;
+#endif
+}
+
+void apply_move(const Network& network, const Position& before, const Move& move, Accumulator& accumulator,
+                KernelKind kernel) {
     // 合法性の確認と、指した後の局面（玉が動いた視点の全再計算に使う）を得る。
     const Position after = before.after_move(move);
     const Color mover = before.side_to_move();
@@ -333,7 +466,7 @@ void apply_move(const Network& network, const Position& before, const Move& move
     for (Color perspective : {Color::Black, Color::White}) {
         auto& row = accumulator.values[color_index(perspective)];
         if (king_move && perspective == mover) {
-            refresh_row(network, after, perspective, row);
+            refresh_row(network, after, perspective, row, kernel);
             continue;
         }
         const int slot = king_slot(before, perspective);
@@ -361,18 +494,18 @@ void apply_move(const Network& network, const Position& before, const Move& move
             changes.emplace_back(board_feature(perspective, slot, Piece{placed_type, mover}, to_index), 1);
         }
         for (const auto& [feature, sign] : changes)
-            add_row(network, feature, sign, row);
+            add_row(network, feature, sign, row, kernel);
     }
 }
 
-int evaluate(const Network& network, const Accumulator& accumulator, Color side_to_move) {
-    return static_cast<int>(output_raw(network, accumulator, side_to_move) / kOutputDivisor);
+int evaluate(const Network& network, const Accumulator& accumulator, Color side_to_move, KernelKind kernel) {
+    return static_cast<int>(output_raw(network, accumulator, side_to_move, kernel) / kOutputDivisor);
 }
 
-int evaluate_position(const Network& network, const Position& position) {
+int evaluate_position(const Network& network, const Position& position, KernelKind kernel) {
     Accumulator accumulator;
-    refresh_accumulator(network, position, accumulator);
-    return evaluate(network, accumulator, position.side_to_move());
+    refresh_accumulator(network, position, accumulator, kernel);
+    return evaluate(network, accumulator, position.side_to_move(), kernel);
 }
 
 void save_network(std::ostream& out, const Network& network) {

@@ -1,8 +1,10 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/yukimura/yukimura.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -246,6 +248,66 @@ void test_manifest() {
     require(manifest.network_version == kadoka::yukimura::kNetworkVersion, "manifest version must match");
 }
 
+// {
+//   責務: [test_simd_matches_scalar: AVX2 の計算方式とスカラーの差分更新・全再計算・推論が完全に一致することを確かめる],
+//   処理: [1: 通常の重みと、出力重みを int32 の上限に近づけた重みで合法手の進行を比べる] [2: 1手ごとに差分更新・全再計算・推論を両方式で比べる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致があれば runtime_error（AVX2 が無い環境ではスカラー同士の比較になる）]
+// }
+void test_simd_matches_scalar() {
+    constexpr std::int32_t kMax = std::numeric_limits<std::int32_t>::max();
+    constexpr std::int32_t kMin = std::numeric_limits<std::int32_t>::min();
+    const Network normal = kadoka::yukimura::make_random_network(77);
+    Network extreme = normal;
+    for (std::size_t i = 0; i < extreme.output_weights.size(); ++i)
+        extreme.output_weights[i] = (i % 2 == 0) ? kMax : kMin + 1;
+    extreme.output_bias = kMax;
+    const std::vector<const Network*> networks{&normal, &extreme};
+
+    int checked = 0;
+    for (const Network* network_ptr : networks) {
+        const Network& network = *network_ptr;
+        for (std::uint32_t seed = 11; seed <= 13; ++seed) {
+            std::mt19937 rng(seed);
+            Position position = Position::startpos();
+            Accumulator scalar_incremental;
+            Accumulator simd_incremental;
+            kadoka::yukimura::refresh_accumulator(network, position, scalar_incremental,
+                                                  kadoka::yukimura::KernelKind::kScalar);
+            kadoka::yukimura::refresh_accumulator(network, position, simd_incremental);
+            for (int ply = 0; ply < 120; ++ply) {
+                const auto legal = kadoka::shogi::generate_legal_moves(position);
+                if (legal.empty())
+                    break;
+                const Move move = legal[rng() % legal.size()];
+                kadoka::yukimura::apply_move(network, position, move, scalar_incremental,
+                                             kadoka::yukimura::KernelKind::kScalar);
+                kadoka::yukimura::apply_move(network, position, move, simd_incremental);
+                position = position.after_move(move);
+
+                require(scalar_incremental.values == simd_incremental.values,
+                        "AVX2 incremental update differs from scalar at seed " + std::to_string(seed));
+                Accumulator scalar_full;
+                kadoka::yukimura::refresh_accumulator(network, position, scalar_full,
+                                                      kadoka::yukimura::KernelKind::kScalar);
+                require(scalar_full.values == simd_incremental.values, "AVX2 refresh differs from scalar refresh");
+                require(kadoka::yukimura::evaluate(network, simd_incremental, position.side_to_move()) ==
+                            kadoka::yukimura::evaluate(network, scalar_full, position.side_to_move(),
+                                                       kadoka::yukimura::KernelKind::kScalar),
+                        "AVX2 evaluate differs from scalar evaluate");
+                require(
+                    kadoka::yukimura::evaluate_position(network, position) ==
+                        kadoka::yukimura::evaluate_position(network, position, kadoka::yukimura::KernelKind::kScalar),
+                    "AVX2 evaluate_position differs from scalar");
+                ++checked;
+            }
+        }
+    }
+    require(checked > 0, "no positions were compared");
+}
+
 } // namespace
 
 int main() {
@@ -259,6 +321,7 @@ int main() {
         test_training_reduces_loss();
         test_training_rejects_invalid_options();
         test_manifest();
+        test_simd_matches_scalar();
     } catch (const std::exception& error) {
         std::cerr << "yukimura_test failed: " << error.what() << '\n';
         return 1;
