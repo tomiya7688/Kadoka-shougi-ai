@@ -6,10 +6,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <map>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -483,13 +485,118 @@ void test_continuous_check_perpetual() {
     expect(result.score_cp > 0, "black must keep the material edge after avoiding the perpetual");
 }
 
+/*
+{
+  "責務": "ExplicitGame: 節ごとの子の列挙と評価を明示的に与える小さな木の境界（#474 の同点・候補順の試験用）",
+  "フィールド": {
+    "children_of": "節の id から子の id の列（順序を含む）への対応",
+    "probes_of": "節の id から評価（終局の有無と手番側の値）への対応。無い節は非終局の0"
+  },
+  "補足": ["試験の木は手で計算できる大きさに限る"]
+}
+*/
+class ExplicitGame final : public kadoka::beam::BeamGame {
+  public:
+    // {
+    //   責務: [add_node: 節の子の列と評価を登録する],
+    //   引数: [node: 節の id] [kids: 子の id の列] [probe: 節の評価],
+    //   戻り値: [なし],
+    //   副作用: [内部の対応表を書き換える],
+    //   エラー: [なし]
+    // }
+    void add_node(kadoka::beam::NodeHandle node, std::vector<kadoka::beam::NodeHandle> kids,
+                  kadoka::beam::BeamProbe probe) {
+        children_of_[node] = std::move(kids);
+        probes_of_[node] = probe;
+    }
+
+    // {
+    //   責務: [children: 登録された子の列を返す（未登録の節は子を持たない）],
+    //   引数: [node: 節の id],
+    //   戻り値: [子の id の列],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] std::vector<kadoka::beam::NodeHandle> children(kadoka::beam::NodeHandle node) override {
+        const auto found = children_of_.find(node);
+        return found == children_of_.end() ? std::vector<kadoka::beam::NodeHandle>{} : found->second;
+    }
+
+    // {
+    //   責務: [probe: 登録された評価を返す（未登録の節は非終局の0）],
+    //   引数: [node: 節の id] [ply: 根からの手数（未使用）],
+    //   戻り値: [評価],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] kadoka::beam::BeamProbe probe(kadoka::beam::NodeHandle node, int /*ply*/) override {
+        const auto found = probes_of_.find(node);
+        return found == probes_of_.end() ? kadoka::beam::BeamProbe{} : found->second;
+    }
+
+  private:
+    std::map<kadoka::beam::NodeHandle, std::vector<kadoka::beam::NodeHandle>> children_of_;
+    std::map<kadoka::beam::NodeHandle, kadoka::beam::BeamProbe> probes_of_;
+};
+
+// {
+//   責務: [test_tie_and_candidate_order: 幅1の候補の並べ方と同点の扱い、根手の同点の扱いを手で計算した値と比べる（#474）],
+//   処理: [1: 同点の子は生成順で先の子を残すことを、残した部分木の値で確かめる] [2: 親の手番側の値が大きい子を、後から生成されても残すことを確かめる]
+//   [3: 根手の値が同点なら先の根手を選ぶことを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証が外れると runtime_error]
+// }
+void test_tie_and_candidate_order() {
+    kadoka::beam::BeamConfig config = full_config(3);
+    config.width = 1;
+
+    // 同点の試験: 根手1の子は2と3（評価が同点）。2を残せば、その部分木の値 -9 が根手の値になる
+    ExplicitGame tie_game;
+    tie_game.add_node(0, {1}, {});
+    tie_game.add_node(1, {2, 3}, {false, 0});
+    tie_game.add_node(2, {4}, {false, 0});
+    tie_game.add_node(3, {5}, {false, 0});
+    tie_game.add_node(4, {}, {false, 9});
+    tie_game.add_node(5, {}, {false, 1});
+    const kadoka::beam::BeamResult tie = kadoka::beam::run_beam_search(tie_game, config, kadoka::beam::StopCheck{});
+    expect(tie.roots.size() == 1 && tie.roots[0].complete, "the tie tree must complete at its only root move");
+    expect(tie.roots[0].value == -9, "a tie must keep the earlier generated child (2), giving -9");
+    expect(tie.roots[0].unexpanded == 1 && tie.roots[0].approx, "the dropped tie child must be recorded as unexpanded");
+
+    // 候補の並べ方の試験: 子2の親の手番側の値は0、子3の値は5。後から生成された子3を残し、その値 -1 が根手の値になる
+    ExplicitGame order_game;
+    order_game.add_node(0, {1}, {});
+    order_game.add_node(1, {2, 3}, {false, 0});
+    order_game.add_node(2, {4}, {false, 0});
+    order_game.add_node(3, {5}, {false, -5});
+    order_game.add_node(4, {}, {false, 9});
+    order_game.add_node(5, {}, {false, 1});
+    const kadoka::beam::BeamResult order = kadoka::beam::run_beam_search(order_game, config, kadoka::beam::StopCheck{});
+    expect(order.roots.size() == 1 && order.roots[0].complete, "the order tree must complete at its only root move");
+    expect(order.roots[0].value == -1, "width 1 must keep the child with the better parent-side value (3), giving -1");
+
+    // 根手の同点の試験: 根手の値が同じなら、先の根手を選ぶ
+    ExplicitGame root_tie_game;
+    root_tie_game.add_node(0, {1, 2}, {});
+    root_tie_game.add_node(1, {}, {false, -3});
+    root_tie_game.add_node(2, {}, {false, -3});
+    kadoka::beam::BeamConfig shallow = full_config(1);
+    const kadoka::beam::BeamResult root_tie =
+        kadoka::beam::run_beam_search(root_tie_game, shallow, kadoka::beam::StopCheck{});
+    expect(root_tie.best_index && *root_tie.best_index == 0, "equal root values must choose the earlier root move");
+    expect(root_tie.best_score == 3, "the equal root values must be the parent-side value 3");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Beam Searchの純粋アルゴリズムの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
 //   処理: [1: 全幅と参照 minimax の一致を検証する] [2: 符号の約束を検証する] [3: 終局の優先を検証する] [4: 幅1の近似の記録を検証する]
-//   [5: 評価回数の上限と中断を検証する] [6: 決定性と不正入力を検証する] [7: 同一手の千日手の引き分けを検証する] [8: 連続王手の千日手で王手側の負けを検証する],
+//   [5: 評価回数の上限と中断を検証する] [6: 決定性と不正入力を検証する] [7: 同一手の千日手の引き分けを検証する] [8: 連続王手の千日手で王手側の負けを検証する]
+//   [9: 候補の並べ方と同点の扱いを検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -504,10 +611,11 @@ int main() {
         test_invalid_and_empty();
         test_same_move_repetition_draw();
         test_continuous_check_perpetual();
+        test_tie_and_candidate_order();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
     }
-    std::cout << "pure_beam_search_test: 10 passed\n";
+    std::cout << "pure_beam_search_test: 11 passed\n";
     return 0;
 }
