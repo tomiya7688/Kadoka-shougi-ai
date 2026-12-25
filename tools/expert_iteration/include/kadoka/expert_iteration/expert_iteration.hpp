@@ -390,7 +390,7 @@ struct PromotionDecision {
     "1: 旧世代に対する勝率が promote_win_rate 未満なら rollback する",
     "2: held-out 勝率が min_held_out_win_rate 未満なら rollback する",
     "3: 後退率が max_regression_rate を超えたら rollback する",
-    "4: 全て満たせば昇格する。新世代が旧世代より強いとは仮定しない"
+    "4: 全て満たせば昇格する。新世代が旧世代より強いとは想定しない"
   ],
   "引数": { "summary": "評価結果", "thresholds": "閾値" },
   "戻り値": "昇格の可否と理由"
@@ -537,6 +537,94 @@ struct PlateauSignal {
 */
 PlateauSignal detect_plateau(const std::vector<double>& ratings, const std::vector<double>& disagreements,
                              const std::vector<double>& kl_values, const QualityThresholds& thresholds);
+
+/*
+{
+  "責務": { "ReplayEntry": "リプレイバッファに保存する1件（出所、局面 id、作った世代 id、学習の重み）を保持する" },
+  "フィールド": {
+    "source": "出所（自己対局、旧世代との対局、AI Pool、失敗局面など）",
+    "position_id": "局面 id",
+    "generation_id": "その target を作った世代 id",
+    "weight": "学習での重み（Quality Gate の重み）"
+  }
+}
+*/
+struct ReplayEntry {
+    std::string source;
+    std::string position_id;
+    std::uint64_t generation_id = 0;
+    double weight = 1.0;
+};
+
+/*
+{
+  "責務": { "ReplayBuffer": "古い世代の能力を忘れないよう、出所ごとに上限を持つ先入れ先出しのリプレイバッファ" },
+  "処理": [
+    "1: 追加時に同じ出所の件数が上限に達していれば、その出所で最も古い件を捨てる",
+    "2: 件数が上限未満なら末尾に追加する"
+  ],
+  "引数": { "capacity_per_source": "出所ごとの上限件数（1 以上）。値は呼び出し側が決める（#313 の実測で定める）" },
+  "補足": ["上限 0 は std::invalid_argument で拒否する", "出所の間で上限を共有しない。特定の出所だけで全体が埋まることを防ぐ"]
+}
+*/
+class ReplayBuffer {
+  public:
+    /*
+    {
+      "責務": { "ReplayBuffer": "出所ごとの上限を設定して空のバッファを作る" },
+      "引数": { "capacity_per_source": "出所ごとの上限件数（1 以上）" },
+      "エラー": "上限が 0 なら std::invalid_argument"
+    }
+    */
+    explicit ReplayBuffer(std::size_t capacity_per_source);
+
+    /*
+    {
+      "責務": { "add": "1件を追加し、同じ出所が上限に達していれば最も古い件を捨てる" },
+      "引数": { "entry": "追加する件" },
+      "副作用": "内部の件の並びを変える"
+    }
+    */
+    void add(ReplayEntry entry);
+
+    /*
+    {
+      "責務": { "entries": "保存中の件を古い順に返す" },
+      "戻り値": "保存中の件（追加の古い順）"
+    }
+    */
+    const std::vector<ReplayEntry>& entries() const;
+
+    /*
+    {
+      "責務": { "size": "保存中の件数を返す" },
+      "戻り値": "件数"
+    }
+    */
+    std::size_t size() const;
+
+  private:
+    std::size_t capacity_per_source_;
+    std::vector<ReplayEntry> entries_;
+};
+
+/*
+{
+  "責務": { "balanced_source_sample": "出所ごとに均等に件を選ぶ（忘却対策の出所間の均等サンプリング）" },
+  "処理": [
+    "1: 出所を最初に現れた順に並べ、各出所の件を新しい順に並べる",
+    "2: 出所を順番に1件ずつ取り出す（ラウンドロビン）",
+    "3: count 件に達するか、全ての出所が尽きるまで繰り返す"
+  ],
+  "引数": {
+    "entries": "リプレイバッファの件（古い順）",
+    "count": "選ぶ件数"
+  },
+  "戻り値": "選んだ件の添字（取り出した順）。件数が足りなければ全件を返す",
+  "補足": ["乱数を使わないため、同じ入力には同じ結果を返す"]
+}
+*/
+std::vector<std::size_t> balanced_source_sample(const std::vector<ReplayEntry>& entries, std::size_t count);
 
 /*
 {

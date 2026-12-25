@@ -552,6 +552,63 @@ PlateauSignal detect_plateau(const std::vector<double>& ratings, const std::vect
     return signal;
 }
 
+ReplayBuffer::ReplayBuffer(const std::size_t capacity_per_source) : capacity_per_source_(capacity_per_source) {
+    if (capacity_per_source_ == 0)
+        throw std::invalid_argument("リプレイバッファの出所ごとの上限は 1 以上が必要です");
+}
+
+void ReplayBuffer::add(ReplayEntry entry) {
+    // 同じ出所の件数が上限に達していれば、その出所で最も古い件を捨てる。
+    const auto same_source = [&entry](const ReplayEntry& stored) { return stored.source == entry.source; };
+    const auto same_count = std::count_if(entries_.begin(), entries_.end(), same_source);
+    if (static_cast<std::size_t>(same_count) >= capacity_per_source_) {
+        const auto oldest = std::find_if(entries_.begin(), entries_.end(), same_source);
+        entries_.erase(oldest);
+    }
+    entries_.push_back(std::move(entry));
+}
+
+const std::vector<ReplayEntry>& ReplayBuffer::entries() const {
+    return entries_;
+}
+
+std::size_t ReplayBuffer::size() const {
+    return entries_.size();
+}
+
+std::vector<std::size_t> balanced_source_sample(const std::vector<ReplayEntry>& entries, const std::size_t count) {
+    // 出所を最初に現れた順に並べ、各出所の添字を新しい順に積む。
+    std::vector<std::string> sources;
+    std::vector<std::vector<std::size_t>> pools;
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        auto found = std::find(sources.begin(), sources.end(), entries[i].source);
+        if (found == sources.end()) {
+            sources.push_back(entries[i].source);
+            pools.emplace_back();
+            found = sources.end() - 1;
+        }
+        pools[static_cast<std::size_t>(found - sources.begin())].push_back(i);
+    }
+    for (auto& pool : pools)
+        std::reverse(pool.begin(), pool.end());
+
+    // 出所を順番に1件ずつ取り出す。全ての出所が尽きるか count 件に達すると止まる。
+    std::vector<std::size_t> picked;
+    std::vector<std::size_t> cursor(pools.size(), 0);
+    bool progressed = true;
+    while (picked.size() < count && progressed) {
+        progressed = false;
+        for (std::size_t source = 0; source < pools.size() && picked.size() < count; ++source) {
+            if (cursor[source] < pools[source].size()) {
+                picked.push_back(pools[source][cursor[source]]);
+                ++cursor[source];
+                progressed = true;
+            }
+        }
+    }
+    return picked;
+}
+
 std::vector<StudentExpertPort> merlin_bidirectional_ports(std::uint64_t generation_id) {
     return {
         StudentExpertPort{"merlin_to_student", "賢者メリースライム", generation_id},

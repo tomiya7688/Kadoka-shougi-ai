@@ -65,7 +65,7 @@ Issue は設計の方向を定めていますが、式や閾値は書いてい�
 | promotion + rollback              | `decide_promotion` と `apply_decision`。rollback は現行と重みを変えない |
 | Active Expert Iteration           | `select_active_positions`                                  |
 | heterogeneous AI Pool integration | 未実装（AI Pool の対局結果を入力する口は後続）                                |
-| forgetting/plateau監視              | `detect_plateau`。replay buffer は後続                         |
+| forgetting/plateau監視              | `detect_plateau`、`ReplayBuffer`（出所ごとの上限、古い件から捨てる）、`balanced_source_sample`（出所間の均等サンプリング）。Hall of Fame と old-generation 対局は後続 |
 | same-compute strength benchmark   | 勝率と 1 Elo あたりの計算量の計算まで。対局の実行は後続                            |
 | checkpoint/resume                 | `serialize` / `parse`、重みの往復                                |
 | 賢者メリースライム双方向I/F                   | 記述子の形式のみ（呼び出しは後続）                                          |
@@ -75,3 +75,16 @@ Issue は設計の方向を定めていますが、式や閾値は書いてい�
 
 - 試験 `expert_iteration_test`（ctest）は、soft target の正規化、Quality Gate（浅い結果の低重み、forced との矛盾、失敗クラスタの再照会、不一致の記録）、Teacher Router と Active 選択、Student の学習と重みの往復、昇格と rollback、checkpoint の往復、停滞検出、閾値の手動更新、1世代の反復を検査します。
 - 未検証: 実際の盤面、実際の Expert、実対局の結果による評価。これらは後続単位です。
+- リプレイバッファ: 出所ごとの上限、同じ出所で最も古い件の削除、上限 0 の拒否、出所間の均等サンプリング（新しい件から取り出す、件数不足時は全件）を `test_replay_buffer` で検査します。
+
+## 仕様不足（#313）
+
+次の項目は、本単位では実装せず、依存先の完了を待ちます。推測の値は置きません。
+
+- 依存: Core adapter（盤面・合法手・特徴量。#217 の履歴付き局面）。`run_generation` を実盤面へ接続するため。
+- 依存: 実対局の実行（same-compute の Rating と勝率の計測）。`evaluate` の実値を得るため。
+- 依存: AI Pool の対局結果の入力口（heterogeneous AI Pool、old-generation 対局、held-out 相手、Hall of Fame）。Replay buffer の出所に実データを入れるため。
+- 依存: 公式AI manifest の Registry 登録と IterationManifest への保存（#498 #500）。
+- 依存: 賢者メリースライム（#16）の実呼び出し。記述子は本単位で定義済み。
+- 依存: 汎用 Preset の公開（#302）。本AIとの分離は文書で定める。
+- 仮の値（#313）: Replay buffer の出所ごとの上限は呼び出し側が決め、実測で定めます。既存の閾値は本文の表のとおり #313 を付けています。

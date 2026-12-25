@@ -391,6 +391,49 @@ void test_run_generation() {
           "記録した checkpoint と Student が一致しません");
 }
 
+/*
+{
+  "責務": { "test_replay_buffer": "リプレイバッファの出所ごとの上限、古い件の削除、出所間の均等サンプリング、上限 0 の拒否を検査する" },
+  "処理": [
+    "1: 出所 self の上限 2 に3件入れ、最も古い件が捨てられることを確認する",
+    "2: 出所が偏っても、出所間で均等に件が選ばれることを確認する",
+    "3: 件数が足りない時は全件を返すことを確認する",
+    "4: 上限 0 が例外で拒否されることを確認する"
+  ],
+  "引数": {},
+  "戻り値": [""]
+}
+*/
+void test_replay_buffer() {
+    ReplayBuffer buffer(2);
+    buffer.add(ReplayEntry{"self", "a", 1, 1.0});
+    buffer.add(ReplayEntry{"self", "b", 1, 1.0});
+    buffer.add(ReplayEntry{"self", "c", 2, 1.0});
+    check(buffer.size() == 2, "上限を超えた件が捨てられていません");
+    check(buffer.entries()[0].position_id == "b" && buffer.entries()[1].position_id == "c",
+          "最も古い件が捨てられていません");
+
+    ReplayBuffer mixed(3);
+    mixed.add(ReplayEntry{"old_generation", "o1", 1, 1.0});
+    for (const char* id : {"s1", "s2", "s3", "s4"})
+        mixed.add(ReplayEntry{"self", id, 2, 1.0});
+    const auto two = balanced_source_sample(mixed.entries(), 2);
+    check(two.size() == 2, "均等サンプリングの件数が違います");
+    check(mixed.entries()[two[0]].source == "old_generation" && mixed.entries()[two[1]].source == "self",
+          "出所間で均等に選ばれていません");
+    check(mixed.entries()[two[1]].position_id == "s4", "同じ出所では新しい件から選ばれていません");
+    check(balanced_source_sample(mixed.entries(), 100).size() == mixed.size(),
+          "件数が足りない時に全件を返していません");
+
+    bool rejected = false;
+    try {
+        ReplayBuffer zero(0);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "上限 0 が拒否されていません");
+}
+
 } // namespace
 
 int main() {
@@ -404,6 +447,7 @@ int main() {
         test_plateau_and_benchmark();
         test_thresholds_and_identity();
         test_run_generation();
+        test_replay_buffer();
     } catch (const std::exception& error) {
         std::cerr << "expert_iteration_test failed: " << error.what() << '\n';
         return 1;
