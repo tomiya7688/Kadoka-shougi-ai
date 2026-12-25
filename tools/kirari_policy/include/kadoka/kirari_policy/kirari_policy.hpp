@@ -46,7 +46,7 @@ enum class KirariSelection : std::uint8_t {
     "intuition_margin": "最良手と次善手の logit 差がこの値以上なら「確か」と記録する閾値（暫定 #469）"
   },
   "補足": [
-    "学習済み重みの読込と保存は未達（#469）。現在の重みは seed と init_scale から作る未学習の値",
+    "重みの保存と読込は kirari_model.hpp で行う。学習の本体（実データ）は未達（#469）。既定の重みは seed と init_scale から作る未学習の値",
     "全ての既定値は実測前の仮の値であり、学習と検証で調整する（#469）"
   ]
 }
@@ -131,6 +131,31 @@ inline constexpr std::size_t kMoveInputDim = 192;
 
 /*
 {
+  "責務": { "KirariWeights": "方策の重みの値を、保存・読込・取り込みの単位として保持する" },
+  "フィールド": {
+    "history_length": "使う遷移数 H。読込時に設定の H と一致する必要がある",
+    "hidden_dim": "隠れ層の幅",
+    "input_dim": "局面側の入力幅。input_dimension(H) と一致する必要がある",
+    "w_input": "隠れ層 × 局面入力幅の重み（行優先）",
+    "w_move": "隠れ層 × 着手入力幅の重み（行優先）",
+    "bias": "隠れ層のバイアス",
+    "out": "出力層の重み"
+  },
+  "補足": ["値はすべて有限であること。形と値の検査は KirariPolicyNetwork::import_weights が行う（#469）"]
+}
+*/
+struct KirariWeights {
+    std::uint32_t history_length{0};
+    std::uint32_t hidden_dim{0};
+    std::size_t input_dim{0};
+    std::vector<double> w_input;
+    std::vector<double> w_move;
+    std::vector<double> bias;
+    std::vector<double> out;
+};
+
+/*
+{
   "責務": { "KirariPolicyNetwork": "疎な入力を受けて、各合法手の方策 logit を返す 1 隠れ層の軽量ネットワーク" },
   "処理": [
     "局面側の入力から隠れ層の前活性を 1 回だけ作る",
@@ -190,6 +215,66 @@ class KirariPolicyNetwork {
     */
     [[nodiscard]] std::uint32_t history_length() const noexcept;
 
+    /*
+    {
+      "責務": { "hidden_dim": "隠れ層の幅を返す" },
+      "戻り値": { "hidden_dim": "設定どおりの隠れ層の幅" }
+    }
+    */
+    [[nodiscard]] std::uint32_t hidden_dim() const noexcept;
+
+    /*
+    {
+      "責務": { "export_weights": "現在の重みを値の集まりとして複製する" },
+      "処理": ["H・隠れ層の幅・入力幅と各重みを KirariWeights に写す"],
+      "戻り値": { "weights": "保存や読込に使える重みの複製" }
+    }
+    */
+    [[nodiscard]] KirariWeights export_weights() const;
+
+    /*
+    {
+      "責務": { "import_weights": "保存済みの重みを取り込み、現在の重みを置き換える" },
+      "処理": [
+        "H・隠れ層の幅・入力幅が現在のネットワークと一致するかを確かめる",
+        "各配列の長さと、すべての値が有限であることを確かめる",
+        "検査を通った時だけ重みを置き換える"
+      ],
+      "引数": { "weights": "取り込む重み" },
+      "副作用": { "重み": "検査に通った時だけ置き換わる。失敗時は変わらない" },
+      "エラー": { "std::invalid_argument": "形、または値が現在のネットワークと合わない" }
+    }
+    */
+    void import_weights(const KirariWeights& weights);
+
+    /*
+    {
+      "責務": { "train_ce_step": "1 局面の教師手に対する交差エントロピー損失で、重みを確率的勾配降下により 1 回更新する" },
+      "処理": [
+        "局面側の入力と各合法手の入力を作り、隠れ層と出力層の順伝播で logit を求める",
+        "softmax の確率から損失 −log p(教師手) と、各重みの勾配を逆伝播で求める",
+        "勾配をすべて求めた後で、学習率を掛けて重みを 1 回だけ減らす"
+      ],
+      "引数": {
+        "position": "現局面",
+        "history": "局面履歴。末尾は position",
+        "moves": "Core の合法手の列。空でないこと",
+        "target": "教師手の moves 内の添字",
+        "learning_rate": "正の有限値"
+      },
+      "戻り値": { "loss": "更新前の損失（0 以上）" },
+      "副作用": { "重み": "1 回更新される" },
+      "エラー": { "std::invalid_argument": "合法手が空、教師手の添字が範囲外、学習率が不正、履歴が不正" },
+      "補足": [
+        "softmax は logit の最大値を引いて計算する",
+        "出力層のバイアスは含めない（score_moves と同じ形）",
+        "学習の本体（データの読込や長時間の反復）は含めない（#469）"
+      ]
+    }
+    */
+    double train_ce_step(const Position& position, std::span<const Position> history, const std::vector<Move>& moves,
+                         std::size_t target, double learning_rate);
+
   private:
     std::uint32_t history_length_{0};
     std::size_t hidden_{0};
@@ -230,6 +315,20 @@ class KirariPolicyEngine final : public Engine {
     }
     */
     explicit KirariPolicyEngine(KirariPolicyConfig config = {});
+
+    /*
+    {
+      "責務": { "KirariPolicyEngine": "設定と、読込または fallback で得た方策ネットワークを受けて Engine を作る" },
+      "処理": ["network を内部へ移し、設定の H と隠れ層の幅が一致するかを確かめる"],
+      "引数": {
+        "config": "入力幅・選択方式などの設定。ID の hash に使う",
+        "network": "設定の H と隠れ層の幅に一致する方策（重みは取り込み済み）"
+      },
+      "エラー": { "std::invalid_argument": "network の H または隠れ層の幅が config と一致しない" },
+      "補足": ["重みの hash への影響は無い（学習済み重みは hash に入れない。#469）"]
+    }
+    */
+    KirariPolicyEngine(KirariPolicyConfig config, KirariPolicyNetwork network);
 
     /*
     {

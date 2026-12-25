@@ -1,6 +1,6 @@
 # 川のおばけ きらりちゃん 軽量 Policy v1
 
-- 状態: 実装段階1（未学習の重みで推論のみ。学習・評価は未達 #469）
+- 状態: 実装段階2（重みの保存と読込、版管理、測定関数、教師 CE の学習関数を実装。実データの学習・評価は未達 #469）
 - 最終確認日: 2026-12-25
 - 関連: [Issue #469](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/469)、[Issue #498](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/498)（内部状態と固有 fixture）、[Issue #217](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/217)（履歴つき SearchRequest）、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)
 
@@ -62,8 +62,12 @@ info に書く直感ラベルは次の順に決める（仮の閾値 #469）。
 | 対象 | 場所 |
 | --- | --- |
 | ライブラリ | kadoka_shogi_kirari_policy（tools/kirari_policy） |
+| 重みの保存・読込・fallback・版管理 | kirari_model（src/kirari_model.cpp、ヘッダは include の kirari_policy/kirari_model.hpp） |
+| 教師 CE 学習の関数 | kirari_training（src/kirari_training.cpp、ヘッダは include の kirari_policy/kirari_training.hpp） |
+| 測定の関数（p50・p95、サイズ、メモリ、対局結果の集計） | kirari_metrics（src/kirari_metrics.cpp、ヘッダは include の kirari_policy/kirari_metrics.hpp） |
 | 戦局の流れ特徴量（利きの増減） | flow_features（tools/kirari_policy/src/flow_features.cpp、ヘッダは include の kirari_policy/flow_features.hpp） |
 | 単体・固定条件の検査 | kadoka_kirari_policy_test（tests/kirari_policy_test.cpp） |
+| 重み・版管理・測定・合成データの学習の検査 | kadoka_kirari_model_test（tests/kirari_model_test.cpp） |
 | 戦局の流れ特徴量の検査 | kadoka_kirari_flow_test（tests/kirari_flow_test.cpp） |
 | 個体 ID | 名前 kirari_policy、family と model_id も kirari_policy、model_version v1 |
 
@@ -89,7 +93,7 @@ Issue #469 の本文に書かれた設計項目を、すべて列挙する。未
 | 近い候補からの seed 付きサンプリングを別設定 | 達成 | SampleTopK |
 | 詰み等の終局判定は Core に従う | 達成 | adjudicate_terminal_position |
 | 重い探索や強豪エンジンへの丸投げをしない | 達成 | 外部エンジンを使わない |
-| 教師棋譜の着手模倣（CE） | 未達 | #469 |
+| 教師棋譜の着手模倣（CE） | 一部達成 | 教師 CE の学習関数（train_cross_entropy）と合成データでの損失の低下は達成。実データの学習は仕様不足（#469。教師棋譜の入力形式とデータ量が未決） |
 | 自己対局の結果による方策改善 | 未達 | #469 |
 | 模倣と結果学習の段階的検証 | 未達 | #469 |
 | 自己生成・他者由来データの分離、由来の記録 | 未達 | #469 |
@@ -103,10 +107,12 @@ Issue #469 の本文に書かれた設計項目を、すべて列挙する。未
 | ランダムアボイド・評価関数型との対戦 | 未達 | #469 |
 | 現局面のみと履歴付きの比較 | 一部達成 | H = 0 の対照設定は用意済み。比較実験は #469 |
 | 模倣のみと結果学習併用の比較 | 未達 | #469 |
-| 勝率、重大悪手率、合法手率、推論 p50 と p95、メモリ、モデルサイズの測定 | 未達 | #469（合法性の確認はテスト範囲で達成） |
+| 勝率、重大悪手率、合法手率、推論 p50 と p95、メモリ、モデルサイズの測定 | 一部達成 | 測定の関数（summarize_match、summarize_latency、measure_latency_ms、model_size_bytes、weights_memory_bytes、process_resident_bytes）は達成。対局の実行と重大悪手の判定は #469 |
 | 合法手違反ゼロ | 達成（テスト範囲） | 固定条件の 1 局と単体テストで不正出力 0 を確認 |
 | 再現可能な評価 | 一部達成 | 決定性（同じ seed・局面で同じ手）はテストで確認。評価パイプラインは #469 |
-| モデル退行時のロールバック | 未達 | #469（モデル版の保存と復元は未実装） |
+| 学習済み重みの保存と読込（版番号つき） | 達成 | save_model_file、parse_model（形と値を検査）。読込の試験はテストで確認 |
+| 読込失敗時の fallback と理由の記録 | 達成 | load_model_or_fallback。失敗は例外にせず、設定から作った重みに戻し reason を残す |
+| モデル退行時のロールバック | 一部達成 | KirariModelVersions::rollback で直前の版へ戻し、出来事を記録する（テストで確認）。退行を検出する基準は仕様不足（#469） |
 | 入力は局面・予算・seed・version | 一部達成 | 局面・seed・version は有効。予算は受け取るが使わない（予算に応じた候補制限は #469） |
 | 出力は着手・停止理由・固有 trace | 達成 | best_move、info の stop と trace |
 | 単体 fixture → Core adapter → Registry → 固定条件対局 | 一部達成 | 単体 fixture、Core adapter、Registry 登録は達成。固定条件の比較対局は #469 |
@@ -131,6 +137,22 @@ Issue #469 の「駒の移動・捕獲・成り・打ち・利きの変化など
 - 方策の入力への接続（入力幅の変更、重みの学習）は未達です。現在の入力幅 2282 + H × 168 は変えていません。接続は #498 の入力契約の確定と #469 の学習で行います。
 - 利きの増減だけを数えます。駒種ごとの利きや、玉の安全の評価は含めません（#498 で検討）。
 
+## 重みの保存・版管理・測定・学習関数
+
+Issue #469 のうち、依存先（#498 の入力契約と #469 の判断）に依らない部分です。対局の実行、実データの学習、リーグ比較は含みません。
+
+- 重みの取り出しと取り込み: KirariPolicyNetwork::export_weights と import_weights。取り込みは H・隠れ層の幅・入力幅・配列の件数・値の有限性を検査し、失敗時は重みを変えない。
+- 保存形式（テキスト、版番号 1）: 先頭に kirari_model 1、続けて model_version、history_length、hidden_dim、input_dim、各配列（件数と値を 17 桁で 1 行）。値は往復で同じ値に戻る。
+- 保存: save_model_file は同じ場所の一時ファイルへ書いてから置き換える。
+- 読込: load_model_or_fallback は失敗（ファイルが無い、書式の誤り、H・隠れ層の幅が設定と違う）を例外にせず、設定から作った未学習の重みを返す。reason に理由を残し、loaded = false にする。
+- 版管理: KirariModelVersions が版の追加（publish）、直前の版への戻し（rollback）、出来事の記録（publish、rollback、rollback_refused）を持つ。版の一覧は保存しない（対局をまたぐ保存は #469）。
+- 対局中は版を固定する。切り替えは対局外で行う（#469）。
+- Engine: KirariPolicyEngine(config, network) で、読込または fallback の重みを使う。network の H と隠れ層の幅が config と違えば拒否する。ID の hash は変えない。
+- 測定: 推論時間は measure_latency_ms で測り、summarize_latency で p50 と p95 を最近隣順位法で求める（ミリ秒）。モデルサイズは保存形式の大きさ（model_size_bytes）。メモリは重みの要素数から求める大きさ（weights_memory_bytes）と、Linux では常駐メモリ（process_resident_bytes。読めない環境では空）。
+- 対局の集計: summarize_match は呼び出し側が渡した対局結果（結果、手数、重大悪手数、非合法手数）から、勝率（引き分けは 0.5 勝）、重大悪手率、非合法手率を求める。対局の実行はしない。
+- 教師 CE 学習: train_cross_entropy は例（局面・履歴・合法手・教師手の添字）の列で、KirariPolicyNetwork::train_ce_step を指定回数だけ呼ぶ。損失は −log softmax（教師手）。勾配は逆伝播で求め、出力層・バイアス・非ゼロの入力成分を確率的勾配降下で減らす。学習率と反復回数は引数で渡す（既定値は持たない）。
+- 学習の本体（実データ、長時間の反復、データの由来の分離）は含まない（#469）。
+
 ## 検証
 
 kadoka_kirari_policy_test は次を検査します。
@@ -151,6 +173,17 @@ kadoka_kirari_policy_test は次を検査します。
 - 個体は Registry に登録でき、設定が違えば ID が変わり、同じ ID の再登録は拒否する。
 - 固定条件の対局を 1 局行い、両者の不正出力が 0 である。
 
+kadoka_kirari_model_test は次を検査します。
+
+- 重みを書式へ書いて読み戻すと、値と合法手の logit が完全に一致する。取り込みは形や値が不正なら拒否し、重みを変えない。
+- 保存したファイルは読込で版名と logit を取り戻す。ファイルが無い、書式が壊れている、H が違う、数値が nan、件数が違う、余分な語があるものは fallback（または拒否）し、理由を残す。
+- Engine は H と隠れ層の幅が一致する方策だけを受け、合法手を返す。
+- 版の追加・重複の拒否・ロールバック・戻せない時の記録（publish、rollback、rollback_refused）。
+- 推論時間の p50 と p95（既知の列で 10 と 19）、計測の回数、空の入力の拒否。
+- モデルサイズは保存形式の長さに一致し、メモリは要素数の計算に一致する。
+- 対局結果の集計（勝率 0.625、重大悪手率 0.075 など）と、矛盾した入力の拒否。
+- 合成データの教師 CE は、損失の平均が 40 回の反復で下がり、同じ条件で同じ結果になる。学習率 0 や教師手の添字の誤りは拒否し、重みを変えない。
+
 kadoka_kirari_flow_test は次を検査します。
 
 - 空の履歴と H の上限超えを拒否する。履歴が 1 局面だけなら全組が欠損で、値は 0 になる。
@@ -170,7 +203,7 @@ ctest --test-dir <build dir> -R 'kadoka_kirari_(policy|flow)_test' --output-on-f
 
 ## 未解決事項
 
-- 学習（教師 CE、自己対局による改善）、学習済み重みの保存と読込、モデル版の管理は #469 で扱う。
+- 実データの教師 CE 学習（入力形式、データ量、由来の分離）、自己対局による改善、対局の実行による勝率の測定、リーグ比較は #469 で扱う。重みの保存と読込、版管理、測定の関数は実装済み。
 - 利きの増減を方策の入力へ接続する作業（入力幅の変更を含む）は #498 で扱う。特徴量の計算は実装済み。
 - 千日手になる手の除外は実装済み。全手が除外される時の扱い（仮は全手から選ぶ）と、窓より前の反復の扱いは #469 で決める。
 - 既定値（H = 8、隠れ層 16、init_scale 0.1、top_k 3、温度 1.0、直感閾値 0.5）は実測前の仮の値であり、#469 で調整する。

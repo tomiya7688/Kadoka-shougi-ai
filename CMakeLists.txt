@@ -129,7 +129,10 @@ target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kado
 # { 責務: [kadoka_shogi_kirari_policy: 川のおばけ きらりちゃんの軽量 Policy（局面と直近遷移の入力、未学習の 1 隠れ層、合法手からの選択、Registry 登録）を提供する（Issue #469）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_kirari_policy tools/kirari_policy/src/kirari_policy.cpp
                                        tools/kirari_policy/src/kirari_participant.cpp
-                                       tools/kirari_policy/src/flow_features.cpp)
+                                       tools/kirari_policy/src/flow_features.cpp
+                                       tools/kirari_policy/src/kirari_model.cpp
+                                       tools/kirari_policy/src/kirari_training.cpp
+                                       tools/kirari_policy/src/kirari_metrics.cpp)
 set_target_properties(kadoka_shogi_kirari_policy PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 add_dependencies(kadoka_shogi_kirari_policy kadoka_rule_check)
 target_include_directories(kadoka_shogi_kirari_policy
@@ -1035,6 +1038,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_kirari_flow_test tests/kirari_flow_test.cpp)
   target_link_libraries(kadoka_kirari_flow_test PRIVATE kadoka_shogi_kirari_policy)
   add_test(NAME kadoka_kirari_flow_test COMMAND kadoka_kirari_flow_test)
+
+  # { 責務: [kadoka_kirari_model_test: 川のおばけ きらりちゃんの重みの保存と読込（版・形・fallback）、版のロールバック、推論時間・サイズ・メモリ・対局集計の計測関数、小さな合成データでの教師 CE 学習（損失が下がること）を検証する（Issue #469）], 依存: [kadoka_shogi_kirari_policy] }
+  add_executable(kadoka_kirari_model_test tests/kirari_model_test.cpp)
+  target_link_libraries(kadoka_kirari_model_test PRIVATE kadoka_shogi_kirari_policy)
+  add_test(NAME kadoka_kirari_model_test COMMAND kadoka_kirari_model_test)
 
   add_executable(pure_thompson_test tests/pure_thompson_test.cpp)
   target_link_libraries(pure_thompson_test PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_pure_thompson_league)
