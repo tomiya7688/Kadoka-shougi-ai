@@ -60,25 +60,26 @@
 
 ## AI パッケージとモデル管理
 
-| 文書                                                                                                             | 何が分かるか                                          |
-| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [AI Package manifest の権限・資源](specifications/AI_PACKAGE_MANIFEST_PERMISSIONS.md)                                | AI Package が要求する権限と計算資源の schema                 |
-| [AI Package 整合性検査](specifications/AI_PACKAGE_INTEGRITY_CHECKER.md)                                             | アーカイブとマニフェストの照合                                 |
-| [AI Package サンドボックス backend](specifications/AI_PACKAGE_SANDBOX_BACKEND.md)                                     | 隔離ポリシーと、OS別 backend の共通インターフェース                 |
-| [AI Package サンドボックス実行 runner](specifications/AI_PACKAGE_SANDBOXED_RUNNER.md)                                   | 子プロセスの起動・監視・終了報告                                |
-| [AI Package 推論停止方針](specifications/AI_PACKAGE_INFERENCE_STOP_POLICY.md)                                        | 推論ループを止める条件                                     |
-| [共通JSONコア](specifications/COMMON_JSON_DOCUMENT.md)                                                             | 各モジュールが共有するJSON構文解析の規則                          |
-| [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                |
-| [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                        |
-| [Model Registry v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                        |
-| [ユーザーモデルの通し検査 v1](model_hub/USER_MODEL_E2E_V1.md)                                                              | 学習・登録・読込・対局・履歴を通しで確かめる検査                        |
-| [Model Hub のパッケージ詳細](specifications/MODEL_HUB_PACKAGE_DETAIL.md)                                               | インストール前に見せるパッケージの情報                             |
-| [Model Hub Security Profile](specifications/MODEL_HUB_SECURITY_PROFILE.md)                                     | 利用者が選ぶ権限プロファイル                                  |
-| [Model Hub の拒否理由と要求権限の表示 API](specifications/MODEL_HUB_SECURITY_VIEW.md)                                       | 拒否理由と要求権限の表示                                    |
-| [Model Hub の信頼状態ストア](specifications/MODEL_HUB_TRUST_STORE.md)                                                  | パッケージ版ごとの信頼状態と監査情報                              |
-| [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応 |
-| [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                      |
-| [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約               |
+| 文書                                                                                                             | 何が分かるか                                                                            |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| [AI Package manifest の権限・資源](specifications/AI_PACKAGE_MANIFEST_PERMISSIONS.md)                                | AI Package が要求する権限と計算資源の schema                                                   |
+| [AI Package 整合性検査](specifications/AI_PACKAGE_INTEGRITY_CHECKER.md)                                             | アーカイブとマニフェストの照合                                                                   |
+| [AI Package サンドボックス backend](specifications/AI_PACKAGE_SANDBOX_BACKEND.md)                                     | 隔離ポリシーと、OS別 backend の共通インターフェース                                                   |
+| [AI Package サンドボックス実行 runner](specifications/AI_PACKAGE_SANDBOXED_RUNNER.md)                                   | 子プロセスの起動・監視・終了報告                                                                  |
+| [AI Package 推論停止方針](specifications/AI_PACKAGE_INFERENCE_STOP_POLICY.md)                                        | 推論ループを止める条件                                                                       |
+| [共通JSONコア](specifications/COMMON_JSON_DOCUMENT.md)                                                             | 各モジュールが共有するJSON構文解析の規則                                                            |
+| [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                                                  |
+| [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                                                          |
+| [Model Registry v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                                                          |
+| [ユーザーモデルの通し検査 v1](model_hub/USER_MODEL_E2E_V1.md)                                                              | 学習・登録・読込・対局・履歴を通しで確かめる検査                                                          |
+| [Model Hub のパッケージ詳細](specifications/MODEL_HUB_PACKAGE_DETAIL.md)                                               | インストール前に見せるパッケージの情報                                                               |
+| [Model Hub Security Profile](specifications/MODEL_HUB_SECURITY_PROFILE.md)                                     | 利用者が選ぶ権限プロファイル                                                                    |
+| [Model Hub の拒否理由と要求権限の表示 API](specifications/MODEL_HUB_SECURITY_VIEW.md)                                       | 拒否理由と要求権限の表示                                                                      |
+| [Model Hub の信頼状態ストア](specifications/MODEL_HUB_TRUST_STORE.md)                                                  | パッケージ版ごとの信頼状態と監査情報                                                                |
+| [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応                                   |
+| [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                                                        |
+| [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約                                                 |
+| [AI手法カタログと Strategy / Trainer 共通 I/F v1](ai/AI_TECHNIQUE_CATALOG_V1.md)                                        | AI手法の分類（Pure / Reference / Learning）と Strategy・Trainer・Game Adapter の共通 I/F（#205） |
 
 ## AI リーグと評価
 
@@ -144,6 +145,7 @@
 | [かたいやつ用 Badness / Risk 評価I/F v1](ai/katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)     | 合法手ごとの badness / risk / collapse と安全手選択（least-bad）の共通I/F          |
 | [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
 | [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                                        |
+| [学習ファミリの共通 Trainer 契約（v1）](training/TRAINER_CONTRACT_V1.md)                    | 観測手と教師の分離、出所、共通設定、検証を定める学習ファミリ共通の契約（一部実装）                          |
 | [着手選択器（Move Selector）の共通I/Fと2方式（v1）](training/MOVE_SELECTOR_V1.md)            | 学習出力から着手を選ぶ差し替え可能なSelector（argmax・top-k・fallback）                 |
 | [探索戦略の交換可能な境界（UCT・PUCT）（v1）](training/TREE_SEARCH_STRATEGY_V1.md)             | 探索木の子選択を差し替える UCT・PUCT の境界と訪問・価値の更新                               |
 | [定跡の候補供給（Opening Provider）と探索候補への戻し（v1）](training/OPENING_PROVIDER_V1.md)     | 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続                                       |
