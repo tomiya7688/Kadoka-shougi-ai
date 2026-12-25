@@ -344,6 +344,78 @@ RandomDecision choose_rank(const RandomSeedKey& key, const std::uint64_t game_id
 
 /*
 {
+  "責務": "choose_phase_random: 局面の phase に対応する方式で1手を選ぶ（R7 の機構）",
+  "処理": [
+    "phase_configs の全件を検査し、random_avoid は拒否する",
+    "scores の件数と有限性を検査する",
+    "phase の添字の方式（uniform・softmax・epsilon_greedy・rank）へ振り分けて抽選する"
+  ],
+  "引数": {
+    "key": "参加者ごとに固定の seed の元",
+    "game_id": "対局の識別子",
+    "ply": "手数",
+    "phase": "この局面の phase",
+    "phase_configs": "phase ごとの方式の設定",
+    "legal_moves": "合法手の列",
+    "scores": "legal_moves と同じ順の評価値"
+  },
+  "戻り値": {
+    "decision": "抽選の結果と由来"
+  },
+  "副作用": "なし",
+  "エラー": {
+    "std::invalid_argument": "設定の範囲外、random_avoid の指定、件数の不一致、非有限の評価値"
+  }
+}
+*/
+RandomDecision choose_phase_random(const RandomSeedKey& key, const std::uint64_t game_id, const std::uint64_t ply,
+                                   const GamePhase phase, const std::array<RandomFamilyConfig, 3>& phase_configs,
+                                   std::span<const Move> legal_moves, std::span<const double> scores) {
+    for (const RandomFamilyConfig& config : phase_configs) {
+        validate_family_config(config);
+        if (config.kind == RandomFamilyKind::random_avoid)
+            throw std::invalid_argument("choose_phase_random: random_avoid is not a phase-level scoring method (#207)");
+    }
+    if (scores.size() != legal_moves.size())
+        throw std::invalid_argument("choose_phase_random: scores must match legal_moves in size");
+    for (const double score : scores) {
+        if (!std::isfinite(score))
+            throw std::invalid_argument("choose_phase_random: scores must be finite");
+    }
+
+    const RandomFamilyConfig& config = phase_configs[static_cast<std::size_t>(phase)];
+    switch (config.kind) {
+    case RandomFamilyKind::uniform:
+        return choose_uniform(key, game_id, ply, legal_moves);
+    case RandomFamilyKind::softmax:
+        return choose_softmax(key, game_id, ply, legal_moves, scores, config.temperature);
+    case RandomFamilyKind::epsilon_greedy: {
+        if (legal_moves.empty())
+            return choose_epsilon_greedy(key, game_id, ply, legal_moves, Move{}, config.epsilon);
+        const auto best_it = std::max_element(scores.begin(), scores.end());
+        const std::size_t best_index = static_cast<std::size_t>(best_it - scores.begin());
+        return choose_epsilon_greedy(key, game_id, ply, legal_moves, legal_moves[best_index], config.epsilon);
+    }
+    case RandomFamilyKind::rank: {
+        std::vector<std::size_t> order(legal_moves.size());
+        for (std::size_t i = 0; i < order.size(); ++i)
+            order[i] = i;
+        std::stable_sort(order.begin(), order.end(),
+                         [&scores](const std::size_t a, const std::size_t b) { return scores[a] > scores[b]; });
+        std::vector<Move> ranked;
+        ranked.reserve(order.size());
+        for (const std::size_t index : order)
+            ranked.push_back(legal_moves[index]);
+        return choose_rank(key, game_id, ply, ranked, config.lambda);
+    }
+    case RandomFamilyKind::random_avoid:
+        break;
+    }
+    throw std::invalid_argument("choose_phase_random: unsupported kind");
+}
+
+/*
+{
   "責務": "shannon_entropy: 確率分布のエントロピー（nat）を求める",
   "処理": ["確率の検査（非負・有限・合計が 1）", "-p log p を非零の項について合計する"],
   "引数": {

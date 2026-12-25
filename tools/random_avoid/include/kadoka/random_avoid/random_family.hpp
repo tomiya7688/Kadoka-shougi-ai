@@ -9,6 +9,7 @@
 
 #include "kadoka/random_avoid/random_avoid.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -164,6 +165,50 @@ void validate_family_config(const RandomFamilyConfig& config);
 */
 [[nodiscard]] RandomDecision choose_rank(const RandomSeedKey& key, std::uint64_t game_id, std::uint64_t ply,
                                          std::span<const Move> ranked_moves, double lambda);
+
+/*
+{
+  "責務": "局面の phase（序盤・中盤・終盤）を表す（R7 Phase Random の入力）。phase の境界は呼び出し側が決める",
+  "フィールド": {
+    "opening": "序盤（添字 0）",
+    "middlegame": "中盤（添字 1）",
+    "endgame": "終盤（添字 2）"
+  },
+  "補足": ["phase の境界と各 phase の方式の値は本文に無いため、本関数は値を決めない（仕様不足（#207））"]
+}
+*/
+enum class GamePhase { opening, middlegame, endgame };
+
+/*
+{
+  "責務": "局面の phase に対応する方式で1手を選ぶ（R7 Phase Random の機構）",
+  "処理": [
+    "phase_configs の全件を validate_family_config で検査し、random_avoid は本関数の対象外として拒否する",
+    "scores が合法手と件数が違う、または非有限なら拒否する",
+    "phase の添字の方式で抽選する。uniform は一様、softmax は温度 T、epsilon_greedy は scores が最大の手（同点は先頭）を最善手として epsilon、rank は scores の降順（同点は合法手の順）で lambda を使う"
+  ],
+  "引数": {
+    "key": "参加者ごとに固定の seed の元",
+    "game_id": "対局の識別子",
+    "ply": "手数",
+    "phase": "この局面の phase",
+    "phase_configs": "phase の添字（opening=0・middlegame=1・endgame=2）ごとの方式の設定",
+    "legal_moves": "合法手の列（重複が無いこと）",
+    "scores": "legal_moves と同じ順の評価値（大きいほど良い。有限であること）"
+  },
+  "戻り値": {
+    "decision": "抽選の結果と由来。合法手が無ければ selected は nullopt"
+  },
+  "副作用": "なし（同じ引数なら同じ結果を返す）",
+  "エラー": {
+    "std::invalid_argument": "設定が範囲外、random_avoid の指定、scores の件数不一致・非有限の場合"
+  }
+}
+*/
+[[nodiscard]] RandomDecision choose_phase_random(const RandomSeedKey& key, std::uint64_t game_id, std::uint64_t ply,
+                                                 GamePhase phase,
+                                                 const std::array<RandomFamilyConfig, 3>& phase_configs,
+                                                 std::span<const Move> legal_moves, std::span<const double> scores);
 
 /*
 {

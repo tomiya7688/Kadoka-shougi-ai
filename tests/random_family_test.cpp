@@ -2,6 +2,7 @@
 #include "kadoka/random_avoid/random_avoid.hpp"
 #include "kadoka/random_avoid/random_family.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -17,6 +18,8 @@ namespace {
 using kadoka::bad_move::same_move;
 using kadoka::random_avoid::add_decision;
 using kadoka::random_avoid::choose_epsilon_greedy;
+using kadoka::random_avoid::choose_phase_random;
+using kadoka::random_avoid::GamePhase;
 using kadoka::random_avoid::choose_rank;
 using kadoka::random_avoid::choose_softmax;
 using kadoka::random_avoid::family_name;
@@ -419,6 +422,72 @@ void test_randomness_budget() {
     require(rejected, "probabilities not summing to 1 must be rejected");
 }
 
+/*
+{
+  "責務": "test_phase_random_dispatch: phase ごとに設定した方式へ振り分けられることを検証する",
+  "処理": [
+    "序盤は uniform（確率 1/4）、中盤は epsilon 0 で最善手、終盤は lambda 1000 の rank で最善手になることを確かめる",
+    "同じ引数で同じ結果になることを確かめる",
+    "random_avoid の指定と件数の不一致を拒否することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": {
+    "runtime_error": "検証に失敗した場合"
+  }
+}
+*/
+void test_phase_random_dispatch() {
+    const std::vector<Move> legal = four_moves();
+    const std::vector<double> scores = {0.0, 1.0, 2.0, 0.5};
+    const std::size_t best = 2;
+    const RandomSeedKey key{11, 12, 13};
+
+    std::array<RandomFamilyConfig, 3> configs{};
+    configs[0].kind = RandomFamilyKind::uniform;
+    configs[1].kind = RandomFamilyKind::epsilon_greedy;
+    configs[1].epsilon = 0.0;
+    configs[2].kind = RandomFamilyKind::rank;
+    configs[2].lambda = 1000.0;
+
+    const RandomDecision opening = choose_phase_random(key, 1, 3, GamePhase::opening, configs, legal, scores);
+    require(opening.selected.has_value(), "opening uniform must select a move");
+    require(std::abs(opening.probability - 0.25) < 1e-12, "opening uniform must give probability 1/4");
+
+    for (std::uint64_t ply = 1; ply <= 20; ++ply) {
+        const RandomDecision middle = choose_phase_random(key, 1, ply, GamePhase::middlegame, configs, legal, scores);
+        require(middle.selected.has_value() && same_move(*middle.selected, legal[best]),
+                "middlegame epsilon 0 must select the best move");
+        const RandomDecision end = choose_phase_random(key, 1, ply, GamePhase::endgame, configs, legal, scores);
+        require(end.selected.has_value() && same_move(*end.selected, legal[best]),
+                "endgame rank with large lambda must select the best move");
+    }
+
+    const RandomDecision again = choose_phase_random(key, 1, 3, GamePhase::opening, configs, legal, scores);
+    require(same_move(*again.selected, *opening.selected) && again.seed == opening.seed,
+            "same phase inputs must reproduce the same decision");
+
+    bool rejected_avoid = false;
+    std::array<RandomFamilyConfig, 3> with_avoid = configs;
+    with_avoid[0].kind = RandomFamilyKind::random_avoid;
+    try {
+        static_cast<void>(choose_phase_random(key, 1, 3, GamePhase::opening, with_avoid, legal, scores));
+    } catch (const std::invalid_argument&) {
+        rejected_avoid = true;
+    }
+    require(rejected_avoid, "random_avoid must be rejected at phase level");
+
+    bool rejected_size = false;
+    try {
+        const std::vector<double> short_scores = {0.0, 1.0};
+        static_cast<void>(choose_phase_random(key, 1, 3, GamePhase::endgame, configs, legal, short_scores));
+    } catch (const std::invalid_argument&) {
+        rejected_size = true;
+    }
+    require(rejected_size, "scores must match legal moves in size");
+}
+
 } /* namespace */
 
 int main() {
@@ -431,6 +500,7 @@ int main() {
         test_epsilon_greedy_probability();
         test_rank_sampling();
         test_randomness_budget();
+        test_phase_random_dispatch();
     } catch (const std::exception& error) {
         std::cerr << "random_family_test failed: " << error.what() << '\n';
         return 1;

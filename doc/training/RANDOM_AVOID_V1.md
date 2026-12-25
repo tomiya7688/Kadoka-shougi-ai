@@ -67,6 +67,7 @@ RandomAvoid 以外の方式は、評価値や最善手を入力に受け取る�
 - Rank（R5）: 順位 `r`（0 が最善）の手を `exp(-lambda * r)` の正規化確率で選びます。`lambda = 0` は一様です。
 - 乱数: 実数は mt19937_64 の上位53ビットから作ります（処理系に依存しない作り方。版は `mt19937_64_unit_v1`）。seed は `derive_seed` と同じものです。
 - 設定スキーマ（`RandomFamilyConfig`）: 方式の種類と、各方式のパラメータ（`avoid_preset`・`temperature`・`epsilon`・`lambda`）を持ちます。範囲外の値は `validate_family_config` が拒否します。方式の provenance 名は `pure_uniform_random_v1`・`pure_random_avoid_v1`・`pure_softmax_move_sampling_v1`・`pure_epsilon_greedy_v1`・`pure_rank_sampling_v1` です。
+- Phase（R7 の機構）: `choose_phase_random` は局面の phase（`GamePhase`: 序盤・中盤・終盤）に対応する方式の設定（`std::array<RandomFamilyConfig, 3>`）で、uniform・softmax・epsilon_greedy・rank のいずれかへ振り分けます。epsilon_greedy の最善手は scores が最大の手（同点は先頭）、rank は scores の降順（同点は合法手の順）です。全 phase の設定を検査し、random_avoid の指定は拒否します。phase の境界は呼び出し側が決めます。
 - RandomnessBudget: 抽選分布のエントロピー（nat）、`KL(greedy || policy) = -log p(最善手)`、後悔量（最大の評価値との差）を、対局全体で累積します。候補が2手以上で確率が1つに決まらない抽選を stochastic として数えます。
 
 ## 実装の場所
@@ -83,7 +84,7 @@ RandomAvoid 以外の方式は、評価値や最善手を入力に受け取る�
 - Material・KingSafety・Tactical・Balanced・Mobility の評価軸 variant: 現状は駒損の参照評価器（`rule_based_material_loss`）だけがあります。他の評価軸は、手作りの評価器の特徴量が必要なため未実施です（依存: #206）。
 - RandomAvoid-Mix（重みのサンプリング）: 将来拡張です。重みの保存と再現の方式を決めてから扱います（依存: 上記の variant）。
 - Confidence（R6）: 仕様不足です。`Randomness(s) = f(uncertainty, candidate_gap, disagreement)` の f と、各量の定義が本文にありません。
-- Phase（R7）: 仕様不足です。opening・middlegame・endgame の境界と、各 phase の randomness の値が本文にありません。
+- Phase（R7）: 振り分けの機構（`choose_phase_random`）は実装済みです。opening・middlegame・endgame の境界と、各 phase の randomness の値が本文にないため、既定値は置きません。仕様不足です（#207）。
 - Search-Budget（R8）: 探索の深さ・ノード数の供給元（探索器の I/F）が未実装です（依存: 探索器の I/F）。
 - Evaluator Mix（R9）: 依存（評価器の集合と Dirichlet の alpha）が仕様不足です。
 - Persona（R10）: persona の候補集合と各 objective の重みが仕様不足です。
@@ -100,6 +101,7 @@ RandomAvoid 以外の方式は、評価値や最善手を入力に受け取る�
   - Softmax の件数不一致・非有限の評価・温度 0 の拒否と、合法手が無いときの `nullopt`
   - Epsilon-Greedy で epsilon 0 は常に最善、epsilon 1 は確率 1/n、最善手と他の手の記録確率
   - Rank で lambda 0 は一様、lambda 1 は正規化された `exp(-r)`、負の lambda の拒否
+  - Phase の振り分け: 序盤 uniform（確率 1/4）、中盤 epsilon 0 で最善手、終盤 lambda 1000 の rank で最善手、同じ入力で同じ結果、random_avoid の拒否、件数の不一致の拒否
   - エントロピー（一様は log n）・KL（-log p(最善)）・後悔量・累積と stochastic の件数
 - `random_avoid_test` は次を確かめます。
   - preset の閾値と名前
