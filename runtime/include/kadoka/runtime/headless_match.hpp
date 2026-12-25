@@ -98,4 +98,21 @@ struct MatchResult {
 } */
 [[nodiscard]] std::string match_limits_hash(const MatchLimits& limits);
 
+/* {
+  "責務": {"official_league_match_limits": "公式リーグの既定上限を返す（手数と再試行は無制限、500手規則は有効）"},
+  "処理": [
+    "1: max_plies と max_engine_attempts_per_turn を std::nullopt（無制限）にする",
+    "2: automatic_impasse_rule を Jsa500Moves にする",
+    "3: cancel_requested は空のまま返す（監視側が設定する）"
+  ],
+  "戻り値": {"limits": "公式リーグの既定上限"},
+  "副作用": [],
+  "エラー": {},
+  "補足": [
+    "無制限でも停止要求（cancel_requested）と外部の監視で止められる設計が前提（#544）",
+    "個別AIや呼び出し側が暗黙に上書きしない。変更は設定の記録（describe_match_limits）に残す"
+  ]
+} */
+[[nodiscard]] MatchLimits official_league_match_limits();
+
 } // namespace kadoka::shogi::runtime

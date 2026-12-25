@@ -155,6 +155,8 @@ stopped_side = 停止時の手番
 
 `match_limits_hash()` は、その文字列の FNV-1a 64bit を `fnv1a64:` と 16 桁の 16 進数で返します。これは設定を識別するための値であり、改ざんを検出するものではありません。対局ログ、棋譜、データセット、rating pool には、正規化文字列と hash の両方を保存します。既定値（3 回・512 手・500 手規則有効）は従来のままで、明示して記録します。
 
+`official_league_match_limits()` は公式リーグの既定を返します。手数と再試行は無制限（`std::nullopt`）、500 手規則は有効です。無制限には停止要求（`cancel_requested`）と外部の監視を組で使います（#544）。この関数は既定の `MatchLimits`（安全上限）を変えません。
+
 ## MatchResult のフィールド
 
 `MatchResult` は、`outcome`、`final_position`、`accepted_moves`、手番ごとの不正出力の回数、そして未解決の runtime 停止のための任意の `stopped_side` を含みます。

@@ -397,5 +397,17 @@ int main() {
         assert(match_limits_hash(rule_off) != hash);
     }
 
+    {
+        // 公式リーグの既定は、手数と再試行が無制限、500手規則が有効。停止要求は空。
+        const MatchLimits official = official_league_match_limits();
+        assert(!official.max_plies.has_value());
+        assert(!official.max_engine_attempts_per_turn.has_value());
+        assert(official.automatic_impasse_rule == AutomaticImpasseRule::Jsa500Moves);
+        assert(!official.cancel_requested);
+        assert(describe_match_limits(official).find("\"max_plies\":\"unlimited\"") != std::string::npos);
+        // 既定の MatchLimits（安全上限）とは別の実効値として記録される。
+        assert(match_limits_hash(official) != match_limits_hash(MatchLimits{}));
+    }
+
     return 0;
 }

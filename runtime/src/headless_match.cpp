@@ -350,4 +350,13 @@ std::string match_limits_hash(const MatchLimits& limits) {
     return "fnv1a64:" + hex;
 }
 
+MatchLimits official_league_match_limits() {
+    // 公式リーグの既定: 管理上の手数・再試行は無制限、500手規則は有効。
+    MatchLimits limits;
+    limits.max_plies = std::nullopt;
+    limits.max_engine_attempts_per_turn = std::nullopt;
+    limits.automatic_impasse_rule = AutomaticImpasseRule::Jsa500Moves;
+    return limits;
+}
+
 } // namespace kadoka::shogi::runtime

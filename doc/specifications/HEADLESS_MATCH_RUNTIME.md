@@ -135,6 +135,8 @@ reason = PlyLimit
 
 `describe_match_limits()` は、対局に使った実効上限を `{"schema":"match_limits.v1",...}` の正規化文字列にします。無制限は文字列 `"unlimited"`、`0` は数値 `0` として書きます。500 手規則と合意持将棋の方針は固定の英字名で書きます。停止要求と探索・時計の設定は含めません。`match_limits_hash()` は、その文字列の FNV-1a 64bit を `fnv1a64:` と 16 桁の 16 進数で返します。識別のための値であり、改ざん検出ではありません。対局ログ、棋譜、データセット、rating pool には、この文字列と hash の両方を保存します。既定値（3 回・512 手・500 手規則有効）は従来の値のまま、明示して記録します。
 
+`official_league_match_limits()` は公式リーグの既定を返します。手数と再試行は無制限（`std::nullopt`）、500 手規則は有効です。無制限には停止要求（`cancel_requested`）と外部の監視を組で使います（#544）。既定の `MatchLimits`（安全上限）は変えません。
+
 ## MatchResult fields（MatchResult のフィールド）
 
 `MatchResult` は、`outcome`、`final_position`、`accepted_moves`、手番ごとの不正出力の回数、そして未解決の runtime 停止のための任意の `stopped_side` を含みます。
