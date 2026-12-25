@@ -49,9 +49,14 @@
 - 集計: `tools/attack_metrics/include/kadoka/attack_metrics/attack_metrics.hpp` と `tools/attack_metrics/src/attack_metrics.cpp`（CMake の `kadoka_shogi_attack_metrics`）
 - 試験: `tests/attack_metrics_test.cpp`（CMake の `kadoka_attack_metrics_test`。`ctest -R kadoka_attack_metrics_test` で実行）
 
-## 未実装（依存部分）
+## 再現手順
 
-- 固定 SFEN 集合の作成と、先後交換・固定 seed・固定予算での対局の実行（Core の対局ランナーに依存します）。
-- 基準探索との比較（同一局面での比較。対局の実行が必要です）。
-- 通常対局の勝率の記録（別の指標として扱います）。
-- 合格閾値（初回測定の後に決めます）。
+- 試験の再現: `cmake -S . -B build -DBUILD_TESTING=ON` の後、`cmake --build build --target kadoka_attack_metrics_test` を実行し、`cd build && ctest -R kadoka_attack_metrics_test` で確認します。
+
+## 仕様不足（#195）
+
+- 依存: #200（かたいやつ Full Engine 統合）。対局の実行と基準探索との比較に必要な対局核の候補です。対局の実行が無いと、固定 SFEN 集合での測定と基準探索との比較はできません。依存関係は Issue 本文で未確認です。
+- 依存候補: #196（つめるやつ 独立プレイヤー統合）。詰みの主張を対局記録に渡す経路の候補です。接続方法は未確認です。
+- 未確定: 固定 SFEN 集合の作成元（局面の出典と生成方法）は、open Issue から特定できていません。出典が確定するまで、集合の中身は定めません。
+- 未確定: 通常対局の勝率の記録の仕様。攻撃性能とは別の指標として扱う方針だけを定め、記録の形式は定めていません。
+- 未確定: 合格閾値は、初回測定の後に決めます。測定前に値を置かないため、本文では定めません。
