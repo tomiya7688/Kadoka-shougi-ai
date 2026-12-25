@@ -826,6 +826,17 @@ if(BUILD_TESTING)
   add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 endif()
 
+# { 責務: [kadoka_shogi_model_soup: 複数checkpointの重み平均（uniform・greedy）とHall of Fame個体の除外を提供する] }
+add_library(kadoka_shogi_model_soup tools/model_soup/src/model_soup.cpp)
+target_include_directories(kadoka_shogi_model_soup PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/model_soup/include)
+
+if(BUILD_TESTING)
+  # { 責務: [model_soup_test: 平均の算術・HoF除外・greedyの採否・不正入力の拒否をCTestに登録する] }
+  add_executable(model_soup_test tests/model_soup_test.cpp)
+  target_link_libraries(model_soup_test PRIVATE kadoka_shogi_model_soup)
+  add_test(NAME model_soup_test COMMAND model_soup_test)
+endif()
+
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
 target_link_libraries(kadoka_shogi_champion_gate PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
