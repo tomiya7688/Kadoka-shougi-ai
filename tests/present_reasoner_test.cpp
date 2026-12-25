@@ -1,6 +1,8 @@
 #include "kadoka/present_reasoner/present_reasoner.hpp"
 
 #include <atomic>
+#include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
@@ -8,7 +10,10 @@
 
 namespace {
 
+using kadoka::present_reasoner::encode_present_features;
 using kadoka::present_reasoner::hanging_balance_cp;
+using kadoka::present_reasoner::kLatentEpsilon;
+using kadoka::present_reasoner::kPresentFeatureDim;
 using kadoka::present_reasoner::make_present_only_input;
 using kadoka::present_reasoner::PresentDecision;
 using kadoka::present_reasoner::PresentOnlyInput;
@@ -149,7 +154,8 @@ void test_ties_pick_first() {
   "処理": [
     "段数0と段数33は拒否されることを確かめる",
     "段数1は1段だけ回し、収束しないことを確かめる",
-    "段数4は2段目で収束して止まることを確かめる"
+    "段数4は差分が閾値を超えるため収束せず、4段回して止まることを確かめる",
+    "段数32では差分の減衰により収束し、差分が段ごとに半分になることを確かめる"
   ],
   "引数": {},
   "戻り値": {},
@@ -179,12 +185,77 @@ void test_pass_limits() {
     const PresentDecision single = PresentStaticReasoner(PresentReasonerConfig{1}).decide(input);
     require(single.passes_run == 1 && !single.converged, "one pass should not report convergence");
     const PresentDecision four = PresentStaticReasoner(PresentReasonerConfig{4}).decide(input);
-    require(four.passes_run == 2 && four.converged, "static passes should converge at the second pass");
-    require(four.pass_values.size() == 2, "pass values should be recorded for each run pass");
-    // 収束は評価値と最善行動の両方で判定し、段ごとの最善行動を記録する（#414 の StaticConvergence の v0 版）。
-    require(four.pass_top_actions.size() == 2, "top actions should be recorded for each run pass");
-    require(four.pass_top_actions[0] == four.action_index && four.pass_top_actions[1] == four.action_index,
+    require(four.passes_run == 4 && !four.converged, "four passes should stop at the limit without convergence");
+    require(four.pass_values.size() == 4, "pass values should be recorded for each run pass");
+    // 収束は評価値・最善行動・潜在状態の差分の3条件で判定し、段ごとの最善行動を記録する（#414 の StaticConvergence）。
+    require(four.pass_top_actions.size() == 4, "top actions should be recorded for each run pass");
+    require(four.pass_top_actions[0] == four.action_index && four.pass_top_actions[3] == four.action_index,
             "the recorded top action of each pass should match the chosen action");
+    require(four.pass_latent_deltas.size() == 4, "latent deltas should be recorded for each run pass");
+    for (std::size_t t = 1; t < four.pass_latent_deltas.size(); ++t) {
+        require(std::abs(four.pass_latent_deltas[t] - 0.5 * four.pass_latent_deltas[t - 1]) < 1e-12,
+                "the latent delta should halve each pass with alpha 0.5");
+    }
+
+    const PresentDecision long_run = PresentStaticReasoner(PresentReasonerConfig{32}).decide(input);
+    require(long_run.converged && long_run.stop_reason == kadoka::present_reasoner::StopReason::Converged,
+            "a long run should converge once the latent delta is below epsilon");
+    // 特徴は |x| <= 1 のため、差分は 0.5^t 以下で、10段目までに閾値を下回る。
+    require(long_run.passes_run <= 10, "the latent delta should fall below epsilon by the tenth pass");
+    require(long_run.pass_latent_deltas.back() <= kLatentEpsilon, "the last latent delta should be within epsilon");
+}
+
+/*
+{
+  "責務": { "test_static_evaluation_count": "静的評価の回数が実行段数と合法手数の積で記録されることを確かめる" },
+  "処理": [
+    "平手局面（合法手30）で3段回し、静的評価の回数が90になることを確かめる",
+    "取消で止めた判断は静的評価の回数が0になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "なし": "テスト内の値だけを使う" },
+  "エラー": { "std::runtime_error": "期待と違う場合" }
+}
+*/
+void test_static_evaluation_count() {
+    const PresentOnlyInput input = make_present_only_input(Position::startpos());
+    const PresentDecision three = PresentStaticReasoner(PresentReasonerConfig{3}).decide(input);
+    require(three.static_evaluations == 90, "3 passes over 30 legal moves should record 90 evaluations");
+    std::atomic<bool> cancel_on{true};
+    const PresentDecision cancelled = PresentStaticReasoner(PresentReasonerConfig{3}).decide(input, &cancel_on);
+    require(cancelled.static_evaluations == 0, "a cancelled run should record no evaluations");
+}
+
+/*
+{
+  "責務": { "test_feature_encoding": "現在局面の特徴ベクトルが固定次元で、0〜1 に収まり、手番側と相手側の並びが入れ替わることを確かめる" },
+  "処理": [
+    "平手局面の特徴の次元が kPresentFeatureDim（19）であることを確かめる",
+    "全項目が 0 以上 1 以下であることを確かめる",
+    "同じ局面を先手番と後手番で符号化すると、手番側と相手側の9項目が入れ替わり、攻撃の辺は同じになることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "なし": "テスト内の値だけを使う" },
+  "エラー": { "std::runtime_error": "期待と違う場合" }
+}
+*/
+void test_feature_encoding() {
+    require(kPresentFeatureDim == 19, "the feature dimension should be 19");
+    const Position black_to_move = Position::from_sfen("4k4/9/9/9/4p4/9/9/4R4/4K4 b - 1");
+    const Position white_to_move = Position::from_sfen("4k4/9/9/9/4p4/9/9/4R4/4K4 w - 1");
+    const auto black_features = encode_present_features(black_to_move);
+    const auto white_features = encode_present_features(white_to_move);
+    for (std::size_t i = 0; i < kPresentFeatureDim; ++i) {
+        require(black_features[i] >= 0.0 && black_features[i] <= 1.0, "features should be within [0, 1]");
+    }
+    for (std::size_t i = 0; i < 9; ++i) {
+        require(black_features[i] == white_features[i + 9] && black_features[i + 9] == white_features[i],
+                "side and opponent blocks should swap with the side to move");
+    }
+    require(black_features[18] == white_features[18], "the attack edge count should not depend on the side to move");
+    require(black_features[0] > 0.0, "the side to move should have material on the board");
 }
 
 /*
@@ -207,14 +278,14 @@ void test_stop_reason_and_cancel() {
     const PresentDecision limited = PresentStaticReasoner(PresentReasonerConfig{1}).decide(input);
     require(limited.stop_reason == kadoka::present_reasoner::StopReason::PassLimit,
             "one pass should stop at the pass limit");
-    const PresentDecision converged = PresentStaticReasoner(PresentReasonerConfig{4}).decide(input);
+    const PresentDecision converged = PresentStaticReasoner(PresentReasonerConfig{32}).decide(input);
     require(converged.stop_reason == kadoka::present_reasoner::StopReason::Converged,
             "static passes should stop by convergence");
     require(std::string(converged.version) == kadoka::present_reasoner::kPresentReasonerVersion,
             "decision should carry the version");
 
     std::atomic<bool> cancel_on{true};
-    const PresentDecision cancelled = PresentStaticReasoner(PresentReasonerConfig{4}).decide(input, &cancel_on);
+    const PresentDecision cancelled = PresentStaticReasoner(PresentReasonerConfig{32}).decide(input, &cancel_on);
     require(cancelled.stop_reason == kadoka::present_reasoner::StopReason::Cancelled,
             "a set cancel flag should stop the run");
     require(cancelled.passes_run == 0 && cancelled.pass_values.empty(), "a cancelled run should not run any pass");
@@ -222,7 +293,7 @@ void test_stop_reason_and_cancel() {
             "a cancelled run should not return an action");
 
     std::atomic<bool> cancel_off{false};
-    const PresentDecision not_cancelled = PresentStaticReasoner(PresentReasonerConfig{4}).decide(input, &cancel_off);
+    const PresentDecision not_cancelled = PresentStaticReasoner(PresentReasonerConfig{32}).decide(input, &cancel_off);
     require(not_cancelled.stop_reason == kadoka::present_reasoner::StopReason::Converged,
             "a clear cancel flag should not stop the run");
     require(not_cancelled.action_index.has_value(), "a clear cancel flag should return an action");
@@ -250,7 +321,8 @@ void test_terminal_position_has_no_candidates() {
     const PresentDecision decision = PresentStaticReasoner(PresentReasonerConfig{2}).decide(input);
     require(!decision.action_index.has_value(), "a terminal position should not choose an action");
     require(decision.action_scores.empty(), "a terminal position should have no action scores");
-    require(decision.passes_run == 2 && decision.converged, "static passes should still run on a terminal position");
+    require(decision.passes_run == 2 && !decision.converged, "static passes should still run on a terminal position");
+    require(decision.static_evaluations == 0, "a terminal position should record no static evaluations");
 }
 
 /*
@@ -359,6 +431,8 @@ int main() {
         test_hanging_balance_counts_undefended_pieces();
         test_hanging_balance_skips_defended_pieces();
         test_hanging_balance_startpos_is_zero();
+        test_static_evaluation_count();
+        test_feature_encoding();
     } catch (const std::exception& error) {
         std::cerr << "present_reasoner_test failed: " << error.what() << '\n';
         return EXIT_FAILURE;

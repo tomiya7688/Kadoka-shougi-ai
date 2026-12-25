@@ -1,9 +1,13 @@
 #include "kadoka/present_reasoner/present_reasoner.hpp"
 
 #include "kadoka/attack.hpp"
+#include "kadoka/dynamic_machine/board_delta.hpp"
 #include "kadoka/movegen.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -166,7 +170,131 @@ std::optional<std::size_t> best_action_index(const std::vector<double>& scores) 
     return best;
 }
 
+/*
+{
+  "責務": { "normalize_feature": "特徴の値を上限で割り、0以上1以下に丸める" },
+  "処理": [
+    "値を上限で割る",
+    "0未満は0、1超は1に丸める"
+  ],
+  "引数": {
+    "value": "正規化する値",
+    "cap": "上限値（正の値）"
+  },
+  "戻り値": { "feature": "0以上1以下の値" },
+  "副作用": { "なし": "状態を持たない" }
+}
+*/
+double normalize_feature(double value, double cap) {
+    return std::clamp(value / cap, 0.0, 1.0);
+}
+
+/*
+{
+  "責務": { "count_controlled_squares": "1色の利きが届く升数を数える" },
+  "処理": ["81升の利きの真偽を走査し、真の数を返す"],
+  "引数": { "control": "1色の81升の利き" },
+  "戻り値": { "count": "利きが届く升数" },
+  "副作用": { "なし": "状態を持たない" }
+}
+*/
+int count_controlled_squares(const std::array<bool, 81>& control) {
+    return static_cast<int>(std::count(control.begin(), control.end(), true));
+}
+
+/*
+{
+  "責務": { "smooth_state": "段ごとの固定係数の平滑化で、状態を1段進める（h_t = (1-α)h_{t-1} + αx）" },
+  "処理": ["各項目について (1-α) 倍の前段の状態と α 倍の特徴を足す"],
+  "引数": {
+    "previous": "前段の状態 h_{t-1}（1段目は0）",
+    "features": "現在局面の特徴 x"
+  },
+  "戻り値": { "next": "更新後の状態 h_t" },
+  "副作用": { "なし": "引数は変更しない" },
+  "補足": ["係数 α は kLatentAlpha（#414 仮の値 0.5）"]
+}
+*/
+PresentFeatureVector smooth_state(const PresentFeatureVector& previous, const PresentFeatureVector& features) {
+    PresentFeatureVector next{};
+    for (std::size_t i = 0; i < kPresentFeatureDim; ++i) {
+        next[i] = (1.0 - kLatentAlpha) * previous[i] + kLatentAlpha * features[i];
+    }
+    return next;
+}
+
+/*
+{
+  "責務": { "max_abs_diff": "2つの状態の各項目の差の絶対値の最大（L∞）を返す" },
+  "処理": ["各項目の差の絶対値を求め、最大を返す"],
+  "引数": {
+    "lhs": "一方の状態",
+    "rhs": "もう一方の状態"
+  },
+  "戻り値": { "delta": "最大の絶対差（L∞）" },
+  "副作用": { "なし": "状態を持たない" }
+}
+*/
+double max_abs_diff(const PresentFeatureVector& lhs, const PresentFeatureVector& rhs) {
+    double delta = 0.0;
+    for (std::size_t i = 0; i < kPresentFeatureDim; ++i) {
+        delta = std::max(delta, std::abs(lhs[i] - rhs[i]));
+    }
+    return delta;
+}
+
 } // namespace
+
+/*
+{
+  "責務": { "encode_present_features": "現在局面から固定次元の特徴ベクトルを作る（重みは使わない）" },
+  "処理": [
+    "extract_features で両色の盤面特徴量を得る",
+    "手番側の9項目（盤上の駒価値、持駒の価値、利きの升数、擬似合法手数、合法手数、玉の危険度、敵の利きに入る駒数、成り駒数、歩の無い筋数）を並べる",
+    "相手側の同じ9項目を並べる",
+    "末尾に両色の攻撃の辺の数を置く",
+    "各項目を上限値で割り、0〜1 に丸める"
+  ],
+  "引数": { "position": "特徴を作る現在局面。読み取りだけを行う" },
+  "戻り値": { "features": "次元 kPresentFeatureDim の正規化済み特徴ベクトル" },
+  "副作用": { "なし": "局面は変更しない" },
+  "補足": [
+    "後続局面は作らない。手番は色ごとに付け替えて数えるため、引数の手番は結果の並びに影響しない",
+    "上限値は利きの升数81、手数100、玉の危険度18、敵の利きに入る駒数40、成り駒数4、歩の無い筋数9、攻撃の辺40、駒価値2000（#414 仮の値）",
+    "駒価値は extract_features の単位（歩=1）のまま上限 2000 で割る。単位の統一は後続の決定（#414）"
+  ]
+}
+*/
+PresentFeatureVector encode_present_features(const Position& position) {
+    constexpr double kCapSquares = 81.0;     // #414 仮の上限: 利きの升数
+    constexpr double kCapMoves = 100.0;      // #414 仮の上限: 手数
+    constexpr double kCapKingDanger = 18.0;  // #414 仮の上限: 玉の危険度
+    constexpr double kCapThreatened = 40.0;  // #414 仮の上限: 敵の利きに入る駒数
+    constexpr double kCapPromoted = 4.0;     // #414 仮の上限: 成り駒数
+    constexpr double kCapFiles = 9.0;        // #414 仮の上限: 歩の無い筋数
+    constexpr double kCapEdges = 40.0;       // #414 仮の上限: 攻撃の辺
+    constexpr double kCapMaterial = 2000.0;  // #414 仮の上限: 駒価値
+
+    const dynamic_machine::PositionFeatures features = dynamic_machine::extract_features(position);
+    const std::size_t side = position.side_to_move() == Color::Black ? 0 : 1;
+    const std::size_t opponent = 1 - side;
+
+    PresentFeatureVector encoded{};
+    std::size_t index = 0;
+    for (const std::size_t color : {side, opponent}) {
+        encoded[index++] = normalize_feature(features.material_on_board[color], kCapMaterial);
+        encoded[index++] = normalize_feature(features.material_in_hand[color], kCapMaterial);
+        encoded[index++] = normalize_feature(count_controlled_squares(features.control[color]), kCapSquares);
+        encoded[index++] = normalize_feature(features.pseudo_mobility[color], kCapMoves);
+        encoded[index++] = normalize_feature(features.legal_moves[color], kCapMoves);
+        encoded[index++] = normalize_feature(features.king_danger[color], kCapKingDanger);
+        encoded[index++] = normalize_feature(features.threatened_pieces[color], kCapThreatened);
+        encoded[index++] = normalize_feature(features.promoted_pieces[color], kCapPromoted);
+        encoded[index++] = normalize_feature(features.open_files[color], kCapFiles);
+    }
+    encoded[index] = normalize_feature(features.attack_edges, kCapEdges);
+    return encoded;
+}
 
 /*
 {
@@ -347,10 +475,13 @@ PresentStaticReasoner::PresentStaticReasoner(PresentReasonerConfig config) : con
 {
   "責務": { "decide": "現在局面と合法手だけから、行動と評価を決める" },
   "処理": [
-    "入力を検査する",
+    "入力を検査し、現在局面の特徴ベクトルを作る",
     "段ごとに取消の旗を見る。真なら行動を返さずに止める",
-    "段数だけ静的評価と合法手の静的スコアを回す。評価値と最善行動が前段と一致した段で収束とし、そこで止める（#414 の StaticConvergence の v0 版）",
-    "最後に段で得た合法手のスコアから最大のものを選ぶ（同点は先頭の行動）"
+    "段ごとに状態を h_t = (1-α)h_{t-1} + αx で進め、前段との L∞ 差を求める",
+    "段ごとに静的評価と合法手の静的スコアを求め、最善行動を記録する",
+    "評価値と最善行動が前段と一致し、かつ差が ε 以下の段で収束とし、そこで止める（#414 の StaticConvergence）",
+    "段数の上限に達したら止める。最後に合法手のスコアから最大のものを選ぶ（同点は先頭の行動）",
+    "静的評価の回数を、実行段数と合法手数の積として記録する"
   ],
   "引数": {
     "input": "現在局面と合法手の入力",
@@ -360,25 +491,33 @@ PresentStaticReasoner::PresentStaticReasoner(PresentReasonerConfig config) : con
   "副作用": { "なし": "入力も推論器の状態も変更しない（取消の旗は読むだけ）" },
   "エラー": { "std::invalid_argument": "入力が合法手生成結果と一致しない" },
   "補足": [
-    "#414 の Pass 2 以降の関係解析は未実装。現段階の各段は素材評価の再計算である",
+    "#414 の Pass 2 以降の関係解析は未実装。段の評価は素材評価と利得の再計算である",
+    "潜在状態 h は収束の判定だけに使い、評価値と最善行動は変えない",
     "合法手が無ければ action_index は nullopt になる",
-    "取消で止めた場合は行動と候補スコアを返さない（安全側の既定値）"
+    "取消で止めた場合は行動と候補スコアを返さず、静的評価の回数は 0 になる（安全側の既定値）"
   ]
 }
 */
 PresentDecision PresentStaticReasoner::decide(const PresentOnlyInput& input, const std::atomic<bool>* cancel) const {
     validate_present_only_input(input);
+    const PresentFeatureVector features = encode_present_features(input.position);
 
     PresentDecision decision;
     decision.pass_values.reserve(config_.passes);
     decision.pass_top_actions.reserve(config_.passes);
+    decision.pass_latent_deltas.reserve(config_.passes);
     decision.stop_reason = StopReason::PassLimit;
     std::vector<double> scores;
+    PresentFeatureVector state{}; // h_0 = 0
     for (unsigned pass = 1; pass <= config_.passes; ++pass) {
         if (cancel != nullptr && cancel->load()) {
             decision.stop_reason = StopReason::Cancelled;
             return decision;
         }
+        const PresentFeatureVector next = smooth_state(state, features);
+        const double delta = max_abs_diff(next, state);
+        state = next;
+
         const int value = static_material_value_cp(input.position);
         scores.clear();
         scores.reserve(input.legal_actions.size());
@@ -388,14 +527,17 @@ PresentDecision PresentStaticReasoner::decide(const PresentOnlyInput& input, con
         const std::optional<std::size_t> top = best_action_index(scores);
         decision.pass_values.push_back(value);
         decision.pass_top_actions.push_back(top);
+        decision.pass_latent_deltas.push_back(delta);
         decision.value_cp = value;
         decision.passes_run = pass;
-        if (pass >= 2 && decision.pass_values[pass - 2] == value && decision.pass_top_actions[pass - 2] == top) {
+        if (pass >= 2 && decision.pass_values[pass - 2] == value && decision.pass_top_actions[pass - 2] == top &&
+            delta <= kLatentEpsilon) {
             decision.converged = true;
             decision.stop_reason = StopReason::Converged;
             break;
         }
     }
+    decision.static_evaluations = static_cast<std::size_t>(decision.passes_run) * input.legal_actions.size();
 
     decision.action_scores = std::move(scores);
     decision.action_index = best_action_index(decision.action_scores);

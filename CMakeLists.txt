@@ -344,14 +344,14 @@ target_include_directories(kadoka_shogi_move_selector PUBLIC ${CMAKE_CURRENT_SOU
 
 target_link_libraries(kadoka_shogi_move_selector PUBLIC kadoka_shogi_core)
 
-# { 責務: [kadoka_shogi_present_reasoner: 現在局面と合法手だけから静的に判断する推論器（未来局面を生成しない）を提供する], 依存: [kadoka_shogi_core] }
+# { 責務: [kadoka_shogi_present_reasoner: 現在局面と合法手だけから静的に判断する推論器（未来局面を生成しない）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_dynamic_machine] }
 add_library(kadoka_shogi_present_reasoner tools/present_reasoner/src/present_reasoner.cpp)
 
 add_dependencies(kadoka_shogi_present_reasoner kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_present_reasoner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/present_reasoner/include)
 
-target_link_libraries(kadoka_shogi_present_reasoner PUBLIC kadoka_shogi_core)
+target_link_libraries(kadoka_shogi_present_reasoner PUBLIC kadoka_shogi_core kadoka_shogi_dynamic_machine)
 
 # { 責務: [kadoka_shogi_bad_move_evaluator: 合法手ごとの badness / risk / collapse を返す交換可能な悪手評価I/Fと安全手選択helperを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_bad_move_evaluator tools/bad_move_evaluator/src/bad_move_evaluator.cpp)

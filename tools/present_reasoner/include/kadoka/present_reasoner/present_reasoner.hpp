@@ -3,7 +3,7 @@
 /*
 {
   "責務": { "present_reasoner": "現在局面と合法手IDだけから静的に判断する推論器（未来局面を生成しない）の入力・出力型と関数を提供する" },
-  "依存": ["kadoka_shogi_core（Position、Move、合法手生成）"],
+  "依存": ["kadoka_shogi_core（Position、Move、合法手生成）", "kadoka_shogi_dynamic_machine（extract_features による特徴量）"],
   "補足": [
     "合法手を適用した後続局面（successor）は作らない",
     "探索・PV・ロールアウト・未来局面の評価は使わない",
@@ -15,6 +15,7 @@
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -45,6 +46,38 @@ constexpr unsigned kDefaultPasses = 1; // #414 仮の既定値（v0 の1-pass基
 }
 */
 constexpr unsigned kMaxPasses = 32; // #414 仮の安全上限（段数表の最大値）
+
+/*
+{
+  "責務": { "kPresentFeatureDim": "現在局面の特徴ベクトルの次元。手番側9項目・相手側9項目・攻撃の辺1項目" },
+  "補足": ["#414 の特徴量の並び（添字0〜18、固定）と一致させる"]
+}
+*/
+inline constexpr std::size_t kPresentFeatureDim = 19;
+
+/*
+{
+  "責務": { "PresentFeatureVector": "現在局面を正規化した固定次元の特徴ベクトル（各項目は0以上1以下）" },
+  "補足": ["重みを使わず、extract_features の値を上限で割って作る"]
+}
+*/
+using PresentFeatureVector = std::array<double, kPresentFeatureDim>;
+
+/*
+{
+  "責務": { "kLatentAlpha": "段ごとの再帰更新の係数 α。h_t = (1-α)h_{t-1} + αx の α" },
+  "補足": ["#414 仮の値 0.5（学習が無いため実測で調整する前提）"]
+}
+*/
+inline constexpr double kLatentAlpha = 0.5; // #414 仮の値
+
+/*
+{
+  "責務": { "kLatentEpsilon": "潜在表現の差分（L∞）の収束閾値 ε。差分がこれ以下で収束の条件を満たす" },
+  "補足": ["#414 仮の値 1e-3（実測で確かめる）"]
+}
+*/
+inline constexpr double kLatentEpsilon = 1e-3; // #414 仮の値
 
 /*
 {
@@ -100,8 +133,10 @@ enum class StopReason { Converged, PassLimit, Cancelled };
     "action_scores": "行動IDごとのスコア（センチポーン相当。大きいほど良い）。取消時は空",
     "value_cp": "手番側から見た現在局面の静的評価（センチポーン相当）",
     "passes_run": "実際に回した段数",
-    "converged": "評価値と最善行動の両方が前段と一致して収束したら true（#414 の StaticConvergence の v0 版。潜在表現の差分は未実装）",
+    "static_evaluations": "静的評価の回数の記録（実行段数 × 合法手数）。予算は段数のみで、この値は記録に使う",
+    "converged": "評価値と最善行動が前段と一致し、かつ潜在表現の差分が ε 以下の段で true（#414 の StaticConvergence）",
     "pass_values": "段ごとの評価値の記録",
+    "pass_latent_deltas": "段ごとの潜在表現の差分（L∞）の記録。1段目は初期状態 0 からの差分",
     "pass_top_actions": "段ごとの最善行動（合法手の添字）の記録。合法手が無い段は nullopt",
     "stop_reason": "段を止めた理由（StopReason）",
     "version": "推論器の版の名前（kPresentReasonerVersion）"
@@ -113,12 +148,33 @@ struct PresentDecision {
     std::vector<double> action_scores{};
     int value_cp = 0;
     unsigned passes_run = 0;
+    std::size_t static_evaluations = 0;
     bool converged = false;
     std::vector<int> pass_values{};
+    std::vector<double> pass_latent_deltas{};
     std::vector<std::optional<std::size_t>> pass_top_actions{};
     StopReason stop_reason = StopReason::PassLimit;
     const char* version = kPresentReasonerVersion;
 };
+
+/*
+{
+  "責務": { "encode_present_features": "現在局面から固定次元の特徴ベクトルを作る（重みは使わない）" },
+  "処理": [
+    "extract_features で両色の盤面特徴量を得る",
+    "手番側の9項目、相手側の9項目、攻撃の辺の数の順に並べる",
+    "各項目を上限値（利きの升数81、手数100、玉の危険度18、敵の利きに入る駒数40、成り駒数4、歩の無い筋数9、攻撃の辺40、駒価値2000）で割り、0〜1 に丸める"
+  ],
+  "引数": { "position": "特徴を作る現在局面。読み取りだけを行う" },
+  "戻り値": { "features": "次元 kPresentFeatureDim の正規化済み特徴ベクトル" },
+  "副作用": { "なし": "局面は変更しない" },
+  "補足": [
+    "後続局面は作らない。手番は色ごとに付け替えて数えるため、引数の手番は結果の並びに影響しない",
+    "駒価値は extract_features の単位（歩=1）のまま上限 2000 で割る（#414 仮の値。単位の統一は後続の決定）"
+  ]
+}
+*/
+[[nodiscard]] PresentFeatureVector encode_present_features(const Position& position);
 
 /*
 {
@@ -213,13 +269,14 @@ void validate_present_only_input(const PresentOnlyInput& input);
   "責務": { "PresentStaticReasoner": "現在局面と合法手だけから、段数を指定して静的に判断する推論器" },
   "フィールド": { "config_": "段数などの設定" },
   "処理": [
-    "入力を検査する",
-    "段ごとに現在局面の静的評価を求め、前段と一致したら収束とする",
+    "入力を検査し、現在局面の特徴ベクトルを作る",
+    "段ごとに潜在状態を固定係数で進め、静的評価と最善行動を求める",
+    "評価値・最善行動の安定と潜在状態の差分（ε 以下）で収束とする",
     "合法手ごとの静的スコアを求め、最大のものを選ぶ（同点は先頭の行動）"
   ],
   "補足": [
     "#414 の Pass 2 以降の関係解析（攻防・ぶら下がり・反復の補正）は未実装",
-    "その段は素材評価の再計算だけであり、収束判定の枠のみを持つ"
+    "段の評価は素材評価と利得の再計算であり、潜在状態は収束の判定だけに使う（#414 仮の係数 α と閾値 ε）"
   ]
 }
 */
@@ -238,16 +295,16 @@ class PresentStaticReasoner {
     {
       "責務": { "decide": "現在局面と合法手だけから、行動と評価を決める" },
       "処理": [
-        "入力を検査する",
+        "入力を検査し、現在局面の特徴ベクトルを作る",
         "段ごとに取消の旗を見て、真なら次の段へ進まずに止め、行動を返さない",
-        "段数だけ静的評価を回し、収束を記録する",
-        "各合法手の静的スコアを求め、最大のものを選ぶ"
+        "段ごとに潜在状態を進め、静的評価と最善行動を記録する。収束なら止める",
+        "段数の上限に達したら止め、各合法手の静的スコアを求め、最大のものを選ぶ"
       ],
       "引数": {
         "input": "現在局面と合法手の入力",
         "cancel": "取消要求の旗。nullptr なら取消を見ない。真になったら次の段の前に止める"
       },
-      "戻り値": { "decision": "行動、スコア、評価、段数の記録、停止理由、版" },
+      "戻り値": { "decision": "行動、スコア、評価、段数と静的評価回数の記録、停止理由、版" },
       "副作用": { "なし": "入力も推論器の状態も変更しない（取消の旗は読むだけ）" },
       "エラー": { "std::invalid_argument": "入力が合法手生成結果と一致しない" }
     }
