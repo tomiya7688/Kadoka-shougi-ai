@@ -16,6 +16,7 @@ from learning_core.history_model import (  # noqa: E402
     HistoryTransformerPV,
     build_history_window,
     history_attention_mask,
+    history_sensitivity,
     state_only_spec,
 )
 
@@ -117,6 +118,21 @@ class HistoryModelTest(unittest.TestCase):
         self.assertIsNotNone(grad)
         self.assertGreater(float(grad[3].abs().sum()), 0.0)
         self.assertGreater(float(grad[5].abs().sum()), 0.0)
+
+    # {"責務": {"test_history_sensitivity_measures_history_effect": "履歴だけを変えた出力差を測り、同じ履歴なら 0、baseline では拒否することを確かめる"}, "処理": ["同じ履歴で差を測ると 0 になることを確かめる", "履歴の末尾を変えると差が 0 より大きいことを確かめる", "履歴長 0 の baseline で ValueError になることを確かめる"], "引数": {}, "戻り値": []}
+    def test_history_sensitivity_measures_history_effect(self) -> None:
+        model = HistoryTransformerPV(self._small_spec()).eval()
+        x, hist = self._inputs()
+        other = hist.clone()
+        other[:, 3] = 6
+        policy_same, value_same = history_sensitivity(model, x, hist, hist.clone())
+        self.assertEqual((policy_same, value_same), (0.0, 0.0))
+        policy_diff, value_diff = history_sensitivity(model, x, hist, other)
+        self.assertGreater(policy_diff, 0.0)
+        self.assertGreater(value_diff, 0.0)
+        baseline = HistoryTransformerPV(state_only_spec(self._small_spec())).eval()
+        with self.assertRaises(ValueError):
+            history_sensitivity(baseline, x, torch.zeros(2, 0, dtype=torch.long), torch.zeros(2, 0, dtype=torch.long))
 
     # {"責務": {"test_invalid_spec_is_rejected": "width が heads で割り切れない場合などを拒否することを確かめる"}, "処理": ["width 15 と heads 4 で作る", "vocab_size 1 で作る"], "引数": {}, "戻り値": []}
     def test_invalid_spec_is_rejected(self) -> None:

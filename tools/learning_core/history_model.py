@@ -73,6 +73,27 @@ def history_attention_mask(board_len: int, history_len: int) -> torch.Tensor:
 
 
 # {
+#   "責務": {"history_sensitivity": "同じ盤面で履歴だけを変えたときの出力の差を測る（履歴が使われているかの確認）"},
+#   "処理": ["同じ盤面で履歴 A と履歴 B の forward を行う", "方策ロジットの最大絶対差と価値の最大絶対差を取る"],
+#   "引数": {"model": "HistoryTransformerPV（履歴長 0 より大きいこと）", "x": "(N, C*H*W) の盤面", "history_a": "(N, history_len) の履歴 A", "history_b": "(N, history_len) の履歴 B"},
+#   "戻り値": {"diff": "(方策の最大絶対差, 価値の最大絶対差) の組。どちらも 0 以上の float"},
+#   "エラー": {"ValueError": "履歴長 0 のモデル、または history の形が spec と合わない（forward の検査に従う）"},
+#   "補足": ["学習後に差が小さければ履歴は使われていないと判断する。学習前の値は初期化に依存するため、比較の判定基準としては使わない（判定基準は未定義。依存: #245 の仕様不足）"]
+# }
+def history_sensitivity(
+    model: HistoryTransformerPV, x: torch.Tensor, history_a: torch.Tensor, history_b: torch.Tensor
+) -> Tuple[float, float]:
+    if model.spec.history_len == 0:
+        raise ValueError("履歴長 0 のモデルでは履歴の影響を測れません")
+    with torch.no_grad():
+        logits_a, value_a = model(x, history_a)
+        logits_b, value_b = model(x, history_b)
+    policy_diff = float((logits_a - logits_b).abs().max()) if logits_a.numel() else 0.0
+    value_diff = float((value_a - value_b).abs().max()) if value_a.numel() else 0.0
+    return policy_diff, value_diff
+
+
+# {
 #   "責務": {"state_only_spec": "同じ構造で履歴を使わない比較用の spec を作る"},
 #   "処理": ["history_len を 0 にした複製を作る"],
 #   "引数": {"spec": "元の HistorySpec"},
