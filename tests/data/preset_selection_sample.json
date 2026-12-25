@@ -1,9 +1,0 @@
-{
-  "schema": "kadoka.preset_selection",
-  "schema_version": 1,
-  "name": "sample-mix",
-  "parts": [
-    { "preset_id": "alpha-beta", "config": "lightweight" },
-    { "preset_id": "mcts-puct", "config": "heavy" }
-  ]
-}

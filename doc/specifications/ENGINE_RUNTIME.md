@@ -2,11 +2,11 @@
 
 - 状態: 現行
 - 目的: player、runtime、Shogi core の間の契約（1手API、結果、外部AIとの境界）を定めます。
-- 最終確認日: 2026-12-20
-
-> 補助翻訳: この英語版は補助翻訳です。正本は [日本語版（ENGINE_RUNTIME.ja.md）](ENGINE_RUNTIME.ja.md) で、内容が異なる場合は日本語版が優先します。
+- 最終確認日: 2026-12-05
 
 > 要約: この文書は、player 実装（human/native/external/script）と権威ある shogi core の間に位置する runtime 層の契約を定めます。game は通常のプレイヤーが知りうる情報だけを公開し、player は action を返し、game はその結果を報告します。runtime は指し手を core の合法性で検証してから正準局面を進めます。投了や入玉宣言などの非指し手の決定は、盤上の手として偽装せず明示的に扱います。
+
+この文書の日本語版が正本です。
 
 ## Scope（適用範囲）
 

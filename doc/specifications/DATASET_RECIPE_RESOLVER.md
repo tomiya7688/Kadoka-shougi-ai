@@ -2,7 +2,7 @@
 
 - 目的: 学習・検証などの分割で使う Dataset 混合の宣言（recipe）を、dataset pool の catalog と照合し、具体的な digest・重み・件数を持つ決定的な解決済み計画に変換する仕組みを定めます。
 - 状態: 現行（v1）。実装とテスト（`dataset_recipe_resolver_test`）を備えます。
-- 最終確認日: 2026-12-21
+- 最終確認日: 2026-12-05
 
 > **この文書は日本語正本（canonical document）です。** Dataset Recipe Resolver の仕様については、この日本語版を正として扱います。
 
@@ -24,7 +24,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 範囲に含まないもの:
 
 - Dataset の実体の読み書き、ファイルの入出力（呼び出し側が文字列を受け渡す）
-- recipe の hash 計算と、複数 seed の管理。重み付き選択は単一 seed の列を返す関数だけを範囲に含む（後述）
+- 重み付きの実抽出（サンプリング）、シード管理、recipe の hash 計算。解決済みの正規化重みを後続の抽出器へ渡す
 - catalog の作成と digest の計算
 - CMake への組み込み（登録済み）
 
@@ -107,17 +107,6 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 ## 決定性
 
 同じ recipe（source の並び順を除く）と同じ catalog からは、同じ計画と同じエラー一覧が得られます。source の宣言順を変えても、計画の JSON は同じです。エラーは dataset_id と種別の順に並ぶため、順序にも依存しません。
-
-## 重み付き選択（Issue #48）
-
-`select_weighted_dataset_stream` は、解決済み計画の正規化重みに従って Dataset の添字の列を作ります。
-
-- 乱数は splitmix64 を自前で実装し、標準ライブラリの乱数分布は使いません（実装依存を避けるため）。
-- 各回に \[0,1) の一様乱数を作り、正規化重みの累積和で区間を決めます。丸め誤差で届かない場合は末尾を選びます。
-- 同じ計画と同じ seed からは同じ列になります。recipe の宣言順は計画の並び（dataset_id 順）に吸収されます。
-- 不正な計画（空の entries や改ざんされた正規化重み）は `std::invalid_argument` を送出します。
-
-検証は `tests/dataset_recipe_resolver_test.cpp` の「重み付き選択」の節で行います。
 
 ## 検証
 

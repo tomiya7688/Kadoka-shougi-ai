@@ -1,6 +1,4 @@
 #include "kadoka/blame/blame_assignment.hpp"
-#include "kadoka/blame/collapse_from_bad_move.hpp"
-#include "kadoka/training/bad_move_label.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -193,119 +191,6 @@ void test_invalid_input_is_rejected() {
         "infinite severity");
 }
 
-// {
-//   責務: [test_label_to_collapse_event_keeps_ply_and_severity: 悪手ラベルから崩壊イベントへの変換で手数と深刻度がそのまま渡ることを検証する],
-//   処理: [1: 手数と深刻度と信頼度を持つラベルを作る 2: 変換した崩壊の手数と深刻度を確認する 3: 信頼度が深刻度に混ざらないことを確認する],
-//   引数: [],
-//   戻り値: []
-// }
-void test_label_to_collapse_event_keeps_ply_and_severity() {
-    kadoka::shogi::training::BadMoveLabel label;
-    label.game_id = "game-blame";
-    label.ply = 7;
-    label.reasons = {"eval_drop"};
-    label.severity = 0.25;
-    label.confidence = 0.9;
-
-    const CollapseEvent event = kadoka::blame::to_collapse_event(label);
-    expect(event.ply == 7, "converted ply should match the label ply");
-    expect(near(event.severity, 0.25), "converted severity should be the label severity, not the confidence");
-}
-
-// {
-//   責務: [test_converted_labels_feed_blame: 変換した崩壊を assign_blame に渡すと深刻度の合計が配られることを検証する],
-//   処理: [1: 手の一覧と悪手ラベルを作る 2: 変換して assign_blame に渡す 3: 責任の合計が深刻度と一致することを確認する],
-//   引数: [],
-//   戻り値: []
-// }
-void test_converted_labels_feed_blame() {
-    const std::vector<MoveRecord> moves{{4, "m4"}, {5, "m5"}, {6, "m6"}};
-
-    kadoka::shogi::training::BadMoveLabel label;
-    label.game_id = "game-blame";
-    label.ply = 6;
-    label.severity = 0.6;
-
-    const std::vector<CollapseEvent> events{kadoka::blame::to_collapse_event(label)};
-    const BlameResult result = assign_blame(moves, events, BlameConfig{});
-    double total = 0.0;
-    for (const auto& share : result.shares)
-        total += share.blame;
-    expect(near(total, 0.6, 1e-9), "converted label severity should be distributed in full");
-    expect(result.unattributed_events == 0, "converted label with prior moves should be attributed");
-}
-
-// {
-//   責務: [test_converted_out_of_range_severity_is_rejected: 変換後の範囲外の深刻度が assign_blame で拒否されることを検証する],
-//   処理: [1: 深刻度1.5のラベルを変換する 2: 変換は成功し、assign_blame が invalid_argument を投げることを確認する],
-//   引数: [],
-//   戻り値: []
-// }
-void test_converted_out_of_range_severity_is_rejected() {
-    const std::vector<MoveRecord> moves{{0, "m0"}, {1, "m1"}};
-
-    kadoka::shogi::training::BadMoveLabel label;
-    label.game_id = "game-blame";
-    label.ply = 1;
-    label.severity = 1.5;
-
-    const std::vector<CollapseEvent> events{kadoka::blame::to_collapse_event(label)};
-    expect_invalid([&] { assign_blame(moves, events, BlameConfig{}); }, "out of range converted severity");
-}
-
-// {
-//   責務: [test_generated_label_is_not_saturated_in_blame: 悪手ラベル生成器の深刻度（閾値の3倍で0.75）が変換後も範囲内で責任の合計に配られることを検証する],
-//   処理: [1: 評価の急落が閾値の3倍の候補を生成する 2: 変換して assign_blame に渡す 3: 深刻度0.75が全額配られ、0ではない・1未満であることを確認する],
-//   引数: [],
-//   戻り値: []
-// }
-void test_generated_label_is_not_saturated_in_blame() {
-    using namespace kadoka::shogi::training;
-    const std::vector<MoveRecord> moves{{4, "m4"}, {5, "m5"}, {6, "m6"}};
-
-    BadMoveCandidateInput input;
-    input.game_id = "game-generated";
-    input.ply = 6;
-    input.eval_before_cp = 1000.0;
-    input.eval_after_cp = 100.0; // 急落 900 = 閾値300の3倍。比率 r = 3 なので深刻度 0.75
-    input.confidence = 0.4;
-
-    const auto labels = generate_bad_move_labels({input}, BadMoveThresholds{});
-    expect(labels.size() == 1, "generated candidate should produce one label");
-    expect(labels[0].severity > 0.0 && labels[0].severity < 1.0, "generated severity should be strictly inside (0, 1)");
-    expect(near(labels[0].severity, 0.75, 1e-12), "severity should be r / (1 + r) with r = 3");
-
-    const std::vector<CollapseEvent> events{kadoka::blame::to_collapse_event(labels[0])};
-    const BlameResult result = assign_blame(moves, events, BlameConfig{});
-    double total = 0.0;
-    for (const auto& share : result.shares)
-        total += share.blame;
-    expect(near(total, 0.75, 1e-9), "generated severity should be distributed in full");
-}
-
-// {
-//   責務: [test_no_candidate_label_gives_no_blame: 候補にならなかった局面（深刻度0の既定ラベル）が責任を生まないことを検証する],
-//   処理: [1: 候補にならない入力を判定し、ラベルが無いことを確認する 2: 既定ラベルを変換して assign_blame に渡し責任が0であることを確認する],
-//   引数: [],
-//   戻り値: []
-// }
-void test_no_candidate_label_gives_no_blame() {
-    using namespace kadoka::shogi::training;
-    const std::vector<MoveRecord> moves{{4, "m4"}, {5, "m5"}, {6, "m6"}};
-
-    BadMoveCandidateInput quiet;
-    quiet.game_id = "game-quiet";
-    quiet.ply = 6;
-    quiet.eval_before_cp = 100.0;
-    quiet.eval_after_cp = 90.0;
-    expect(generate_bad_move_labels({quiet}, BadMoveThresholds{}).empty(), "quiet input should not be a candidate");
-
-    const BadMoveLabel none;
-    const std::vector<CollapseEvent> events{kadoka::blame::to_collapse_event(none)};
-    const BlameResult result = assign_blame(moves, events, BlameConfig{});
-    expect(result.shares.empty(), "zero severity label must not produce blame");
-}
-
 } // namespace
 
 int main() {
@@ -316,11 +201,6 @@ int main() {
     test_blame_accumulates_across_events();
     test_zero_severity_is_skipped();
     test_invalid_input_is_rejected();
-    test_label_to_collapse_event_keeps_ply_and_severity();
-    test_converted_labels_feed_blame();
-    test_converted_out_of_range_severity_is_rejected();
-    test_generated_label_is_not_saturated_in_blame();
-    test_no_candidate_label_gives_no_blame();
     std::cout << "kadoka_blame_test passed\n";
     return 0;
 }

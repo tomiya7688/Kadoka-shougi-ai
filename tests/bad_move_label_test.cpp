@@ -1,8 +1,6 @@
 #include "kadoka/training/bad_move_label.hpp"
 
-#include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -265,112 +263,8 @@ void test_overflowing_eval_drop() {
           "overflowing eval drop should be rejected");
 }
 
-// {
-//   責務: [test_severity_is_not_saturated: 閾値付近で深刻度が0.5前後になり、閾値の数倍でも1未満で大きくなり続けることを確認する],
-//   処理: [1: 評価の急落が閾値ちょうどの候補を判定し深刻度0.5を確認する 2: 駒損が閾値の5倍・10倍で深刻度が増え、1未満であることを確認する 3: 玉の安全度低下が閾値超えで0.5前後であることを確認する],
-//   引数: [なし],
-//   戻り値: []
-// }
-void test_severity_is_not_saturated() {
-    using namespace kadoka::shogi::training;
-    auto eval = make_input("game-20", 80);
-    eval.eval_before_cp = 400.0;
-    eval.eval_after_cp = 100.0; // 急落 300 = 閾値ちょうど。r = 1 なので深刻度 0.5
-
-    auto loss5 = make_input("game-21", 81);
-    loss5.material_loss = 5.0; // 閾値の5倍。r = 5 なので深刻度 5/6
-
-    auto loss10 = make_input("game-25", 83);
-    loss10.material_loss = 10.0; // 閾値の10倍。r = 10 なので深刻度 10/11
-
-    auto king = make_input("game-22", 82);
-    king.king_safety_drop_cp = 201.0; // 閾値超え。r = 1.005
-
-    const auto labels = generate_bad_move_labels({eval, loss5, loss10, king}, BadMoveThresholds{});
-    check(labels.size() == 4, "all four inputs should be candidates");
-    for (const BadMoveLabel& label : labels) {
-        check(std::isfinite(label.severity) && label.severity >= 0.0 && label.severity < 1.0,
-              "severity should be finite and within [0, 1)");
-    }
-    check(std::fabs(labels[0].severity - 0.5) < 1e-12, "boundary candidate (r = 1) should have severity 0.5");
-    check(std::fabs(labels[1].severity - 5.0 / 6.0) < 1e-12, "r = 5 should give severity 5/6");
-    check(std::fabs(labels[2].severity - 10.0 / 11.0) < 1e-12, "r = 10 should give severity 10/11");
-    check(labels[1].severity < labels[2].severity, "severity should keep growing above the threshold");
-    check(std::fabs(labels[3].severity - 0.5) < 0.01, "slightly above threshold should stay near 0.5");
-}
-
-// {
-//   責務: [test_severity_stays_below_one_for_huge_ratio: 極端に大きい比率でも深刻度が有限で1未満に収まることを確認する],
-//   処理: [1: 駒損が閾値の1e300倍になる入力を判定する 2: 閾値が極小で比率が無限大になる入力を判定する 3: どちらも有限で1未満かつ1に近いことを確認する],
-//   引数: [なし],
-//   戻り値: []
-// }
-void test_severity_stays_below_one_for_huge_ratio() {
-    using namespace kadoka::shogi::training;
-    auto huge = make_input("game-26", 84);
-    huge.material_loss = 1e300;
-
-    BadMoveThresholds tiny;
-    tiny.material_loss_threshold = 1e-10;
-    auto overflow = make_input("game-27", 85);
-    overflow.material_loss = 1e308; // 1e308 / 1e-10 は無限大になる
-
-    const auto labels = generate_bad_move_labels({huge, overflow}, tiny);
-    check(labels.size() == 2, "huge inputs should be candidates");
-    for (const BadMoveLabel& label : labels) {
-        check(std::isfinite(label.severity) && label.severity < 1.0 && label.severity > 0.9,
-              "huge ratio severity should be finite, below 1, and near 1");
-    }
-}
-
-// {
-//   責務: [test_no_candidate_has_zero_severity: 候補なしの局面はラベルを作らず、既定のラベルの深刻度が0であることを確認する],
-//   処理: [1: 全条件が閾値未満の入力を判定する 2: ラベルが作られないことを確認する 3: 既定のラベルの深刻度が0であることを確認する],
-//   引数: [なし],
-//   戻り値: []
-// }
-void test_no_candidate_has_zero_severity() {
-    using namespace kadoka::shogi::training;
-    const auto labels = generate_bad_move_labels({make_input("game-28", 86)}, BadMoveThresholds{});
-    check(labels.empty(), "non-candidate input should not produce a label");
-    const BadMoveLabel none;
-    check(none.severity == 0.0, "default label severity should be 0");
-}
-
-// {
-//   責務: [test_zero_threshold_severity: 閾値が0の時の深刻度の扱いを確認する],
-//   処理: [1: 評価の急落閾値を0にし、急落量0と正の急落量の入力を判定する 2: 0は深刻度0、正は比率1で深刻度0.5になることを確認する],
-//   引数: [なし],
-//   戻り値: []
-// }
-void test_zero_threshold_severity() {
-    using namespace kadoka::shogi::training;
-    BadMoveThresholds zero;
-    zero.eval_drop_threshold_cp = 0.0;
-
-    auto flat = make_input("game-23", 90);
-    flat.eval_before_cp = 100.0;
-    flat.eval_after_cp = 100.0; // 急落量0は閾値0以上なので候補
-    flat.confidence = 0.9;
-
-    auto drop = make_input("game-24", 91);
-    drop.eval_before_cp = 100.0;
-    drop.eval_after_cp = 50.0; // 急落量50。閾値0の時は比率1（深刻度0.5）
-
-    const auto labels = generate_bad_move_labels({flat, drop}, zero);
-    check(labels.size() == 2, "zero threshold should make both inputs candidates");
-    check(labels[0].severity == 0.0, "zero drop with zero threshold should have severity 0");
-    check(std::fabs(labels[1].severity - 0.5) < 1e-12, "positive drop with zero threshold should have severity 0.5");
-    // 深刻度は信頼度を使わず、信頼度は入力の値をそのまま引き継ぐ
-    check(labels[0].confidence == 0.9, "confidence should carry over and not be used for severity");
-}
-
 int main() {
     try {
-        test_severity_is_not_saturated();
-        test_severity_stays_below_one_for_huge_ratio();
-        test_no_candidate_has_zero_severity();
-        test_zero_threshold_severity();
         test_eval_drop_candidate();
         test_material_loss_candidate();
         test_king_safety_candidate();

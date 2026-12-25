@@ -1,7 +1,6 @@
 #pragma once
 
 #include "kadoka/best/participant_registry.hpp"
-#include "kadoka/league/rating_store.hpp"
 #include "kadoka/runtime/turn_runner.hpp"
 
 #include <chrono>
@@ -44,8 +43,7 @@ enum class RelabelEvaluationStatus : std::uint8_t { completed, failed };
 //     participant: evaluatorの安定個体ID,
 //     model_version: 評価時のmodel version,
 //     config_hash: 評価設定のhash,
-//     backend: 評価要求を実行するruntime backend,
-//     rating: 評価時点の任意のrating snapshot（未評価個体はnullopt）
+//     backend: 評価要求を実行するruntime backend
 //   ]
 // }
 struct RelabelEvaluator {
@@ -53,7 +51,6 @@ struct RelabelEvaluator {
     std::string model_version;
     std::string config_hash;
     shogi::runtime::AIBackend* backend = nullptr;
-    std::optional<league::RatingSnapshot> rating;
 };
 
 // {
@@ -66,8 +63,7 @@ struct RelabelEvaluator {
 //     turn_status: Runtimeが返した合法性・終局状態,
 //     search_result: 着手、評価値、depth、nodesなど,
 //     decision_time: backendの意思決定時間,
-//     error: backend失敗または違法手の説明,
-//     rating: 入力evaluatorが渡した評価時点のrating snapshot（任意）
+//     error: backend失敗または違法手の説明
 //   ]
 // }
 struct RelabelEvaluation {
@@ -79,7 +75,6 @@ struct RelabelEvaluation {
     std::optional<shogi::SearchResult> search_result;
     std::chrono::nanoseconds decision_time{0};
     std::optional<std::string> error;
-    std::optional<league::RatingSnapshot> rating;
 };
 
 // {

@@ -70,7 +70,6 @@ CTest の `reference_trainer_test` で実行します。
 - 引数は `kadoka_training_smoke <fixture-dir> <work-dir>` です。終了コードは、成功0、失敗1、引数誤り2です。
 - CI（`ci.yml` と `windows-build.yml`）は、インストール済みの `share/kadoka/training_smoke` と `bin/kadoka_training_smoke` で実行します。ビルド成果物に対する検査の原則に従います。
 - Linux の CI は、失敗時に出力ディレクトリ（`build/training-smoke`）を artifact として保存します。
-- 通常の CTest にも `training_smoke_test` として登録しています（`tests/training_smoke_test.cmake`）。ビルドしたバイナリに同梱データを与えて実行し、終了コード0、完了表示、checkpoint の出力を検査します。制限時間は120秒です。`ctest --test-dir build -R training_smoke_test` で単独に実行できます。
 
 ## 関連
 

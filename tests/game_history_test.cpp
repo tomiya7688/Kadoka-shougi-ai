@@ -278,46 +278,5 @@ int main() {
         });
     }
 
-    {
-        // 未知の optional field は無視され、既知 field の値は従来どおり読めること。
-        const BoardStateRecord board = deserialize_board_state_record(R"({
-            "schema":"kadoka.board_state",
-            "version":1,
-            "game_id":"00000000000000000000000000",
-            "ply":0,
-            "sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
-            "side_to_move":"black",
-            "future_note":{"nested":[1,2,3]},
-            "clock":{
-                "black_main_ms":null,
-                "white_main_ms":null,
-                "black_byoyomi_ms":null,
-                "white_byoyomi_ms":null,
-                "black_increment_ms":null,
-                "white_increment_ms":null,
-                "per_move_limit_ms":null,
-                "unknown_clock_field":"ignored"
-            }
-        })");
-        assert(board.ply == 0);
-        assert(board.side_to_move == Color::Black);
-
-        const GameAuxRecord aux = deserialize_game_aux_record(R"({
-            "schema":"kadoka.game_aux",
-            "version":1,
-            "game_id":"00000000000000000000000000",
-            "ply":0,
-            "event_index":0,
-            "event_type":"action",
-            "actor":"black",
-            "action":{"type":"resign","unknown_action_field":true},
-            "result":{"status":"accepted","reason":null},
-            "terminal":null,
-            "future_metric":3.5
-        })");
-        assert(aux.event_index == 0);
-        assert(aux.event_type == GameAuxEventType::Action);
-    }
-
     return 0;
 }

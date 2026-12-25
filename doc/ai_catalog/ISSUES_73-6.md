@@ -107,17 +107,16 @@
 - 分類: 基盤・ツール（根拠: 「既存コンポーネントを接続し公式モデル1世代の自動更新フローを実行する」）
 - 目的: 「既存コンポーネントを接続し公式モデル1世代の自動更新フローを実行する。」
 - 完了条件:
-  - [x] one-generation runner（実装場所: tools/official_runner/include/kadoka/official/generation_runner.hpp:OneGenerationRunner / テスト: tests/official_generation_runner_test.cpp）
-  - [x] failure/resume（実装場所: tools/official_runner/src/generation_runner.cpp:OneGenerationRunner::run / テスト: tests/official_generation_runner_test.cpp）
-  - [x] integration test（テスト: tests/official_generation_runner_test.cpp）
-  - [ ] 実学習・実対局のフック接続（未実装 / テスト: なし。Issue #69）
+  - [ ] one-generation runner（未実装 / テスト: なし）
+  - [ ] failure/resume（未実装 / テスト: なし）
+  - [ ] integration test（未実装 / テスト: なし）
 - 仕様（要約）:
   - 実装範囲は「selfplay hook、train hook、candidate生成、evaluate hook、promotion gate、resume state」。
   - 非対象は「各アルゴリズム内部」。
   - 接続先の候補は既存の ChampionGate（tools/kadoka_best/include/kadoka/best/champion_gate.hpp）と CheckpointManager。
 - テスト観点:
   - 1世代分の流れが通ること。失敗時と再開時の状態。統合テスト。
-- 設計書: [OFFICIAL_GENERATION_RUNNER.md](../specifications/OFFICIAL_GENERATION_RUNNER.md)（関連: [CHAMPION_GATE.md](../specifications/CHAMPION_GATE.md)）
+- 設計書: 未作成（関連: [CHAMPION_GATE.md](../specifications/CHAMPION_GATE.md)）
 - 実装場所の探し方:
   - (1) 番号参照（tools tests engine）: 該当なし。
   - (2) 「selfplay」「promot」の rg -l -i: 該当する runner は無し。

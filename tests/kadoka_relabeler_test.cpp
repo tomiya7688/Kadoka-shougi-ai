@@ -1,4 +1,3 @@
-#include "kadoka/league/rating_store.hpp"
 #include "kadoka/relabel/relabeler.hpp"
 #include "kadoka/runtime/ai_backend.hpp"
 #include "kadoka/runtime/player_api.hpp"
@@ -97,9 +96,8 @@ int main() {
                 throw std::runtime_error("evaluation transport failed");
             });
 
-        const league::RatingSnapshot first_rating{make_participant_id('1'), 1620.0, 80.0, 12};
         const std::vector<relabel::RelabelEvaluator> evaluators{
-            {make_participant_id('1'), "model-v1", "config-a", &first_backend, first_rating},
+            {make_participant_id('1'), "model-v1", "config-a", &first_backend},
             {make_participant_id('2'), "model-v2", "config-b", &second_backend},
         };
         shogi::SearchLimits limits;
@@ -111,10 +109,6 @@ int main() {
                   record.limits.node_limit == limits.node_limit,
               "relabel output should retain search limits");
         check(record.evaluations.size() == 2, "both evaluator results should be appended");
-        check(record.evaluations[0].rating.has_value() && record.evaluations[0].rating->rating == 1620.0 &&
-                  record.evaluations[0].rating->games == 12,
-              "evaluator rating snapshot should be recorded with its result");
-        check(!record.evaluations[1].rating.has_value(), "unrated evaluator should keep an empty rating");
 
         const bool evaluations_completed =
             record.evaluations[0].status == relabel::RelabelEvaluationStatus::completed &&

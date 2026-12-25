@@ -58,7 +58,6 @@ RelabelRecord evaluate_relabel_sample(const RelabelSource& source, std::span<con
             .participant = evaluator.participant,
             .model_version = evaluator.model_version,
             .config_hash = evaluator.config_hash,
-            .rating = evaluator.rating,
         };
         try {
             const shogi::runtime::TurnResult result = shogi::runtime::run_ai_turn(*evaluator.backend, position, limits);

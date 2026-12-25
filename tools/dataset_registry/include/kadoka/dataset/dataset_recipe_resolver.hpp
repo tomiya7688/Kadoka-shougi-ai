@@ -3,7 +3,6 @@
 
 #include "kadoka/dataset/dataset_registry.hpp"
 
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -371,37 +370,6 @@ inline constexpr std::uint32_t kResolvedPlanSchemaVersion = 1;
 }
 */
 [[nodiscard]] ResolvedDatasetPlan deserialize_dataset_resolved_plan(std::string_view json);
-
-/*
-{
-  "責務": {
-    "select_weighted_dataset_stream": "解決済み計画の正規化重みに従い、seedで決まる決定的なDataset選択列を作る"
-  },
-  "処理": [
-    "計画をvalidate_planで検証し、entriesが空なら拒否する",
-    "splitmix64の状態をseedで初期化する",
-    "各回に[0,1)の一様乱数を作り、正規化重みの累積和と比べて先頭の該当エントリを選ぶ",
-    "丸め誤差で累積和が1に届かない場合は末尾のエントリを選ぶ"
-  ],
-  "引数": {
-    "plan": "解決済みの学習入力計画",
-    "seed": "抽選の初期値。同じ値と同じ計画からは必ず同じ列を返す",
-    "draw_count": "選ぶ回数。0なら空の列を返す"
-  },
-  "戻り値": {
-    "indices": "選ばれたplan.entriesの添字の列（長さはdraw_count）"
-  },
-  "エラー": {
-    "不正な計画または空のentries": "std::invalid_argumentを送出する"
-  },
-  "補足": [
-    "標準ライブラリの乱数分布は実装依存のため使わず、乱数と抽選を自前で固定している",
-    "recipe hashや複数seedの管理は範囲外で、呼び出し側が扱う"
-  ]
-}
-*/
-[[nodiscard]] std::vector<std::size_t> select_weighted_dataset_stream(const ResolvedDatasetPlan& plan,
-                                                                      std::uint64_t seed, std::size_t draw_count);
 
 } // namespace kadoka::dataset
 

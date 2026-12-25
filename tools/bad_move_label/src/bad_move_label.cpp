@@ -1,8 +1,6 @@
 #include "kadoka/training/bad_move_label.hpp"
 
-#include <algorithm>
 #include <cmath>
-#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -30,34 +28,6 @@ bool is_valid_confidence(const double value) {
     return std::isfinite(value) && value >= 0.0 && value <= 1.0;
 }
 
-// {
-//   責務: [threshold_ratio: 条件の大きさを閾値で割った、打ち切りのない比率を求める],
-//   処理: [1: 負の大きさは0とする 2: 閾値が正なら大きさ÷閾値を求める 3: 閾値が0なら大きさが正のとき1（閾値との同値と同じ扱い）、0のとき0とする],
-//   引数: [magnitude: 条件の大きさ（有限）] [threshold: 閾値（有限かつ0以上）],
-//   戻り値: [double: 0以上の比率（閾値が極小で桁あふれした場合は無限大になりうる）]
-// }
-double threshold_ratio(const double magnitude, const double threshold) {
-    const double positive = magnitude < 0.0 ? 0.0 : magnitude;
-    if (threshold > 0.0)
-        return positive / threshold;
-    return positive > 0.0 ? 1.0 : 0.0;
-}
-
-// {
-//   責務: [severity_from_ratio: 比率 r を深刻度 r ÷ (1 + r) に写し、有限かつ1未満に収める],
-//   処理: [1: 0以下またはNaNは0とする 2: 無限大は有限の最大値へ丸める 3: r ÷ (1 + r) を求める 4: 丸めで1に達した場合は1の直下の値とする],
-//   引数: [ratio: 比率（0以上、無限大可）],
-//   戻り値: [double: 0以上1未満の有限な深刻度]
-// }
-double severity_from_ratio(const double ratio) {
-    if (!(ratio > 0.0))
-        return 0.0;
-    const double finite_ratio = std::isinf(ratio) ? std::numeric_limits<double>::max() : ratio;
-    const double severity = finite_ratio / (1.0 + finite_ratio);
-    // 大きな比率は丸めで1になるため、深刻度は1の直下に抑える。
-    return std::min(severity, std::nextafter(1.0, 0.0));
-}
-
 } // namespace
 
 // {
@@ -79,7 +49,7 @@ BadMoveThresholds validate_thresholds(const BadMoveThresholds& thresholds) {
 
 // {
 //   責務: [generate_bad_move_labels: 悪手候補の入力から教師候補を生成する],
-//   処理: [1: 閾値を検査する 2: 全入力の評価値・駒損・玉の安全度低下の有限性と信頼度を検査する 3: 急落量・駒損・玉の安全度低下の各条件を判定する 4: いずれかを満たす入力だけをラベル化し、比率 r（各条件の閾値割りの最大、打ち切りなし）から深刻度 r / (1 + r) を付けて入力順を保つ],
+//   処理: [1: 閾値を検査する 2: 全入力の評価値・駒損・玉の安全度低下の有限性と信頼度を検査する 3: 急落量・駒損・玉の安全度低下の各条件を判定する 4: いずれかを満たす入力だけをラベル化し入力順を保つ],
 //   引数: [inputs: 悪手候補の入力一覧] [thresholds: 悪手判定の閾値],
 //   戻り値: [std::vector<BadMoveLabel>: 候補になった局面のラベル一覧（入力順）],
 //   エラー: [std::invalid_argument: 閾値が負または非有限、評価値・駒損・玉の安全度低下が非有限、評価の急落量（着手前−着手後）が非有限、または信頼度が不正の場合]
@@ -120,18 +90,10 @@ std::vector<BadMoveLabel> generate_bad_move_labels(const std::vector<BadMoveCand
         if (reasons.empty())
             continue;
 
-        // 比率 r は3つの条件の閾値割り（打ち切りなし）の最大とし、深刻度は r / (1 + r) とする。信頼度は使わない。
-        const double ratio =
-            std::max({threshold_ratio(eval_drop_cp, checked.eval_drop_threshold_cp),
-                      threshold_ratio(input.material_loss, checked.material_loss_threshold),
-                      threshold_ratio(input.king_safety_drop_cp, checked.king_safety_drop_threshold_cp)});
-        const double severity = severity_from_ratio(ratio);
-
         BadMoveLabel label;
         label.game_id = input.game_id;
         label.ply = input.ply;
         label.reasons = std::move(reasons);
-        label.severity = severity;
         label.confidence = input.confidence;
         label.provenance = input.provenance;
         labels.push_back(std::move(label));
