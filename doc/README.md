@@ -203,6 +203,7 @@
 | [Blame Assignment v1](training/BLAME_ASSIGNMENT_V1.md)                        | 大崩壊の直前n手への責任配分（距離で減衰）                                             |
 | [Mistake Collector v1](training/MISTAKE_COLLECTOR_V1.md)                      | 安全判定と後続評価の不一致の収集と優先度                                              |
 | [Auto Tuning Strategy v1](training/AUTO_TUNING_STRATEGY_V1.md)                | 候補生成（格子・乱数）と最良候補選択の交換可能な戦略                                        |
+| [AutoCFR（学習則・探索則の自動探索）v1](training/AUTO_CFR_V1.md)                            | 学習則・探索則の5項目を探索し、held-out ゲームで採否を決めて manifest に保存する（一部実装）          |
 | [Dataset Recipe Resolver v1](specifications/DATASET_RECIPE_RESOLVER.md)       | 学習・検証で使うデータセット混合の解決                                               |
 | [派生Dataset変換器（Transformer）契約](specifications/DATASET_TRANSFORMER.md)          | 派生データセットを作る共通境界                                                   |
 | [学習テンプレートRegistry](specifications/TRAINING_TEMPLATE_REGISTRY.md)              | 学習方式の宣言的なテンプレート登録                                                 |

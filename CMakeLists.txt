@@ -417,6 +417,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
+# { 責務: [kadoka_shogi_auto_cfr: 学習則・探索則の有限の探索空間を定義し、訓練ゲームで探索して held-out ゲームで採否を決める manifest を提供する（Issue #237）], 依存: [kadoka_shogi_json] }
+add_library(kadoka_shogi_auto_cfr tools/auto_cfr/src/auto_cfr.cpp)
+
+target_include_directories(kadoka_shogi_auto_cfr PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/auto_cfr/include)
+target_link_libraries(kadoka_shogi_auto_cfr PUBLIC kadoka_shogi_json)
+
+if(BUILD_TESTING)
+  # { 責務: [auto_cfr_test: 探索空間・1項目の変更・決定性・held-out による採否・過学習の拒否・入力の検査・manifest の読み戻しを検証する（Issue #237）], 依存: [kadoka_shogi_auto_cfr] }
+  add_executable(auto_cfr_test tests/auto_cfr_test.cpp)
+  target_link_libraries(auto_cfr_test PRIVATE kadoka_shogi_auto_cfr)
+  add_test(NAME auto_cfr_test COMMAND auto_cfr_test)
+endif()
+
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 
