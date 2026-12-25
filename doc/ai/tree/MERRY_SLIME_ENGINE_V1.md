@@ -157,7 +157,7 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 ### 決定: 探索 I/F（2026-12-25）
 
-探索 I/F は、次の2層に決めます。この節は決定の記録で、`RootSearcher` は未実装です（#16）。
+探索 I/F は、次の2層に決めます。型とアダプタは実装済みで、Engine への組み込みは未実装です（「実装範囲と残り」を参照、#16）。
 
 1. 対局実行との接続は、既存の `shogi::Engine::search(const shogi::SearchRequest&)`（#217）だけを使います。新しい対局用 I/F は作らず、`Engine` と `SearchResult` は変えません。木探索（UCT・PUCT、#45）を単独で対局させる場合は、その探索器が `Engine` を実装し、探索ループと逆伝播を自分で持ちます。このため Merry Slime の実装を待たずに接続できます。
 2. Merry Slime の内部で探索器を差し替える境界は、根の候補をまとめて返す `RootSearcher` にします。現在の `RootScorer`（1手ずつ評価）は残し、`RootScorer` の列を順に呼ぶアダプタを `RootSearcher` の最初の実装にします。予算を根の手の間で配分する探索（木探索、反復深化の MultiPV）は、`RootSearcher` を直接実装します。
@@ -194,3 +194,25 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 - D: `Strategy::rank` は順位表（手、score、confidence）だけで、境界種別、深さ、PV を持ちません。#208 の確定を待つと依存が増えます。将棋の Adapter ができた後で、`Engine` を `Strategy` に包むことはできます。
 
 #443 の `Evidence`（proof・cost・version）は、この決定に含めません。必要になった時は根の候補に項目を足し、対局実行との接続は変えません（#443）。
+
+### 実装範囲と残り（2026-12-25、#16）
+
+実装したものは次のとおりです。
+
+- `tools/merry_slime/include/kadoka/merry_slime/root_searcher.hpp` と `src/root_searcher.cpp`: `RootSearcher`、入出力の型、`RootScorer` の列を順に呼ぶ `ScorerRootSearcher`。
+- `tests/merry_slime_root_searcher_test.cpp`: 候補の並び、中断旗と時間上限、`MerrySlimeEngine` との一致、不正な引数。
+
+`ScorerRootSearcher` の扱いは次のとおりです。
+
+| 項目 | 扱い |
+| --- | --- |
+| 複数の部品 | 値を返した部品が2つ以上なら加重平均し、値=平均、scale=1、weight=有効重みの合計にします。後段で prior と加重平均しても結果は変わりません（丸め誤差を除きます） |
+| 境界と深さ | 境界は `Estimate` です。完了した深さは、`RootScorer` に指定した深さを記録します |
+| PV とノード数 | PV は根の手だけです。`RootScorer` はノード数を返さないため、空にします |
+| 中断 | 反復は1回だけなので、途中で中断した場合の候補は空です |
+| 部品の例外 | 欠損として扱い、出力の `provider_failures` に数えます |
+
+残りは次のとおりです（#16）。
+
+- `MerrySlimeEngine` は、まだ `RootSearcher` を呼びません。組み込みでは、推論回数と確信度の停止（候補ごとに Engine 側で判定）、千日手で規則値が決まる手を部品に渡さない処理、中断時の fallback（現在は途中まで評価した候補を使います）の扱いを決める必要があります。
+- 反復深化の MultiPV や木探索のように、`RootSearcher` を直接実装する探索器はありません。
