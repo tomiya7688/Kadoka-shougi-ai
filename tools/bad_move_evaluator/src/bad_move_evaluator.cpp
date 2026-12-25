@@ -47,6 +47,7 @@ void require_optional_unit(const std::optional<double>& value, const std::string
 //   エラー: [なし]
 // }
 double piece_loss_value(const shogi::PieceType type) noexcept {
+    // 仮の値（#15）: 下の駒種別の価値は一般的な相対価値に合わせた目安で、学習Evaluatorまたは Score Fusion の後続で調整する。
     switch (type) {
     case shogi::PieceType::Pawn:
         return 1.0;

@@ -130,9 +130,9 @@ Mistake Collector（false negative / false positive の収集）
 
 ## 依存して未実装の項目
 
-- 玉周辺の守備変化（king exposure）と取られ得る駒の総量の増加: #217（盤面からの特徴量）に依存するため、本Issueでは作りません。
-- 着手後の駒損と玉周辺変化を別特徴として出す出力: 現行の `BadMoveScore` には特徴量の欄が無いため、#217 の後続で契約を広げます。
-- `RiskSearchStrategy` の正規化 adapter: 探索に依存するため後続です。本文書の接続境界だけを固定します。
+- 未実装（依存: #217）: 玉周辺の守備変化（king exposure）と取られ得る駒の総量の増加。盤面からの特徴量に依存するため、本Issueでは作りません。
+- 未実装（依存: #217）: 着手後の駒損と玉周辺変化を別特徴として出す出力。現行の `BadMoveScore` には特徴量の欄が無いため、契約を広げる必要があります。
+- 未実装（依存: 後続の adapter Issue）: `RiskSearchStrategy` の正規化 adapter。探索に依存するため後続です。本文書の接続境界だけを固定します。
 - 探索予算と取消（cancel）: v1 の参照評価器は探索を行わず、予算を使わないため作りません。予算・取消は「かたいやつ」Full Engine（後続Issue）で定めます。
 - 学習の実行: runner（`tools/heavy_job/run_heavy_slot.sh`）が main に入るまで実行しません。runner 未着のため、本Issueでは学習を行いません（#15）。
 - 探索・対局評価・GUI（#323）・統合（#16）: 本Issueの対象外です。

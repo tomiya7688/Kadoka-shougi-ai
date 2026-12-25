@@ -98,12 +98,12 @@ void validate_evaluation(std::span<const Move> legal_moves, const BadMoveEvaluat
 
 // {
 //   責務: [SafetySelectionConfig: 安全手選択の閾値と、有効とみなす最小の信頼度を保持する],
-//   フィールド: [unsafe_threshold: これ未満の badness を安全候補とする（[0, 1] の有限値）]
-//              [min_confidence: これ以上の confidence の評価だけを有効とする（[0, 1] の有限値）]
+//   フィールド: [unsafe_threshold: これ未満の badness を安全候補とする（[0, 1] の有限値。既定 0.5 は仮の値（#15））]
+//              [min_confidence: これ以上の confidence の評価だけを有効とする（[0, 1] の有限値。既定 0.0 は仮の値（#15））]
 // }
 struct SafetySelectionConfig {
-    double unsafe_threshold = 0.5;
-    double min_confidence = 0.0;
+    double unsafe_threshold = 0.5; // 仮の値（#15）: badness の中点。実測後に見直す
+    double min_confidence = 0.0;   // 仮の値（#15）: 既定では全評価を有効とする
 };
 
 // {
@@ -130,12 +130,12 @@ class RuleBasedBadMoveEvaluator final : public BadMoveEvaluator {
     // {
     //   責務: [RuleBasedBadMoveEvaluator: 駒損の上限価値を指定して作る],
     //   処理: [1: full_loss_value が正の有限値か確かめる],
-    //   引数: [full_loss_value: badness が 1 になる駒損の価値（既定は飛車相当の 10）],
+    //   引数: [full_loss_value: badness が 1 になる駒損の価値（既定は飛車相当の 10。仮の値（#15））],
     //   戻り値: [evaluator: 作った評価器],
     //   副作用: [なし],
     //   エラー: [std::invalid_argument: 値が正の有限値でない場合]
     // }
-    explicit RuleBasedBadMoveEvaluator(double full_loss_value = 10.0);
+    explicit RuleBasedBadMoveEvaluator(double full_loss_value = 10.0); // 仮の値（#15）: 飛車相当
 
     // {
     //   責務: [name: 評価器の表示名を返す],
