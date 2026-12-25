@@ -288,5 +288,20 @@ int main() {
     }
     expect(batch_rejected, "one invalid record must reject the whole batch");
 
+    // 14. 判定元の集計: 判定元ごとに数え、未判定は別に数える（判定元どうしは混ぜない）
+    GameRecord judged = base();
+    judged.moves[0].quality_judge = "judge-a";
+    judged.moves[0].quality_confidence = 0.5;
+    MoveRecord second = judged.moves[0];
+    second.quality_judge = "judge-b";
+    judged.moves.push_back(second);
+    judged.moves.push_back(base().moves[0]);
+    const LeagueQualityReport by_judge = kadoka::datagen::summarize_league_quality({judged});
+    expect(by_judge.move_count == 3, "all moves must be counted in the move total");
+    expect(by_judge.judged_move_count_by_judge.size() == 2, "each judge must have its own entry");
+    expect(by_judge.judged_move_count_by_judge.at("judge-a") == 1, "judge-a must count only its own move");
+    expect(by_judge.judged_move_count_by_judge.at("judge-b") == 1, "judge-b must count only its own move");
+    expect(by_judge.unjudged_move_count == 1, "moves without a judge must be counted as unjudged");
+
     return 0;
 }

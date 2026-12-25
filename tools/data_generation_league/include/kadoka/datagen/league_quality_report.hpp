@@ -3,6 +3,7 @@
 #include "kadoka/datagen/game_record.hpp"
 
 #include <cstddef>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -26,9 +27,11 @@ namespace kadoka::datagen {
     "archive_start_count": "archive 分岐から始まった局の数",
     "normal_end_rate": "normal_end_count / game_count（0件なら0）",
     "duplicate_rate": "duplicate_job_count / game_count（0件なら0）",
-    "unsafe_move_rate": "unsafe_move_count / move_count（0手なら0）"
+    "unsafe_move_rate": "unsafe_move_count / move_count（0手なら0）",
+    "judged_move_count_by_judge": "判定元（quality_judge）ごとの判定済み手の数。判定元を混ぜず別々に数える",
+    "unjudged_move_count": "quality_judge が空の（未判定の）手の数"
   },
-  "補足": "速度（局面あたりCPU時間）は生成側の計測値を持たないため含めない（#500）。品質の判定元別の集計は未実装"
+  "補足": "速度（局面あたりCPU時間）は生成側の計測値を持たないため含めない（#500）。判定元別の重大悪手率は、判定元ごとの重大悪手の基準が未定のため未実装"
 } */
 struct LeagueQualityReport {
     std::size_t game_count = 0;
@@ -47,13 +50,15 @@ struct LeagueQualityReport {
     double normal_end_rate = 0.0;
     double duplicate_rate = 0.0;
     double unsafe_move_rate = 0.0;
+    std::map<std::string, std::size_t> judged_move_count_by_judge;
+    std::size_t unjudged_move_count = 0;
 };
 
 /* {
   "責務": "summarize_league_quality: 生成局の集合から品質レポート（停止理由・結果・安全・開始由来・重複）を作る",
   "引数": "records: 生成局の記録の列（順序は問わない）",
   "戻り値": "LeagueQualityReport。空の入力では全件数と率が0",
-  "処理": "各記録を validate_game_record で検査してから、停止理由・結果・手ごとの安全状態・開始由来を数える。job_key の既出を重複として数える",
+  "処理": "各記録を validate_game_record で検査してから、停止理由・結果・手ごとの安全状態・判定元・開始由来を数える。job_key の既出を重複として数える",
   "補足": "不正な記録は std::invalid_argument を送出し、集計しない。率は分母が0なら0を返す（#500）"
 } */
 [[nodiscard]] LeagueQualityReport summarize_league_quality(const std::vector<GameRecord>& records);

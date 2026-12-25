@@ -27,7 +27,7 @@ double ratio(std::size_t count, std::size_t denominator) {
   "責務": "summarize_league_quality: 生成局の集合から品質レポート（停止理由・結果・安全・開始由来・重複）を作る",
   "引数": "records: 生成局の記録の列（順序は問わない）",
   "戻り値": "LeagueQualityReport。空の入力では全件数と率が0",
-  "処理": "各記録を validate_game_record で検査してから、停止理由・結果・手ごとの安全状態・開始由来を数える。job_key の既出を重複として数える",
+  "処理": "各記録を validate_game_record で検査してから、停止理由・結果・手ごとの安全状態・判定元・開始由来を数える。job_key の既出を重複として数える",
   "補足": "不正な記録は std::invalid_argument を送出し、集計しない。率は分母が0なら0を返す（#500）"
 } */
 LeagueQualityReport summarize_league_quality(const std::vector<GameRecord>& records) {
@@ -81,6 +81,11 @@ LeagueQualityReport summarize_league_quality(const std::vector<GameRecord>& reco
                 ++report.unsafe_move_count;
             if (move.chosen_risk == RiskStatus::unchecked)
                 ++report.unchecked_move_count;
+            // 判定元は混ぜず、未判定の手は別に数える
+            if (move.quality_judge.empty())
+                ++report.unjudged_move_count;
+            else
+                ++report.judged_move_count_by_judge[move.quality_judge];
         }
     }
 
