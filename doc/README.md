@@ -70,6 +70,7 @@
 | [共通JSONコア](specifications/COMMON_JSON_DOCUMENT.md)                                                             | 各モジュールが共有するJSON構文解析の規則                          |
 | [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                |
 | [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                        |
+| [ヒトモドキ v1](ai/sequence/HITOMODOKI_V1.md)                                                                       | 対局履歴を因果的に読む Engine、token、既出回帰の減点、手動の調整入口（#315）  |
 | [Model Registry v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                        |
 | [ユーザーモデルの通し検査 v1](model_hub/USER_MODEL_E2E_V1.md)                                                              | 学習・登録・読込・対局・履歴を通しで確かめる検査                        |
 | [Model Hub のパッケージ詳細](specifications/MODEL_HUB_PACKAGE_DETAIL.md)                                               | インストール前に見せるパッケージの情報                             |
