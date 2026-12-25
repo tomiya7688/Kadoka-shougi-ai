@@ -3,6 +3,7 @@
 #include "kadoka/alpha_beta/evaluation_terms.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/search_history.hpp"
 #include "kadoka/usi.hpp"
 
 #include <charconv>
@@ -13,6 +14,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -33,13 +35,19 @@ constexpr std::int64_t kDefaultNodeLimit = 1000000;
   "フィールド": {
     "position": "現在の局面。既定は平手の開始局面",
     "max_depth": "探索の最大の深さ（1以上）。既定は 3。setoption name Depth で変わる",
-    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる"
+    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる",
+    "history": "position の初期局面から現在局面までの履歴（#217）。探索の千日手判定へ渡すために保持する。未設定なら空"
   },
-  "副作用": { "max_depth": "setoption name Depth を受けた時だけ変わる", "evaluator": "setoption name EvalTerms が有効な時だけ変わる" }
+  "副作用": {
+    "max_depth": "setoption name Depth を受けた時だけ変わる",
+    "evaluator": "setoption name EvalTerms が有効な時だけ変わる",
+    "history": "position コマンドが成功した時だけ変わる"
+  }
 }
 */
 struct EngineState {
     kadoka::shogi::Position position = kadoka::shogi::Position::startpos();
+    std::optional<kadoka::shogi::SearchHistory> history{};
     int max_depth = kDefaultDepth;
     std::shared_ptr<const kadoka::alpha_beta::Evaluator> evaluator{
         kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)};
@@ -129,24 +137,32 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
         return false;
     }
 
-    // moves の列を順に適用する。途中で失敗したら局面は更新しない。
-    Position current = base;
+    // moves の列から履歴を作る。途中で失敗したら局面と履歴は更新しない。
+    std::optional<kadoka::shogi::SearchHistory> history{kadoka::shogi::SearchHistory(base)};
     if (index < tokens.size()) {
         if (tokens[index] != "moves") {
             std::cerr << "position の形式が不正です\n";
             return false;
         }
-        for (std::size_t i = index + 1; i < tokens.size(); ++i) {
-            const auto move = kadoka::shogi::move_from_usi(current, tokens[i]);
-            if (!move) {
-                std::cerr << "合法でない手です: " << tokens[i] << '\n';
-                return false;
+        const std::span<const std::string> usi_moves = std::span<const std::string>(tokens).subspan(index + 1);
+        history = kadoka::shogi::build_search_history(base, usi_moves);
+        if (!history) {
+            // 失敗は稀なので、最初の合法でない手を探して報告する。
+            Position replay = base;
+            for (const std::string& text : usi_moves) {
+                const auto move = kadoka::shogi::move_from_usi(replay, text);
+                if (!move) {
+                    std::cerr << "合法でない手です: " << text << '\n';
+                    break;
+                }
+                replay = replay.after_move(*move);
             }
-            current = current.after_move(*move);
+            return false;
         }
     }
 
-    state.position = current;
+    state.position = history->current();
+    state.history = std::move(history);
     return true;
 }
 

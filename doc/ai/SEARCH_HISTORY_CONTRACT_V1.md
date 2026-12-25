@@ -1,7 +1,7 @@
 # 履歴つき探索の共有契約 v1（#217）
 
 - 目的: 対局の局面履歴を Runtime から Engine へ読み取り専用で渡す共有 I/F を確定し、千日手・連続王手の裁定を Core に一本化する前提を定めます。
-- 状態: 設計案（第1段階の I/F と第4段階の前段の千日手の純粋関数は実装済み、後続の接続は未実装）
+- 状態: 設計案（第1段階の I/F、第2段階の履歴の所有者、第3段階の USI 履歴の構築、第4段階の前段の千日手の純粋関数は実装済み。探索への組み込みと Runtime の配線は未実装）
 - 最終確認日: 2026-12-25
 - 承認: 未承認（主担当の判断待ち）
 - 関連: [探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)、[千日手の裁定](../specifications/REPETITION_ADJUDICATION.md)、[Engine Runtime Contract](../specifications/ENGINE_RUNTIME.md)、[AI 実装の接続レビュー](../development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md)
@@ -92,6 +92,18 @@ class Engine {
 - USI の `position ... moves ...` は履歴を復元できます。USI の adapter は、現在局面だけに潰さず、canonical history を構築して `SearchRequest` へ渡します。
 - 供給の経路（Runtime の型名と配置）は、後続の段階で確定します。本文書では契約だけを定めます。
 
+### 履歴の所有者と配置（第2・第3段階の決定）
+
+- 型名は `SearchHistory` とし、`engine/include/kadoka/search_history.hpp` に置きます（実装は `engine/src/search_history.cpp`）。
+- `SearchHistory` は初期局面から現在局面までの `std::vector<Position>` を所有します。変更は `append`（合法手の結果を末尾へ足す）だけです。探索へは `view()`（`SearchHistoryView`）と `request(limits)`（`SearchRequest`）の const な形でしか渡しません。
+- USI の `position ... moves ...` は `build_search_history(initial, usi_moves)` で作ります。途中に合法でない手があれば `std::nullopt` を返し、履歴も局面も更新しません。`tools/usi_engine` はこの結果を `EngineState::history` に保持します。
+- 採った理由: 履歴の表し方は探索側の共有 I/F と同じ engine 層に置くと、USI（tools）も Runtime も同じ型で依存関係が閉じます。`kadoka_usi_engine` は Runtime に依存していないため、Runtime 側の型を使うと依存の向きが逆になります。
+- 退けた案1: `runtime/include/kadoka/runtime/canonical_history.hpp` を新設する案。USI の adapter が Runtime ライブラリに依存することになり、tools の依存の向きが逆転するため退けました。Runtime が履歴を持つ場面は、この型をそのまま保持して使えます。
+- 退けた案2: `GameHistoryRecorder`（`game_history.hpp`）を使う案。これは `BoardStateRecord`（SFEN 文字列と時計）の JSONL 記録の形式であり、探索へ `Position` の列を渡すには毎回 SFEN を読み直す必要があるため、退けました。
+- 退けた案3: USI 側だけで履歴の配列を持つ案。他の tools（対局の Runtime や学習）で再利用できないため退けました。
+- Runtime の配線（`GameHistoryRecorder` や対局の進行から `SearchHistory` を作って探索へ渡す箇所）は、本段階では行いません。対局の進行を持つ層の接続は #217 の後続で扱います。
+
+
 ## API の利用例
 
 ```cpp
@@ -108,8 +120,8 @@ SearchResult result = engine.search(request);
 | 段階  | 内容                                                                      | 状態                                                                |
 | --- | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | 1   | `SearchHistoryView`、`SearchRequest`、`history_aware()`、既定の互換アダプタ、末尾の一致検査 | 実装済み（[SEARCH_REQUEST_V1](../specifications/SEARCH_REQUEST_V1.md)） |
-| 2   | Runtime から Engine への canonical history の受け渡し                            | 未実装（#217）                                                         |
-| 3   | USI の moves 列から履歴を構築する adapter                                          | 未実装（#217）                                                         |
+| 2   | Runtime から Engine への canonical history の受け渡し                            | 履歴の所有者 `SearchHistory` と読み取りビューを実装済み（#217）。Runtime の配線は未実装（#217） |
+| 3   | USI の moves 列から履歴を構築する adapter                                          | `build_search_history` を実装し、`tools/usi_engine` の position 処理から使用（#217）      |
 | 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 千日手の純粋関数 `adjudicate_repetition_prefix_path` は実装済み（#217）。探索への組み込みは未実装（依存先: #16 AlphaBeta v2、#205 StrategyEngine） |
 | 5   | history-aware な TT の扱い、incremental 化の計測                                 | 未実装（#217）                                                         |
 
@@ -118,6 +130,11 @@ SearchResult result = engine.search(request);
 - テストは `tests/search_request_test.cpp`（CTest 名 `search_request_test`）です。
 - 末尾が一致する履歴、手数だけが違う同一局面、3局面以上の履歴、末尾が一致しない要求（局面・手番・持ち駒の違い、逆順）、空の履歴、`history_aware()` の既定値、既存の override だけの派生クラスの動作を確かめます。
 - `SearchHistoryView::positions` が `span<const Position>` であることと、`SearchRequest` が代入できないことを、コンパイル時に確かめます。
+
+## 検証（第2・第3段階）
+
+- テストは `tests/search_history_test.cpp`（CTest 名 `search_history_test`）です。
+- 指し手が無い場合、3手の合法な指し手列（局面列の一致）、途中の不正な手（`nullopt`）、形式が不正な指し手文字列、飛車の往復3回で同一局面が4回現れる履歴、`request` の末尾一致と制限の受け渡し、レガシー search だけを持つ派生クラスへの受け渡し、`append` の挙動を確かめます。
 
 ## 検証（第4段階の前段）
 
@@ -154,5 +171,5 @@ SearchResult result = engine.search(request);
 ## 未決事項
 
 - メタデータの名前（`history_aware_search` 等）: 仮の名前です（#217）。
-- Runtime の型名と配置: 未確定です（#217）。対局の進行を持つ層の確定が前提のため、未実装です（#217）。
+- Runtime の型名と配置: 履歴の所有者は `SearchHistory`（engine 層）に決定しました（#217）。Runtime 側の配線（対局の進行から履歴を作る箇所）は未実装です（#217）。
 - prefix と local path の参照実装の型（stack と cache の形）: 未確定です（#217）。

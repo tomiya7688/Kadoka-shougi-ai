@@ -51,6 +51,7 @@ add_library(
   engine/src/movegen.cpp
   engine/src/position.cpp
   engine/src/repetition.cpp
+  engine/src/search_history.cpp
   engine/src/terminal.cpp
   engine/src/usi.cpp)
 
@@ -780,6 +781,10 @@ if(BUILD_TESTING)
   add_executable(search_request_test tests/search_request_test.cpp)
   target_link_libraries(search_request_test PRIVATE kadoka_shogi_core)
   add_test(NAME search_request_test COMMAND search_request_test)
+
+  add_executable(search_history_test tests/search_history_test.cpp)
+  target_link_libraries(search_history_test PRIVATE kadoka_shogi_core)
+  add_test(NAME search_history_test COMMAND search_history_test)
 
   add_executable(terminal_test tests/terminal_test.cpp)
   target_link_libraries(terminal_test PRIVATE kadoka_shogi_core)
