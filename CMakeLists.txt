@@ -125,6 +125,18 @@ target_include_directories(kadoka_shogi_pure_best_first
 
 target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
                                                           kadoka_shogi_best_manifest)
+# { 責務: [kadoka_shogi_world_model_planning: 世界モデルの遷移の型と、モデル上の先読みで各候補の平均期待値を返す純粋関数を提供する（#301。学習と Core 接続は未実装）], 依存: [] }
+add_library(kadoka_shogi_world_model_planning tools/world_model_planning/src/world_model_planning.cpp)
+target_include_directories(kadoka_shogi_world_model_planning
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/world_model_planning/include)
+# { 責務: [kadoka_shogi_official_ai_manifest: 公式 AI「まだない世界」の名前・版・checkpoint の manifest を検査する純粋関数を提供する（#301。学習・Core 接続は未実装）], 依存: [kadoka_shogi_world_model_planning] }
+add_library(kadoka_shogi_official_ai_manifest tools/world_model_planning/src/official_ai_manifest.cpp)
+target_link_libraries(kadoka_shogi_official_ai_manifest PUBLIC kadoka_shogi_world_model_planning)
+# { 責務: [kadoka_shogi_learning_setting: 学習の unroll 長と policy・value・reward・consistency の損失の別計測を検査する純粋関数を提供する（#301。学習基盤への接続は未実装）], 依存: [] }
+add_library(kadoka_shogi_learning_setting tools/world_model_planning/src/learning_setting.cpp)
+target_include_directories(kadoka_shogi_learning_setting
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/world_model_planning/include)
+
 add_library(kadoka_shogi_pure_thompson tools/pure_thompson/src/thompson_sampling.cpp
                                        tools/pure_thompson/src/thompson_engine.cpp)
 set_target_properties(kadoka_shogi_pure_thompson PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1015,6 +1027,34 @@ if(BUILD_TESTING)
   add_executable(kadoka_pure_best_first_match_test tests/pure_best_first_match_test.cpp)
   target_link_libraries(kadoka_pure_best_first_match_test PRIVATE kadoka_shogi_pure_best_first kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_pure_best_first_match_test COMMAND kadoka_pure_best_first_match_test)
+  # { 責務: [world_model_planning_test: 世界モデル上の先読みの深さ別の期待値・候補順・決定性・入力と出力の拒否を検証する], 依存: [kadoka_shogi_world_model_planning] }
+  add_executable(world_model_planning_test tests/world_model_planning_test.cpp)
+  target_link_libraries(world_model_planning_test PRIVATE kadoka_shogi_world_model_planning)
+  add_test(NAME world_model_planning_test COMMAND world_model_planning_test)
+  # { 責務: [official_ai_manifest_test: 公式 AI の manifest の名前・版・深さ・空の項目の検査を確かめる], 依存: [kadoka_shogi_official_ai_manifest] }
+  add_executable(official_ai_manifest_test tests/official_ai_manifest_test.cpp)
+  target_link_libraries(official_ai_manifest_test PRIVATE kadoka_shogi_official_ai_manifest)
+  add_test(NAME official_ai_manifest_test COMMAND official_ai_manifest_test)
+  # { 責務: [learning_setting_test: 学習の unroll 長と損失の別計測の違反検査を確かめる], 依存: [kadoka_shogi_learning_setting] }
+  add_executable(learning_setting_test tests/learning_setting_test.cpp)
+  target_link_libraries(learning_setting_test PRIVATE kadoka_shogi_learning_setting)
+  add_test(NAME learning_setting_test COMMAND learning_setting_test)
+  if(MSVC)
+    target_compile_options(learning_setting_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(learning_setting_test PRIVATE -UNDEBUG)
+  endif()
+  if(MSVC)
+    target_compile_options(official_ai_manifest_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(official_ai_manifest_test PRIVATE -UNDEBUG)
+  endif()
+  if(MSVC)
+    target_compile_options(world_model_planning_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(world_model_planning_test PRIVATE -UNDEBUG)
+  endif()
+
   add_executable(pure_thompson_test tests/pure_thompson_test.cpp)
   target_link_libraries(pure_thompson_test PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_pure_thompson_league)
   add_test(NAME pure_thompson_test COMMAND pure_thompson_test)
