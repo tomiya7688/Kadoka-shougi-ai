@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -96,6 +97,49 @@ void validate_allocation(const std::vector<double>& allocation, const double tot
         throw std::invalid_argument("sum of allocation must be finite");
     if (sum > total_units)
         throw std::invalid_argument("allocation exceeds total_units");
+}
+
+/*
+{
+  "責務": "候補手の信頼区間から、最良候補に追い越される可能性が残る候補を選ぶ（racing の淘汰規則）",
+  "処理": [
+    "平均と半幅の件数が一致し 1 以上かを検査し、各値が有限かつ半幅が非負かを検査する",
+    "各候補の下限と上限を計算し、非有限になれば拒否する",
+    "最良候補の下限（下限の最大値）以上の上限を持つ候補を対象とする"
+  ],
+  "引数": { "means": "候補手ごとの平均", "radii": "候補手ごとの信頼区間の半幅" },
+  "戻り値": "候補手ごとの対象フラグ（入力順）",
+  "副作用": "なし",
+  "エラー": "空、件数不一致、非有限、半幅の負、下限や上限の非有限は std::invalid_argument"
+}
+*/
+std::vector<bool> contested_candidates(const std::vector<double>& means, const std::vector<double>& radii) {
+    if (means.empty())
+        throw std::invalid_argument("means must not be empty");
+    if (means.size() != radii.size())
+        throw std::invalid_argument("means and radii must have the same size");
+
+    // 最良候補の下限（全候補の下限の最大値）を求める
+    double best_lower = -std::numeric_limits<double>::infinity();
+    std::vector<double> uppers(means.size(), 0.0);
+    for (std::size_t i = 0; i < means.size(); ++i) {
+        if (!std::isfinite(means[i]))
+            throw std::invalid_argument("mean must be finite");
+        if (!std::isfinite(radii[i]) || radii[i] < 0.0)
+            throw std::invalid_argument("radius must be finite and nonnegative");
+        const double lower = means[i] - radii[i];
+        const double upper = means[i] + radii[i];
+        if (!std::isfinite(lower) || !std::isfinite(upper))
+            throw std::invalid_argument("bound must be finite");
+        best_lower = std::max(best_lower, lower);
+        uppers[i] = upper;
+    }
+
+    // 上限が最良の下限に届かない候補は最良になりえないので対象から外す
+    std::vector<bool> contested(means.size(), false);
+    for (std::size_t i = 0; i < means.size(); ++i)
+        contested[i] = uppers[i] >= best_lower;
+    return contested;
 }
 
 } // namespace kadoka::uncertainty_search

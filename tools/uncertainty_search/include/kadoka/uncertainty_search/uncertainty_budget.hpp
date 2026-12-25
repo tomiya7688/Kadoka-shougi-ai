@@ -52,4 +52,28 @@ namespace kadoka::uncertainty_search {
 */
 void validate_allocation(const std::vector<double>& allocation, double total_units);
 
+/*
+{
+  "責務": "候補手の信頼区間（平均 ± 半幅）から、最良候補に追い越される可能性が残る候補を選ぶ（racing の淘汰規則）",
+  "処理": [
+    "平均と半幅の件数が一致し 1 以上で、平均が有限、半幅が有限かつ非負であることを検証する",
+    "各候補の下限 平均 − 半幅 の最大値を最良候補の下限とする",
+    "上限 平均 + 半幅 が最良候補の下限以上の候補だけを追加探索の対象とする（同点は対象に残す）"
+  ],
+  "引数": {
+    "means": "候補手ごとの評価値の平均（入力と同じ順序、有限）",
+    "radii": "候補手ごとの信頼区間の半幅（入力と同じ順序、有限かつ非負）"
+  },
+  "戻り値": "候補手ごとの対象フラグ（入力順）。最良候補は必ず true",
+  "副作用": "なし。同じ入力から同じ結果を返す",
+  "エラー": "候補が空、件数不一致、平均や半幅が非有限、半幅が負、下限や上限の計算が非有限の場合は std::invalid_argument",
+  "補足": [
+    "探索量の配分（allocate_by_uncertainty）へ渡す不確かさの作り方と、反復の回数は未決定（仕様不足、#284 の探索側で決める）",
+    "信頼区間の半幅を作る信頼度スコアラーへの接続は未実装（依存: confidence scorer、#284）"
+  ]
+}
+*/
+[[nodiscard]] std::vector<bool> contested_candidates(const std::vector<double>& means,
+                                                     const std::vector<double>& radii);
+
 } // namespace kadoka::uncertainty_search

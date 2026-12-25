@@ -106,6 +106,22 @@ int main() {
     expect_invalid([=] { (void)allocate_by_uncertainty({inf}, 10); });
     expect_invalid([] { (void)allocate_by_uncertainty({1e308, 1e308}, 10); });
 
+    // racing の淘汰: 最良の下限より上限が低い候補だけを外し、同点は残す
+    using kadoka::uncertainty_search::contested_candidates;
+    check(contested_candidates({4.0, 3.0, 1.0}, {0.5, 0.5, 0.5}) == std::vector<bool>({true, true, false}),
+          "racing eliminates separated candidate and keeps ties");
+    check(contested_candidates({2.0}, {0.0}) == std::vector<bool>({true}), "single candidate is contested");
+    check(contested_candidates({1.0, 1.0}, {0.0, 0.0}) == std::vector<bool>({true, true}), "equal candidates");
+    check(contested_candidates({0.0, 10.0}, {100.0, 0.0}) == std::vector<bool>({true, true}), "wide radius keeps all");
+
+    // 空、件数不一致、非有限、半幅の負は拒否する
+    expect_invalid([] { (void)contested_candidates({}, {}); });
+    expect_invalid([] { (void)contested_candidates({1.0, 2.0}, {0.5}); });
+    expect_invalid([] { (void)contested_candidates({1.0}, {-0.1}); });
+    expect_invalid([=] { (void)contested_candidates({nan}, {0.1}); });
+    expect_invalid([=] { (void)contested_candidates({1.0}, {inf}); });
+    expect_invalid([] { (void)contested_candidates({1e308, 1.0}, {1e308, 0.0}); });
+
     std::cout << "kadoka_uncertainty_search_test: ok\n";
     return 0;
 }
