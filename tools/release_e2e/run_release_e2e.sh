@@ -200,7 +200,7 @@ if [ "$blockers" -eq 0 ]; then
     user_work="$(mktemp -d "$report/user-model-work.XXXXXX")" || exit 1
     run_check "wire-compat" "$stage/bin/kadoka_wire_compat" "$stage/share/kadoka/wire_v1"
     run_check "training-smoke" "$stage/bin/kadoka_training_smoke" "$stage/share/kadoka/training_smoke" "$training_work"
-    run_check "training-long" "$stage/bin/kadoka_training_smoke" "$stage/share/kadoka/training_smoke" "$training_long_work" 30
+    run_check "training-long" "$stage/bin/kadoka_training_smoke" "$stage/share/kadoka/training_smoke" "$training_long_work" 30 # 仮の値（#104）: epoch 数 30 は本文に根拠が無い暫定値
     run_check "user-model-e2e" "$stage/bin/kadoka_user_model_e2e" "$stage/share/kadoka/user_model_e2e" "$user_work"
     run_check "cli-smoke" "$stage/bin/kadoka_shogi"
     # CLI の引数の契約: --help は終了コード 0、未知のオプションは使い方を出して終了コード 2。
