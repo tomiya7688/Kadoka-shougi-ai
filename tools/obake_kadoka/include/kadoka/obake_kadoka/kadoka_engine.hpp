@@ -104,4 +104,34 @@ class KadokaEngine final : public shogi::Engine {
 // }
 [[nodiscard]] std::vector<std::string> presentation_lines(const KadokaChoice& choice, bool presentation_enabled);
 
+// {
+//   責務: [KadokaGameResult: かどかから見た一局の結果（演出の勝敗台詞の入力）]
+//   値: [
+//     Win: かどかの勝ち,
+//     Loss: かどかの負け,
+//     Draw: 引き分け（台詞は出さない）
+//   ]
+//   副作用: なし
+//   エラー: なし
+// }
+enum class KadokaGameResult { Win, Loss, Draw };
+
+// {
+//   責務: [result_line: 一局の結果を勝敗の台詞へ変える（演出の層。decision には使わない）]
+//   処理: [
+//     1 presentation が無効なら空を返す,
+//     2 Win なら「かった うれしい」、Loss なら「まけた」を返す,
+//     3 Draw は空を返す
+//   ]
+//   引数: [
+//     result: かどかから見た一局の結果,
+//     presentation_enabled: 演出を出すか
+//   ]
+//   戻り値: [ 台詞。出さない時は空 ]
+//   副作用: なし
+//   エラー: なし
+//   補足: 勝敗の結果は局の記憶へ入れない。GUI への接続は段階 2 以降（未完了節）
+// }
+[[nodiscard]] std::string result_line(KadokaGameResult result, bool presentation_enabled);
+
 } // namespace kadoka::obake_kadoka

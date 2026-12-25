@@ -145,6 +145,20 @@ Core
 
 - 相対勝率の測定（Random、Maru）。Maru は #203 の実装後に行う。
 
+## 仕様不足（#216）
+
+本文の完了条件のうち、他 Issue の未実装部分を待つもの、または数値・仕様が決まっていないものを、ここに残します。推測の値は置きません。
+
+- 依存: #217（履歴付き局面）: EpisodeMemory を次の手の探索へ反映する部分（千日手や連続王手の判定に履歴が要る）。
+- 依存: #6（TrainingRecord schema）・#13・#14（Dataset Registry）: legal game data と rejected telemetry の分離、Dataset provenance への接続。
+- 依存: #87（GUI の illegal 表示）・ui/ の画面追加: 「ここ」「かった うれしい」「まけた」の画面表示、画像表示の ON/OFF の接続。
+- 依存: #203（Maru の実装）: Maru への相対勝率の測定。
+- 依存: #428（League balance の記録）: 先後・複数 seed・version の集計の本登録。
+- 仕様不足: 受理された手の正の経験（EpisodeMemory の「いける」）を候補の順位へ反映する重み。本文に数値も式も無いため、重みを決めるまで反映しない（受理は回数を数えるだけ）。
+- 仕様不足: Thought Trace の詳細（寄与、再試行の番号、設定と seed の版）の項目と保存先の形式。
+- 仕様不足: 気散らし（Distraction）の ON/OFF と、decision へ影響させる設定の単位。本文は設定項目名のみ。
+- 仕様不足: 軽量ベンチマーク（microbenchmark）の計測条件（回数、入力局面）。時間で合否を決めるかは未決定。
+
 ## 判断記録
 
 - 2026-12-22: league の結果から設定を自動で更新する経路（`adjust_config_from_league`）は削除する。学習による自動更新は行わず、設定は人が手で決める（承認: 主担当）。

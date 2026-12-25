@@ -15,6 +15,8 @@ constexpr const char* kLineManyPlaces = "これ沢山動く";
 constexpr const char* kLineMikan = "みかん……";
 constexpr const char* kLineWindow = "窓の外が気になる……";
 constexpr const char* kLineSound = "今の音は……";
+constexpr const char* kLineWin = "かった うれしい";
+constexpr const char* kLineLoss = "まけた";
 
 // {
 //   責務: [line_for_reason: 理由コード 1 つを台詞へ変える]
@@ -133,6 +135,21 @@ std::vector<std::string> presentation_lines(const KadokaChoice& choice, bool pre
         }
     }
     return lines;
+}
+
+std::string result_line(KadokaGameResult result, bool presentation_enabled) {
+    if (!presentation_enabled) {
+        return {};
+    }
+    switch (result) {
+    case KadokaGameResult::Win:
+        return kLineWin;
+    case KadokaGameResult::Loss:
+        return kLineLoss;
+    case KadokaGameResult::Draw:
+        break;
+    }
+    return {};
 }
 
 } // namespace kadoka::obake_kadoka

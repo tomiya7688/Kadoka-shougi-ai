@@ -435,5 +435,14 @@ int main() {
         assert(presentation_lines(distracted, true).back() == "みかん……");
     }
 
+    // 勝敗の台詞は表示の層だけが変える（勝ちと負けは台詞を持ち、引き分けと演出 OFF は空）
+    {
+        assert(result_line(KadokaGameResult::Win, true) == "かった うれしい");
+        assert(result_line(KadokaGameResult::Loss, true) == "まけた");
+        assert(result_line(KadokaGameResult::Draw, true).empty());
+        assert(result_line(KadokaGameResult::Win, false).empty());
+        assert(result_line(KadokaGameResult::Loss, false).empty());
+    }
+
     return 0;
 }
