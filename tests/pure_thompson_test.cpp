@@ -624,6 +624,54 @@ void test_report_is_reproducible() {
     }
 }
 
+// {
+//   責務: [test_sensitivity_mean: 未完了の値 x を変えたときの感度分析の平均が、下界・上界と一致し、中間値を正しく返すことを確かめる（#541）],
+//   処理: [1: 勝 2 負 1 真の引分 1 打ち切り 1 の報告を作る 2: x = 0, 0.5, 1 の平均を確かめる 3: 試行無しと不正な x を確かめる]
+// }
+void test_sensitivity_mean() {
+    ArmReport arm;
+    arm.tally.wins = 2;
+    arm.tally.losses = 1;
+    arm.tally.true_draws = 1;
+    arm.tally.truncated = 1;
+    // 完了 4 件、試行 5 件。完了の平均は (2 + 0.5) / 4 = 0.625、完了率は 0.8
+    const std::optional<double> low = sensitivity_mean(arm, 0.0);
+    const std::optional<double> mid = sensitivity_mean(arm, 0.5);
+    const std::optional<double> high = sensitivity_mean(arm, 1.0);
+    assert(low.has_value() && mid.has_value() && high.has_value());
+    assert(std::abs(*low - 0.5) < 1e-12);
+    assert(std::abs(*mid - 0.6) < 1e-12);
+    assert(std::abs(*high - 0.7) < 1e-12);
+
+    // x = 0 と x = 1 は下界と上界に一致する（bounds と同じ式）
+    assert(std::abs(*low - 2.5 / 5.0) < 1e-12);
+    assert(std::abs(*high - (2.5 + 1.0) / 5.0) < 1e-12);
+
+    // 完了が無ければ平均は x に一致する
+    ArmReport only_truncated;
+    only_truncated.tally.truncated = 3;
+    const std::optional<double> flat = sensitivity_mean(only_truncated, 0.25);
+    assert(flat.has_value() && std::abs(*flat - 0.25) < 1e-12);
+
+    // 試行が無ければ空
+    assert(!sensitivity_mean(ArmReport{}, 0.5).has_value());
+
+    // 範囲外と NaN は拒否する
+    bool rejected_high = false;
+    bool rejected_nan = false;
+    try {
+        (void)sensitivity_mean(arm, 1.5);
+    } catch (const std::invalid_argument&) {
+        rejected_high = true;
+    }
+    try {
+        (void)sensitivity_mean(arm, std::nan(""));
+    } catch (const std::invalid_argument&) {
+        rejected_nan = true;
+    }
+    assert(rejected_high && rejected_nan);
+}
+
 } // namespace
 
 int main() {
@@ -647,6 +695,7 @@ int main() {
     test_repetition_counts_as_true_draw();
     test_cancel_leaves_no_record();
     test_report_is_reproducible();
+    test_sensitivity_mean();
     test_registry_registration();
     test_league_harness();
     return 0;

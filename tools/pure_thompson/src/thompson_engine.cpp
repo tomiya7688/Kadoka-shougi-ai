@@ -179,6 +179,42 @@ double root_reward(const TerminalPositionResult& terminal, Color root) {
 
 /*
 {
+  "責務": { "sensitivity_mean": "未完了の結果を値 x と置いたときの、候補の全試行の平均を返す（感度分析の 1 点。#541）" },
+  "処理": [
+    "中断を除く試行数が 0 なら空を返す",
+    "完了の平均 m を Win と TrueDraw の件数から求める。完了が無ければ m は使わない",
+    "c × m + (1 − c) × x を返す。c は完了率"
+  ],
+  "引数": {
+    "arm": "候補別の報告",
+    "x": "未完了の結果の値。[0,1]"
+  },
+  "戻り値": { "mean": "x を与えたときの全試行の平均。試行が無ければ空" },
+  "例外": { "std::invalid_argument": "x が [0,1] の外、または NaN のとき" },
+  "副作用": { "状態": "なし" }
+}
+*/
+std::optional<double> sensitivity_mean(const ArmReport& arm, double x) {
+    if (std::isnan(x) || x < 0.0 || x > 1.0) {
+        throw std::invalid_argument("sensitivity_mean requires x in [0, 1]");
+    }
+    const std::uint64_t completed = arm.tally.completed();
+    const std::uint64_t attempted = completed + arm.tally.incomplete();
+    if (attempted == 0) {
+        return std::nullopt;
+    }
+    const double rate = static_cast<double>(completed) / static_cast<double>(attempted);
+    if (completed == 0) {
+        return x;
+    }
+    const double completed_mean =
+        (static_cast<double>(arm.tally.wins) + 0.5 * static_cast<double>(arm.tally.true_draws)) /
+        static_cast<double>(completed);
+    return rate * completed_mean + (1.0 - rate) * x;
+}
+
+/*
+{
   "責務": { "ThompsonSamplingEngine": "設定を受けて Engine を作る" },
   "引数": { "config": "予算と乱数の設定" }
 }
