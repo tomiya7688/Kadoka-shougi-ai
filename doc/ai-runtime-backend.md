@@ -183,14 +183,14 @@ Game 向けの公開 Player API v1（Issue #84）を、持続型のスクリプ�
 
 テストは `tests/script_player_transport_test.cpp`（CTest 名 `script_player_transport_test`）で、observation に禁止語（legal・check・repetition・game_id・search）が含まれないこと、不正な手で盤面が変わらないこと、Timeout・ChannelClosed・MalformedAction の写像を検証する。
 
-未実装（依存先）: Script AI の実際の起動設定（パッケージ sandbox 方針）、Model Hub 管理、対局履歴の最終出力は本 Issue の非対象で、それぞれの親ページの責務とする。
+未実装（依存: 番号未確認）: Script AI の実際の起動設定（パッケージ sandbox 方針）、Model Hub 管理、対局履歴の最終出力は本 Issue の非対象で、それぞれの親ページの責務とする。
 
 #### 仕様不足（#65）
 
 本 Issue の完了条件（transport、#84 準拠、error mapping、tests）は、本ページの範囲で満たしています。次の項目は他 Issue の成果を待つため、本 Issue では確定させません。
 
-- 依存: パッケージ sandbox 方針。Script AI の起動コマンド・権限・作業ディレクトリは、この方針が決まるまで固定しない。
-- 依存: Model Hub 管理。Script AI の配置・版の選択は、この管理が決まるまで扱わない。
+- 未実装（依存: 番号未確認）: パッケージ sandbox 方針。Script AI の起動コマンド・権限・作業ディレクトリは、この方針が決まるまで固定しない。
+- 未実装（依存: 番号未確認）: Model Hub 管理。Script AI の配置・版の選択は、この管理が決まるまで扱わない。
 - 依存: 対局履歴の最終出力。ゲーム側の別責務として、本転送からは扱わない。
 - 後続: Windows の子プロセス通信。現状は構築時に例外を投げる。対応方法は未決定。
 
