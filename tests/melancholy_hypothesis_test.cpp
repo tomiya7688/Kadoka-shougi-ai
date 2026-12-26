@@ -1,6 +1,7 @@
 #include "kadoka/melancholy/decision.hpp"
 #include "kadoka/melancholy/evidence.hpp"
 #include "kadoka/melancholy/hypothesis.hpp"
+#include "kadoka/melancholy/metrics.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -50,7 +51,8 @@ Hypothesis make_hypothesis(const std::string& claim, const std::string& scope) {
 }
 */
 void test_validation() {
-    expect(validate(make_hypothesis("角が優勢の原因", "中盤")) == ValidationError::None, "正しい仮説（#418）が通らない");
+    expect(validate(make_hypothesis("角が優勢の原因", "中盤")) == ValidationError::None,
+           "正しい仮説（#418）が通らない");
 
     Hypothesis no_prediction = make_hypothesis("a", "b");
     no_prediction.predictions.clear();
@@ -286,6 +288,36 @@ void test_decision_synthesis() {
     expect(threw, "robustness が範囲外でも例外にならない");
 }
 
+/*
+{
+  "責務": { "test_set_metrics": "予測の検査結果から正解率・反証率・件数を求め、空の集合では空の指標になることを確かめる（#418）" }
+}
+*/
+void test_set_metrics() {
+    const SetMetrics empty = measure_set(HypothesisSet(4));
+    expect(empty.entries == 0 && !empty.prediction_accuracy && !empty.falsification_rate,
+           "空の集合で比率が空になっていない");
+
+    HypothesisSet set(4);
+    const AddOutcome a = set.add(make_hypothesis("A", "中盤"));
+    const AddOutcome b = set.add(make_hypothesis("B", "中盤"));
+    expect(a.result == AddResult::Added && b.result == AddResult::Added, "指標用の仮説（#418）が追加されない");
+    expect(set.mark_falsified(a.id, "p1"), "反証の記録に失敗する");
+    expect(set.mark_prediction_tested(b.id, "p1"), "予測の検査記録に失敗する");
+
+    const SetMetrics mid = measure_set(set);
+    expect(mid.entries == 2 && mid.live == 1 && mid.falsified == 1, "件数が一致しない（#418）");
+    expect(mid.predictions_tested == 2 && mid.predictions_failed == 1, "予測の検査件数が一致しない（#418）");
+    expect(mid.prediction_accuracy && *mid.prediction_accuracy == 0.5, "予測の正解率が一致しない（#418）");
+    expect(mid.falsification_rate && *mid.falsification_rate == 0.5, "反証率が一致しない（#418）");
+    expect(mid.debt == 0, "検査済みの予測が負債に残る（#418）");
+
+    const AddOutcome child = set.revise(b.id, make_hypothesis("B'", "終盤"));
+    expect(child.result == AddResult::Added, "改訂の子仮説（#418）が追加されない");
+    const SetMetrics revised = measure_set(set);
+    expect(revised.revised == 1 && revised.entries == 3, "改訂元が系譜として数えられない（#418）");
+}
+
 } /* namespace */
 
 int main() {
@@ -298,6 +330,7 @@ int main() {
         test_confidence_and_correlation();
         test_evidence_ledger();
         test_decision_synthesis();
+        test_set_metrics();
     } catch (const std::exception& error) {
         std::cerr << "melancholy_hypothesis_test failed: " << error.what() << '\n';
         return 1;
