@@ -118,9 +118,9 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 次の 4 つを比べ、「定跡ブックのおかげか、専門学習が効いたか」を分けます。
 
 1. 全局面を通常学習した同じ基礎 architecture
-2. OpeningProvider だけを追加したもの
-3. 番犬ヌーヌー
-4. 縄張りの異なる番犬ヌーヌー同士
+1. OpeningProvider だけを追加したもの
+1. 番犬ヌーヌー
+1. 縄張りの異なる番犬ヌーヌー同士
 
 評価指標は `EVALUATION_METRICS` に定義します（in / near / out の勝率、canonical 経路の完走率、逸脱への応答、fallback 使用率、coverage、branch diversity、未見の分岐・相手への性能、一般の勝率、推論時間とメモリ）。閾値は実測後に定義します。
 
@@ -151,17 +151,17 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 ## 後続 Issue への分割（#202）と実装状況
 
-| 分割  | 内容                                            | 実装                                                                                                                                                                                                                                                                           |
-| --- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | OpeningTerritory / TerritoryTracker の I/F     | `banken_nunu_territory.py`                                                                                                                                                                                                                                                   |
-| 2   | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み                                 |
-| 3   | anchor-start / deviation self-play 生成計画       | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは runner に無く未接続）                                                                      |
-| 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                                                   |
-| 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                                                        |
-| 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                                                               |
-| 7   | Full Engine / fallback 統合                     | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録）                                                                                                                                                                                                                              |
-| 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み                                                                                            |
-| 9   | 専用 benchmark / Champion gate                  | 実装済み: `tools/banken_nunu/benchmark.py`（`BenchmarkRecord`・`count_wins`・`summarize_benchmark`・`gate_decision`・`tune_gate_threshold`・`elo_delta`・`supremacy_decision`。試験: `tests/banken_nunu/benchmark_test.py`）。リーグの games.jsonl と区分・fallback の数を結び付ける処理と、実対局の実行は未実装（#516 の残件） |
+| 分割  | 内容                                            | 実装                                                                                                                                                                                                                                                                                                                                    |
+| --- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | OpeningTerritory / TerritoryTracker の I/F     | `banken_nunu_territory.py`                                                                                                                                                                                                                                                                                                            |
+| 2   | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み                                                                                          |
+| 3   | anchor-start / deviation self-play 生成計画       | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは runner に無く未接続）                                                                                                                               |
+| 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                                                                                                            |
+| 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                                                                                                                 |
+| 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                                                                                                                        |
+| 7   | Full Engine / fallback 統合                     | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録）                                                                                                                                                                                                                                                                                       |
+| 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み                                                                                                                                                     |
+| 9   | 専用 benchmark / Champion gate                  | 実装済み: `tools/banken_nunu/benchmark.py`（`BenchmarkRecord`・`count_wins`・`summarize_benchmark`・`gate_decision`・`tune_gate_threshold`・`elo_delta`・`supremacy_decision`・`records_from_league`・`load_games_jsonl`。試験: `tests/banken_nunu/benchmark_test.py`）。games.jsonl と区分・fallback の数の結び付けは実装済み（#516）。実対局の実行は未実装（依存: #202 の分割 7 の USI 化） |
 
 本 v1 の制約:
 
@@ -177,7 +177,9 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 判定: `supremacy_decision` は、組ごとに対局数が `GateThresholds.min_games` 未満なら落とします（その組の Elo 差は None）。CORE は Elo 差が `CORE_MARGIN_ELO` 以上を要します。FRINGE と OUTSIDE は Elo 差が 0 より大きいことを要します（`SpecialistEloDelta(zone) > 0`、#202 のコメント 2026-12-16）。すべての組を満たした時だけ合格とし、落ちた理由はすべて書きます。
 - baseline の組: `BASELINES` の 2 つと完全に一致しなければ失敗します（片方だけの比較は合格にできません）。
 - 仮の値（#202）: `CORE_MARGIN_ELO` は 20.0 とします。根拠は、20 Elo が勝率で約 0.53 に当たり、CORE の差を見る最小の目安として置くことです。実測の対局数で誤差幅を見て、実測後に定義し直します。
-- 未実装（#516 の残件）: 専門モデルを USI エンジンとして動かし `tools/usi_match` で baseline と実対局する処理、games.jsonl を区分と fallback の数に結び付ける処理、実対局の結果（領域別の勝率・fallback の使用率）の記録。前提は #202 の分割 7（USI 化）と、専門モデルの学習済み成果物です。
+- 結び付け（実装済み、#516）: `load_games_jsonl` は games.jsonl を 1 行ずつ読み、`records_from_league` は対局の game 番号で区分（banken_is_a・arm・bucket・fallback_moves・moves）と結び付けて、番犬側の `BenchmarkRecord` の列にします。区分が無い対局、game 番号の重複、区分の欠け・不正な値は ValueError で落とします。区分の値（領域・arm）は caller が決めます。
+- 未実装（依存: #202 の分割 7）: 専門モデルを USI エンジンとして動かし `tools/usi_match` で baseline と実対局する処理。前提は #202 の分割 7（USI 化）と、専門モデルの学習済み成果物です。
+- 未実装（#516 の残件）: 実対局の結果（領域別の勝率・fallback の使用率）の記録と、CORE_MARGIN_ELO の実測後の定義。対局は 1 件ずつ実行します。
 
 ## 未確定の点
 

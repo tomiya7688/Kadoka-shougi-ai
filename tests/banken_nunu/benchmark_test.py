@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -188,6 +189,57 @@ class SupremacyTest(unittest.TestCase):
         bad = both_baselines([rec("full", "CENTER", bm.RESULT_WIN)])
         with self.assertRaises(ValueError):
             bm.supremacy_decision(bad, self.thresholds)
+
+
+class LeagueJoinTest(unittest.TestCase):
+    # {
+    #   "責務": {"note": "区分の辞書（annotations の 1 件）を作る"},
+    #   "引数": {"banken_is_a": "番犬が a 側か", "arm": "開始の種類", "bucket": "領域", "fallback": "fallback の手数", "moves": "番犬の手数"},
+    #   "戻り値": {"note": "区分の辞書"}
+    # }
+    def note(self, banken_is_a: bool = True, bucket: str = "CORE", arm: str = "full", fallback: int = 1, moves: int = 10) -> dict[str, object]:
+        return {"banken_is_a": banken_is_a, "arm": arm, "bucket": bucket, "fallback_moves": fallback, "moves": moves}
+
+    def test_records_follow_game_order_and_banken_side(self) -> None:
+        games = [{"game": 1, "result": "a_win"}, {"game": 2, "result": "b_win"}, {"game": 3, "result": "draw"}]
+        annotations = {1: self.note(True), 2: self.note(False, "FRINGE", "anchor"), 3: self.note(True, "OUTSIDE")}
+        records = bm.records_from_league(games, annotations)
+        self.assertEqual([r.result for r in records], [bm.RESULT_WIN, bm.RESULT_WIN, bm.RESULT_DRAW])
+        self.assertEqual([r.bucket for r in records], ["CORE", "FRINGE", "OUTSIDE"])
+        self.assertEqual(records[1].arm, "anchor")
+
+    def test_missing_annotation_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            bm.records_from_league([{"game": 9, "result": "draw"}], {})
+
+    def test_duplicate_game_number_is_rejected(self) -> None:
+        games = [{"game": 1, "result": "draw"}, {"game": 1, "result": "a_win"}]
+        with self.assertRaises(ValueError):
+            bm.records_from_league(games, {1: self.note()})
+
+    def test_incomplete_annotation_is_rejected(self) -> None:
+        incomplete = {"banken_is_a": True, "arm": "full", "bucket": "CORE"}
+        with self.assertRaises(ValueError):
+            bm.records_from_league([{"game": 1, "result": "draw"}], {1: incomplete})
+
+    def test_invalid_fallback_is_rejected_by_record_check(self) -> None:
+        with self.assertRaises(ValueError):
+            bm.records_from_league([{"game": 1, "result": "draw"}], {1: self.note(fallback=11, moves=10)})
+
+    def test_load_games_jsonl_skips_blank_lines_and_rejects_bad_lines(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            good = Path(tmp) / "games.jsonl"
+            good.write_text('{"game": 1, "result": "a_win"}\n\n{"game": 2, "result": "draw"}\n', encoding="utf-8")
+            games = bm.load_games_jsonl(str(good))
+            self.assertEqual([g["game"] for g in games], [1, 2])
+            bad = Path(tmp) / "bad.jsonl"
+            bad.write_text("not json\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                bm.load_games_jsonl(str(bad))
+            not_object = Path(tmp) / "list.jsonl"
+            not_object.write_text("[1, 2]\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                bm.load_games_jsonl(str(not_object))
 
 
 if __name__ == "__main__":

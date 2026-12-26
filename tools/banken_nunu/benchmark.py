@@ -10,6 +10,7 @@ gate の閾値は `tune_gate_threshold` でリーグ結果から自動調整で�
 from __future__ import annotations
 
 import dataclasses
+import json
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -157,6 +158,80 @@ def record_from_game(
 ) -> BenchmarkRecord:
     result = result_for_banken(str(game.get("result")), banken_is_a)
     return BenchmarkRecord(arm=arm, bucket=bucket, result=result, fallback_moves=fallback_moves, moves=moves)
+
+
+# games.jsonl の対局と、対局ごとの区分・fallback の記録（annotations）を結び付け、番犬側の 1 局分の結果の列にする。
+# annotations の 1 件は、banken_is_a（bool）・arm（anchor / full）・bucket（領域）・fallback_moves（int）・moves（int）を含む辞書。
+# {
+#   "責務": {"records_from_league": "games.jsonl の対局を game 番号で annotations と結び付け、番犬側の結果の列にする"},
+#   "処理": [
+#     "game 番号が重複していないか検査する",
+#     "対局ごとに annotations を game 番号で引き、無ければ落とす",
+#     "annotations の必須キーを検査する",
+#     "record_from_game で 1 局分の結果を作る"
+#   ],
+#   "引数": {
+#     "games": "games.jsonl の対局（game と result を含む辞書）の列",
+#     "annotations": "game 番号から区分の辞書への対応"
+#   },
+#   "戻り値": {"records": "番犬側の 1 局分の結果の列（games の順）"},
+#   "副作用": ["なし"],
+#   "エラー": {"ValueError": "game 番号が重複した時、区分が無い時、または区分の値が不正な時"},
+#   "補足": ["区分の値（領域・arm）の意味は caller が決める（#516）"]
+# }
+def records_from_league(
+    games: Iterable[Mapping[str, object]],
+    annotations: Mapping[object, Mapping[str, object]],
+) -> list[BenchmarkRecord]:
+    records: list[BenchmarkRecord] = []
+    seen: set[object] = set()
+    for game in games:
+        game_no = game.get("game")
+        if game_no in seen:
+            raise ValueError(f"game 番号が重複しています（{game_no}）")
+        seen.add(game_no)
+        note = annotations.get(game_no)
+        if note is None:
+            raise ValueError(f"game {game_no} の区分（annotations）がありません")
+        missing = [key for key in ("banken_is_a", "arm", "bucket", "fallback_moves", "moves") if key not in note]
+        if missing:
+            raise ValueError(f"game {game_no} の区分に不足があります（{', '.join(missing)}）")
+        records.append(
+            record_from_game(
+                game,
+                banken_is_a=bool(note["banken_is_a"]),
+                arm=str(note["arm"]),
+                bucket=str(note["bucket"]),
+                fallback_moves=int(note["fallback_moves"]),
+                moves=int(note["moves"]),
+            )
+        )
+    return records
+
+
+# games.jsonl（1 行 1 対局の JSON Lines）を読み、対局の辞書の列にする。空行は読み飛ばす。
+# {
+#   "責務": {"load_games_jsonl": "games.jsonl の各行を JSON として読み、対局の辞書の列にする"},
+#   "処理": ["ファイルを UTF-8 で開く", "空行を読み飛ばす", "各行を JSON として読む"],
+#   "引数": {"path": "games.jsonl のパス"},
+#   "戻り値": {"games": "対局の辞書の列（ファイルの順）"},
+#   "副作用": ["ファイルを読む（書き込みはしない）"],
+#   "エラー": {"OSError": "ファイルを開けない時", "ValueError": "行が JSON として不正な時、または辞書でない時"}
+# }
+def load_games_jsonl(path: str) -> list[dict[str, object]]:
+    games: list[dict[str, object]] = []
+    with open(path, encoding="utf-8") as handle:
+        for line_no, line in enumerate(handle, start=1):
+            if not line.strip():
+                continue
+            try:
+                value = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"games.jsonl の {line_no} 行目が JSON ではありません") from exc
+            if not isinstance(value, dict):
+                raise ValueError(f"games.jsonl の {line_no} 行目が辞書ではありません")
+            games.append(value)
+    return games
 
 
 # （勝ち数, 対局数）を数える。引き分けは対局数だけに数える。
