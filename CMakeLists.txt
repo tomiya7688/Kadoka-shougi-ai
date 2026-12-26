@@ -359,6 +359,11 @@ add_library(kadoka_shogi_latent_jepa tools/latent_jepa/src/jepa_core.cpp)
 
 target_include_directories(kadoka_shogi_latent_jepa PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
 
+# { 責務: [kadoka_shogi_latent_jepa_board: Core の局面・合法手を潜在予測器の固定長特徴量へ変換する adapter を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_latent_jepa] }
+add_library(kadoka_shogi_latent_jepa_board tools/latent_jepa/src/board_features.cpp)
+
+target_link_libraries(kadoka_shogi_latent_jepa_board PUBLIC kadoka_shogi_core kadoka_shogi_latent_jepa)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -472,6 +477,11 @@ if(BUILD_TESTING)
   add_executable(latent_jepa_test tests/latent_jepa_test.cpp)
   target_link_libraries(latent_jepa_test PRIVATE kadoka_shogi_latent_jepa)
   add_test(NAME latent_jepa_test COMMAND latent_jepa_test)
+
+  # { 責務: [latent_jepa_board_test: 局面・合法手の特徴量化 adapter の次元・one-hot・不正入力の拒否と潜在予測器への接続を検証する], 依存: [kadoka_shogi_latent_jepa_board] }
+  add_executable(latent_jepa_board_test tests/latent_jepa_board_test.cpp)
+  target_link_libraries(latent_jepa_board_test PRIVATE kadoka_shogi_latent_jepa_board)
+  add_test(NAME latent_jepa_board_test COMMAND latent_jepa_board_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
