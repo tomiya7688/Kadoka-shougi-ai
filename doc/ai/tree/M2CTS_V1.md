@@ -2,7 +2,7 @@
 
 - 目的: 探索木の各 leaf で Router が専門家（長女・次女・三女）を選び、校正済みの value と policy を混合する公式AI「龍門の三姉妹」の基盤（M2CTS）の仕様と実装状況を定めます。
 - 状態: v1 基盤実装（Issue #435）。専門家は学習済みモデルではなく固定評価器の代替です。完了条件の一部が達成、残りは未実装です（後述の状況表）。
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-26
 - 関連: [Issue #435](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/435)、[αβ探索 v1](ALPHA_BETA_SEARCH_V1.md)、[Participant Registry v1](../PARTICIPANT_REGISTRY_V1.md)、[探索要求 Search Request v1](../../specifications/SEARCH_REQUEST_V1.md)
 
 ## 要約
@@ -70,22 +70,22 @@ M2CTS は、共通の PUCT 探索の各 leaf で「どの専門家に評価さ�
 
 | 項目                                                    | 状況  | 備考                                                                                                                          |
 | ----------------------------------------------------- | --- | --------------------------------------------------------------------------------------------------------------------------- |
-| 原論文 M2CTS の書誌・アルゴリズム・ライセンス確認、#293 へ登録                 | 未実装 | 外部文献の確認が必要。本書は提案（#435、#293）                                                                                                 |
+| 原論文 M2CTS の書誌・アルゴリズム・ライセンス確認、#293 へ登録                 | 未実装 | 外部文献の確認が必要（依存: #293。この環境は外部へ接続しないため未確認）。本書は提案（#435、#293）                                                                                                 |
 | 三専門家の共通 I/F、Value 校正、固定 router baseline               | 達成  | 専門家は固定評価器の代替（#435）                                                                                                          |
 | ノード単位 router と専門家別バッチ推論                               | 達成  | virtual loss によるバッチ選択と専門家別の評価                                                                                               |
 | 探索中の専門家変更の契約（新規展開・明示的再評価） | 達成 | 展開時のみ変更可能。明示的再評価は認めないため作らない（#435。「再評価の決定」を参照） |
 | 詰み証明・終局判定の優先                                          | 達成  | Core の終端判定・千日手判定。詰み専用探索は含まない                                                                                                |
 | top-1 と曖昧時の top-2/3、追加推論の期待改善と費用の比較                   | 達成  | `AdaptiveTopK`。期待改善は重み×尺度の簡易式（#435）                                                                                         |
-| 専門 Dataset Recipe、router 教師生成、学習 runner               | 部分  | router 教師生成とバケット学習は達成。Dataset Recipe は配合の型・検査・件数配分まで達成（`DatasetRecipe`。実データへの接続と学習 runner は未実装）（#435）                       |
-| 共通初期モデルからの分岐と独立初期化の比較、共有 trunk との同メモリ比較               | 未実装 | 学習対象のモデルが無い（#435）                                                                                                           |
-| 専門家別の自己生成データ・他者データ比率、改善 policy の専門家別帰属、固定一般能力セット      | 部分  | 比率と一般能力セットの比率を `DatasetRecipe` で保持・配分する。改善 policy の帰属と実データは未実装（#435）                                                        |
-| 負荷偏り・専門家崩壊・同質化の監視                                     | 達成  | `diagnose_usage`。負荷正則化と多様性制約の比較は未実装（#435）                                                                                   |
-| 同予算ablation（固定ノード数・固定実時間・先後交換）                        | 部分  | 比較軸と先後交換の対局、勝率の Wilson 下限による統計比較（`decide_promotion`）、予測校正の ECE（`expected_calibration_error`）、専門領域別の対局集計（`tally_by_domain`）は達成。同総パラメータ比較と実対局の実行は未実装（#435） |
+| 専門 Dataset Recipe、router 教師生成、学習 runner               | 部分  | router 教師生成とバケット学習は達成。Dataset Recipe は配合の型・検査・件数配分まで達成（`DatasetRecipe`。実データへの接続は未実装（依存: #547）、学習 runner は未実装（依存: #428）（#435）                       |
+| 共通初期モデルからの分岐と独立初期化の比較、共有 trunk との同メモリ比較               | 未実装 | 学習対象のモデルが無い（依存: #512）（#435）                                                                                                           |
+| 専門家別の自己生成データ・他者データ比率、改善 policy の専門家別帰属、固定一般能力セット      | 部分  | 比率と一般能力セットの比率を `DatasetRecipe` で保持・配分する。改善 policy の帰属と実データは未実装（依存: #547、#428）（#435）                                                        |
+| 負荷偏り・専門家崩壊・同質化の監視                                     | 達成  | `diagnose_usage`。負荷正則化と多様性制約の比較は未実装（関連: #262。#435）                                                                                   |
+| 同予算ablation（固定ノード数・固定実時間・先後交換）                        | 部分  | 比較軸と先後交換の対局、勝率の Wilson 下限による統計比較（`decide_promotion`）、予測校正の ECE（`expected_calibration_error`）、専門領域別の対局集計（`tally_by_domain`）は達成。同総パラメータ比較と実対局の実行は未実装（依存: #428。USI 対局の関連: #514。#435） |
 | router regret・専門家利用分布・推論遅延・メモリ・探索ノード数の記録              | 達成  | `M2ctsOutcome` と `router_regret`                                                                                            |
-| 学習・選抜・最終 holdout の分離、未見相手での検証 | 部分 | `split_holdout` が相手などのグループを学習・選抜・holdout に互いに素に割り当てる（決定的）。`split_holdout_positions` は同じグループの局面を同じ集合へ入れ、group_key を局面 ID にすると局面単位に分けられる（#435）。未見相手の実対局は未実装（#435） |
-| 旧 router × 新 expert の交差評価、校正ずれの検出、一体ずつ更新と同時更新の比較      | 未実装 | 複数世代の専門家が必要（#435）                                                                                                           |
-| Champion 昇格・rollback、checkpoint 組の原子的な昇格（bundle 単位）   | 部分  | `ChampionSlot` が bundle と Router 版の組を検査してから差し替え、1段階の rollback を行う。対局結果から昇格へ流す処理は `promote_from_match` で達成し、対局の実行と学習の runner は未実装（#435）                             |
-| USI / AI Package 統合                                   | 未実装 | `Engine` 境界と Registry 登録までが達成。USI と AI Package への統合は未実装（#435）                                                               |
+| 学習・選抜・最終 holdout の分離、未見相手での検証 | 部分 | `split_holdout` が相手などのグループを学習・選抜・holdout に互いに素に割り当てる（決定的）。`split_holdout_positions` は同じグループの局面を同じ集合へ入れ、group_key を局面 ID にすると局面単位に分けられる（#435）。未見相手の実対局は未実装（依存: #428。#435） |
+| 旧 router × 新 expert の交差評価、校正ずれの検出、一体ずつ更新と同時更新の比較      | 未実装 | 複数世代の専門家が必要（依存: #428）（#435）                                                                                                           |
+| Champion 昇格・rollback、checkpoint 組の原子的な昇格（bundle 単位）   | 部分  | `ChampionSlot` が bundle と Router 版の組を検査してから差し替え、1段階の rollback を行う。対局結果から昇格へ流す処理は `promote_from_match` で達成し、対局の実行と学習の runner は未実装（依存: #428）（#435）                             |
+| USI / AI Package 統合                                   | 未実装 | `Engine` 境界と Registry 登録までが達成。USI と AI Package への統合は未実装（依存: #514 の USI 対局。AI Package の Issue 番号は未確認）（#435）                                                               |
 | 既存の Engine / SearchRequest / ParticipantRegistry への接続 | 達成  | 履歴つき探索と登録を実装                                                                                                                |
 
 ## 昇格と配合（#435）
