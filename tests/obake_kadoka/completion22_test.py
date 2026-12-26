@@ -144,6 +144,24 @@ class TestCompletion22(unittest.TestCase):
         overlapping = {"a": 500000, "b": 500150, "c": 600000}
         self.assertEqual(completion22.find_seed_conflicts(overlapping), [("a", "b")])
 
+    # {
+    #   "責務": {"test_sweep_seed_plan": "残りの sweep の seed 割当が重ならないことを検査する"},
+    #   "処理": ["6 つの sweep 全てに調整と判定の基点がある", "判定の基点どうしは重ならない", "記録済みの基点と重ならない"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_sweep_seed_plan(self):
+        plan = completion22.sweep_seed_plan()
+        self.assertEqual(sorted(plan), sorted(completion22.SWEEP_PARAMETERS))
+        self.assertEqual(plan["noise_amplitude"], {"tuning": 900000, "held_out": 1100000})
+        held_out = [entry["held_out"] for entry in plan.values()]
+        self.assertEqual(len(set(held_out)), len(held_out))
+        bases = {"rule_0": 0, "rule_100000": 100000, "tuning_400000": 400000, "held_out_500000": 500000}
+        for name, entry in plan.items():
+            bases["sweep_tuning_" + name] = entry["tuning"]
+            bases["sweep_held_out_" + name] = entry["held_out"]
+        self.assertEqual(completion22.find_seed_conflicts(bases), [])
+
 
 if __name__ == "__main__":
     unittest.main()

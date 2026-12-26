@@ -14,14 +14,29 @@ import usi_match  # noqa: E402
 
 # 判定の基準。決着の勝率の 95% Wilson 下限がこの値を超えると合格（Issue #216 由来、変えない）
 PASS_LOWER_THRESHOLD = 0.5
-# 「僅か・圧倒しない」の下限。調整の決着勝率がこの値を超える必要がある（Issue #519。判定の基準と同じ値）
+# 「僅か・圧倒しない」の下限。調整の決着勝率がこの値を超える必要がある（判定の基準と同じ値。仮の値（#519））
 BAND_LOWER = 0.5
-# 「僅か・圧倒しない」の上限。調整の決着勝率がこの値以下である必要がある（Issue #519 で決めた値。2026-12-22 の調整で使った値のため変えない）
+# 「僅か・圧倒しない」の上限。調整の決着勝率がこの値以下である必要がある（仮の値（#519）。2026-12-22 の調整で使った値のため、結果を見てから変えない）
 BAND_UPPER = 0.65
 # 候補選択の基準点。範囲の中央（0.5 と 0.65 の中点）に最も近い候補を選ぶ（事前登録の選択規則。Issue #519）
 BAND_CENTER = 0.575
 # 基点どうしの最小の間隔。1 回の測定の局数と同じ 200 局（Issue #519。隣の基点と seed が重なるのを防ぐ）
 SEED_SPACING_GAMES = 200
+# 残りの sweep の対象（Issue #519。この順に seed を割り当てる。対局は未実行）
+SWEEP_PARAMETERS = (
+    "noise_amplitude",
+    "capture_weight",
+    "occlusion_miss",
+    "distraction",
+    "candidate_limit",
+    "exploration_budget",
+)
+# 残りの sweep の調整の基点の先頭（Issue #519。doc の事前登録。先頭の sweep に使う）
+SWEEP_TUNING_BASE = 900000
+# 残りの sweep の判定の基点の先頭（Issue #519。調整とは別の基点。先頭の sweep に使う）
+SWEEP_HELD_OUT_BASE = 1100000
+# sweep ごとに基点をずらす幅（Issue #519。1 回の測定の局数 200 より十分大きい値）
+SWEEP_BASE_STEP = 1000
 
 
 # {
@@ -101,3 +116,19 @@ def find_seed_conflicts(seed_bases):
             if abs(seed_bases[first] - seed_bases[second]) < SEED_SPACING_GAMES:
                 conflicts.append((first, second))
     return conflicts
+
+
+# {
+#   "責務": {"sweep_seed_plan": "残りの sweep の各パラメータに、調整と判定の seed_base を事前に割り当てる"},
+#   "処理": ["SWEEP_PARAMETERS の順に番号 k を振る", "調整の基点は SWEEP_TUNING_BASE に k * SWEEP_BASE_STEP を足す", "判定の基点は SWEEP_HELD_OUT_BASE に k * SWEEP_BASE_STEP を足す", "パラメータ名を鍵にした辞書を返す"],
+#   "引数": {},
+#   "戻り値": {"plan": "パラメータ名から {tuning: 調整の基点, held_out: 判定の基点} への辞書"}
+# }
+def sweep_seed_plan():
+    plan = {}
+    for k, name in enumerate(SWEEP_PARAMETERS):
+        plan[name] = {
+            "tuning": SWEEP_TUNING_BASE + k * SWEEP_BASE_STEP,
+            "held_out": SWEEP_HELD_OUT_BASE + k * SWEEP_BASE_STEP,
+        }
+    return plan
