@@ -10,6 +10,7 @@
 #include "kadoka/search_family/search_family.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <concepts>
 #include <cstdint>
@@ -72,11 +73,11 @@ using IterationFunction = std::function<IterationOutcome<Move>(
     "iterate_": "1反復分の探索を行う関数"
   },
   "エラー": {
-    "invalid_argument": "設定が不正、min_confidence が 0、反復関数が空、版の形式が不正、要求の time_limit がある、合法手が空、反復が0ノードを使う",
+    "invalid_argument": "設定が不正、min_confidence が 0、反復関数が空、版の形式が不正、time_limit が 1ms 未満、合法手が空、反復が0ノードを使う",
     "logic_error": "反復の最善手が合法手に無い、残りノード数を超えた、評価が有限でない"
   },
   "補足": [
-    "time_limit は未対応（#210 の後続で時計による停止を入れる）",
+    "time_limit は反復の境界で時計を読んで判定する。反復の途中では止まらない（#210）",
     "予算は反復の前に判定するため、反復関数が remaining_nodes を守れば総ノード数は max_nodes を超えない"
   ]
 }
@@ -126,23 +127,21 @@ class FamilyStrategy {
     /* {
       "責務": {"decide": "合法手の中から1手を、共通の停止条件で反復して決める"},
       "処理": [
-        "1: 合法手が空でないこと、time_limit が無いことを確かめる",
-        "2: node_limit と depth_limit を設定に取り込み、検査する",
-        "3: run_until_stop で反復し、各反復の結果を累計する",
+        "1: 合法手が空でないことを確かめる",
+        "2: node_limit・depth_limit・time_limit を設定に取り込み、検査する（time_limit は max_time の上限になる）",
+        "3: 開始時刻を記録し、run_until_stop で反復する。各反復の後に経過時間を計測して Progress に入れる",
         "4: 最後の反復の最善手と累計値を Decision にする"
       ],
       "引数": {"request": "1手の決定の入力"},
       "戻り値": {"decision": "最後の反復の最善手と、累計のノード数・深さ・信頼度"},
-      "副作用": "反復関数を停止条件に達するまで呼び出す",
-      "エラー": {"invalid_argument": "合法手が空、time_limit がある、設定や反復結果が不正", "logic_error": "反復結果が合法手外・残り予算超過・評価が有限でない"},
-      "補足": ["info には探索ファミリと停止理由を入れる"]
+      "副作用": "反復関数を停止条件に達するまで呼び出す。時計（steady_clock）を読む",
+      "エラー": {"invalid_argument": "合法手が空、time_limit が 1ms 未満、設定や反復結果が不正", "logic_error": "反復結果が合法手外・残り予算超過・評価が有限でない"},
+      "補足": ["info には探索ファミリと停止理由を入れる", "経過時間は反復の境界でのみ計測するため、時間の上限は反復1回分だけ超えうる"]
     }
     */
     [[nodiscard]] ai_technique::Decision<Move> decide(const Request& request) {
         if (request.legal_moves.empty())
             throw std::invalid_argument("legal_moves must not be empty");
-        if (request.limits.time_limit.has_value())
-            throw std::invalid_argument("time_limit is not supported yet (#210)");
 
         FamilyConfig effective = config_;
         if (request.limits.node_limit.has_value())
@@ -151,8 +150,14 @@ class FamilyStrategy {
             const unsigned limit = *request.limits.depth_limit;
             effective.max_depth = effective.max_depth.has_value() ? std::min(*effective.max_depth, limit) : limit;
         }
+        if (request.limits.time_limit.has_value()) {
+            const std::chrono::milliseconds limit = *request.limits.time_limit;
+            effective.max_time = effective.max_time.has_value() ? std::min(*effective.max_time, limit) : limit;
+        }
         validate_config(effective);
 
+        /* 経過時間は decide の開始から測る。steady_clock は単調増加のため、経過時間は減らない */
+        const auto started = std::chrono::steady_clock::now();
         std::optional<IterationOutcome<Move>> last;
         std::uint64_t total_nodes = 0;
         unsigned max_depth = 0;
@@ -175,7 +180,9 @@ class FamilyStrategy {
             max_depth = std::max(max_depth, outcome.depth);
             confidence = outcome.confidence;
             last = std::move(outcome);
-            return Progress{total_nodes, max_depth, confidence};
+            const auto elapsed =
+                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started);
+            return Progress{total_nodes, max_depth, confidence, elapsed};
         };
 
         const StopResult result = run_until_stop(effective, step);

@@ -1,7 +1,7 @@
 # 探索ファミリの共通設定と停止条件（v1）
 
 - 目的: αβ・MCTS・Expectimax・Beam の4つの探索ファミリに共通の設定（計算予算・停止条件・信頼度）と、停止判定の規則を定めます。
-- 状態: 一部実装（共通設定・停止条件（時間の上限を含む）・Strategy への包みと既定値はテスト付き、CMake に登録済み。代表ゲームの baseline と既存探索への接続は未実装）
+- 状態: 一部実装（共通設定・停止条件（時間の上限を含む）・Strategy への包み（time_limit の時計停止を含む）と既定値はテスト付き、CMake に登録済み。代表ゲームの baseline と既存探索への接続は未実装）
 - 最終確認日: 2026-12-25
 - 親ページ: [αβ探索 v1](ALPHA_BETA_SEARCH_V1.md)
 - 関連: [AI手法カタログと Strategy / Trainer 共通 I/F v1](../AI_TECHNIQUE_CATALOG_V1.md)（#205）
@@ -63,7 +63,7 @@
 - `name()` は `family_technique_id` の結果（例: `search.alpha_beta@1`）を返します。版は呼び出し側が渡します。
 - 反復関数（`IterationFunction`）は、1反復分の最善手・評価・信頼度・使ったノード数・深さを返します。ファミリ固有の中身は反復関数の中に残します。反復関数は `remaining_nodes` を超えて使ってはいけません。超えた場合は `logic_error` にします。
 - `decide` は、要求の `node_limit` と `depth_limit` を設定に取り込みます（短い方を採ります）。停止は `run_until_stop` に任せます。
-- `time_limit` は未対応のため `invalid_argument` にします（#210 の後続で時計による停止を入れます）。
+- `time_limit` は `max_time` の上限として取り込みます（短い方を採ります）。1ms 未満は `invalid_argument` です（#210）。
 - `seed` は使いません。同じ設定と同じ反復関数なら同じ結果になります。
 - `min_confidence` が 0 の設定は、最初の反復の前に止まるため拒否します。
 
@@ -81,7 +81,8 @@
 - 予算は反復の前に判定するため、最後の反復で上限を超えることがあります。
 - 時間の上限（`max_time`、ミリ秒、1ms 以上）は、停止条件の中で最後に判定します。経過時間（`Progress::elapsed`、0 以上）は呼び出し側が計測して渡します。判定関数の中では時計を読みません。経過時間は減らないことが必要で、減る step は `invalid_argument` です（#210）。
 - 時間の判定を最後にするのは、ノード数・深さ・信頼度だけで決まる停止が、時計の値に依らず同じ結果になるためです。時間の上限を先に判定する案は、同じ設定でも実行速度で止まる理由が変わるため退けました。
-- `FamilyStrategy::decide` の `time_limit` は、まだ時計を読む経路を持たないため `invalid_argument` のままです（後続で接続します）。
+- `FamilyStrategy::decide` の `time_limit` は、decide の開始から `steady_clock` で測り、各反復の後に `Progress::elapsed` へ入れます。時計を読むのは `decide` だけで、判定関数は読みません（#210）。
+- 反復の途中では止まりません。上限を反復1回分の時間だけ超えることがあります。反復関数に期限を渡す契約は未実装です（依存: #208）。
 
 ## 規則
 
@@ -96,7 +97,6 @@
 - 既存 `AlphaBetaSearch` と `UctStrategy` の探索ループを `run_until_stop` に接続すること（依存: #208）。
 - Expectimax の chance node と Beam の幅制御（依存: #208、Game Adapter 契約）。
 - ファミリごとの既定値（上の表）の置き換え（依存: 上記 baseline）。
-- `FamilyStrategy::decide` の `time_limit` による停止（時計を読む反復ループの接続。純粋な判定 `decide_stop` は実装済み）。
 - 信頼度の定義の統一（αβ・Expectimax・Beam の信頼度は反復関数が返す値のみ。定義は #208 の confidence 契約）。
 - StrategyEngine への接続（依存: #205 の StrategyEngine、#208 の Game Adapter）。
 
@@ -108,7 +108,7 @@
 - αβ・MCTS の既存探索ループの `run_until_stop` への接続: #208 の evaluator / confidence 契約が必要です。必要な仕様は、各反復が使ったノード数を返す規則と、MCTS の訪問数の取り方です。
 - Expectimax の chance node と Beam の幅制御: #208 の chance event 契約と Game Adapter 契約が必要です。必要な仕様は、確率的な分岐の表現と、各深さで残す候補数の決め方です。
 - 既定値の置き換え（上の表の仮の値）: 上の baseline が必要です。現状の値はすべて #210 の仮の値です。
-- `FamilyStrategy::decide` の `time_limit` による停止: 判定の規則（単位はミリ秒、予算より後に判定）は決めて実装済みです。残りは、反復ループの中で経過時間を計測して `Progress::elapsed` に入れる接続です（依存: 時計を読む反復ループの設計。#208 の Strategy 契約で扱います）。
+- `FamilyStrategy::decide` の `time_limit` による途中停止: 反復の境界での停止は実装済みです。反復の途中で止めるには、反復関数に期限を渡す契約が必要です（依存: #208 の Strategy 契約）。
 - 信頼度の統一定義: #208 の confidence 契約が必要です。
 
 ## 検査
@@ -128,7 +128,8 @@
 - 計算予算での停止（累計ノード数・深さ・停止理由）。
 - 要求の `node_limit` と `depth_limit` が設定より厳しい時に優先されること。
 - 信頼度の閾値での停止。
-- 合法手が空、`time_limit` あり、`min_confidence` が 0、0ノードの反復、合法手外の手の拒否。
+- 要求の `time_limit` での停止（反復の境界で計測した経過時間による `time_limit_reached`、反復1回分のノード数）。
+- 合法手が空、`time_limit` が 0ms、`min_confidence` が 0、0ノードの反復、合法手外の手の拒否。
 - 同じ予算の設定を4つのファミリで回すと、同じ反復回数で止まること。
 - MCTS の信頼度閾値、αβ の深さ上限で止まること。
 - ノード数が増えない step、深さが減る step、空の step の拒否。

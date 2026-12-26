@@ -14,6 +14,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -213,9 +214,46 @@ void test_confidence_stop() {
 }
 
 /* {
+  "責務": {"test_time_limit_stop": "要求の time_limit を時計で読み、反復の境界で TimeLimitReached により止まることを確かめる"},
+  "処理": [
+    "1: 反復が3ms眠る探索を作り、time_limit を 1ms にして決定する",
+    "2: 1反復で止まり、停止理由が time_limit_reached で、ノード数が1反復分であることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "3ms の待ちを数回行う",
+  "エラー": {"runtime_error": "期待と違う"}
+}
+*/
+void test_time_limit_stop() {
+    const FamilyConfig config{SearchFamily::AlphaBeta, 1000, std::nullopt, std::nullopt};
+    FamilyStrategy<int, int> strategy(SearchFamily::AlphaBeta, config, "1",
+                                      [](const Request& request, const std::uint64_t, const std::uint64_t remaining) {
+                                          /* 反復は必ず3ms以上かかるため、1ms の上限は最初の反復の後に必ず超える */
+                                          std::this_thread::sleep_for(std::chrono::milliseconds(3));
+                                          IterationOutcome<int> outcome;
+                                          outcome.best = request.legal_moves.front();
+                                          outcome.score = 0.0;
+                                          outcome.confidence = 0.0;
+                                          outcome.nodes = std::min<std::uint64_t>(10, remaining);
+                                          outcome.depth = 1;
+                                          outcome.info = "sleep";
+                                          return outcome;
+                                      });
+    const int state = 0;
+    const std::vector<int> moves{10, 20, 30};
+    Request timed{state, moves};
+    timed.limits = DecisionLimits{};
+    timed.limits.time_limit = std::chrono::milliseconds(1);
+    const auto decision = checked_decide(strategy, timed);
+    require(decision.nodes == 10, "時間停止のノード数が1反復分と一致しない");
+    require(decision.info.find("time_limit_reached") != std::string::npos, "時間停止の停止理由が違う");
+}
+
+/* {
   "責務": {"test_contract_errors": "契約違反が例外として拒否されることを確かめる"},
   "処理": [
-    "1: 合法手が空、time_limit あり、min_confidence が 0、反復が0ノード、合法手外の手を拒否するか確かめる"
+    "1: 合法手が空、time_limit が 0ms、min_confidence が 0、反復が0ノード、合法手外の手を拒否するか確かめる"
   ],
   "引数": {},
   "戻り値": {},
@@ -235,8 +273,8 @@ void test_contract_errors() {
 
     Request timed{state, moves};
     timed.limits = DecisionLimits{};
-    timed.limits.time_limit = std::chrono::milliseconds(10);
-    expect_throw<std::invalid_argument>([&] { (void)strategy.decide(timed); }, "time_limit を拒否しない");
+    timed.limits.time_limit = std::chrono::milliseconds(0);
+    expect_throw<std::invalid_argument>([&] { (void)strategy.decide(timed); }, "time_limit 0ms を拒否しない");
 
     const FamilyConfig zero_confidence{SearchFamily::Beam, 100, std::nullopt, 0.0};
     expect_throw<std::invalid_argument>(
@@ -264,6 +302,7 @@ int main() {
         test_budget_stop();
         test_request_limits();
         test_confidence_stop();
+        test_time_limit_stop();
         test_contract_errors();
     } catch (const std::exception& e) {
         std::cerr << "search_family_strategy_test failed: " << e.what() << '\n';
