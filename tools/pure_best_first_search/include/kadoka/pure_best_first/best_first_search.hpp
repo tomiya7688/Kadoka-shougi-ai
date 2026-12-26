@@ -97,7 +97,7 @@ template <typename State, typename Move> struct Callbacks {
 */
 struct Options {
     int max_depth = kMaxSearchDepth;
-    std::uint64_t expansion_budget = 1000;
+    std::uint64_t expansion_budget = 1000; // 仮の値（#482）: Core 側の既定 2000 と揃えるかは比較で決める
     std::optional<std::chrono::milliseconds> time_limit{};
     const std::atomic<bool>* cancel = nullptr;
 };
