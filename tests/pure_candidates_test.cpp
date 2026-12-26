@@ -3,7 +3,9 @@
 #include "kadoka/pure_candidates/pure_candidates.hpp"
 #include "kadoka/terminal.hpp"
 
+#include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -401,6 +403,176 @@ void test_proof_number_search() {
     check(depth_zero.info.find("stop=frontier") != std::string::npos, "depth zero must stop at the frontier");
 }
 
+/*
+{
+  "責務": { "test_random_branch_point": "道筋の抽出が合法で、seed で再現し、branch_ply が範囲外なら抽出が無いことを確かめる" },
+  "副作用": { "failures": "失敗時に増える" }
+}
+*/
+void test_random_branch_point() {
+    const Position start = Position::startpos();
+    const SearchResult first = RandomBranchPointEngine(0, 4, 7).search(start, SearchLimits{});
+    const SearchResult again = RandomBranchPointEngine(0, 4, 7).search(start, SearchLimits{});
+    check(is_legal(start, first.best_move), "random branch root must be legal");
+    check(same_move(first.best_move, again.best_move) && first.info == again.info,
+          "same seed must reproduce the same branch");
+
+    std::set<std::string> roots;
+    for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+        const SearchResult chosen = RandomBranchPointEngine(0, 1, seed).search(start, SearchLimits{});
+        roots.insert(std::to_string(chosen.best_move.to.file) + std::to_string(chosen.best_move.to.rank) +
+                     (chosen.best_move.from.has_value() ? "m" : "d"));
+    }
+    check(roots.size() >= 2, "branch_ply 0 must draw different root moves over seeds");
+
+    const SearchResult none = RandomBranchPointEngine(5, 2, 1).search(start, SearchLimits{});
+    check(none.info.find("branch=none") != std::string::npos, "branch beyond the line must not draw");
+    check(is_legal(start, none.best_move), "greedy line must return a legal move");
+
+    bool threw = false;
+    try {
+        RandomBranchPointEngine(0, 0, 1);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    check(threw, "zero plies must be rejected");
+}
+
+/*
+{
+  "責務": { "test_cfr_regret": "regret matching の平均戦略が、固定の利得の最大の手を選ぶことを確かめる" }
+}
+*/
+void test_cfr_regret() {
+    const Position start = Position::startpos();
+    const std::vector<ScoredMove> scored = scored_root_moves(start);
+    std::int32_t best_score = scored.front().score_cp;
+    for (const ScoredMove& entry : scored) {
+        best_score = std::max(best_score, entry.score_cp);
+    }
+    const SearchResult result = CfrEngine(1000).search(start, SearchLimits{});
+    check(is_legal(start, result.best_move), "cfr must return a legal move");
+    check(result.score_cp == best_score, "cfr must choose a move with the maximum fixed payoff");
+    bool threw = false;
+    try {
+        CfrEngine(0);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    check(threw, "zero iterations must be rejected");
+}
+
+/*
+{
+  "責務": { "test_gp_evaluator": "既定の Champion が EvaluationEngine と同じ手を選び、保護除算が有限値を返し、進化が再現して非増加になることを確かめる" }
+}
+*/
+void test_gp_evaluator() {
+    const Position start = Position::startpos();
+    const SearchResult gp = GpEvaluatorEngine().search(start, SearchLimits{});
+    const SearchResult evaluation = EvaluationEngine().search(start, SearchLimits{});
+    check(same_move(gp.best_move, evaluation.best_move), "default champion must match the evaluation move");
+
+    GpExpr division;
+    division.op = GpOp::ProtectedDiv;
+    GpExpr numerator;
+    numerator.op = GpOp::Constant;
+    numerator.constant = 5.0;
+    GpExpr zero;
+    zero.op = GpOp::Constant;
+    zero.constant = 0.0;
+    division.children = {numerator, zero};
+    check(gp_evaluate(division, start) == 1.0, "protected division by zero must return the protected value");
+
+    std::vector<Position> samples;
+    Position walker = start;
+    for (std::size_t step = 0; step < 6; ++step) {
+        const std::vector<Move> moves = generate_legal_moves(walker);
+        walker = walker.after_move(moves[step % moves.size()]);
+        samples.push_back(walker);
+    }
+    const auto fitness = [&samples](const GpExpr& expr) {
+        double error = 0.0;
+        for (const Position& sample : samples) {
+            const double diff = gp_evaluate(expr, sample) - static_cast<double>(static_evaluate(sample));
+            error += diff * diff;
+        }
+        return error;
+    };
+    const GpEvolutionResult first = gp_evolve(3, fitness, 8, 5, 4);
+    const GpEvolutionResult again = gp_evolve(3, fitness, 8, 5, 4);
+    check(first.history.size() == 6, "history must hold one entry per generation including the start");
+    bool non_increasing = true;
+    for (std::size_t index = 1; index < first.history.size(); ++index) {
+        non_increasing = non_increasing && first.history[index] <= first.history[index - 1];
+    }
+    check(non_increasing, "elitism must keep the best fitness non-increasing");
+    check(first.best_fitness == first.history.back(), "best fitness must match the last history entry");
+    check(first.history == again.history, "same seed must reproduce the same evolution");
+    check(gp_depth(first.best) <= 4, "evolved tree must respect the depth limit");
+
+    bool threw = false;
+    try {
+        static_cast<void>(gp_evolve(3, fitness, 0, 5, 4));
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    check(threw, "zero population must be rejected");
+}
+
+/*
+{
+  "責務": { "test_td_lambda": "TD(λ) の 2 局面の対局で、trace の符号交替と値の更新量が手計算と一致することを確かめる" },
+  "処理": ["γ=0.9、λ=0.8、α=0.5、結果 +1。V(後) は 0.5、V(前) は −0.36 になる"]
+}
+*/
+void test_td_lambda() {
+    const Position start = Position::startpos();
+    const Position after = start.after_move(generate_legal_moves(start).front());
+    TdLambdaEngine td(0.5, 0.9, 0.8);
+    td.learn_episode({start, after}, 1.0);
+    check(std::fabs(td.value(after) - 0.5) < 1e-9, "last state must move toward the outcome");
+    check(std::fabs(td.value(start) + 0.36) < 1e-9, "earlier state must take the sign-flipped trace");
+    td.learn_episode({}, 1.0);
+    check(is_legal(start, td.search(start, SearchLimits{}).best_move), "td search must return a legal move");
+}
+
+/*
+{
+  "責務": { "test_q_and_sarsa": "Q-learning の max と SARSA の実際の次の手が、手計算と一致し、SARSA の方策が写しで固定されることを確かめる" },
+  "処理": ["γ=0.9、α=0.5。Q(後,x)=0.5 の後で、前の手 b の目標は −γ·0.5 で、Q(前,b) は −0.225 になる"]
+}
+*/
+void test_q_and_sarsa() {
+    const Position root = Position::startpos();
+    const Move b = generate_legal_moves(root).front();
+    const Position after = root.after_move(b);
+    const Move x = generate_legal_moves(after).front();
+
+    QLearningEngine q(0.5, 0.9);
+    q.update(after, x, 1.0, nullptr);
+    check(std::fabs(q.q_value(after, x) - 0.5) < 1e-9, "terminal update must move Q toward the reward");
+    q.update(root, b, 0.0, &after);
+    check(std::fabs(q.q_value(root, b) + 0.225) < 1e-9, "Q-learning must use the negated max over legal moves");
+    check(!same_move(q.search(root, SearchLimits{}).best_move, b), "greedy Q must avoid the negative move");
+
+    SarsaEngine sarsa(0.5, 0.9);
+    sarsa.update(after, x, 1.0, nullptr, nullptr);
+    sarsa.update(root, b, 0.0, &after, &x);
+    check(std::fabs(sarsa.q_value(root, b) + 0.225) < 1e-9, "SARSA must use the actual next move");
+    bool threw = false;
+    try {
+        sarsa.update(root, b, 0.0, &after, nullptr);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    check(threw, "SARSA must reject next without next_move");
+    check(same_move(sarsa.search(root, SearchLimits{}).best_move, b),
+          "before begin_episode the policy is empty, so the first legal move is chosen");
+    sarsa.begin_episode();
+    check(!same_move(sarsa.search(root, SearchLimits{}).best_move, b), "episode policy must use the snapshot");
+}
+
 } // namespace
 
 int main() {
@@ -415,6 +587,11 @@ int main() {
     test_weighted_choice();
     test_uct();
     test_proof_number_search();
+    test_random_branch_point();
+    test_cfr_regret();
+    test_gp_evaluator();
+    test_td_lambda();
+    test_q_and_sarsa();
     test_names_and_history();
     if (failures != 0) {
         std::printf("%d failure(s)\n", failures);

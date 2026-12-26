@@ -1,8 +1,8 @@
 # 名前なし43候補の実装着手仕様と共通契約
 
 - 目的: 名前なしPure AIの第6次・第7次の43候補について、実装の前に確認する共通契約と、候補ごとの着手仕様と対象 Issue を定めます。
-- 状態: 実装中（12件を実装。Registry 登録と学習型は未実装。欠落リストの承認は主担当が行います）
-- 最終確認日: 2026-12-25
+- 状態: 実装中（18件を実装。Registry 登録と学習型の大半は未実装。欠落リストの承認は主担当が行います）
+- 最終確認日: 2026-12-26
 - 関連: [名前なし手法単体AIの構築キュー](PURE_TECHNIQUE_AI_QUEUE.md)、[名前なしReference AIの個別設計（#474〜#489）](PURE_REFERENCE_AI_DESIGN.md)、[AI構築キュー](AI_BUILD_QUEUE.md)、[競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V1.md)、[探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)
 
 > **この文書は日本語正本（canonical document）です。** 候補の対象範囲と共通契約は、この文書を正として扱います。
@@ -142,8 +142,8 @@ Core の合法手生成と終端判定だけを使う候補を `tools/pure_candi
 | 依存（未実装）           | `pure_mcts_puct`、`pure_policy_value`                                                                                                                                                                                                                                                       | 固定の PV model（model_id と固定 checkpoint）が必要。#493 の未決定の model_id 方針の後に実装                                  |
 | 依存（未実装）           | `pure_policy`、`pure_value`、`pure_supervised_policy`、`pure_nnue`、`pure_dqn`、`pure_reinforce`、`pure_actor_critic`、`pure_ppo`、`pure_decision_transformer`、`pure_trajectory_transformer`、`pure_muzero`、`pure_alphazero`、`pure_expert_iteration`、`pure_continual_learning`、`pure_meta_learning` | 学習の実行を伴うため、この作業の対象外（学習は実行しない）。学習データ分割と固定 checkpoint の基盤が必要                                            |
 | 依存（未実装）           | `pure_uncertainty_random`                                                                                                                                                                                                                                                                  | ensemble の分散を作る定義（モデル群の構成）が #493 で未決定                                                                 |
-| 依存（未実装）           | `pure_information_gain_search`、`pure_quality_diversity`、`pure_novelty_search`、`pure_episodic_memory`、`pure_successor_features_gpi`                                                                                                                                                         | 発展型 Issue（#555、#556 など）との統合判定が #493 で未決定。統合後に実装                                                       |
-| 未着手（実装可能、今回は時間切れ） | `pure_random_branch_point`、`pure_cfr`、`pure_genetic_programming_evaluator`、`pure_td_lambda`、`pure_q_learning`、`pure_sarsa`                                                                                                                                                                 | 依存は無いが、この回では実装しなかった。次の作業で実装する                                                                         |
+| 依存（未実装）           | `pure_information_gain_search`、`pure_quality_diversity`、`pure_novelty_search`、`pure_episodic_memory`、`pure_successor_features_gpi`                                                                                                                                                         | 未実装（依存: #555、#556）。発展型 Issue との統合判定が #493 で未決定。統合後に実装                                                       |
+| 実装（Engine とテスト） | `pure_random_branch_point`（道筋の ply は 1、長さは 4。仮の値（#493））、`pure_cfr`（反復 1000。仮の値（#493）。将棋の抽象化として、根の 1 手先の評価を固定の利得とする）、`pure_genetic_programming_evaluator`（既定の Champion は駒価値の差。`gp_evolve` の fitness は呼び出し側が与え、学習データの heldout 分割は呼び出し側の責任）、`pure_td_lambda`、`pure_q_learning`、`pure_sarsa`（学習率 0.1、割引率 0.99、λ 0.8 は仮の値（#493）。学習は表の更新だけを試験し、長時間の学習はしない） | 依存は無い。学習型の 3 件は、固定の表と更新式の手計算で確かめる。対局単位の split と固定 checkpoint の運用は未実装（#493 の学習の契約）
 | 既存（本作業の対象外）       | `pure_tree`、`pure_random_avoid`                                                                                                                                                                                                                                                            | `pure_tree` は既存の [Pure Tree v1](../ai/tree/PURE_TREE_V1.md) を使う。`pure_random_avoid` は #207 との同一性判定が必要 |
 
 Registry（`kind`、`layer`、`model_id`、`orchestrator_config_hash`）への登録と、リーグ（`ai_league`）の対局ハーネスは、この段階では未実装です。主担当が #493 の判断を出してから行います。

@@ -6,7 +6,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace kadoka::shogi::pure_candidates {
@@ -654,6 +656,527 @@ class ProofNumberEngine final : public Engine {
   private:
     std::size_t max_expansions_{1000};
     unsigned max_depth_{8};
+};
+
+/*
+{
+  "責務": { "RandomBranchPointEngine": "道筋の指定した ply だけ seed 付きの一様抽出を行い、それ以外は 1 手先の評価が最大の手で進む。根の手は道筋の最初の手とする（pure_random_branch_point）" },
+  "処理": [
+    "根から道筋を作る。各 ply で、branch_ply のときだけ合法手を一様に抽出し、それ以外は評価が最大の手を選ぶ",
+    "branch_ply が 0 のときは根の手が一様抽出になる。1 以上のときは根の手は評価による選択になり、抽出は探索の途中で起きる（根選択と区別する）"
+  ],
+  "フィールド": {
+    "branch_ply": "一様抽出を行う ply（0 始まり）。既定 1 は 仮の値（#493）（個別 Issue 未定）",
+    "plies": "道筋の長さの上限。既定 4 は 仮の値（#493）（個別 Issue 未定）。depth_limit があればそちらで狭める",
+    "seed": "乱数の種。search ごとに同じ種から始めるため、同じ局面と種なら同じ手を返す"
+  },
+  "補足": ["branch_ply が道筋の長さ以上のときは抽出が起きず、info に branch=none と書く"]
+}
+*/
+class RandomBranchPointEngine final : public Engine {
+  public:
+    /*
+    {
+      "責務": { "RandomBranchPointEngine": "抽出の ply、道筋の長さ、乱数の種を設定する" },
+      "引数": {
+        "branch_ply": "一様抽出を行う ply（0 始まり）",
+        "plies": "道筋の長さの上限。0 は std::invalid_argument",
+        "seed": "乱数の種"
+      },
+      "副作用": { "例外": "plies が 0 のとき std::invalid_argument を投げる" }
+    }
+    */
+    explicit RandomBranchPointEngine(unsigned branch_ply = 1, unsigned plies = 4, std::uint64_t seed = 1);
+
+    /*
+    {
+      "責務": { "name": "Registry の識別子を返す" },
+      "戻り値": { "name": "pure_random_branch_point" }
+    }
+    */
+    [[nodiscard]] std::string name() const override;
+
+    /*
+    {
+      "責務": { "search": "道筋を作り、その最初の手を根の手として返す" },
+      "処理": [
+        "各 ply で scored_root_moves により 1 手先の評価を求める。合法手が無ければ道筋を止める",
+        "ply が branch_ply のときは seed 付きの一様抽出、それ以外は argmax_first を使う",
+        "道筋の長さは plies と depth_limit の小さい方"
+      ],
+      "引数": {
+        "position": "根局面",
+        "limits": "depth_limit があれば道筋の長さを狭める。time_limit と node_limit は使わない（道筋は短く固定のため）"
+      },
+      "戻り値": { "result": "根の手、評価値（根の手の 1 手先評価）、節点数（評価した手の数の和）、道筋の長さ、info（branch=random か none）" },
+      "補足": ["合法手が無いときは no_move_result を返す"]
+    }
+    */
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+  private:
+    unsigned branch_ply_{1};
+    unsigned plies_{4};
+    std::uint64_t seed_{1};
+};
+
+/*
+{
+  "責務": { "CfrEngine": "根の合法手を行動とする regret matching を回し、平均戦略が最大の手を選ぶ（pure_cfr）。将棋の抽象化として、根の 1 手先の静的評価を固定の利得とし、相手の反応は扱わない" },
+  "処理": [
+    "各反復で、正の後悔に比例した戦略を作る（全部が 0 以下なら一様）",
+    "利得から戦略の期待利得を引いた値を後悔に積み上げ、戦略を平均戦略に積算する",
+    "平均戦略が最大の行動（同点は列挙順の先頭）を返す"
+  ],
+  "フィールド": { "iterations": "反復数。既定 1000 は 仮の値（#493）（個別 Issue 未定）" },
+  "補足": [
+    "利得は反復の間で変わらないため、後悔は最善の手へ集まる。相手の情報集合を持つ本来の CFR は扱わない（将棋の抽象化を明示する）",
+    "決定的な計算で、乱数は使わない"
+  ]
+}
+*/
+class CfrEngine final : public Engine {
+  public:
+    /*
+    {
+      "責務": { "CfrEngine": "反復数を設定する" },
+      "引数": { "iterations": "反復数。0 は std::invalid_argument" },
+      "副作用": { "例外": "iterations が 0 のとき std::invalid_argument を投げる" }
+    }
+    */
+    explicit CfrEngine(std::size_t iterations = 1000);
+
+    /*
+    {
+      "責務": { "name": "Registry の識別子を返す" },
+      "戻り値": { "name": "pure_cfr" }
+    }
+    */
+    [[nodiscard]] std::string name() const override;
+
+    /*
+    {
+      "責務": { "search": "根の合法手で regret matching を反復し、平均戦略が最大の手を返す" },
+      "処理": [
+        "利得は scored_root_moves の score_cp（指した側から見た 1 手先の静的評価）",
+        "反復の戦略と平均戦略は、後悔の正の部分から作る"
+      ],
+      "引数": { "position": "根局面", "limits": "制限は使わない（反復数で固定のため）" },
+      "戻り値": { "result": "平均戦略が最大の手、その 1 手先評価、節点数（合法手の数）、深さ 1、info（反復数）" },
+      "補足": ["合法手が無いときは no_move_result を返す"]
+    }
+    */
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+  private:
+    std::size_t iterations_{1000};
+};
+
+/*
+{
+  "責務": { "GpOp": "GP の式木の節の演算を表す。すべての演算は数値（double）を受け取り、数値を返す" },
+  "補足": [
+    "型は数値だけを持つ。論理型は持たない（個別 Issue 未定のため、#493 の初期値）",
+    "Feature は feature、Constant は constant を値とする葉。その他は children の 2 つを使う"
+  ]
+}
+*/
+enum class GpOp : std::uint8_t {
+    Feature,
+    Constant,
+    Add,
+    Sub,
+    Mul,
+    ProtectedDiv,
+    Min,
+    Max,
+};
+
+/*
+{
+  "責務": { "GpFeature": "式木の葉で参照する局面の特徴を表す。手番側から見た値" },
+  "補足": ["MaterialDiff は static_evaluate（駒価値の差）、Mobility は手番側の合法手の数"]
+}
+*/
+enum class GpFeature : std::uint8_t {
+    MaterialDiff,
+    Mobility,
+};
+
+/*
+{
+  "責務": { "GpExpr": "型付き（数値型）の式木を表す。進化と評価の単位" },
+  "フィールド": {
+    "op": "節の演算",
+    "feature": "op が Feature のときの特徴",
+    "constant": "op が Constant のときの定数（cp）",
+    "children": "子の式。二項演算は 2 つ、葉は空"
+  },
+  "補足": ["保護演算（ProtectedDiv）は除数が 0 に近いとき 1 を返し、非有限値を作らない（#493 の規約）"]
+}
+*/
+struct GpExpr {
+    GpOp op{GpOp::Feature};
+    GpFeature feature{GpFeature::MaterialDiff};
+    double constant{0.0};
+    std::vector<GpExpr> children{};
+};
+
+/*
+{
+  "責務": { "gp_evaluate": "式木を局面（手番側から見た値）で評価する" },
+  "処理": ["葉は特徴または定数、節は子の値で演算する", "特徴は局面から一度だけ計算する"],
+  "引数": { "expr": "式木", "position": "評価する局面" },
+  "戻り値": { "value": "式の値（double）" }
+}
+*/
+[[nodiscard]] double gp_evaluate(const GpExpr& expr, const Position& position);
+
+/*
+{
+  "責務": { "gp_champion": "固定の Champion の式を返す。既定は駒価値の差（MaterialDiff）の 1 つの葉" },
+  "戻り値": { "expr": "固定の式木" },
+  "補足": ["進化で得た式を使うときは、その式を GpEvaluatorEngine に渡す（Champion の固定は呼び出し側）"]
+}
+*/
+[[nodiscard]] GpExpr gp_champion();
+
+/*
+{
+  "責務": { "gp_depth": "式木の深さを返す。葉だけなら 1" },
+  "引数": { "expr": "式木" },
+  "戻り値": { "depth": "根から最も深い葉までの節の数" }
+}
+*/
+[[nodiscard]] unsigned gp_depth(const GpExpr& expr);
+
+/*
+{
+  "責務": { "gp_random_tree": "深さ max_depth 以下の式木を、乱数で作る" },
+  "処理": ["各節で、確率 1/3 で葉、それ以外は二項演算を作る", "葉は特徴か定数（範囲 ±500 cp。仮の値（#493））"],
+  "引数": { "rng": "乱数源（状態を進める）", "max_depth": "深さの上限。1 以上" },
+  "戻り値": { "expr": "作った式木" },
+  "エラー": { "std::invalid_argument": "max_depth が 0 のとき" }
+}
+*/
+[[nodiscard]] GpExpr gp_random_tree(Rng& rng, unsigned max_depth);
+
+/*
+{
+  "責務": { "GpEvolutionResult": "進化の結果（最良の式、その fitness、世代ごとの最良の fitness）を保持する" },
+  "フィールド": {
+    "best": "最終の最良の式",
+    "best_fitness": "最良の式の fitness（小さいほど良い）",
+    "history": "世代 0 から最後の世代までの最良の fitness（非増加）"
+  }
+}
+*/
+struct GpEvolutionResult {
+    GpExpr best{};
+    double best_fitness{0.0};
+    std::vector<double> history{};
+};
+
+/*
+{
+  "責務": { "gp_evolve": "固定の seed と予算で、式木の集団を進化させる（変異・交叉・トーナメント選択・精英保存）" },
+  "処理": [
+    "初期集団を gp_random_tree で作る（深さは max_depth 以下）",
+    "各世代で最良の式を次の世代へ残し、残りは変異（確率 1/2）か交叉で作る",
+    "深さが max_depth を超えた子は捨て、親を残す",
+    "非有限の fitness は +∞ として扱う"
+  ],
+  "引数": {
+    "seed": "乱数の種。同じ種と同じ fitness なら同じ結果を返す",
+    "fitness": "式を受け取り、小さいほど良い値を返す。学習データの分割は呼び出し側が行う（heldout を fitness に入れない）",
+    "population": "集団の大きさ。0 は std::invalid_argument",
+    "generations": "世代数",
+    "max_depth": "式木の深さの上限。0 は std::invalid_argument"
+  },
+  "戻り値": { "result": "最良の式、その fitness、世代ごとの最良 fitness" },
+  "補足": ["精英保存により history は非増加になる。予算（fitness の呼び出し回数）は population × (generations + 1) 以下"]
+}
+*/
+[[nodiscard]] GpEvolutionResult gp_evolve(std::uint64_t seed, const std::function<double(const GpExpr&)>& fitness,
+                                          std::size_t population, std::size_t generations, unsigned max_depth);
+
+/*
+{
+  "責務": { "GpEvaluatorEngine": "固定の Champion の式で各合法手の後継局面を評価し、負の評価が最大の手を選ぶ（pure_genetic_programming_evaluator）" },
+  "フィールド": { "champion": "固定の式木。構築時に与え、探索中は変えない" },
+  "補足": ["既定の Champion は gp_champion（駒価値の差）で、EvaluationEngine と同じ手を選ぶ（テストで確かめる）"]
+}
+*/
+class GpEvaluatorEngine final : public Engine {
+  public:
+    /*
+    {
+      "責務": { "GpEvaluatorEngine": "固定の Champion の式を設定する" },
+      "引数": { "champion": "固定の式木" }
+    }
+    */
+    explicit GpEvaluatorEngine(GpExpr champion = gp_champion());
+
+    /*
+    {
+      "責務": { "name": "Registry の識別子を返す" },
+      "戻り値": { "name": "pure_genetic_programming_evaluator" }
+    }
+    */
+    [[nodiscard]] std::string name() const override;
+
+    /*
+    {
+      "責務": { "search": "各合法手の後継局面を Champion で評価し、負の評価が最大の手を選ぶ" },
+      "引数": { "position": "根局面", "limits": "制限は使わない（1 手評価のため）" },
+      "戻り値": { "result": "選んだ手、評価値（負の Champion の値を cp に丸めた値）、節点数（合法手の数）、深さ 1、info" },
+      "補足": ["同点は列挙順の先頭を選ぶ。合法手が無いときは no_move_result を返す"]
+    }
+    */
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+  private:
+    GpExpr champion_{};
+};
+
+/*
+{
+  "責務": { "TdLambdaEngine": "V(s) を eligibility trace 付きの TD(λ) で学習し、1 手先の -V(後継) が最大の手を選ぶ（pure_td_lambda）" },
+  "処理": [
+    "手番の符号を揃えるため、trace の減衰は -γλ とする（相手の手番の価値は負で結ぶ）",
+    "終局の結果は、最後の局面の手番側から見た値として与える。終局で trace を捨てる（reset）"
+  ],
+  "フィールド": {
+    "alpha": "学習率（0 より大きく 1 以下）。既定 0.1 は 仮の値（#493）",
+    "gamma": "割引率（0 以上 1 以下）。既定 0.99 は 仮の値（#493）",
+    "lambda": "trace の減衰（0 以上 1 以下）。既定 0.8 は 仮の値（#493）",
+    "values_": "局面の key（SFEN の盤・手番・持ち駒）から V(s) への表。未知の局面は 0"
+  },
+  "補足": ["探索中は表を変えない（固定 checkpoint）。学習は learn_episode で行い、対局単位のデータ分割は呼び出し側が行う"]
+}
+*/
+class TdLambdaEngine final : public Engine {
+  public:
+    /*
+    {
+      "責務": { "TdLambdaEngine": "学習率・割引率・trace の減衰を設定する" },
+      "引数": { "alpha": "学習率", "gamma": "割引率", "lambda": "trace の減衰" },
+      "副作用": { "例外": "範囲外の値は std::invalid_argument を投げる" }
+    }
+    */
+    explicit TdLambdaEngine(double alpha = 0.1, double gamma = 0.99, double lambda = 0.8);
+
+    /*
+    {
+      "責務": { "name": "Registry の識別子を返す" },
+      "戻り値": { "name": "pure_td_lambda" }
+    }
+    */
+    [[nodiscard]] std::string name() const override;
+
+    /*
+    {
+      "責務": { "search": "各合法手の後継局面の -V を比べ、最大の手を選ぶ" },
+      "引数": { "position": "根局面", "limits": "制限は使わない（1 手評価のため）" },
+      "戻り値": { "result": "選んだ手、評価値 0、節点数（合法手の数）、深さ 1、info（選んだ手の V）" },
+      "補足": ["合法手が無いときは no_move_result を返す。同点は列挙順の先頭"]
+    }
+    */
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+    /*
+    {
+      "責務": { "learn_episode": "1 対局分の局面列と終局の結果で、V の表を TD(λ) で更新する" },
+      "処理": [
+        "各 ply で trace を -γλ 倍に減衰し、その局面の trace を 1 増やす",
+        "TD 誤差は δ = 報酬 − γ·V(次の局面) − V(現在) とする（最後の局面の次は終局として V=0、報酬は outcome）",
+        "trace が 0 でない局面の V を α·δ·trace だけ更新する"
+      ],
+      "引数": {
+        "states": "対局中に手番側が指した局面の列（時系列）。空なら何もしない",
+        "outcome": "最後の局面の手番側から見た終局の結果（勝ち 1、負け −1、引き分け 0 など）。有限値のみ"
+      },
+      "副作用": { "values_": "状態の V を更新する。trace は対局ごとに捨てる（終局の reset）" },
+      "エラー": { "std::invalid_argument": "outcome が有限でないとき" }
+    }
+    */
+    void learn_episode(const std::vector<Position>& states, double outcome);
+
+    /*
+    {
+      "責務": { "value": "局面の V(s) を返す（手番側から見た値）" },
+      "引数": { "position": "局面" },
+      "戻り値": { "value": "表にあれば V、無ければ 0" }
+    }
+    */
+    [[nodiscard]] double value(const Position& position) const;
+
+  private:
+    double alpha_{0.1};
+    double gamma_{0.99};
+    double lambda_{0.8};
+    std::unordered_map<std::string, double> values_{};
+};
+
+/*
+{
+  "責務": { "QLearningEngine": "Q(s,a) を報酬と次の局面の負の max Q で更新し、合法手の中で Q が最大の手を選ぶ（pure_q_learning）" },
+  "処理": [
+    "更新の目標は 報酬 − γ·max_{a'} Q(s',a')。max は s' の合法手だけに限る（合法 mask）",
+    "s' が終局（合法手が無い、または nullptr）のときは目標を報酬だけにする"
+  ],
+  "フィールド": {
+    "alpha": "学習率（0 より大きく 1 以下）。既定 0.1 は 仮の値（#493）",
+    "gamma": "割引率（0 以上 1 以下）。既定 0.99 は 仮の値（#493）",
+    "table_": "局面の key と手の key の組から Q の値への表。未知は 0"
+  },
+  "補足": ["探索中は表を変えない（固定 checkpoint）。学習は update で行う"]
+}
+*/
+class QLearningEngine final : public Engine {
+  public:
+    /*
+    {
+      "責務": { "QLearningEngine": "学習率と割引率を設定する" },
+      "引数": { "alpha": "学習率", "gamma": "割引率" },
+      "副作用": { "例外": "範囲外の値は std::invalid_argument を投げる" }
+    }
+    */
+    explicit QLearningEngine(double alpha = 0.1, double gamma = 0.99);
+
+    /*
+    {
+      "責務": { "name": "Registry の識別子を返す" },
+      "戻り値": { "name": "pure_q_learning" }
+    }
+    */
+    [[nodiscard]] std::string name() const override;
+
+    /*
+    {
+      "責務": { "search": "合法手の中で Q(s,a) が最大の手を選ぶ" },
+      "引数": { "position": "根局面", "limits": "制限は使わない" },
+      "戻り値": { "result": "選んだ手、評価値 0、節点数（合法手の数）、深さ 0、info（選んだ手の Q）" },
+      "補足": ["合法手が無いときは no_move_result を返す。同点は列挙順の先頭"]
+    }
+    */
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+    /*
+    {
+      "責務": { "update": "1 手分の遷移で Q(s,a) を Q-learning の式で更新する" },
+      "処理": ["Q ← Q + α·(目標 − Q)、目標 = 報酬 − γ·max Q(次, ·)（次が終局なら報酬のみ）"],
+      "引数": {
+        "state": "行動前の局面",
+        "move": "行動した手（state の合法手）",
+        "reward": "この遷移の報酬（有限値）",
+        "next": "行動後の局面。終局のときは nullptr"
+      },
+      "副作用": { "table_": "Q(state, move) を更新する" },
+      "エラー": { "std::invalid_argument": "reward が有限でないとき" }
+    }
+    */
+    void update(const Position& state, const Move& move, double reward, const Position* next);
+
+    /*
+    {
+      "責務": { "q_value": "Q(s,a) を返す" },
+      "引数": { "state": "局面", "move": "手" },
+      "戻り値": { "value": "表にあれば Q、無ければ 0" }
+    }
+    */
+    [[nodiscard]] double q_value(const Position& state, const Move& move) const;
+
+  private:
+    double alpha_{0.1};
+    double gamma_{0.99};
+    std::unordered_map<std::string, double> table_{};
+};
+
+/*
+{
+  "責務": { "SarsaEngine": "実際に選んだ次の手の Q を目標にする SARSA で Q を更新し、episode の中では方策を固定して選ぶ（pure_sarsa）" },
+  "処理": [
+    "更新の目標は 報酬 − γ·Q(次, 次に選んだ手)。次の手は呼び出し側が実際に選んだ手を渡す",
+    "探索で使う方策は begin_episode の時点の表の写しで、学習中に変えない（episode 内の方策固定）"
+  ],
+  "フィールド": {
+    "alpha": "学習率（0 より大きく 1 以下）。既定 0.1 は 仮の値（#493）",
+    "gamma": "割引率（0 以上 1 以下）。既定 0.99 は 仮の値（#493）",
+    "table_": "学習中の Q の表",
+    "policy_": "begin_episode で写した方策の表"
+  },
+  "補足": ["begin_episode を呼ぶ前の方策は全て 0 の表で、合法手の最初の手を選ぶ"]
+}
+*/
+class SarsaEngine final : public Engine {
+  public:
+    /*
+    {
+      "責務": { "SarsaEngine": "学習率と割引率を設定する" },
+      "引数": { "alpha": "学習率", "gamma": "割引率" },
+      "副作用": { "例外": "範囲外の値は std::invalid_argument を投げる" }
+    }
+    */
+    explicit SarsaEngine(double alpha = 0.1, double gamma = 0.99);
+
+    /*
+    {
+      "責務": { "name": "Registry の識別子を返す" },
+      "戻り値": { "name": "pure_sarsa" }
+    }
+    */
+    [[nodiscard]] std::string name() const override;
+
+    /*
+    {
+      "責務": { "search": "方策の写しで、合法手の中で Q が最大の手を選ぶ" },
+      "引数": { "position": "根局面", "limits": "制限は使わない" },
+      "戻り値": { "result": "選んだ手、評価値 0、節点数（合法手の数）、深さ 0、info（選んだ手の Q）" },
+      "補足": ["合法手が無いときは no_move_result を返す。同点は列挙順の先頭"]
+    }
+    */
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+    /*
+    {
+      "責務": { "begin_episode": "学習中の表を方策の写しとして固定する" },
+      "副作用": { "policy_": "table_ の写しに置き換える" }
+    }
+    */
+    void begin_episode();
+
+    /*
+    {
+      "責務": { "update": "1 手分の遷移で SARSA の式により Q(s,a) を更新する" },
+      "処理": ["Q ← Q + α·(目標 − Q)、目標 = 報酬 − γ·Q(次, 次の手)。次が終局のときは報酬のみ"],
+      "引数": {
+        "state": "行動前の局面",
+        "move": "行動した手",
+        "reward": "報酬（有限値）",
+        "next": "行動後の局面。終局のときは nullptr",
+        "next_move": "次に実際に選んだ手。next が nullptr のときは nullptr、そうでなければ必須"
+      },
+      "副作用": { "table_": "Q(state, move) を更新する" },
+      "エラー": { "std::invalid_argument": "reward が有限でないとき、または next と next_move の一方だけを与えたとき" }
+    }
+    */
+    void update(const Position& state, const Move& move, double reward, const Position* next, const Move* next_move);
+
+    /*
+    {
+      "責務": { "q_value": "学習中の表の Q(s,a) を返す" },
+      "引数": { "state": "局面", "move": "手" },
+      "戻り値": { "value": "表にあれば Q、無ければ 0" }
+    }
+    */
+    [[nodiscard]] double q_value(const Position& state, const Move& move) const;
+
+  private:
+    double alpha_{0.1};
+    double gamma_{0.99};
+    std::unordered_map<std::string, double> table_{};
+    std::unordered_map<std::string, double> policy_{};
 };
 
 } // namespace kadoka::shogi::pure_candidates

@@ -4,6 +4,7 @@
 #include "kadoka/terminal.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -1173,6 +1174,701 @@ SearchResult ProofNumberEngine::search(const Position& position, const SearchLim
     result.info =
         name() + " stop=" + stop + " " + status + " fallback=evaluation expansions=" + std::to_string(expansions);
     return result;
+}
+
+namespace {
+
+// 保護除算で除数がこの絶対値より小さいときは保護値を返す（仮の値（#493））
+constexpr double kProtectedEpsilon = 1e-9;
+constexpr double kProtectedValue = 1.0;
+// GP の定数葉の絶対値の上限（cp）。仮の値（#493）
+constexpr double kConstantLimit = 500.0;
+// TD・Q・SARSA の表で、未知の局面の値
+constexpr double kUnknownValue = 0.0;
+// 乱数で選べる二項演算
+constexpr std::array<GpOp, 6> kBinaryOps = {GpOp::Add, GpOp::Sub, GpOp::Mul, GpOp::ProtectedDiv, GpOp::Min, GpOp::Max};
+
+/*
+{
+  "責務": { "GpFeatures": "局面から一度だけ計算する特徴値の組を保持する" },
+  "フィールド": {
+    "material_diff": "static_evaluate の値（手番側から見た駒価値の差）",
+    "mobility": "手番側の合法手の数"
+  }
+}
+*/
+struct GpFeatures {
+    double material_diff{0.0};
+    double mobility{0.0};
+};
+
+/*
+{
+  "責務": { "gp_features": "局面の特徴値を計算する" },
+  "引数": { "position": "局面" },
+  "戻り値": { "features": "手番側から見た特徴値" }
+}
+*/
+GpFeatures gp_features(const Position& position) {
+    GpFeatures features;
+    features.material_diff = static_cast<double>(static_evaluate(position));
+    features.mobility = static_cast<double>(generate_legal_moves(position).size());
+    return features;
+}
+
+/*
+{
+  "責務": { "checked_children": "二項演算の子を 2 つ取り出す。形が合わない式木は拒否する" },
+  "引数": { "expr": "二項演算の節" },
+  "エラー": { "std::invalid_argument": "子の数が 2 でないとき" }
+}
+*/
+void checked_children(const GpExpr& expr) {
+    if (expr.children.size() != 2) {
+        throw std::invalid_argument("GP binary operator requires exactly two children");
+    }
+}
+
+/*
+{
+  "責務": { "gp_eval_with": "式木を特徴値で評価する（gp_evaluate の本体）" },
+  "処理": [
+    "葉は特徴または定数を返す",
+    "保護除算は除数の絶対値が kProtectedEpsilon 未満なら kProtectedValue を返す",
+    "Min と Max は両方の子を評価して比べる"
+  ],
+  "引数": { "expr": "式木", "features": "局面の特徴値" },
+  "戻り値": { "value": "式の値" },
+  "エラー": { "std::invalid_argument": "二項演算の子の数が 2 でないとき" }
+}
+*/
+double gp_eval_with(const GpExpr& expr, const GpFeatures& features) {
+    switch (expr.op) {
+    case GpOp::Feature:
+        return expr.feature == GpFeature::MaterialDiff ? features.material_diff : features.mobility;
+    case GpOp::Constant:
+        return expr.constant;
+    default:
+        break;
+    }
+    checked_children(expr);
+    const double left = gp_eval_with(expr.children[0], features);
+    const double right = gp_eval_with(expr.children[1], features);
+    switch (expr.op) {
+    case GpOp::Add:
+        return left + right;
+    case GpOp::Sub:
+        return left - right;
+    case GpOp::Mul:
+        return left * right;
+    case GpOp::ProtectedDiv:
+        return std::fabs(right) < kProtectedEpsilon ? kProtectedValue : left / right;
+    case GpOp::Min:
+        return std::min(left, right);
+    case GpOp::Max:
+        return std::max(left, right);
+    default:
+        return kUnknownValue;
+    }
+}
+
+/*
+{
+  "責務": { "random_leaf": "乱数で葉（特徴か定数）を 1 つ作る" },
+  "処理": ["確率 1/2 で定数（範囲 ±kConstantLimit の一様な値）、それ以外は特徴（2 種類の一様な選択）"],
+  "引数": { "rng": "乱数源（状態を進める）" },
+  "戻り値": { "leaf": "葉の式" }
+}
+*/
+GpExpr random_leaf(Rng& rng) {
+    GpExpr leaf;
+    if (rng.uniform_index(2) == 0) {
+        leaf.op = GpOp::Constant;
+        leaf.constant = (rng.next_unit() * 2.0 - 1.0) * kConstantLimit;
+    } else {
+        leaf.op = GpOp::Feature;
+        leaf.feature = rng.uniform_index(2) == 0 ? GpFeature::MaterialDiff : GpFeature::Mobility;
+    }
+    return leaf;
+}
+
+/*
+{
+  "責務": { "random_tree_within": "段数 levels 以下の式木を乱数で作る" },
+  "処理": [
+    "levels が 1 以下なら葉を返す",
+    "それ以外は確率 1/3 で葉、残りは kBinaryOps から一様に選んだ二項演算と、段数を 1 減らした子 2 つ"
+  ],
+  "引数": { "rng": "乱数源（状態を進める）", "levels": "式木の深さの上限（葉だけなら 1）" },
+  "戻り値": { "expr": "作った式木。深さは levels 以下" }
+}
+*/
+GpExpr random_tree_within(Rng& rng, unsigned levels) {
+    if (levels <= 1 || rng.uniform_index(3) == 0) {
+        return random_leaf(rng);
+    }
+    GpExpr node;
+    node.op = kBinaryOps[rng.uniform_index(kBinaryOps.size())];
+    node.children.push_back(random_tree_within(rng, levels - 1));
+    node.children.push_back(random_tree_within(rng, levels - 1));
+    return node;
+}
+
+/*
+{
+  "責務": { "gp_node_count": "式木の節の数を返す" },
+  "引数": { "expr": "式木" },
+  "戻り値": { "count": "葉と節の総数" }
+}
+*/
+std::size_t gp_node_count(const GpExpr& expr) {
+    std::size_t count = 1;
+    for (const GpExpr& child : expr.children) {
+        count += gp_node_count(child);
+    }
+    return count;
+}
+
+/*
+{
+  "責務": { "nth_node": "前順（根が先頭）で index 番目の節へのポインタを返す" },
+  "処理": ["index が 0 なら自分を返し、そうでなければ index を 1 減らして子を順に探す"],
+  "引数": { "expr": "探す式木", "index": "前順の位置（探索の途中で減らす）" },
+  "戻り値": { "node": "見つかった節。範囲外なら nullptr" },
+  "副作用": { "index": "探索の途中で減る" }
+}
+*/
+GpExpr* nth_node(GpExpr& expr, std::size_t& index) {
+    if (index == 0) {
+        return &expr;
+    }
+    --index;
+    for (GpExpr& child : expr.children) {
+        if (GpExpr* found = nth_node(child, index)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+/*
+{
+  "責務": { "mutate": "親の式木の 1 つの節を、深さ 2 以下の新しい部分木に置き換えた子を作る" },
+  "引数": { "parent": "親の式木", "rng": "乱数源（状態を進める）" },
+  "戻り値": { "child": "変異させた子（深さの検査は呼び出し側）" }
+}
+*/
+GpExpr mutate(const GpExpr& parent, Rng& rng) {
+    GpExpr child = parent;
+    std::size_t index = rng.uniform_index(gp_node_count(child));
+    if (GpExpr* target = nth_node(child, index)) {
+        *target = random_tree_within(rng, 2);
+    }
+    return child;
+}
+
+/*
+{
+  "責務": { "crossover": "一方の親の節を、もう一方の親の部分木で置き換えた子を作る" },
+  "引数": { "first": "基の親", "second": "部分木を提供する親", "rng": "乱数源（状態を進める）" },
+  "戻り値": { "child": "交叉の子（深さの検査は呼び出し側）" }
+}
+*/
+GpExpr crossover(const GpExpr& first, const GpExpr& second, Rng& rng) {
+    GpExpr child = first;
+    GpExpr donor = second;
+    std::size_t target_index = rng.uniform_index(gp_node_count(child));
+    std::size_t donor_index = rng.uniform_index(gp_node_count(donor));
+    GpExpr* target = nth_node(child, target_index);
+    GpExpr* source = nth_node(donor, donor_index);
+    if (target != nullptr && source != nullptr) {
+        *target = *source;
+    }
+    return child;
+}
+
+/*
+{
+  "責務": { "tournament_pick": "2 個体をトーナメントで比べ、fitness の小さい方の添字を返す" },
+  "引数": { "fitness": "各個体の fitness（小さいほど良い）", "rng": "乱数源（状態を進める）" },
+  "戻り値": { "index": "選んだ個体の添字（同点は先に引いた方）" }
+}
+*/
+std::size_t tournament_pick(const std::vector<double>& fitness, Rng& rng) {
+    const std::size_t first = rng.uniform_index(fitness.size());
+    const std::size_t second = rng.uniform_index(fitness.size());
+    return fitness[second] < fitness[first] ? second : first;
+}
+
+/*
+{
+  "責務": { "state_key": "局面の key（SFEN の盤・手番・持ち駒。手数を除く）を返す" },
+  "引数": { "position": "局面" },
+  "戻り値": { "key": "表の局面 key" },
+  "補足": ["手数を除くため、同じ局面が手数の違いで別の値にならない"]
+}
+*/
+std::string state_key(const Position& position) {
+    const std::string sfen = position.to_sfen();
+    const std::size_t last_space = sfen.rfind(' ');
+    return last_space == std::string::npos ? sfen : sfen.substr(0, last_space);
+}
+
+/*
+{
+  "責務": { "move_key": "手の key（移動元・移動先・打つ駒・成り）を返す" },
+  "引数": { "move": "手" },
+  "戻り値": { "key": "表の手 key" }
+}
+*/
+std::string move_key(const Move& move) {
+    std::string key;
+    if (move.from.has_value()) {
+        key += std::to_string(move.from->file) + std::to_string(move.from->rank);
+    } else {
+        key += "D" + std::to_string(static_cast<int>(move.drop_piece));
+    }
+    key += ">" + std::to_string(move.to.file) + std::to_string(move.to.rank);
+    if (move.promote) {
+        key += "+";
+    }
+    return key;
+}
+
+/*
+{
+  "責務": { "action_key": "局面と手の組の key を返す" },
+  "引数": { "position": "行動前の局面", "move": "手" },
+  "戻り値": { "key": "局面 key と手 key を | で結んだ文字列" }
+}
+*/
+std::string action_key(const Position& position, const Move& move) {
+    return state_key(position) + "|" + move_key(move);
+}
+
+/*
+{
+  "責務": { "table_value": "表から値を引く。無ければ未知の値" },
+  "引数": { "table": "値の表", "key": "key" },
+  "戻り値": { "value": "表の値、または kUnknownValue" }
+}
+*/
+double table_value(const std::unordered_map<std::string, double>& table, const std::string& key) {
+    const auto found = table.find(key);
+    return found == table.end() ? kUnknownValue : found->second;
+}
+
+/*
+{
+  "責務": { "to_score_cp": "評価値を cp の整数に丸める。非有限値は NaN を最小、無限大を ±kInfinity に寄せる" },
+  "引数": { "value": "評価値" },
+  "戻り値": { "score_cp": "丸めた cp" }
+}
+*/
+std::int32_t to_score_cp(double value) {
+    if (std::isnan(value)) {
+        return -kInfinity;
+    }
+    return static_cast<std::int32_t>(std::lround(std::clamp(value, -1e9, 1e9)));
+}
+
+/*
+{
+  "責務": { "greedy_table_search": "表の値が最大の合法手を選ぶ（Q-learning と SARSA の探索）" },
+  "処理": ["合法手を列挙し、Q(局面, 手) が厳密に大きい手で更新する。同点は列挙順の先頭"],
+  "引数": { "name": "Engine の識別子", "table": "Q の表", "position": "根局面" },
+  "戻り値": { "result": "選んだ手と info（選んだ手の Q）。合法手が無ければ no_move_result" }
+}
+*/
+SearchResult greedy_table_search(const std::string& name, const std::unordered_map<std::string, double>& table,
+                                 const Position& position) {
+    const std::vector<Move> moves = generate_legal_moves(position);
+    if (moves.empty()) {
+        return no_move_result(name);
+    }
+    std::size_t best = 0;
+    double best_value = table_value(table, action_key(position, moves[0]));
+    for (std::size_t index = 1; index < moves.size(); ++index) {
+        const double value = table_value(table, action_key(position, moves[index]));
+        if (value > best_value) {
+            best = index;
+            best_value = value;
+        }
+    }
+    return make_result(moves[best], 0, moves.size(), 0, name + " q=" + std::to_string(best_value));
+}
+
+/*
+{
+  "責務": { "require_finite": "値が有限であることを確かめる" },
+  "引数": { "value": "確かめる値", "message": "失敗時の説明" },
+  "エラー": { "std::invalid_argument": "値が有限でないとき" }
+}
+*/
+void require_finite(double value, const char* message) {
+    if (!std::isfinite(value)) {
+        throw std::invalid_argument(message);
+    }
+}
+
+} // namespace
+
+/*
+{
+  "責務": { "RandomBranchPointEngine": "（header の宣言を参照）" }
+}
+*/
+RandomBranchPointEngine::RandomBranchPointEngine(unsigned branch_ply, unsigned plies, std::uint64_t seed)
+    : branch_ply_(branch_ply), plies_(plies), seed_(seed) {
+    if (plies_ == 0) {
+        throw std::invalid_argument("RandomBranchPointEngine requires at least one ply");
+    }
+}
+
+std::string RandomBranchPointEngine::name() const {
+    return "pure_random_branch_point";
+}
+
+SearchResult RandomBranchPointEngine::search(const Position& position, const SearchLimits& limits) {
+    unsigned max_plies = plies_;
+    if (limits.depth_limit.has_value()) {
+        max_plies = std::min(max_plies, *limits.depth_limit);
+    }
+    if (max_plies == 0) {
+        return make_result(Move{}, 0, 0, 0, name() + " stop=depth_limit");
+    }
+    Rng rng(seed_);
+    Position node = position;
+    std::uint64_t nodes = 0;
+    unsigned taken = 0;
+    bool branched = false;
+    std::optional<ScoredMove> root_choice;
+    for (unsigned ply = 0; ply < max_plies; ++ply) {
+        const std::vector<ScoredMove> scored = scored_root_moves(node);
+        nodes += scored.size();
+        if (scored.empty()) {
+            break;
+        }
+        const bool is_branch = ply == branch_ply_;
+        const ScoredMove chosen = is_branch ? uniform_pick(scored, rng) : argmax_first(scored);
+        branched = branched || is_branch;
+        if (ply == 0) {
+            root_choice = chosen;
+        }
+        node = node.after_move(chosen.move);
+        ++taken;
+    }
+    if (!root_choice.has_value()) {
+        return no_move_result(name());
+    }
+    const std::string branch_info = branched ? " branch=random" : " branch=none";
+    return make_result(root_choice->move, root_choice->score_cp, nodes, taken,
+                       name() + " branch_ply=" + std::to_string(branch_ply_) + branch_info +
+                           " plies=" + std::to_string(taken));
+}
+
+/*
+{
+  "責務": { "CfrEngine": "（header の宣言を参照）" }
+}
+*/
+CfrEngine::CfrEngine(std::size_t iterations) : iterations_(iterations) {
+    if (iterations_ == 0) {
+        throw std::invalid_argument("CfrEngine requires at least one iteration");
+    }
+}
+
+std::string CfrEngine::name() const {
+    return "pure_cfr";
+}
+
+SearchResult CfrEngine::search(const Position& position, const SearchLimits&) {
+    const std::vector<ScoredMove> scored = scored_root_moves(position);
+    if (scored.empty()) {
+        return no_move_result(name());
+    }
+    const std::size_t count = scored.size();
+    std::vector<double> regret(count, 0.0);
+    std::vector<double> strategy(count, 0.0);
+    std::vector<double> strategy_sum(count, 0.0);
+    for (std::size_t iteration = 0; iteration < iterations_; ++iteration) {
+        double positive_total = 0.0;
+        for (const double value : regret) {
+            positive_total += std::max(value, 0.0);
+        }
+        for (std::size_t index = 0; index < count; ++index) {
+            strategy[index] =
+                positive_total > 0.0 ? std::max(regret[index], 0.0) / positive_total : 1.0 / static_cast<double>(count);
+        }
+        double expected = 0.0;
+        for (std::size_t index = 0; index < count; ++index) {
+            const double payoff = static_cast<double>(scored[index].score_cp);
+            expected += strategy[index] * payoff;
+            strategy_sum[index] += strategy[index];
+        }
+        for (std::size_t index = 0; index < count; ++index) {
+            regret[index] += static_cast<double>(scored[index].score_cp) - expected;
+        }
+    }
+    std::size_t best = 0;
+    for (std::size_t index = 1; index < count; ++index) {
+        if (strategy_sum[index] > strategy_sum[best]) {
+            best = index;
+        }
+    }
+    return make_result(scored[best].move, scored[best].score_cp, count, 1,
+                       name() + " iterations=" + std::to_string(iterations_));
+}
+
+/*
+{
+  "責務": { "gp_evaluate": "（header の宣言を参照）" }
+}
+*/
+double gp_evaluate(const GpExpr& expr, const Position& position) {
+    return gp_eval_with(expr, gp_features(position));
+}
+
+GpExpr gp_champion() {
+    GpExpr expr;
+    expr.op = GpOp::Feature;
+    expr.feature = GpFeature::MaterialDiff;
+    return expr;
+}
+
+unsigned gp_depth(const GpExpr& expr) {
+    unsigned deepest = 0;
+    for (const GpExpr& child : expr.children) {
+        deepest = std::max(deepest, gp_depth(child));
+    }
+    return deepest + 1;
+}
+
+GpExpr gp_random_tree(Rng& rng, unsigned max_depth) {
+    if (max_depth == 0) {
+        throw std::invalid_argument("gp_random_tree requires max_depth of at least 1");
+    }
+    return random_tree_within(rng, max_depth);
+}
+
+GpEvolutionResult gp_evolve(std::uint64_t seed, const std::function<double(const GpExpr&)>& fitness,
+                            std::size_t population, std::size_t generations, unsigned max_depth) {
+    if (population == 0) {
+        throw std::invalid_argument("gp_evolve requires a positive population");
+    }
+    if (max_depth == 0) {
+        throw std::invalid_argument("gp_evolve requires max_depth of at least 1");
+    }
+    if (!fitness) {
+        throw std::invalid_argument("gp_evolve requires a fitness function");
+    }
+    Rng rng(seed);
+    const auto evaluate = [&fitness](const GpExpr& expr) {
+        const double value = fitness(expr);
+        return std::isfinite(value) ? value : std::numeric_limits<double>::infinity();
+    };
+    std::vector<GpExpr> current;
+    std::vector<double> current_fitness;
+    current.reserve(population);
+    current_fitness.reserve(population);
+    for (std::size_t index = 0; index < population; ++index) {
+        current.push_back(gp_random_tree(rng, max_depth));
+        current_fitness.push_back(evaluate(current.back()));
+    }
+
+    GpEvolutionResult result;
+    for (std::size_t generation = 0;; ++generation) {
+        std::size_t best = 0;
+        for (std::size_t index = 1; index < current.size(); ++index) {
+            if (current_fitness[index] < current_fitness[best]) {
+                best = index;
+            }
+        }
+        result.history.push_back(current_fitness[best]);
+        if (generation == generations) {
+            result.best = current[best];
+            result.best_fitness = current_fitness[best];
+            return result;
+        }
+        // 精英保存: 最良の式は次の世代へそのまま残す（history を非増加にする）
+        std::vector<GpExpr> next{current[best]};
+        std::vector<double> next_fitness{current_fitness[best]};
+        while (next.size() < population) {
+            const std::size_t first = tournament_pick(current_fitness, rng);
+            GpExpr child = rng.uniform_index(2) == 0
+                               ? mutate(current[first], rng)
+                               : crossover(current[first], current[tournament_pick(current_fitness, rng)], rng);
+            if (gp_depth(child) > max_depth) {
+                child = current[first];
+            }
+            next_fitness.push_back(evaluate(child));
+            next.push_back(std::move(child));
+        }
+        current = std::move(next);
+        current_fitness = std::move(next_fitness);
+    }
+}
+
+GpEvaluatorEngine::GpEvaluatorEngine(GpExpr champion) : champion_(std::move(champion)) {}
+
+std::string GpEvaluatorEngine::name() const {
+    return "pure_genetic_programming_evaluator";
+}
+
+SearchResult GpEvaluatorEngine::search(const Position& position, const SearchLimits&) {
+    const std::vector<Move> moves = generate_legal_moves(position);
+    if (moves.empty()) {
+        return no_move_result(name());
+    }
+    std::vector<ScoredMove> scored;
+    scored.reserve(moves.size());
+    for (std::size_t index = 0; index < moves.size(); ++index) {
+        const double value = -gp_evaluate(champion_, position.after_move(moves[index]));
+        scored.push_back(ScoredMove{moves[index], to_score_cp(value), index});
+    }
+    const ScoredMove best = argmax_first(scored);
+    return make_result(best.move, best.score_cp, moves.size(), 1, name());
+}
+
+TdLambdaEngine::TdLambdaEngine(double alpha, double gamma, double lambda)
+    : alpha_(alpha), gamma_(gamma), lambda_(lambda) {
+    if (!(alpha_ > 0.0 && alpha_ <= 1.0)) {
+        throw std::invalid_argument("TdLambdaEngine requires 0 < alpha <= 1");
+    }
+    if (!(gamma_ >= 0.0 && gamma_ <= 1.0) || !(lambda_ >= 0.0 && lambda_ <= 1.0)) {
+        throw std::invalid_argument("TdLambdaEngine requires 0 <= gamma <= 1 and 0 <= lambda <= 1");
+    }
+}
+
+std::string TdLambdaEngine::name() const {
+    return "pure_td_lambda";
+}
+
+SearchResult TdLambdaEngine::search(const Position& position, const SearchLimits&) {
+    const std::vector<Move> moves = generate_legal_moves(position);
+    if (moves.empty()) {
+        return no_move_result(name());
+    }
+    std::size_t best = 0;
+    double best_value = -value(position.after_move(moves[0]));
+    for (std::size_t index = 1; index < moves.size(); ++index) {
+        const double candidate = -value(position.after_move(moves[index]));
+        if (candidate > best_value) {
+            best = index;
+            best_value = candidate;
+        }
+    }
+    return make_result(moves[best], 0, moves.size(), 1, name() + " value=" + std::to_string(best_value));
+}
+
+void TdLambdaEngine::learn_episode(const std::vector<Position>& states, double outcome) {
+    require_finite(outcome, "TdLambdaEngine::learn_episode requires a finite outcome");
+    if (states.empty()) {
+        return;
+    }
+    std::vector<std::string> keys;
+    keys.reserve(states.size());
+    for (const Position& state : states) {
+        keys.push_back(state_key(state));
+    }
+    // trace は対局ごとに作り直す（終局の reset）。手番の符号を揃えるため減衰は -γλ
+    std::unordered_map<std::string, double> trace;
+    const double decay = -gamma_ * lambda_;
+    for (std::size_t step = 0; step < keys.size(); ++step) {
+        for (auto& entry : trace) {
+            entry.second *= decay;
+        }
+        trace[keys[step]] += 1.0;
+        const bool last = step + 1 == keys.size();
+        const double reward = last ? outcome : 0.0;
+        const double next_value = last ? 0.0 : table_value(values_, keys[step + 1]);
+        const double delta = reward - gamma_ * next_value - table_value(values_, keys[step]);
+        for (const auto& entry : trace) {
+            values_[entry.first] += alpha_ * delta * entry.second;
+        }
+    }
+}
+
+double TdLambdaEngine::value(const Position& position) const {
+    return table_value(values_, state_key(position));
+}
+
+QLearningEngine::QLearningEngine(double alpha, double gamma) : alpha_(alpha), gamma_(gamma) {
+    if (!(alpha_ > 0.0 && alpha_ <= 1.0)) {
+        throw std::invalid_argument("QLearningEngine requires 0 < alpha <= 1");
+    }
+    if (!(gamma_ >= 0.0 && gamma_ <= 1.0)) {
+        throw std::invalid_argument("QLearningEngine requires 0 <= gamma <= 1");
+    }
+}
+
+std::string QLearningEngine::name() const {
+    return "pure_q_learning";
+}
+
+SearchResult QLearningEngine::search(const Position& position, const SearchLimits&) {
+    return greedy_table_search(name(), table_, position);
+}
+
+void QLearningEngine::update(const Position& state, const Move& move, double reward, const Position* next) {
+    require_finite(reward, "QLearningEngine::update requires a finite reward");
+    double target = reward;
+    if (next != nullptr) {
+        // 次の局面の合法手だけで max を取る（合法 mask）。合法手が無ければ終局として報酬だけにする
+        const std::vector<Move> next_moves = generate_legal_moves(*next);
+        if (!next_moves.empty()) {
+            double best = table_value(table_, action_key(*next, next_moves[0]));
+            for (std::size_t index = 1; index < next_moves.size(); ++index) {
+                best = std::max(best, table_value(table_, action_key(*next, next_moves[index])));
+            }
+            target = reward - gamma_ * best;
+        }
+    }
+    double& q = table_[action_key(state, move)];
+    q += alpha_ * (target - q);
+}
+
+double QLearningEngine::q_value(const Position& state, const Move& move) const {
+    return table_value(table_, action_key(state, move));
+}
+
+SarsaEngine::SarsaEngine(double alpha, double gamma) : alpha_(alpha), gamma_(gamma) {
+    if (!(alpha_ > 0.0 && alpha_ <= 1.0)) {
+        throw std::invalid_argument("SarsaEngine requires 0 < alpha <= 1");
+    }
+    if (!(gamma_ >= 0.0 && gamma_ <= 1.0)) {
+        throw std::invalid_argument("SarsaEngine requires 0 <= gamma <= 1");
+    }
+}
+
+std::string SarsaEngine::name() const {
+    return "pure_sarsa";
+}
+
+SearchResult SarsaEngine::search(const Position& position, const SearchLimits&) {
+    return greedy_table_search(name(), policy_, position);
+}
+
+void SarsaEngine::begin_episode() {
+    policy_ = table_;
+}
+
+void SarsaEngine::update(const Position& state, const Move& move, double reward, const Position* next,
+                         const Move* next_move) {
+    require_finite(reward, "SarsaEngine::update requires a finite reward");
+    if ((next == nullptr) != (next_move == nullptr)) {
+        throw std::invalid_argument("SarsaEngine::update requires next and next_move together or neither");
+    }
+    double target = reward;
+    if (next != nullptr && next_move != nullptr) {
+        target = reward - gamma_ * table_value(table_, action_key(*next, *next_move));
+    }
+    double& q = table_[action_key(state, move)];
+    q += alpha_ * (target - q);
+}
+
+double SarsaEngine::q_value(const Position& state, const Move& move) const {
+    return table_value(table_, action_key(state, move));
 }
 
 } // namespace kadoka::shogi::pure_candidates
