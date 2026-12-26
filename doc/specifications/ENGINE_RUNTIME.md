@@ -174,7 +174,7 @@ end
 
 Every AI interaction (move decision and mutual impasse agreement response) follows the same contract. The Japanese version is canonical.
 
-- A response that reaches `MatchLimits::mutual_impasse_response_limit` (provisional 5000 ms, #544) is a deadline miss, and a late response is discarded.
+- A response that reaches `MatchLimits::mutual_impasse_response_limit` (provisional value (#544): 5000 ms) is a deadline miss, and a late response is discarded.
 - The agreement response time is charged to the responder's clock. If that causes a time forfeit, the offering side wins (#544).
 - `InteractionStopReason` is `Responded`, `DeadlineExceeded`, or `BackendFailed`. Only `Responded` can yield an accepted response (#544).
 - Silence, exceptions, and late responses are treated as Decline. Exceptions do not escape the match and count as attempts (#544).

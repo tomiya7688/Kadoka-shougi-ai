@@ -130,7 +130,7 @@ reason = PlyLimit
 
 Runtime が AI と行うすべての対話（着手の決定と、相互持将棋の合意応答）は、同じ期限・中断の契約に従います。
 
-- 期限: 着手は対局時計の残りと秒読みで決まります。合意応答は `MatchLimits::mutual_impasse_response_limit`（暫定 5000 ms。#544）に達すると期限超過になり、遅れて届いた応答は採用しません。
+- 期限: 着手は対局時計の残りと秒読みで決まります。合意応答は `MatchLimits::mutual_impasse_response_limit`（仮の値（#544）: 5000 ms）に達すると期限超過になり、遅れて届いた応答は採用しません。
 - 時計課金: 合意応答の計測時間は、応答した側の時計に課金します。その時間で時間切れになれば、申し出た側の勝ちで `GameEndReason::TimeForfeit` になります。着手の決定は従来どおり手番側に課金します（#544）。
 - 停止理由: `InteractionStopReason` は `Responded`、`DeadlineExceeded`、`BackendFailed` の 3 つです。`Responded` 以外では応答を採用しません。
 - 無応答・例外・遅延応答: 合意応答では Decline と同じに扱います。着手と合意応答の例外は対局の外へ出さず、試行回数として数えます（#544）。

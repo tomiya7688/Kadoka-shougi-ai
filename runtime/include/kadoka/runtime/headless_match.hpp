@@ -40,7 +40,7 @@ struct MatchLimits {
     // Deadline for the opponent's agreement response. A response that reaches
     // this limit is treated as Decline, and its time is still charged to the
     // responder's clock. Provisional value pending #544.
-    std::chrono::milliseconds mutual_impasse_response_limit{5000}; // #544 暫定値
+    std::chrono::milliseconds mutual_impasse_response_limit{5000}; // 仮の値（#544）: 応答期限の既定値
 };
 
 struct MatchResult {

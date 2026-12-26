@@ -175,7 +175,7 @@ end
 
 Runtime が AI と行うすべての対話（着手の決定と、相互持将棋の合意応答）は、同じ期限・中断の契約に従います。
 
-- 期限: 着手は対局時計の残りと秒読みで決まります。合意応答は `MatchLimits::mutual_impasse_response_limit`（暫定 5000 ms。#544）に達すると期限超過になり、遅れて届いた応答は採用しません。
+- 期限: 着手は対局時計の残りと秒読みで決まります。合意応答は `MatchLimits::mutual_impasse_response_limit`（仮の値（#544）: 5000 ms）に達すると期限超過になり、遅れて届いた応答は採用しません。
 - 時計課金: 合意応答の計測時間は、応答した側の時計に課金します。その時間で時間切れになれば、申し出た側の勝ちで `GameEndReason::TimeForfeit` になります。着手の決定は従来どおり手番側に課金します（#544）。
 - 停止理由: `InteractionStopReason` は `Responded`、`DeadlineExceeded`、`BackendFailed` の 3 つです。`Responded` 以外では応答を採用しません。
 - 無応答・例外・遅延応答: 合意応答では Decline と同じに扱います。着手と合意応答の例外は対局の外へ出さず、試行回数として数えます（#544）。
@@ -187,9 +187,9 @@ Runtime が AI と行うすべての対話（着手の決定と、相互持将�
 
 ### 仕様不足（#544）
 
-- 依存: 協調中断の中断トークンを Engine インターフェイスへ渡す方式。engine.hpp の変更を伴うため、別 Issue で決めます。それまで native engine は期限超過後も計算を続けることがあります。
-- 依存: 持ち時間のない native 対局の着手期限。期限の値を仕様として決めていないため、この層では定めません。推測の値は置きません。
-- 依存: 外部プロセスの応答全体の期限（`PersistentProcessBackendConfig::response_timeout`）と、対局の `mutual_impasse_response_limit` の関係。実装の既定値は 5000 ms ですが、この契約では仕様として定めていません。両者の対応は設定の仕様化として別に決めます。
+- 未実装（依存: 協調中断用の別 Issue。番号は未確認）: 中断トークンを Engine インターフェイスへ渡す方式。engine.hpp の変更を伴うため、別 Issue で決めます。それまで native engine は期限超過後も計算を続けることがあります。
+- 未実装（依存: 持ち時間のない native 対局の着手期限の別 Issue。番号は未確認）。期限の値を仕様として決めていないため、この層では定めません。推測の値は置きません。
+- 未実装（依存: 設定の仕様化の別 Issue。番号は未確認）: 外部プロセスの応答全体の期限（`PersistentProcessBackendConfig::response_timeout`）と、対局の `mutual_impasse_response_limit` の関係。実装の既定値は 5000 ms ですが、この契約では仕様として定めていません。両者の対応は設定の仕様化として別に決めます。
 
 ## 保留事項
 
