@@ -30,25 +30,25 @@ inline constexpr std::uint32_t kSemanticsVersion = 1;
 
 /* {
   "責務": {"kMaxNodes": "探索式の最大ノード数。評価時間の上限を兼ねる"},
-  "フィールド": {"kMaxNodes": "32"}
+  "フィールド": {"kMaxNodes": "32 仮の値（#433）"}
 } */
 inline constexpr std::size_t kMaxNodes = 32;
 
 /* {
   "責務": {"kMaxDepth": "探索式の最大深さ（根を1とする）。評価時の再帰深さを有界にする"},
-  "フィールド": {"kMaxDepth": "8"}
+  "フィールド": {"kMaxDepth": "8 仮の値（#433）"}
 } */
 inline constexpr std::size_t kMaxDepth = 8;
 
 /* {
   "責務": {"kMaxConstantAbs": "探索式に置ける定数の絶対値の上限"},
-  "フィールド": {"kMaxConstantAbs": "1.0e6"}
+  "フィールド": {"kMaxConstantAbs": "1.0e6 仮の値（#433）"}
 } */
 inline constexpr double kMaxConstantAbs = 1.0e6;
 
 /* {
   "責務": {"kDivisionEpsilon": "保護除算で分母を0とみなす絶対値の閾値"},
-  "フィールド": {"kDivisionEpsilon": "1.0e-12"},
+  "フィールド": {"kDivisionEpsilon": "1.0e-12 仮の値（#433）"},
   "補足": ["分母の絶対値がこの値未満なら除算の結果は1.0とする（版1の規則）"]
 } */
 inline constexpr double kDivisionEpsilon = 1.0e-12;
