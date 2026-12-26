@@ -181,9 +181,9 @@ Issue #474〜#489 の16件は、標準手法（Beam Search、EXP3 など）を�
 | 全体の ai_league（他 family を含む） | 未実装（依存: #473） | 他 family の個体は本作業の対象外です。共通枠に合わせて後で追加します |
 | 既存の同等個体との統合 | 確認済み | `git grep` で決定木の実装を探したところ、本枝の実装と設計書以外に同等個体は見つかりませんでした |
 | 暫定値の調整比較 | 未実施 | 長時間の学習を伴うため、本作業では行いません。承認を得てから別に行います |
-| 固定 seed の再現 | 確認中 | 同じ seed の対局を 2 回流し、summary が一致するかを試験します（結果は下の検証欄に書きます） |
+| 固定 seed の再現 | 済（v4 で確認） | 同じ seed（2 対局、node_limit 200、最大 40 手）を 2 回流し、時間と rss を除いた summary が一致しました |
 
-- 検証（本作業）: 変更した C++ は `pure_decision_tree_test` と `kadoka_pure_decision_tree_match` を Release・`-g0`・`-j1` でビルドして確かめます。
+- 検証（本作業）: Release・`-g0`・`-j1` でビルドした `pure_decision_tree_test`（19/19、終了コード 0）と `kadoka_pure_decision_tree_match`（終了コード 0、`illegal_outputs=0`、`peak_rss_kib` 出力を確認）で確かめました。
 
 ### 承認
 
