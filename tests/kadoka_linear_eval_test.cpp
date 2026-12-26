@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -247,6 +248,33 @@ void test_l2() {
     expect_throw([&] { add_l2_regularization(evaluator, -0.1, gradient); }, "負の lambda を拒否しません");
 }
 
+/* {
+  "責務": ["test_gradient_step: 勾配降下の1ステップが w - learning_rate * gradient になり、不正な入力を拒否することを検証する"],
+  "処理": ["1: 既知の重みと勾配で更新結果を比べる 2: 学習率0・負・個数違い・NaN の勾配を拒否するか確かめる"],
+  "引数": ["なし"],
+  "戻り値": ["なし"],
+  "副作用": ["なし"],
+  "エラー": ["条件が崩れれば runtime_error"]
+} */
+void test_gradient_step() {
+    LinearEvaluator evaluator(std::vector<double>{1.0, -2.0});
+    const double learning_rate = 0.5; // 仮の値（#439）
+    apply_gradient_step(evaluator, std::vector<double>{2.0, -4.0}, learning_rate);
+    require(near(evaluator.weights()[0], 0.0, 1e-12) && near(evaluator.weights()[1], 0.0, 1e-12),
+            "勾配降下の更新結果が一致しません");
+    expect_throw([&] { apply_gradient_step(evaluator, std::vector<double>{1.0, 1.0}, 0.0); }, "学習率0を拒否しません");
+    expect_throw([&] { apply_gradient_step(evaluator, std::vector<double>{1.0, 1.0}, -0.1); },
+                 "負の学習率を拒否しません");
+    expect_throw([&] { apply_gradient_step(evaluator, std::vector<double>{1.0}, learning_rate); },
+                 "勾配の個数違いを拒否しません");
+    expect_throw(
+        [&] {
+            apply_gradient_step(evaluator, std::vector<double>{std::numeric_limits<double>::quiet_NaN(), 1.0},
+                                learning_rate);
+        },
+        "NaN の勾配を拒否しません");
+}
+
 } /* namespace */
 
 int main() {
@@ -256,6 +284,7 @@ int main() {
         test_loss_values();
         test_pairwise_gradient();
         test_l2();
+        test_gradient_step();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_linear_eval_test 失敗: " << error.what() << '\n';
         return 1;

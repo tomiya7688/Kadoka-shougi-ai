@@ -2,7 +2,7 @@
 
 - 目的: 設計書・仕様書・開発文書の入口として、読みたい内容から該当文書へ辿れるようにします。
 - 状態: 現行
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-26
 - 関連: [文書言語方針](architecture/DOCUMENTATION_POLICY.md)、[ARCHITECTURE](architecture/ARCHITECTURE.md)、[設計書ルール](../.claude/cloud-rules/DESIGN_DOCS_RULES.md)
 
 ## このページの使い方
@@ -100,6 +100,7 @@
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [番犬ヌーヌー Opening Territory v1](ai/banken_nunu/BANKEN_NUNU_TERRITORY_V1.md) | 縄張り（OpeningTerritory）と状態遷移（TerritoryTracker）の仕様      |
+| [桐川南 線形評価と探索連動学習の数式部品 v1](ai/KIRIKAWA_MINAMI_LINEAR_EVAL_V1.md) | 疎特徴の線形評価、差分更新、pairwise 損失と勾配、更新の一手（#439、部分実装） |
 | 文書                                                                        | 何が分かるか                                               |
 | ---------------------------------------------------------------------     | ---------------------------------------------------- |
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                             | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |

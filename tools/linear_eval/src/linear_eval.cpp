@@ -227,4 +227,19 @@ double add_l2_regularization(const LinearEvaluator& evaluator, const double lamb
     return lambda * 0.5 * squared_norm;
 }
 
+void apply_gradient_step(LinearEvaluator& evaluator, const std::vector<double>& gradient, const double learning_rate) {
+    if (!std::isfinite(learning_rate) || learning_rate <= 0.0) {
+        throw std::invalid_argument("学習率は正の有限値である必要があります");
+    }
+    if (gradient.size() != evaluator.feature_count()) {
+        throw std::invalid_argument("勾配の個数が重みの個数と一致しません");
+    }
+    std::vector<double> delta(gradient.size(), 0.0);
+    for (std::size_t i = 0; i < gradient.size(); ++i) {
+        delta[i] = -learning_rate * gradient[i];
+    }
+    // add_to_weights が増分の有限性を検査する
+    evaluator.add_to_weights(delta);
+}
+
 } /* namespace kadoka::linear_eval */

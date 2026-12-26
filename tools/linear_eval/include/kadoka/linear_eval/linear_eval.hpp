@@ -209,4 +209,15 @@ double accumulate_pairwise_gradient(const LinearEvaluator& evaluator, const Spar
 } */
 double add_l2_regularization(const LinearEvaluator& evaluator, double lambda, std::vector<double>& gradient);
 
+/* {
+  "責務": ["apply_gradient_step: 勾配降下の1ステップとして、重み w を w - learning_rate * gradient に更新する"],
+  "処理": ["1: 学習率が正の有限値か検査する 2: 勾配の個数と有限性を検査する 3: 各重みを学習率倍の勾配で減算する"],
+  "引数": ["evaluator: 更新する重み（参照先の重みを書き換える）", "gradient: 重み個数と同じ大きさの勾配", "learning_rate: 正の有限な学習率（既定値は持たない。値の根拠は未決のため仮の値（#439）を呼び出し側で設定する）"],
+  "戻り値": ["なし"],
+  "副作用": ["evaluator の重みを変更する"],
+  "エラー": ["学習率が正の有限値でない、勾配の個数が違う、または勾配が非有限なら invalid_argument"],
+  "補足": ["trust region による更新幅の制限は未実装（依存: #217 探索 Core の PV 再探索）。学習率の既定値は未決（仮の値（#439））。本関数は更新の一手のみを担う"]
+} */
+void apply_gradient_step(LinearEvaluator& evaluator, const std::vector<double>& gradient, double learning_rate);
+
 } /* namespace kadoka::linear_eval */
