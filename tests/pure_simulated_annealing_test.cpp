@@ -350,6 +350,36 @@ void test_no_legal_moves() {
     }
 }
 
+// {
+//   責務: [test_root_perspective: 根手の評価が手番側の視点で、子の値の符号反転を正しく行うことを検証する],
+//   引数: [なし],
+//   戻り値: [なし（失敗時は expect が例外を投げる）],
+//   処理: [1: 先手が歩の代わりに金で後手の飛車を取れる局面を作る] [2: 深さ1で評価し、手番側の得点が正であることを確認する] [3: 後手番で同じ駒配置を評価し、後手の得点も正であることを確認する],
+//   副作用: [なし],
+//   エラー: [expect の失敗時に例外]
+// }
+void test_root_perspective() {
+    using namespace kadoka::annealing;
+    using namespace kadoka::shogi;
+
+    // 先手の金（5f）が後手の飛車（5e）を取れる局面（取り返しは無い）。手番側の視点で得点は正になる
+    const Position black_to_move = Position::from_sfen("4k4/9/9/9/4r4/4G4/9/9/4K4 b - 1");
+    // 同じ駒配置で後手番。後手の飛車が先手の金を取れるので、手番側（後手）の得点も正になる
+    const Position white_to_move = Position::from_sfen("4k4/9/9/9/4r4/4G4/9/9/4K4 w - 1");
+
+    PureAnnealingEngine engine;
+    SearchLimits limits;
+    limits.depth_limit = 1;
+    limits.node_limit = 20000;
+
+    const SearchResult black = engine.search(black_to_move, limits);
+    expect(black.info.find("no_legal_moves") == std::string::npos, "black fixture must have legal moves");
+    expect(black.score_cp > 0, "side to move that wins material must get a positive score (black)");
+
+    const SearchResult white = engine.search(white_to_move, limits);
+    expect(white.score_cp > 0, "side to move that wins material must get a positive score (white)");
+}
+
 } // namespace
 
 // {
@@ -365,6 +395,7 @@ int main() {
         test_temperature();
         test_engine_adapter();
         test_no_legal_moves();
+        test_root_perspective();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
