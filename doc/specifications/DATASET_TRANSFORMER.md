@@ -2,7 +2,7 @@
 
 - 目的: 同じraw Datasetから tactical・endgame・rare などの派生Datasetを作る共通境界を定める。
 - 状態: 実装済み・単体テスト通過（79チェック）。CMake に登録済み。
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-26
 
 > **この文書は日本語正本（canonical document）です。** 変換器の仕様については、この日本語版を正として扱います。
 
@@ -183,6 +183,6 @@ JSON の対応範囲は、オブジェクト・配列・文字列・整数・真
 - parent provenance（親IDと世代の登録簿への接続）: 実装済み（Issue #49、`to_registry_metadata`）。
 - reference implementation（参照変換器の重複除去とフィールドフィルタ）: 実装済み（Issue #49）。
 - tests: 単体テストに79チェックを置き、CTest に登録済み（Issue #49）。
-- 未実施: tactical・endgame・rare の実データからの派生生成と学習への投入。理由は、実行の担当である runner（`tools/heavy_job/run_heavy_slot.sh`）が main に未着のためです（Issue #49）。学習は runner が main に入るまで実行しません。
+- 未実装（依存: 番号未確認）: tactical・endgame・rare の実データからの派生生成と学習への投入。理由は、実行の担当である runner（`tools/heavy_job/run_heavy_slot.sh`）が main に未着のためです（Issue #49）。学習は runner が main に入るまで実行しません。
 - Dataset Recipe Resolver（#48）との接続: `to_recipe_catalog_entry` で派生プロヴェナンスを解決器の pool 項目に変換する口を実装済みです（Issue #49）。解決器の I/F は変更していません。
-- 未実施: 解決器による派生Datasetの実解決と、学習への投入。理由は、学習の実行担当（runner）が main に未着のためです（Issue #49）。
+- 未実装（依存: 番号未確認）: 解決器による派生Datasetの実解決と、学習への投入。理由は、学習の実行担当（runner）が main に未着のためです（Issue #49）。
