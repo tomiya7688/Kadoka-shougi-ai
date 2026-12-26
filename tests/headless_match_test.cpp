@@ -331,5 +331,92 @@ int main() {
         assert(result.accepted_moves.size() == 12);
     }
 
+    {
+        // 最終 ply（max_plies = 12）で連続王手の千日手が成立した場合は、PlyLimit ではなく敗北になる。
+        const Position initial = Position::from_sfen("4k4/5R3/9/9/9/9/9/9/K8 b - 1");
+        SequenceEngine black({
+            Move{Square{4, 2}, Square{5, 2}, PieceType::None, false},
+            Move{Square{5, 2}, Square{4, 2}, PieceType::None, false},
+            Move{Square{4, 2}, Square{5, 2}, PieceType::None, false},
+            Move{Square{5, 2}, Square{4, 2}, PieceType::None, false},
+            Move{Square{4, 2}, Square{5, 2}, PieceType::None, false},
+            Move{Square{5, 2}, Square{4, 2}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+            Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+            Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+            Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 12;
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+        // 棋譜: 受理された 12 手がそのまま残る。学習ラベル: PerpetualCheckViolation の勝敗。
+        assert(result.outcome.result == GameResult::WhiteWin);
+        assert(result.outcome.reason == GameEndReason::PerpetualCheckViolation);
+        assert(result.outcome.winner == Color::White);
+        assert(result.outcome.loser == Color::Black);
+        assert(!result.stopped_side.has_value());
+        assert(result.accepted_moves.size() == 12);
+        assert(result.final_position.ply() == 13);
+        assert(black.calls() == 6);
+        assert(white.calls() == 6);
+    }
+
+    {
+        // 初期局面が 501 手目の場合は、engine を呼ばずに 500手規則で未解決の再試行扱いになる（PlyLimit にはならない）。
+        const Position initial = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 501");
+        SequenceEngine black({
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 0;
+        limits.max_engine_attempts_per_turn = 0;
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+        assert(result.outcome.result == GameResult::ReplayRequired);
+        assert(result.outcome.reason == GameEndReason::Impasse);
+        assert(!result.outcome.winner.has_value());
+        assert(!result.outcome.loser.has_value());
+        assert(!result.stopped_side.has_value());
+        assert(result.accepted_moves.empty());
+        assert(black.calls() == 0);
+        assert(white.calls() == 0);
+    }
+
+    {
+        // 最終許容 ply（max_plies = 1）で 500手規則が成立した場合は、PlyLimit ではなく Impasse になる。
+        const Position initial = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 500");
+        SequenceEngine black({
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 1;
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+        // 棋譜: 受理された 1 手。学習ラベル: Impasse（ReplayRequired）で勝敗は付かない。
+        assert(result.outcome.result == GameResult::ReplayRequired);
+        assert(result.outcome.reason == GameEndReason::Impasse);
+        assert(!result.outcome.winner.has_value());
+        assert(!result.outcome.loser.has_value());
+        assert(!result.stopped_side.has_value());
+        assert(result.accepted_moves.size() == 1);
+        assert(result.final_position.ply() == 501);
+        assert(black.calls() == 1);
+        assert(white.calls() == 0);
+    }
+
     return 0;
 }
