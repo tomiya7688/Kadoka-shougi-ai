@@ -34,9 +34,9 @@ inline constexpr const char* kObakeHiiragiVersion = "v1";
 }
 */
 struct ImpressionWeights {
-    std::int64_t occupancy = 1;
-    std::int64_t capture = 2;
-    std::int64_t advance = 1;
+    std::int64_t occupancy = 1; // 仮の値（#470）
+    std::int64_t capture = 2; // 仮の値（#470）
+    std::int64_t advance = 1; // 仮の値（#470）
 };
 
 /*
