@@ -353,10 +353,24 @@ void child_stats_feed_tree_strategy() {
     expect_invalid([&] { make_child_stats(*edge_a, unit, -0.1); });
     expect_invalid([&] { make_child_stats(*edge_a, unit, std::numeric_limits<double>::quiet_NaN()); });
 
-    const std::vector<tree_strategy::ChildStats> children{stats, tree_strategy::ChildStats{}};
+    // 比較の条件: 子 a は学習基盤の辺（事前確率 0.25）、子 b は未訪問で事前確率 0.75 とする。
+    tree_strategy::ChildStats unvisited{};
+    unvisited.prior = 0.75;
+    const std::vector<tree_strategy::ChildStats> children{stats, unvisited};
     const auto chosen = tree_strategy::UctStrategy(1.0).select_child(children);
     assert(chosen.has_value());
     assert(*chosen == 1);
+
+    // 同じ子統計を PUCT へも渡す。PUCT の計算: 親の訪問は sqrt(2)、子 b の探索項は 1 × 0.75 × sqrt(2) ÷ 1 ≒ 1.061、
+    // 子 a の探索項は 0.25 × sqrt(2) ÷ 3 ≒ 0.118 のため、子 b を選ぶ。UCT と同条件で同じ子が選ばれる。
+    const auto puct_chosen = tree_strategy::PuctStrategy(1.0).select_child(children);
+    assert(puct_chosen.has_value());
+    assert(*puct_chosen == *chosen);
+
+    // 子がない場合は、どちらの方式も選択なしを返す。
+    const std::vector<tree_strategy::ChildStats> empty_children{};
+    assert(!tree_strategy::UctStrategy(1.0).select_child(empty_children).has_value());
+    assert(!tree_strategy::PuctStrategy(1.0).select_child(empty_children).has_value());
 }
 
 // 処理: リーグ利得による重み更新が、利得の符号に従い、範囲と不正値を守ることを確認する。
