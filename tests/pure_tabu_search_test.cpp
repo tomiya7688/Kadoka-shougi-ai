@@ -1,4 +1,5 @@
 #include "kadoka/movegen.hpp"
+#include "kadoka/repetition.hpp"
 #include "kadoka/tabu/pure_tabu_engine.hpp"
 #include "kadoka/tabu/tabu_search.hpp"
 
@@ -357,13 +358,108 @@ void test_time_check_and_depth() {
     expect(mismatch_rejected, "history not ending at the position must be rejected");
 }
 
+// {
+//   責務: [board_of: 局面のSFENのうち盤面部分（手番・持ち駒・手数を除く）を返す],
+//   引数: [position: 対象の局面],
+//   戻り値: [board: 盤面部分の文字列],
+//   処理: [1: SFENを先頭の空白の手前まで切る],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::string board_of(const kadoka::shogi::Position& position) {
+    const std::string sfen = position.to_sfen();
+    return sfen.substr(0, sfen.find(' '));
+}
+
+// {
+//   責務: [build_repetition_history: 玉2枚と先手の飛車の局面で、玉の往復を3周して同一局面が4回そろう履歴を作る],
+//   処理: [1: 4手1周の盤面列を3周ぶん決める] [2: 各段で、次の盤面になる合法手を選んで局面を進める] [3: 進んだ局面を履歴に積む],
+//   引数: [なし],
+//   戻り値: [history: 初期局面から末尾までの局面列（13局面）],
+//   副作用: [なし],
+//   エラー: [盤面に合う合法手が無い時は std::runtime_error]
+// }
+std::vector<kadoka::shogi::Position> build_repetition_history() {
+    using namespace kadoka::shogi;
+    const std::vector<std::string> cycle{
+        "4k4/9/9/9/9/9/9/9/R4K3", // 先手の玉が4i
+        "5k3/9/9/9/9/9/9/9/R4K3", // 後手の玉が4a
+        "5k3/9/9/9/9/9/9/9/R3K4", // 先手の玉が5i
+        "4k4/9/9/9/9/9/9/9/R3K4", // 後手の玉が5a（初期局面と同じ盤面）
+    };
+    std::vector<Position> history{Position::from_sfen("4k4/9/9/9/9/9/9/9/R3K4 b - 1")};
+    for (std::size_t step = 0; step < 12; ++step) {
+        const std::string& target = cycle[step % cycle.size()];
+        bool found = false;
+        for (const Move& move : generate_legal_moves(history.back())) {
+            const Position child = history.back().after_move(move);
+            if (board_of(child) == target) {
+                history.push_back(child);
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            throw std::runtime_error("repetition history could not be built");
+        }
+    }
+    return history;
+}
+
+/* {
+  "責務": "test_repetition_history: 履歴で千日手が成立する根手を、探索が選ばないことを検証する（#542）",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 玉の往復で同一局面が4回そろう履歴を作り、千日手になる根手の存在を Core の adjudicate_repetition で確かめる",
+    "2: 履歴つき要求で探索すると、千日手になる根手（玉を5iから4iへ動かす手）を選ばないことを確かめる",
+    "3: 選んだ根手の評価値が正（先手の飛車の利得）であることを確かめる"
+  ]
+}
+*/
+void test_repetition_history() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    const std::vector<Position> history = build_repetition_history();
+    const Position& root = history.back();
+    const auto root_moves = generate_legal_moves(root);
+
+    // 1: 千日手になる根手（先手の玉を5iから4iへ動かす手）を探し、履歴に足すと Draw になることを確かめる
+    const std::string repeated_board = board_of(history[1]);
+    std::optional<Move> drawing;
+    for (const Move& move : root_moves) {
+        if (board_of(root.after_move(move)) == repeated_board) {
+            drawing = move;
+            break;
+        }
+    }
+    expect(drawing.has_value(), "the repeating king move must be legal at the root");
+    std::vector<Position> extended = history;
+    extended.push_back(root.after_move(*drawing));
+    expect(adjudicate_repetition(extended).status == RepetitionStatus::Draw,
+           "the repeating king move must complete a fourfold repetition");
+
+    // 2: 履歴つき要求で探索し、千日手になる根手を選ばないことを確かめる
+    SearchLimits limits;
+    limits.node_limit = 200000;
+    PureTabuSearchEngine engine;
+    const SearchRequest request{root, limits, SearchHistoryView{std::span<const Position>(history)}};
+    const SearchResult result = engine.search(request);
+    expect(is_legal_move(root_moves, result.best_move), "the repetition search must return a legal move");
+    expect(!same_move(result.best_move, *drawing), "the search must avoid the move that completes a repetition");
+
+    // 3: 先手は飛車の分だけ優勢なので、選んだ根手の評価値は正になる
+    expect(result.score_cp > 0, "the chosen move must keep the material advantage of the side to move");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Tabu Searchの純粋アルゴリズムとCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
 //   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する]
-//   [4: 合法手ゼロの局面を検証する] [5: 時間確認・深さ制限・履歴つき要求を検証する],
+//   [4: 合法手ゼロの局面を検証する] [5: 時間確認・深さ制限・履歴つき要求を検証する] [6: 千日手になる根手を避けることを検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -373,6 +469,7 @@ int main() {
         test_engine_adapter();
         test_no_legal_moves();
         test_time_check_and_depth();
+        test_repetition_history();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
