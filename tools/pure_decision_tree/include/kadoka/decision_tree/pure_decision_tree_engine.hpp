@@ -29,8 +29,8 @@ inline constexpr const char* kPureDecisionTreeId = "pure_decision_tree";
 */
 struct PureDecisionTreeConfig {
     std::uint64_t seed{1};
-    std::uint64_t default_node_limit{1000};
-    std::int32_t score_scale_cp{1000};
+    std::uint64_t default_node_limit{1000}; // 仮の値（#476）
+    std::int32_t score_scale_cp{1000}; // 仮の値（#476）
     int max_depth{8};
     int min_samples_leaf{32};
 };

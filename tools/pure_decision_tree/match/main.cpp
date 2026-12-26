@@ -16,6 +16,10 @@
 #include <string>
 #include <vector>
 
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/resource.h>
+#endif
+
 using namespace kadoka::shogi;
 using namespace kadoka::shogi::runtime;
 using namespace kadoka::shogi::decision_tree;
@@ -122,6 +126,28 @@ Position opening_position(std::uint64_t seed, int plies) {
 }
 
 // {
+//   責務: [peak_rss_kib: プロセスの最大常駐メモリ（KiB）を返す。計測できない環境では -1 を返す（Issue #476 の計測項目）],
+//   引数: [なし],
+//   戻り値: [最大常駐メモリ（KiB）、計測できなければ -1],
+//   処理: [1: POSIX では getrusage の ru_maxrss を読む] [2: macOS は byte 単位なので KiB に直す] [3: それ以外は -1]
+// }
+std::int64_t peak_rss_kib() {
+#if defined(__unix__) || defined(__APPLE__)
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0) {
+        return -1;
+    }
+#if defined(__APPLE__)
+    return static_cast<std::int64_t>(usage.ru_maxrss / 1024);
+#else
+    return static_cast<std::int64_t>(usage.ru_maxrss);
+#endif
+#else
+    return -1;
+#endif
+}
+
+// {
 //   責務: [percentile95: 所要時間の 95 パーセンタイルを返す],
 //   引数: [times: 所要時間の列],
 //   戻り値: [95 パーセンタイル（空なら 0）],
@@ -149,8 +175,8 @@ double percentile95(std::vector<double> times) {
 int main(int argc, char** argv) {
     const int games = argc > 1 ? std::atoi(argv[1]) : 4;
     const auto seed = static_cast<std::uint64_t>(argc > 2 ? std::strtoull(argv[2], nullptr, 10) : 1);
-    const auto node_limit = static_cast<std::uint64_t>(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1000);
-    const auto max_plies = static_cast<std::uint32_t>(argc > 4 ? std::strtoul(argv[4], nullptr, 10) : 200);
+    const auto node_limit = static_cast<std::uint64_t>(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1000); // 既定 1000 は仮の値（#476）
+    const auto max_plies = static_cast<std::uint32_t>(argc > 4 ? std::strtoul(argv[4], nullptr, 10) : 200); // 既定 200 は仮の値（#476）
     const auto time_ms = static_cast<std::int64_t>(argc > 5 ? std::strtoll(argv[5], nullptr, 10) : 0);
     const auto train_games =
         static_cast<std::uint32_t>(argc > 6 ? std::strtoul(argv[6], nullptr, 10) : 256); // 既定 256 は暫定値 #476
@@ -266,6 +292,7 @@ int main(int argc, char** argv) {
               << " tree_blunder_rate=" << rate(tree_blunders, tree_moves)
               << " baseline_blunder_rate=" << rate(base_blunders, base_moves)
               << " tree_nodes_per_move=" << rate(tree_nodes, tree_moves)
-              << " baseline_nodes_per_move=" << rate(base_nodes, base_moves) << "\n";
+              << " baseline_nodes_per_move=" << rate(base_nodes, base_moves)
+              << " peak_rss_kib=" << peak_rss_kib() << "\n";
     return illegal_outputs == 0 ? 0 : 1;
 }

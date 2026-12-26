@@ -62,8 +62,8 @@ int main(int argc, char** argv) {
     const auto train_games =
         static_cast<std::uint32_t>(argc > 1 ? std::strtoul(argv[1], nullptr, 10) : 256); // 既定 256 は暫定値 #476
     const auto seed = static_cast<std::uint64_t>(argc > 2 ? std::strtoull(argv[2], nullptr, 10) : 1);
-    const auto node_limit = static_cast<std::uint64_t>(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1000);
-    const auto max_plies = static_cast<std::uint32_t>(argc > 4 ? std::strtoul(argv[4], nullptr, 10) : 200);
+    const auto node_limit = static_cast<std::uint64_t>(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1000); // 既定 1000 は仮の値（#476）
+    const auto max_plies = static_cast<std::uint32_t>(argc > 4 ? std::strtoul(argv[4], nullptr, 10) : 200); // 既定 200 は仮の値（#476）
     const bool has_board = argc > 5;
     const bool has_aux = argc > 6;
     if (train_games < 2 || node_limit == 0 || max_plies == 0 || has_board != has_aux) {
