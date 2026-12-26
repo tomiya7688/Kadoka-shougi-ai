@@ -1,7 +1,7 @@
 # Recursive Training Data Import v1
 
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-26
 
 ## 目的
 
@@ -33,7 +33,7 @@ aux-data.jsonl
 
 ファイル名は最終判定に使わない。board_state.jsonl / game_aux.jsonl は推奨名だが、実際の種類は先頭data recordのschemaで判定する。
 
-## discovery
+## 探索（discovery）
 
 再帰scan対象は .json と .jsonl。拡張子比較はASCII case-insensitive。その他のファイルは探索対象外で、detected_files にも含めない。
 
@@ -41,7 +41,7 @@ symlinkは追跡しない。選択root外への意図しない探索、loop、�
 
 候補pathはroot相対のgeneric pathでsortしてから処理するため、OSやdirectory iteratorの返却順に依存しない。
 
-## schema autodetect
+## schemaの自動判定（schema autodetect）
 
 各候補について先頭の空でない1行だけを読み、Runtime正本readerを順に試して判定する。
 
@@ -50,7 +50,7 @@ symlinkは追跡しない。選択root外への意図しない探索、loop、�
 
 未知JSON/JSONLはwarningとしてskipする。Kadoka Core schema名を含むがrecordとして壊れているものは MalformedCoreCandidate errorとしてskipする。schema validationをTraining Tools側で再実装しない。
 
-## pair key
+## pairキー（pair key）
 
 Core pairは relative directory + game_id で作る。
 
@@ -60,19 +60,19 @@ game-001/events.jsonl game_id=A
 
 これは1 pairになる。同じdirectoryでもgame_idが違えばpairにしない。
 
-## missing pair
+## pairの欠落（missing pair）
 
 BoardStateだけ、またはGameAuxだけ存在する場合は MissingPair warningとしてimportしない。他の正常gameは継続する。
 
-## duplicate role
+## 役割の重複（duplicate role）
 
 同一 directory + game_id にBoardStateが複数、またはGameAuxが複数存在する場合は DuplicateRole errorとし、そのgameはimportしない。
 
-## duplicate game_id
+## game_idの重複（duplicate game_id）
 
 異なるdirectoryに完全なpairが存在し、同一game_idを持つ場合は全該当groupを DuplicateGameId errorとしてimportしない。先に見つかった方だけ採用する挙動にはしない。
 
-## streaming preflight
+## ストリーム事前検査（streaming preflight）
 
 正常gameだけをcaller sinkへ流すため、各pairは2 passで読む。
 
@@ -83,11 +83,11 @@ Pass 1はRecordを保持しない。これによりfile全体をvector化せず�
 
 I/Oは2倍になるが、1.0.0では安全なpartial-failure semanticsを優先する。
 
-## partial failure
+## 部分的な失敗（partial failure）
 
 good-a がvalid、brokenがmalformed、good-bがvalidなら、good-aをimportし、brokenをdiagnosticへ残し、good-bを継続importする。root全体を失敗させない。
 
-## source provenance
+## 由来情報（source provenance）
 
 CoreHistoryParserへ渡すsource名はroot相対pathとする。ParsedRecordのprovenanceには元ファイル名と行番号が残る。絶対pathを中間Recordへ固定しない。
 
@@ -100,7 +100,7 @@ imported_games: preflight + actual parseの両方を完了したCore pair数。
 imported_records: caller sinkへ実際に流したParsedRecord数。
 skipped_files: detected_files から成功gameが消費した2 filesずつを引いた数。
 
-## diagnostic codes
+## 診断コード（diagnostic codes）
 
 RootNotFound
 RootNotDirectory
@@ -116,7 +116,7 @@ ParserFailed
 
 diagnosticには severity / code / root相対path / game_id / message を保持する。Parser内部errorは ParsedRecordSink::on_error() にも元の ParseError を渡す。
 
-## deterministic order
+## 決定的な順序（deterministic order）
 
 1. candidate pathをroot相対generic pathでsort
 2. pairを directory + game_id のmap順で処理

@@ -47,7 +47,7 @@ Authoritative Core
 
 Runtime / Core から Training Parser への逆依存は作りません。
 
-## Parser interface
+## Parserインターフェース（Parser interface）
 
 ```cpp
 class Parser {
@@ -99,25 +99,25 @@ struct ParsedRecord {
 
 保持するもの:
 
-- canonical position
-- side-to-move
-- visible clock
+- canonical position（正規化済み局面）
+- side-to-move（手番）
+- visible clock（観測可能な持ち時間）
 - 同一 ply の action / terminal event
-- source provenance
+- source provenance（由来情報）
 
 保持しないもの:
 
-- policy target
-- value / Q
-- training weight
-- split
-- normalized feature tensor
-- model-specific encoding
-- search log
+- policy target（方策の教師データ）
+- value / Q（価値・Q値）
+- training weight（学習重み）
+- split（データ分割）
+- normalized feature tensor（正規化済み特徴テンソル）
+- model-specific encoding（モデル固有の符号化）
+- search log（探索ログ）
 
 これらは後段の Dataset / Preprocess / Training 層で生成します。
 
-## Provenance
+## 由来情報（Provenance）
 
 ```cpp
 struct SourceLocation {
@@ -154,7 +154,7 @@ struct ParsedEvent {
 
 GameAux の意味を学習ツールの都合で変換せず、そのまま保持します。違法手も event として残します。
 
-## Error contract
+## エラー契約（Error contract）
 
 ```cpp
 enum class ParseErrorCode {
@@ -196,7 +196,7 @@ Parser は vector を返すことを必須にしません。大量データで�
 
 テストや小規模利用向けに `CollectingParsedRecordSink` も提供します。
 
-## Parser Registry
+## Parserレジストリ（Parser Registry）
 
 ```cpp
 ParserRegistry registry =
@@ -210,7 +210,7 @@ reference registry には次を登録します。
 
 ID の重複は拒否します。registry により format の実装を差し替え可能にし、他ソフト由来の棋譜や CSV などを後から追加できるようにします。
 
-## Core History Parser
+## Core履歴Parser（Core History Parser）
 
 Parser ID:
 
@@ -225,7 +225,7 @@ kadoka.core_history.v1
 
 source の順序や filename には依存せず、先頭 data record の `schema` で役割を識別します。
 
-### streaming join
+### ストリーム結合（streaming join）
 
 全 record を一括で load せず、両 stream を 1 record ずつ先読みします。
 
@@ -252,7 +252,7 @@ GameAux ply 1 #3  ┘
 
 違法手が同一 ply に複数存在しても、正常に join します。
 
-## SFEN-lines reference parser
+## SFEN行の参照Parser（SFEN-lines reference parser）
 
 Parser ID:
 
