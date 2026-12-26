@@ -234,6 +234,48 @@ std::uint32_t AdaptiveStopController::stable_count() const noexcept {
     return convergence_.has_value() ? convergence_->stable_count() : 0;
 }
 
+/*
+{
+  "責務": "停止モードの方針を、Engine::search の既存 SearchLimits へ落とす",
+  "処理": [
+    "1: 方針を検査する",
+    "2: Time は時間上限を方針と対局時計の短い方にする",
+    "3: Convergence と Full は時間上限を空にする",
+    "4: Full は深さ・ノードの上限も空にする（Time と Convergence は方針の値を写す）"
+  ],
+  "引数": {
+    "policy": "停止モードを含む探索方針",
+    "clock_limits": "対局時計由来の制限（時間上限のみを使う）"
+  },
+  "戻り値": "Engine::search へ渡す制限",
+  "副作用": "なし",
+  "エラー": "policy が不正なら AdaptiveSearchPolicyError"
+}
+*/
+SearchLimits to_engine_search_limits(const AdaptiveSearchPolicy& policy, const SearchLimits& clock_limits) {
+    // 1: 不正な方針は探索へ渡さない
+    validate_adaptive_search_policy(policy);
+
+    SearchLimits limits{};
+    if (policy.mode == SearchStopMode::Full) {
+        // inf は時間・収束で止めない。空の制限のまま返す
+        return limits;
+    }
+
+    if (policy.mode == SearchStopMode::Time) {
+        // 方針の時間上限と対局時計の残り時間のうち短い方を使う
+        std::optional<std::chrono::milliseconds> time = policy.time_limit;
+        if (clock_limits.time_limit.has_value() && (!time.has_value() || *clock_limits.time_limit < *time)) {
+            time = clock_limits.time_limit;
+        }
+        limits.time_limit = time;
+    }
+    // Convergence は時間上限を持たない。対局時計の裁定は runtime の責務
+    limits.node_limit = policy.node_limit;
+    limits.depth_limit = policy.depth_limit;
+    return limits;
+}
+
 /* clang-format off */
 }
 /* clang-format on */

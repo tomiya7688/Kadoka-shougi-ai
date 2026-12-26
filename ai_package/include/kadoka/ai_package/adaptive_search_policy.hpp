@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kadoka/ai_package/inference_stop_policy.hpp"
+#include "kadoka/engine.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -256,6 +257,39 @@ struct ConvergenceObservation {
 }
 */
 void validate_adaptive_search_policy(const AdaptiveSearchPolicy& policy);
+
+/*
+{
+  "責務": {
+    "to_engine_search_limits": "停止モードの方針を、Engine::search が受け取る既存の SearchLimits へ落とす。停止モードを明示したまま既存の制限型へ橋渡しする"
+  },
+  "処理": [
+    "1: validate_adaptive_search_policy で方針を検査する",
+    "2: Time は方針の時間上限と対局時計の残り時間のうち短い方を時間上限にする",
+    "3: Convergence と Full は時間上限を入れない（対局時計の時間切れ裁定は runtime の責務のまま）",
+    "4: Time と Convergence はノード上限と深さ上限を方針の値のまま写す。Full は両方とも空にする"
+  ],
+  "引数": {
+    "policy": "停止モードを含む探索方針",
+    "clock_limits": "MatchClock::effective_search_limits(色, SearchLimits{}) が返した対局時計由来の制限。時間上限だけを使う"
+  },
+  "戻り値": {
+    "limits": "Engine::search へ渡す制限。空の項目は制限なしを表す"
+  },
+  "副作用": {
+    "なし": "方針と対局時計由来の制限は変更しない"
+  },
+  "エラー": {
+    "上記の失敗コード": "policy が不正な場合は validate_adaptive_search_policy と同じ AdaptiveSearchPolicyError を投げる"
+  },
+  "補足": [
+    "空の制限は Full では停止条件にならず、探索範囲の読み切りに任せることを表す",
+    "対局時計の時間切れは runtime が裁定するため、Full と Convergence の探索へは時間上限として渡さない（仮の値は使わない。#204）"
+  ]
+}
+*/
+[[nodiscard]] SearchLimits to_engine_search_limits(const AdaptiveSearchPolicy& policy,
+                                                   const SearchLimits& clock_limits);
 
 /*
 {

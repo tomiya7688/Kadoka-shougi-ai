@@ -1,8 +1,8 @@
 # AI パッケージ適応探索方針
 
 - 目的: 探索の停止モード（time・con・inf）と、収束の判定を、純粋な値と判定器として定めます。
-- 状態: 一部実装（停止モードの検査、収束判定、time・con・infの停止判定を実装。Hybrid評価器と ConfidenceScorer の adapter は [Hybrid 評価と探索観測](AI_PACKAGE_HYBRID_EVALUATION.md) で実装済み。Engine 接続は未実装です）
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（停止モードの検査、収束判定、time・con・infの停止判定を実装。Hybrid評価器と ConfidenceScorer の adapter は [Hybrid 評価と探索観測](AI_PACKAGE_HYBRID_EVALUATION.md) で実装済み。Engine 接続のうち `SearchLimits` への変換は実装済みです。探索の反復結果の取り出しは未実装です）
+- 最終確認日: 2026-12-26
 
 ## 要約
 
@@ -56,6 +56,20 @@ CMake の target は `ai_package_adaptive_search_policy_test` で、CTest に登
 - 最善手が変わった、評価値の差が上限を超えた、確信度が下限未満または無い、のいずれかで安定回数は0に戻ります。
 - 評価値の差がちょうど上限の場合は、安定とみなします。
 - 確信度が NaN または範囲外の観測は、例外にして状態を変えません。
+
+## Engine 向けの制限への変換
+
+`to_engine_search_limits(policy, clock_limits)` は、停止モードを明示した方針を `Engine::search` の既存 `SearchLimits` へ落とします。`clock_limits` には `MatchClock::effective_search_limits(色, SearchLimits{})` の結果を渡します。
+
+| モード | 時間上限 | ノード上限・深さ上限 |
+| --- | --- | --- |
+| `time` | 方針の時間上限と対局時計の残り時間のうち短い方 | 方針の値をそのまま写す |
+| `con` | 空（対局時計は runtime が裁定する） | 方針の値をそのまま写す |
+| `inf` | 空 | 空 |
+
+- 空の制限は、`inf` では停止条件になりません。探索範囲の読み切りに任せることを表します。
+- 対局時計の時間切れ裁定は既存 runtime の責務のままです。`con` と `inf` の探索へ時間上限として渡さないため、時間で止まる経路は `time` だけになります。
+- 方針が不正なら、検査と同じ `AdaptiveSearchPolicyError` を投げます。
 
 ## 判定の流れ
 

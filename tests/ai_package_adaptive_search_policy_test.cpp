@@ -404,6 +404,72 @@ void check_misc() {
     EXPECT(detector.stable_count() == 0);
 }
 
+/*
+{
+  "責務": "停止モードの方針から Engine 用の制限へ落とす変換が、時間・収束・フル探索の仕様どおりか検査する",
+  "処理": [
+    "1: Time は方針と対局時計の短い方を時間上限にする",
+    "2: Convergence は対局時計があっても時間上限を持たない",
+    "3: Full は全ての制限を空にし、ノード上限の指定は拒否する"
+  ],
+  "副作用": "標準出力と標準エラーへ検査結果を書く"
+}
+*/
+void check_engine_limits() {
+    using kadoka::shogi::SearchLimits;
+    using std::chrono::milliseconds;
+    ConvergenceConfig convergence{};
+    convergence.min_confidence = 0.5;
+    convergence.max_score_delta_cp = 10;
+    convergence.stable_iterations = 2;
+
+    SearchLimits clock_short{};
+    clock_short.time_limit = milliseconds(3000);
+    SearchLimits clock_long{};
+    clock_long.time_limit = milliseconds(8000);
+    SearchLimits no_clock{};
+
+    AdaptiveSearchPolicy time_policy{};
+    time_policy.mode = SearchStopMode::Time;
+    time_policy.time_limit = milliseconds(5000);
+    time_policy.convergence = convergence;
+    EXPECT(to_engine_search_limits(time_policy, no_clock).time_limit == milliseconds(5000));
+    EXPECT(to_engine_search_limits(time_policy, clock_short).time_limit == milliseconds(3000));
+    EXPECT(to_engine_search_limits(time_policy, clock_long).time_limit == milliseconds(5000));
+
+    AdaptiveSearchPolicy time_with_nodes = time_policy;
+    time_with_nodes.node_limit = 100;
+    time_with_nodes.depth_limit = 4;
+    const SearchLimits mapped_nodes = to_engine_search_limits(time_with_nodes, no_clock);
+    EXPECT(mapped_nodes.node_limit == std::optional<std::uint64_t>(100));
+    EXPECT(mapped_nodes.depth_limit == std::optional<unsigned>(4));
+
+    AdaptiveSearchPolicy con_policy{};
+    con_policy.mode = SearchStopMode::Convergence;
+    con_policy.convergence = convergence;
+    con_policy.node_limit = 50;
+    const SearchLimits mapped_con = to_engine_search_limits(con_policy, clock_short);
+    EXPECT(!mapped_con.time_limit.has_value());
+    EXPECT(mapped_con.node_limit == std::optional<std::uint64_t>(50));
+    EXPECT(!mapped_con.depth_limit.has_value());
+
+    AdaptiveSearchPolicy full_policy{};
+    const SearchLimits mapped_full = to_engine_search_limits(full_policy, clock_short);
+    EXPECT(!mapped_full.time_limit.has_value());
+    EXPECT(!mapped_full.node_limit.has_value());
+    EXPECT(!mapped_full.depth_limit.has_value());
+
+    AdaptiveSearchPolicy full_with_nodes{};
+    full_with_nodes.node_limit = 10;
+    bool rejected = false;
+    try {
+        (void)to_engine_search_limits(full_with_nodes, no_clock);
+    } catch (const AdaptiveSearchPolicyError& error) {
+        rejected = error.code() == AdaptiveSearchPolicyErrorCode::NodeOrDepthLimitInFull;
+    }
+    EXPECT(rejected);
+}
+
 /* clang-format off */
 }
 /* clang-format on */
@@ -417,6 +483,7 @@ int main() {
     check_convergence_mode();
     check_time_mode();
     check_misc();
+    check_engine_limits();
 
     if (g_failures != 0) {
         std::cerr << "FAILED: " << g_failures << " of " << g_assertions << " checks\n";
