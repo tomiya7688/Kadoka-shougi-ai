@@ -221,13 +221,13 @@ struct InferenceCountStopConfig {
   },
   "補足": [
     "確信度が渡されない判定は連続を途切れさせる",
-    "既定値の1.0と1は仮の値で、閾値の実測（学習と対局評価）後に定義する。#56"
+    "既定値の1.0と1は仮の値（#56）で、閾値の実測（学習と対局評価）後に定義する"
   ]
 }
 */
 struct ConfidenceStopConfig {
-    double threshold{1.0};         // 仮の値。閾値の実測後に定義する #56
-    std::uint32_t consecutive_checks{1}; // 仮の値。閾値の実測後に定義する #56
+    double threshold{1.0};         // 仮の値（#56）。閾値の実測後に定義する
+    std::uint32_t consecutive_checks{1}; // 仮の値（#56）。閾値の実測後に定義する
 };
 
 /*
