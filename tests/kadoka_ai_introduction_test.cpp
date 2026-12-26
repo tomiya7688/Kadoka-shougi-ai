@@ -4,6 +4,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -122,6 +123,14 @@ int main() {
                "confirmed setting of Hiiragi must be rendered in the settings section");
         expect(rendered_official.find("- **夜のおばけ なな**") != std::string::npos,
                "confirmed setting of Nana must be rendered in the settings section");
+        // { 処理: [ユーザー確定の8体すべてについて、設定の節に名前の行が出ることを確かめる] }
+        const std::vector<std::string> confirmed_names = {
+            "おばけ まる",   "おばけ かどか", "おばけのヒイラギ", "川のおばけ きらりちゃん",
+            "おばけのゆゆる君", "夜のおばけ なな", "かたいやつ",    "つめるやつ"};
+        for (const std::string& name : confirmed_names) {
+            expect(rendered_official.find("- **" + name + "**（参照Issue: ") != std::string::npos,
+                   "all eight confirmed settings must be rendered in the settings section");
+        }
         expect(!kadoka::best::is_introduction_complete(official.front()),
                "settings alone must not make an introduction complete");
     } catch (const std::exception& error) {
