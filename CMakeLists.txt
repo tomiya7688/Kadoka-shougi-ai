@@ -781,6 +781,10 @@ if(BUILD_TESTING)
   target_link_libraries(search_request_test PRIVATE kadoka_shogi_core)
   add_test(NAME search_request_test COMMAND search_request_test)
 
+  add_executable(usi_history_test tests/usi_history_test.cpp)
+  target_link_libraries(usi_history_test PRIVATE kadoka_shogi_core)
+  add_test(NAME usi_history_test COMMAND usi_history_test)
+
   add_executable(terminal_test tests/terminal_test.cpp)
   target_link_libraries(terminal_test PRIVATE kadoka_shogi_core)
   add_test(NAME terminal_test COMMAND terminal_test)

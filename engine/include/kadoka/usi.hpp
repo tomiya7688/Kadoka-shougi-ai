@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kadoka::shogi {
 
@@ -32,5 +33,28 @@ namespace kadoka::shogi {
 }
 */
 [[nodiscard]] std::optional<Move> move_from_usi(const Position& position, std::string_view text);
+
+/*
+{
+  "責務": { "history_from_usi_position": "USI の position コマンドから、初期局面と各合法手の後の局面を時系列で復元する（履歴つき探索の canonical history の構築）" },
+  "処理": [
+    "空白で区切ってトークンにする。先頭は position でなければならない",
+    "startpos、または sfen の後ろの4トークンを初期局面として読む",
+    "moves の後ろの各 USI 指し手を、その時点の局面の合法手と照合する",
+    "照合できた手ごとに after_move で次の局面を作り、履歴へ追加する"
+  ],
+  "引数": { "command": "position で始まる USI コマンド全体（例: position startpos moves 7g7f 3c3d）" },
+  "戻り値": { "history": "初期局面から、すべての指し手を適用した局面までの時系列の局面列。末尾は現在局面" },
+  "副作用": { "なし": "引数を変更しない。履歴のための局面列を新しく作る" },
+  "エラー": {
+    "std::invalid_argument": "position で始まらない、局面の指定が不正、moves の前に不明な語がある、または指し手が合法手に無い"
+  },
+  "補足": [
+    "返す履歴は search(SearchRequest) の不変条件を満たす（末尾が現在局面と一致する）",
+    "手数（ply）は Position::from_sfen と after_move の規則に従う"
+  ]
+}
+*/
+[[nodiscard]] std::vector<Position> history_from_usi_position(std::string_view command);
 
 } // namespace kadoka::shogi
