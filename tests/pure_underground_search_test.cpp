@@ -6,7 +6,9 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -301,6 +303,61 @@ void test_engine() {
     check(config_rejected, "engine: max_depth 0 is rejected");
 }
 
+/*
+{
+  "責務": { "test_snapshot": "snapshot の往復・版の不一致の拒否・破損の拒否・ファイルの保存と読込を確かめる" }
+}
+*/
+void test_snapshot() {
+    const Position start = Position::startpos();
+    const std::vector<Move> moves = generate_legal_moves(start);
+    const Position a = start.after_move(moves[0]);
+    const Position b = start.after_move(moves[1]);
+
+    SearchCache cache(1ULL << 20);
+    cache.begin_generation();
+    cache.store(position_key(a), a, 15);
+    cache.store(position_key(b), b, -7);
+    cache.begin_generation();
+    static_cast<void>(cache.find(position_key(a), a));
+
+    const std::string text = cache.serialize();
+    check(text == cache.serialize(), "snapshot: serialize is deterministic");
+    SearchCache restored = SearchCache::deserialize(text, 1ULL << 20);
+    check(restored.size() == cache.size(), "snapshot: roundtrip keeps record count");
+    check(restored.bytes() == cache.bytes(), "snapshot: roundtrip keeps byte count");
+    check(restored.serialize() == text, "snapshot: roundtrip text is identical");
+    check(restored.find(position_key(a), a) == std::optional<std::int32_t>(15), "snapshot: roundtrip keeps value a");
+
+    bool stale_rejected = false;
+    std::string stale = text;
+    stale.replace(stale.find("ruleset=") + 8, 1, std::to_string(kRulesetVersion + 1));
+    try {
+        static_cast<void>(SearchCache::deserialize(stale, 1ULL << 20));
+    } catch (const std::invalid_argument&) {
+        stale_rejected = true;
+    }
+    check(stale_rejected, "snapshot: stale ruleset is rejected");
+
+    bool broken_rejected = false;
+    std::string broken = text;
+    const std::size_t hex_pos = broken.find('\n', broken.find("ruleset=")) + 1;
+    broken[hex_pos] = broken[hex_pos] == '0' ? '1' : '0';
+    try {
+        static_cast<void>(SearchCache::deserialize(broken, 1ULL << 20));
+    } catch (const std::invalid_argument&) {
+        broken_rejected = true;
+    }
+    check(broken_rejected, "snapshot: key that does not match the position is rejected");
+
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "kadoka_underground_snapshot_test.txt";
+    save_snapshot(cache, path);
+    const SearchCache loaded = load_snapshot(path, 1ULL << 20);
+    check(loaded.serialize() == text, "snapshot: file roundtrip");
+    check(!std::filesystem::exists(path.string() + ".tmp"), "snapshot: temporary file is renamed away");
+    std::filesystem::remove(path);
+}
+
 } // namespace
 
 int main() {
@@ -313,6 +370,7 @@ int main() {
     test_hash_collision();
     test_cache_eviction();
     test_engine();
+    test_snapshot();
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";
         return 1;

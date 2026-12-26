@@ -7,9 +7,11 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -251,7 +253,7 @@ class TranspositionTable {
   },
   "補足": [
     "保持するのは手番側視点の静的評価値だけ。終端判定は毎回 Core で行う",
-    "L3（圧縮した長期 cache）と snapshot の保存・読込は #416 の残りの項目で未実装"
+    "snapshot の保存・読込は save_snapshot / load_snapshot で行う。L3（圧縮した長期 cache）は未実装（依存: なし。#416 の残件として別作業）"
   ]
 }
 */
@@ -334,6 +336,41 @@ class SearchCache {
     */
     [[nodiscard]] std::uint64_t collisions() const noexcept;
 
+    /*
+    {
+      "責務": { "serialize": "cache を文字列の snapshot へ変換する（L2 の永続化の形式）" },
+      "処理": [
+        "1 行目に形式名、2 行目に kRulesetVersion を書く",
+        "記録を鍵の昇順に並べ、1 行に 鍵(16進) 評価値 命中数 最終世代 SFEN を書く",
+        "同じ cache なら同じ文字列になる"
+      ],
+      "戻り値": { "text": "snapshot の文字列" },
+      "副作用": { "なし": "cache は変更しない" }
+    }
+    */
+    [[nodiscard]] std::string serialize() const;
+
+    /*
+    {
+      "責務": { "deserialize": "snapshot の文字列から cache を復元する。版が違う snapshot は拒否する" },
+      "処理": [
+        "形式名と kRulesetVersion が一致しなければ拒否する",
+        "各行の鍵が局面の鍵と一致しなければ破損として拒否する",
+        "上限を超える場合は再利用スコアの低い記録から追い出す"
+      ],
+      "引数": {
+        "text": "serialize が作った文字列",
+        "budget_bytes": "復元後の推定バイト上限"
+      },
+      "戻り値": { "cache": "復元した cache" },
+      "エラー": {
+        "std::invalid_argument": "形式名・版・行の書式・鍵・SFEN のいずれかが不正"
+      },
+      "副作用": { "なし": "引数の文字列は変更しない" }
+    }
+    */
+    [[nodiscard]] static SearchCache deserialize(std::string_view text, std::size_t budget_bytes);
+
   private:
     /*
     {
@@ -371,6 +408,41 @@ class SearchCache {
 
 /*
 {
+  "責務": { "save_snapshot": "cache の snapshot を一時ファイルへ書き、名前の変更で置き換える（途中で壊れた file を残さない）" },
+  "処理": [
+    "path と同じ場所の path.tmp へ SearchCache::serialize の結果を書く",
+    "書込みに成功したら path.tmp を path へ名前変更する"
+  ],
+  "引数": {
+    "cache": "保存する cache",
+    "path": "保存先のファイル"
+  },
+  "エラー": { "std::runtime_error": "書込みまたは名前の変更に失敗した場合" },
+  "副作用": { "path": "snapshot を書き換える" },
+  "補足": ["一時ファイルの掃除は行わない。失敗時は path.tmp が残ることがある"]
+}
+*/
+void save_snapshot(const SearchCache& cache, const std::filesystem::path& path);
+
+/*
+{
+  "責務": { "load_snapshot": "保存された snapshot から cache を読み込む" },
+  "引数": {
+    "path": "読み込むファイル",
+    "budget_bytes": "復元後の推定バイト上限"
+  },
+  "戻り値": { "cache": "復元した cache" },
+  "エラー": {
+    "std::runtime_error": "ファイルを開けない場合",
+    "std::invalid_argument": "snapshot の版・形式が不正な場合（SearchCache::deserialize と同じ）"
+  },
+  "副作用": { "なし": "ファイルは読むだけ" }
+}
+*/
+[[nodiscard]] SearchCache load_snapshot(const std::filesystem::path& path, std::size_t budget_bytes);
+
+/*
+{
   "責務": { "run_underground_search": "根の合法手の下を層ごとに幅優先で展開し、完了した層の根視点の評価から最善手を選ぶ探索本体" },
   "処理": [
     "履歴の検証と設定の検証を行う。根が終端、または合法手が無ければ指さずに理由を返す",
@@ -395,7 +467,7 @@ class SearchCache {
   },
   "補足": [
     "決定性: node_limit のみで止めた場合は同じ入力と同じ cache 状態で同じ結果になる。time_limit は実時間に依存する",
-    "千日手は BFS の経路上では判定しない（#416 の history-dependent rule は未実装）",
+    "千日手は BFS の経路上では判定しない（history-dependent rule は未実装。依存: #217）",
     "証明済みの勝ちの点数は 2.0 として扱う（固定重み）"
   ]
 }
@@ -412,7 +484,7 @@ class SearchCache {
     "cache_": "探索をまたいで使う L2 cache",
     "cancel_": "中断旗"
   },
-  "補足": ["Registry 登録・Pure/Reference・GUI は #416 の残りの項目で未実装"]
+  "補足": ["Registry 登録は未実装（依存: #317）。Pure/Reference の登録と GUI は未実装（依存: #317・#323）"]
 }
 */
 class UndergroundSearchEngine final : public Engine {

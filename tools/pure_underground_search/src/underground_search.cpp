@@ -9,10 +9,16 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
 #include <limits>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -657,6 +663,200 @@ void SearchCache::evict_to_budget() {
         records_.erase(victim);
         bytes_ -= cache_record_bytes();
     }
+}
+
+namespace {
+
+constexpr const char* kSnapshotHeader = "kadoka-underground-cache-v1";
+
+/*
+{
+  "責務": { "parse_hex_key": "16 桁の 16 進の鍵を読む" },
+  "引数": { "text": "読む文字列" },
+  "戻り値": { "key": "読んだ鍵。形式が不正なら std::invalid_argument" },
+  "エラー": { "std::invalid_argument": "16 桁でない、または 16 進でない場合" },
+  "副作用": { "なし": "純粋関数" }
+}
+*/
+std::uint64_t parse_hex_key(const std::string& text) {
+    if (text.size() != 16) {
+        throw std::invalid_argument("snapshot: 鍵の桁数が不正");
+    }
+    std::size_t consumed = 0;
+    std::uint64_t key = 0;
+    try {
+        key = std::stoull(text, &consumed, 16);
+    } catch (const std::logic_error&) {
+        throw std::invalid_argument("snapshot: 鍵が 16 進でない");
+    }
+    if (consumed != text.size()) {
+        throw std::invalid_argument("snapshot: 鍵が 16 進でない");
+    }
+    return key;
+}
+
+} // namespace
+
+/*
+{
+  "責務": { "serialize": "cache を文字列の snapshot へ変換する（L2 の永続化の形式）" },
+  "処理": [
+    "1 行目に形式名、2 行目に kRulesetVersion を書く",
+    "記録を鍵の昇順に並べ、1 行に 鍵(16進) 評価値 命中数 最終世代 SFEN を書く",
+    "同じ cache なら同じ文字列になる"
+  ],
+  "戻り値": { "text": "snapshot の文字列" },
+  "副作用": { "なし": "cache は変更しない" }
+}
+*/
+std::string SearchCache::serialize() const {
+    std::vector<std::uint64_t> keys;
+    keys.reserve(records_.size());
+    for (const auto& item : records_) {
+        keys.push_back(item.first);
+    }
+    std::sort(keys.begin(), keys.end());
+
+    std::ostringstream out;
+    out << kSnapshotHeader << '\n' << "ruleset=" << kRulesetVersion << '\n';
+    for (const std::uint64_t key : keys) {
+        const Record& record = records_.at(key);
+        out << std::hex << std::setw(16) << std::setfill('0') << key << std::dec << std::setfill(' ') << ' '
+            << record.mover_cp << ' ' << record.hits << ' ' << record.last_used << ' ' << record.position.to_sfen()
+            << '\n';
+    }
+    return out.str();
+}
+
+/*
+{
+  "責務": { "deserialize": "snapshot の文字列から cache を復元する。版が違う snapshot は拒否する" },
+  "処理": [
+    "形式名と kRulesetVersion が一致しなければ拒否する",
+    "各行の鍵が局面の鍵と一致しなければ破損として拒否する",
+    "同じ鍵が 2 回現れたら拒否する",
+    "最終世代は記録の最大値に合わせ、上限を超える場合は追い出す"
+  ],
+  "引数": {
+    "text": "serialize が作った文字列",
+    "budget_bytes": "復元後の推定バイト上限"
+  },
+  "戻り値": { "cache": "復元した cache" },
+  "エラー": {
+    "std::invalid_argument": "形式名・版・行の書式・鍵・SFEN のいずれかが不正"
+  },
+  "副作用": { "なし": "引数の文字列は変更しない" }
+}
+*/
+SearchCache SearchCache::deserialize(std::string_view text, std::size_t budget_bytes) {
+    std::istringstream in{std::string(text)};
+    std::string line;
+    if (!std::getline(in, line) || line != kSnapshotHeader) {
+        throw std::invalid_argument("snapshot: 形式名が不正");
+    }
+    if (!std::getline(in, line) || line != "ruleset=" + std::to_string(kRulesetVersion)) {
+        throw std::invalid_argument("snapshot: ruleset の版が一致しない");
+    }
+
+    SearchCache cache(budget_bytes);
+    while (std::getline(in, line)) {
+        if (line.empty()) {
+            continue;
+        }
+        std::istringstream row(line);
+        std::string hex;
+        std::int32_t mover_cp = 0;
+        std::uint64_t hits = 0;
+        std::uint64_t last_used = 0;
+        if (!(row >> hex >> mover_cp >> hits >> last_used)) {
+            throw std::invalid_argument("snapshot: 行の書式が不正");
+        }
+        std::string sfen;
+        std::getline(row >> std::ws, sfen);
+        const std::uint64_t key = parse_hex_key(hex);
+        const Position position = Position::from_sfen(sfen);
+        if (position_key(position) != key) {
+            throw std::invalid_argument("snapshot: 鍵が局面と一致しない");
+        }
+        if (cache.records_.count(key) != 0) {
+            throw std::invalid_argument("snapshot: 同じ鍵が重複している");
+        }
+        if (cache_record_bytes() > budget_bytes) {
+            continue;
+        }
+        Record record;
+        record.position = position;
+        record.mover_cp = mover_cp;
+        record.hits = hits;
+        record.last_used = last_used;
+        cache.generation_ = std::max(cache.generation_, last_used);
+        cache.records_.emplace(key, std::move(record));
+        cache.bytes_ += cache_record_bytes();
+    }
+    cache.evict_to_budget();
+    return cache;
+}
+
+/*
+{
+  "責務": { "save_snapshot": "cache の snapshot を一時ファイルへ書き、名前の変更で置き換える（途中で壊れた file を残さない）" },
+  "処理": [
+    "path と同じ場所の path.tmp へ SearchCache::serialize の結果を書く",
+    "書込みに成功したら path.tmp を path へ名前変更する"
+  ],
+  "引数": {
+    "cache": "保存する cache",
+    "path": "保存先のファイル"
+  },
+  "エラー": { "std::runtime_error": "書込みまたは名前の変更に失敗した場合" },
+  "副作用": { "path": "snapshot を書き換える" }
+}
+*/
+void save_snapshot(const SearchCache& cache, const std::filesystem::path& path) {
+    std::filesystem::path temp = path;
+    temp += ".tmp";
+    const std::string text = cache.serialize();
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            throw std::runtime_error("snapshot: 一時ファイルを開けない");
+        }
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.flush();
+        if (!out) {
+            throw std::runtime_error("snapshot: 書込みに失敗");
+        }
+    }
+    std::error_code ec;
+    std::filesystem::rename(temp, path, ec);
+    if (ec) {
+        throw std::runtime_error("snapshot: 名前の変更に失敗");
+    }
+}
+
+/*
+{
+  "責務": { "load_snapshot": "保存された snapshot から cache を読み込む" },
+  "引数": {
+    "path": "読み込むファイル",
+    "budget_bytes": "復元後の推定バイト上限"
+  },
+  "戻り値": { "cache": "復元した cache" },
+  "エラー": {
+    "std::runtime_error": "ファイルを開けない場合",
+    "std::invalid_argument": "snapshot の版・形式が不正な場合"
+  },
+  "副作用": { "なし": "ファイルは読むだけ" }
+}
+*/
+SearchCache load_snapshot(const std::filesystem::path& path, std::size_t budget_bytes) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("snapshot: ファイルを開けない");
+    }
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    return SearchCache::deserialize(buffer.str(), budget_bytes);
 }
 
 /*
