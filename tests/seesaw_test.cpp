@@ -502,6 +502,53 @@ void test_anti_symmetry_and_objective() {
 /*
 {
   "責務": {
+    "test_restoring_exploiter": "2手先の exploiter（シーソーが最善応手で取り戻せる対称度を最小化する相手の手）を検証する"
+  },
+  "処理": [
+    "1: 初期局面で exploiter が手を選ぶことを検査する",
+    "2: 選んだ手の取り戻せる合成値が、全合法手の中で最小であることを独立に計算して検査する"
+  ],
+  "引数": [
+    "なし"
+  ],
+  "戻り値": [
+    "なし"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "検査失敗で std::runtime_error"
+  ]
+}
+*/
+void test_restoring_exploiter() {
+    using kadoka::specialty::seesaw::measure_symmetry;
+    using kadoka::specialty::seesaw::select_restoring_exploit_move;
+
+    const Position start = Position::startpos();
+    const SymmetryWeights weights{};
+    // 手後の局面からシーソーが最善の応手を指した後の合成値を独立に求める
+    const auto restorable = [&weights](const Position& after) {
+        double best = -1.0;
+        for (const Move& reply : kadoka::shogi::generate_legal_moves(after)) {
+            best = std::max(best, measure_symmetry(after.after_move(reply), weights).total);
+        }
+        return best;
+    };
+
+    const auto chosen = select_restoring_exploit_move(start, weights);
+    require(chosen.has_value(), "restoring exploiter must choose a move");
+    const double chosen_value = restorable(start.after_move(*chosen));
+    for (const Move& move : kadoka::shogi::generate_legal_moves(start)) {
+        require(chosen_value <= restorable(start.after_move(move)) + 1e-12,
+                "restoring exploiter must choose the move whose restorable symmetry is lowest");
+    }
+}
+
+/*
+{
+  "責務": {
     "test_registry": "Pure/Reference の登録表（6件・重複なし・検索）を検証する"
   },
   "処理": [
@@ -718,6 +765,8 @@ int main() {
         test_presets_and_depth();
         current = "anti";
         test_anti_symmetry_and_objective();
+        current = "restoring_exploiter";
+        test_restoring_exploiter();
         current = "registry";
         test_registry();
         current = "match";

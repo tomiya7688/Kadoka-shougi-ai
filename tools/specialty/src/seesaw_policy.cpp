@@ -386,6 +386,82 @@ std::optional<shogi::Move> select_anti_symmetry_move(const shogi::Position& posi
 /*
 {
   "責務": {
+    "restoring_total": "手後の局面でシーソー側が最善の応手を指した後の合成値（取り戻せる対称度）を返す"
+  },
+  "処理": [
+    "1: シーソー側の合法手を列挙する",
+    "2: 各応手後の合成値の最大を求める",
+    "3: 応手が無ければ手後の合成値を返す"
+  ],
+  "引数": {
+    "after": "相手が指した後の局面（シーソー側が手番）",
+    "weights": "成分の重み"
+  },
+  "戻り値": [
+    "取り戻せる合成値 [0,1]"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+static double restoring_total(const shogi::Position& after, const SymmetryWeights& weights) {
+    const std::vector<shogi::Move> replies = shogi::generate_legal_moves(after);
+    if (replies.empty())
+        return measure_symmetry(after, weights).total;
+    double best = -std::numeric_limits<double>::infinity();
+    for (const shogi::Move& reply : replies) {
+        best = std::max(best, measure_symmetry(after.after_move(reply), weights).total);
+    }
+    return best;
+}
+
+/*
+{
+  "責務": {
+    "select_restoring_exploit_move": "相手（手番側）として、シーソーが最善の応手で取り戻せる対称度を最も低く抑える合法手を選ぶ（2手先の anti-symmetry exploiter）"
+  },
+  "処理": [
+    "1: 相手の合法手を列挙する",
+    "2: 各手について restoring_total（取り戻せる合成値）を求める",
+    "3: 最小の手を選ぶ（同点は生成順で先のもの）"
+  ],
+  "引数": {
+    "position": "手番側（崩す側）の局面",
+    "weights": "成分の重み"
+  },
+  "戻り値": [
+    "崩す手。合法手が無ければ nullopt"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "重みが不正なら invalid_argument"
+  ]
+}
+*/
+std::optional<shogi::Move> select_restoring_exploit_move(const shogi::Position& position,
+                                                         const SymmetryWeights& weights) {
+    validate_symmetry_weights(weights);
+    std::optional<shogi::Move> chosen;
+    double lowest = std::numeric_limits<double>::infinity();
+    for (const shogi::Move& move : shogi::generate_legal_moves(position)) {
+        const double restored = restoring_total(position.after_move(move), weights);
+        if (!chosen.has_value() || restored < lowest) {
+            chosen = move;
+            lowest = restored;
+        }
+    }
+    return chosen;
+}
+
+/*
+{
+  "責務": {
     "seesaw_references": "Pure/Reference の登録表（候補 pure_*_v1 の6件）を返す"
   },
   "処理": [
