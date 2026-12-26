@@ -206,6 +206,21 @@ class TrendMemory {
     */
     [[nodiscard]] static TrendMemory replay(std::vector<TrendObservation> observations);
 
+    /*
+    {
+      "責務": { "until": "sequence_id が max_sequence_id 以下の観測だけで、同じ索引を持つ DB を作り直す（過去の benchmark へ未来の観測を混ぜないため）" },
+      "処理": [
+        "log_ のうち sequence_id が max_sequence_id 以下の観測だけを取り出す",
+        "取り出した観測列を replay で索引化する"
+      ],
+      "引数": { "max_sequence_id": "取り込む最大の順序番号。0 なら空の DB になる" },
+      "戻り値": { "memory": "元の DB を変更せず、指定時点までの観測だけを持つ新しい DB" },
+      "副作用": { "なし": "元の DB は変更しない" },
+      "補足": "返す DB の次の sequence_id は取り込んだ最後の値の次になる。snapshot の db_snapshot_id と max_sequence_id の対応は未実装（依存: #323 の snapshot 管理、未確定の ruleset 定義は #415 の設計で決める）"
+    }
+    */
+    [[nodiscard]] TrendMemory until(std::uint64_t max_sequence_id) const;
+
   private:
     /*
     {

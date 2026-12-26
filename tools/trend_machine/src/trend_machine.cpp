@@ -152,6 +152,16 @@ TrendMemory TrendMemory::replay(std::vector<TrendObservation> observations) {
     return memory;
 }
 
+TrendMemory TrendMemory::until(std::uint64_t max_sequence_id) const {
+    std::vector<TrendObservation> kept;
+    for (const TrendObservation& observation : log_) {
+        if (observation.sequence_id <= max_sequence_id) {
+            kept.push_back(observation);
+        }
+    }
+    return replay(std::move(kept));
+}
+
 void TrendMemory::index_observation(const TrendObservation& observation) {
     global_latest_[observation.position_key] = observation;
     opponent_latest_[std::make_pair(observation.position_key, observation.opponent_id)] = observation;

@@ -186,6 +186,26 @@ void replay_rebuilds_latest_index_and_rejects_bad_sequences() {
     assert(zero_rejected);
 }
 
+// 処理: until(N) は sequence_id が N 以下の観測だけを持つ DB を返し、元の DB は変えないことを確かめる。
+void until_snapshot_excludes_future_observations() {
+    const Position start = Position::from_sfen(std::string(kStartSfen));
+    TrendMemory live;
+    live.observe(start, usi_move(start, "7g7f"), "A", "g1");
+    live.observe(start, usi_move(start, "2g2f"), "B", "g2");
+
+    const TrendMemory past = live.until(1);
+    assert(past.observation_count() == 1);
+    assert(past.max_sequence_id() == 1);
+    const std::optional<TrendObservation> past_latest = past.latest(start, TrendScope::Global, "");
+    assert(past_latest.has_value() && move_to_usi(past_latest->move) == "7g7f");
+
+    assert(live.observation_count() == 2);
+    const std::optional<TrendObservation> live_latest = live.latest(start, TrendScope::Global, "");
+    assert(live_latest.has_value() && move_to_usi(live_latest->move) == "2g2f");
+
+    assert(live.until(0).observation_count() == 0);
+}
+
 // 処理: TrendMachineEngine が合法手を返し、同じ入力では同じ手と名前を返すことを確かめる。
 void engine_returns_reproducible_legal_move() {
     const Position start = Position::from_sfen(std::string(kStartSfen));
@@ -214,6 +234,7 @@ int main() {
     illegal_observation_is_rejected_without_changes();
     illegal_latest_falls_back_to_random_legal_move();
     replay_rebuilds_latest_index_and_rejects_bad_sequences();
+    until_snapshot_excludes_future_observations();
     engine_returns_reproducible_legal_move();
     return 0;
 }
