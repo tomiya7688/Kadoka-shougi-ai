@@ -762,6 +762,43 @@ void test_rule_record_json() {
     assert(rejected);
 }
 
+/*
+{ "責務": "test_retraction_cycle_fixture: 循環した導出は撤回後に自己支持にならず、代替の根拠がある事実だけが残ることを確かめる（#498 の循環の固有 fixture）" }
+*/
+void test_retraction_cycle_fixture() {
+    // 手で作る導出DAG: seed(a) は Core 由来。reach(a) と reach(b) は R1 と R2 で互いを支持する循環を持つ。
+    auto make_trace = [] {
+        DecisionTrace trace;
+        Fact seed{0, Atom{"seed", {"a"}}, "core:test", Truth::Exact};
+        Fact from_a{1, Atom{"reach", {"a"}}, "rule:R1", Truth::Exact};
+        Fact to_b{2, Atom{"reach", {"b"}}, "rule:R2", Truth::Exact};
+        trace.facts = {seed, from_a, to_b};
+        Derivation seed_rule;
+        seed_rule.rule_id = "R1";
+        seed_rule.premises = {0};
+        Derivation cycle_back;
+        cycle_back.rule_id = "R2";
+        cycle_back.premises = {2};
+        Derivation cycle_in;
+        cycle_in.rule_id = "R2";
+        cycle_in.premises = {1};
+        trace.derivations = {{}, {seed_rule, cycle_back}, {cycle_in}};
+        return trace;
+    };
+    const DecisionTrace trace = make_trace();
+    // R1 を撤回すると、reach(a) の根拠は循環だけになり、両方とも無効になる
+    const PropagationReport without_r1 = propagate_retraction(trace, "R1");
+    assert((without_r1.invalidated == std::vector<std::string>{"reach(a)", "reach(b)"}));
+    assert(without_r1.retained.empty());
+    // R2 を撤回すると、reach(a) は R1 の代替の根拠で残り、reach(b) は無効になる
+    const PropagationReport without_r2 = propagate_retraction(trace, "R2");
+    assert((without_r2.invalidated == std::vector<std::string>{"reach(b)"}));
+    assert((without_r2.retained == std::vector<std::string>{"reach(a)"}));
+    // 規則に関係しない撤回は何も無効にしない
+    const PropagationReport unrelated = propagate_retraction(trace, "R9");
+    assert(unrelated.invalidated.empty() && unrelated.retained.empty());
+}
+
 } // namespace
 
 int main() {
@@ -777,6 +814,7 @@ int main() {
     test_learning();
     test_rule_store();
     test_rule_record_json();
+    test_retraction_cycle_fixture();
     test_engine_and_registry();
     test_evaluation_and_promotion();
     std::cout << "kotodama_swamp_test ok\n";

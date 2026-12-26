@@ -97,7 +97,7 @@ rule R055_hangs prio=55 truth=heuristic : opposes(M) :- hangs_piece(M) unless is
 | DecisionTraceと独立replay checker | 達成 | `replay_checker.cpp`。改ざん・欠落・未確認の断定の検出を試験。推論の完全性確認だけは `infer` を共有 |
 | 反事実による説明の忠実性 | 達成 | `check_explanation_fidelity` と `counterfactual_without_rule` |
 | ILP・反例修正・規則版管理 | 達成 | `learning.cpp`。規則記録は `rule_record_to_json` / `rule_record_from_json` で JSON 文字列に往復できます（試験 `test_rule_record_json`）。ファイルへの保存と `RuleStore` への格納は未実装（#445） |
-| 毒の伝播（影響範囲の逆引き・SCC） | 部分 | 導出 DAG の最小不動点で循環に対応。否定を介した影響の逆引きは再推論に任せる（#445） |
+| 毒の伝播（影響範囲の逆引き・SCC） | 部分 | 導出 DAG の最小不動点で循環に対応し、循環と代替導出の固有 fixture（`test_retraction_cycle_fixture`、#498）で確かめます。否定を介した影響の逆引きは再推論に任せます（#445） |
 | 同予算比較・リーグ登録 | 部分 | 指標の集計と Registry 登録・対局の試験は実装済み。固定規則・ILP・例外推論・論証対立の実測比較は未実施（#445） |
 | Elo・勝率・独立holdoutでのChampion昇格 | 未実装 | 昇格条件の関数だけを実装。実測の対局と昇格は未実施（#445） |
 | 外部モデルによる研究用の候補生成 | 対象外 | 使っていません。使う場合は由来を `RuleRecord.origin` に明記します（#445） |
@@ -116,7 +116,8 @@ rule R055_hangs prio=55 truth=heuristic : opposes(M) :- hangs_piece(M) unless is
 - 対象: 型付き述語の検査（`logic.cpp`）と試験（`tests/kotodama_swamp_test.cpp` の `test_typed_signatures`）。
 - 依存先: 本増分の依存先は main に無いものはありません。型検査は既存の `Literal` / `Atom` だけを使います。
 - 未実行: 学習・対局の実行は runner が未着のため行っていません（#445）。`Rule{typed_head}`・`Argument{...}` の名前の統一は未対応です（#445）。
-- #498 の固有 fixture（例外・矛盾・欠損・循環・全応手未検証の強制主張拒否・trace replay）は、既存の試験を流用し、新規の追加は未対応です（#498）。
+- #498 の固有 fixture（例外・矛盾・欠損・循環・全応手未検証の強制主張拒否・trace replay）のうち、例外・矛盾・欠損（未検討・閉世界外）・全応手未検証・trace replay は既存の試験（`test_inference_three_valued`・`test_conflict_and_unknown`・`test_replay_checker`）を流用します。循環は `test_retraction_cycle_fixture` を新規に追加しました（#498）。
+- 仮の値: 本増分に新しい仮の値はありません。
 
 ## 検証
 
