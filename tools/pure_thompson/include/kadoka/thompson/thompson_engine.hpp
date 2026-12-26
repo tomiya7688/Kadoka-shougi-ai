@@ -17,9 +17,10 @@ namespace kadoka::shogi::thompson {
     "seed": "乱数の種。同じ局面・予算・seed なら同じ手を返す（暫定 preset、#488）",
     "default_node_limit": "node_limit が無いときの rollout 数の上限（暫定 preset、#488）",
     "max_rollout_plies": "1 回の rollout の打ち切り手数。超えたら引分として 0.5 を返す（暫定 preset、#488）",
-    "score_scale_cp": "事後平均 0.5 からの差を評価値 cp へ写す倍率（暫定 preset、#488）"
+    "score_scale_cp": "事後平均 0.5 からの差を評価値 cp へ写す倍率（暫定 preset、#488）",
+    "bernoulli_update": "true なら rollout の報酬を勝敗サンプルで更新する厳密 Bernoulli 版。false なら分数更新（既定、近似、#488）"
   },
-  "補足": ["暫定 preset の値は設定と一緒に記録する（#488）"]
+  "補足": ["暫定 preset の値は設定と一緒に記録する（#488）", "bernoulli_update は search_config_hash に入る（#488）"]
 }
 */
 struct ThompsonEngineConfig {
@@ -27,6 +28,7 @@ struct ThompsonEngineConfig {
     std::uint64_t default_node_limit{1000};
     std::uint32_t max_rollout_plies{200};
     std::int32_t score_scale_cp{1000};
+    bool bernoulli_update{false};
 };
 
 /*

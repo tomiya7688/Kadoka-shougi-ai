@@ -381,6 +381,31 @@ void test_rollout_repetition_history() {
 }
 
 // {
+//   責務: [test_bernoulli_engine: 厳密 Bernoulli 版の engine が合法手を返し、決定的で、設定ハッシュが分数版と分かれることを確かめる（#488）],
+//   処理: [1: Bernoulli 版で探索し合法手と試行数を確かめる 2: 同じ設定で再探索して同じ手と info を確かめる 3: 分数版と hash が違うことを確かめる]
+// }
+void test_bernoulli_engine() {
+    ThompsonEngineConfig config;
+    config.max_rollout_plies = 40;
+    config.bernoulli_update = true;
+    ThompsonSamplingEngine engine(config);
+    const Position start = Position::startpos();
+    SearchLimits limits;
+    limits.node_limit = 40;
+    const SearchResult first = engine.search(start, limits);
+    assert(contains_move(generate_legal_moves(start), first.best_move));
+    assert(first.nodes == 40);
+    const SearchResult second = engine.search(start, limits);
+    assert(same_move(first.best_move, second.best_move));
+    assert(first.info == second.info);
+
+    ThompsonEngineConfig fractional = config;
+    fractional.bernoulli_update = false;
+    assert(make_thompson_participant(fractional).search_config_hash !=
+           make_thompson_participant(config).search_config_hash);
+}
+
+// {
 //   責務: [test_registry_registration: Registry への登録、config hash、重複登録の拒否を確かめる],
 //   処理: [1: 登録して ID を検索 2: 設定を変えると hash と ID が変わる 3: 同じ設定の再登録が例外]
 // }
@@ -448,6 +473,7 @@ int main() {
     test_cancel_api();
     test_history_request();
     test_rollout_repetition_history();
+    test_bernoulli_engine();
     test_registry_registration();
     test_league_harness();
     return 0;
