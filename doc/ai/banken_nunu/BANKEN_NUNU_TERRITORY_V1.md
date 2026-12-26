@@ -2,7 +2,7 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（一部は仮の値で、実測後に定義します）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-26
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
@@ -185,6 +185,14 @@ Package（機械 ID `kadoka.shogi.banken_nunu`）を `model-add` で登録する
 - 版の形式は `model_registry` v1 の識別子制約に合わせます（ASCII 英数字で始まり、英数字・dot・underscore・hyphen、1〜128 文字、連続 dot 不可）。
 - 退けた案: (a) 同じ版の内容違いを上書きする案は、版を見ても中身が分からなくなるため退けました。(b) 版を自動で上げる案は、呼び出し側が学習条件を書けなくなるため退けました。
 - 注意: C++ の `LocalModelRegistry::add` は重複を内容によらず拒否します。`exists` を返すには、bridge 側で `get` の結果を `decide_model_add` に渡す必要があります。bridge の接続は別の作業です（#202 分割 8 の記載は未確認）。
+
+### 残件と依存（#515）
+
+| 完了条件 | 状態 | 根拠・依存 |
+| --- | --- | --- |
+| 同じ ID と版で内容が違う時の運用（版の上げ方）を決める | 決定済み（本節） | `decide_model_add`（`model_version_policy.py`）と `model_version_policy_test.py` で検査 |
+| `decide_model_add` の結果を bridge の `model-add` に接続する（`exists` の返却） | 未確認（このブランチに `package.py` と bridge が無いため、接続を確認できない） | 接続の確認は分割 8 の Package 登録の作業と合わせて行う（#515） |
+| 学習済みの実パッケージを作って登録する | 未実装（依存: #512 分割5、#516 分割9） | 学習済みの専門モデルと縄張り専用 benchmark の結果が必要 |
 
 ## 未確定の点
 
