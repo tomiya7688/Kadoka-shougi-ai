@@ -2,7 +2,7 @@
 
 - 目的: 人間が、通常の将棋ソフトと同じように、開始・駒の操作・投了・終局までを1局通して行える対局画面の設計と実装状況を示します。
 - 状態: 実装済み（v1の基本部分）。AI の対局、UI Analyzer による検査、手動確認は未了です（後述）。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-26
 - 関連: [GUI 技術の決定（ADR-0003）](../adr/0003-gui-technology.md)、[UI Analyzer 設計](UI_ANALYZER_V1.md)、[αβ探索プリセット画面 v1](ALPHA_BETA_PRESET_UI_V1.md)、[1.0.0 リリース範囲](../release/1.0.0.md)、Issue #97
 
 ## 要約
@@ -87,10 +87,10 @@ ctest --test-dir build -R game_ui --output-on-failure
 
 | 完了条件                 | 状況                                                                                 |
 | -------------------- | ---------------------------------------------------------------------------------- |
-| 人間が1局完了可能            | API とユニットテストで、開始→複数手→投了・詰み・時間切れまで確かめた。ブラウザでの手動の 1 局は未了（[#105](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/105)） |
-| 主要状態が視認可能            | 盤面・持ち駒・手番・時計・指し手・結果を画面に出した。見た目の確認は手動（#105）で行う                                       |
-| UI tests             | 上の検査（C++・Python・Node）を追加した。クリックや Tab の操作を自動で行う検査は未了（[#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)） |
-| UI Analyzer 対象化      | 対局画面は UI Analyzer の対象画面（v1 の 1 番目）。Analyzer 自体が未実装のため、判定は未了（[#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)） |
+| 人間が1局完了可能            | API とユニットテストで、開始→複数手→投了・詰み・時間切れまで確かめた。ブラウザでの手動の 1 局は未実装（依存: [#105](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/105)） |
+| 主要状態が視認可能            | 盤面・持ち駒・手番・時計・指し手・結果を画面に出した。見た目の確認は未実装（依存: [#105](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/105)） |
+| UI tests             | 上の検査（C++・Python・Node）を追加した。クリックや Tab の操作を自動で行う検査は未実装（依存: [#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)） |
+| UI Analyzer 対象化      | 対局画面は UI Analyzer の対象画面（v1 の 1 番目）。Analyzer 自体が未実装のため、判定は未実装（依存: [#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)） |
 
 ## 仕様不足（#97）
 
