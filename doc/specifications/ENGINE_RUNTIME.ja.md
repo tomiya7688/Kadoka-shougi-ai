@@ -67,6 +67,10 @@ engine が権威ある合法手の集合に含まれない手を返したこと�
 - GUI/CLI は、指された手が不正だったことを画面上で明示的に報告すべきです。
 - 拒否された試行は学習・評価のために rejected-action event として記録してもかまいませんが、正準の合法手の列には追加しません。
 
+runtime は `make_illegal_move_notice()`（`runtime/include/kadoka/runtime/illegal_move_view.hpp`）で、`ActionResult` が illegal の時の表示状態 `IllegalMoveNotice` を作ります。`visible`、`message`、`retry_allowed=true`、`terminal=false` を持ち、`position` と `side_to_move` は違法手の前の局面と同じ値を返します。キャラクター発話フックは `character_event = "illegal_move"` のイベント名だけを持ち、文言本文は持ちません。
+
+未実装（依存: 番号未確認。関連: #84）: GUI 画面への表示と再操作の導線、Obake Kadoka 等のキャラクター発話の接続。現在の `ui/` には ActionResult の表示配線がありません。
+
 これは意図した設計です。ルールを知らない AI も学習・評価できるようにし、Kadoka のようなキャラクター型 engine が誤りを犯して再試行できるようにする一方で、game 自体は不正な手を決して受理しないためです。
 
 ### `Resigned`
