@@ -52,3 +52,16 @@
 ## 検証
 
 - `kadoka_tsumeru_yatsu_policy_test`（CTest 登録）: 打切りの順序、不正な上限、fallback の順序と空の場合、守備専用依存の検出、登録情報の整合を確かめます。
+
+### 再現手順
+
+作業ディレクトリの外にビルド先を作り、対象だけをビルドして CTest で実行します（`<ソース>` はリポジトリの直下、`<ビルド>` はリポジトリの外のディレクトリ）。
+
+```
+cmake -S <ソース> -B <ビルド> -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-g0
+cmake --build <ビルド> --target kadoka_tsumeru_yatsu_policy_test -j1
+ctest --test-dir <ビルド> -R kadoka_tsumeru_yatsu_policy_test --output-on-failure
+```
+
+- 結果: 2026-12-26 の実行で、ビルドの終了コード 0、CTest の終了コード 0（1件成功）を確認しました。
+- 固定 seed の通常対局、時間・ノード打切りでの対局検証、USI での再現は未実装です（依存: #191〜#195。上の「未実装（依存先）」を参照）。
