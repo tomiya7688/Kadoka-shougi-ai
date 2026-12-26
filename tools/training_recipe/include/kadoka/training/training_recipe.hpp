@@ -79,7 +79,7 @@ void validate_training_recipe(const OfficialTrainingRecipe& recipe,
 //   処理: [recipe検証後、値があるautotune_config_idとevaluation_result_idを既知ID集合に照合する。nullは照合しない]
 //   引数: [recipe: 検証対象 / autotune_config_ids: 既知の自動調整設定ID一覧 / evaluation_result_ids: 既知の評価結果ID一覧]
 //   戻り値: [void。未登録の参照があればinvalid_argumentを送出する]
-//   補足: [既知ID集合は呼び出し側が渡す接続の口。依存先（設定レジストリ・評価結果の保存）が未実装のため（#14）]
+//   補足: [既知ID集合は呼び出し側が渡す接続の口。依存先（設定レジストリ・評価結果の保存）は未実装（依存: #51, #197, #50）]
 // }
 void validate_training_recipe_references(const OfficialTrainingRecipe& recipe,
                                          std::span<const std::string> autotune_config_ids,
@@ -90,7 +90,7 @@ void validate_training_recipe_references(const OfficialTrainingRecipe& recipe,
 //   処理: [next_generationがprevious_generationより厳密に大きいかを比較する]
 //   引数: [previous_generation: 直前に保存された世代 / next_generation: 新しく保存する世代]
 //   戻り値: [void。単調増加しなければinvalid_argumentを送出する]
-//   補足: [直前の世代は呼び出し側が渡す。世代記録の実装が未着のため（#14）]
+//   補足: [直前の世代は呼び出し側が渡す。世代記録は未実装（依存: #10）]
 // }
 void validate_generation_successor(std::uint64_t previous_generation, std::uint64_t next_generation);
 
@@ -99,7 +99,7 @@ void validate_generation_successor(std::uint64_t previous_generation, std::uint6
 //   処理: [compute_config_hashでeffective_config_jsonから再計算し、recipe.config_hashと比較する]
 //   引数: [recipe: 照合対象のrecipe]
 //   戻り値: [void。不一致ならinvalid_argumentを送出する]
-//   補足: [学習の実行が出力したconfig_hashとの照合は含まない。学習の実行は未実装（#14）]
+//   補足: [学習の実行が出力したconfig_hashとの照合は含まない。学習の実行は未実装（依存: #69）]
 // }
 void verify_config_hash(const OfficialTrainingRecipe& recipe);
 
