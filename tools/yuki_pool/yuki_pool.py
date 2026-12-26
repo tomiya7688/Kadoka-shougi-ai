@@ -15,7 +15,7 @@ HASH_PREFIX = "sha256:"
 HASH_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 # 読み込み単位。重みファイルは大きいため、全体を一度に読まない。
 READ_CHUNK_BYTES = 1 << 20
-# 終了コード。
+# 終了コード。引数の形式の誤り（必須引数の欠落など）は argparse により 2 で終わる（EXIT_INVALID は使わない）。
 EXIT_OK = 0
 EXIT_INVALID = 1
 
@@ -92,7 +92,7 @@ def build_pool_record(
 #   "責務": {"main": "コマンドライン引数から登録記録を作り、JSON として標準出力へ書く"},
 #   "処理": ["引数を読む", "build_pool_record で記録を作る", "JSON を標準出力へ書く"],
 #   "引数": {"argv": "コマンドライン引数（省略時は sys.argv）"},
-#   "戻り値": {"exit_code": "成功時 0、入力の不備や読込失敗時 1"},
+#   "戻り値": {"exit_code": "成功時 0、入力の不備や読込失敗時 1、必須引数の欠落など引数の形式の誤りは argparse により 2"},
 #   "補足": ["登録先 official/yuki/pool_registry.json への書込みは行わない（ファイル構造は仕様不足のため）"]
 # }
 def main(argv: list[str] | None = None) -> int:
