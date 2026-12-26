@@ -291,6 +291,56 @@ def label_rates(records: list[dict[str, Any]], metric_names: tuple[str, ...]) ->
 
 
 # {
+#   "責務": "league の RatingStore 保存文書（kadoka.rating_store.v1）から参加者の現在の Rating を読む",
+#   "処理": ["ヘッダーと P 行・G 行の形式を検査する", "参加者が P 行に無ければ ValueError とする",
+#           "参加者が関わる最後の G 行の更新後 Rating を返す（対局が無ければ初期値 1500）"],
+#   "引数": {
+#     "store_text": "kadoka.rating_store.v1 の UTF-8 文書",
+#     "participant_id": "Rating を読む参加者ID"
+#   },
+#   "戻り値": "参加者の現在の Rating（有限な float）",
+#   "エラー": "ヘッダー・行の形式が不正、参加者が無い、数値が有限でない場合 ValueError",
+#   "補足": ["Rating の再計算（Glicko-1）は行わず、保存済みの更新後 Rating を読む（正は C++ の deserialize_rating_store）",
+#           "読んだ値は elo 指標として metrics に入れてから judge_candidate に渡す",
+#           "league の実行と保存は対象外（依存: #15 系の league 接続の後続 Issue）"]
+# }
+def league_elo(store_text: str, participant_id: str) -> float:
+    lines = store_text.split("\n")
+    if lines[:1] != ["kadoka.rating_store.v1"] or not store_text.endswith("\n"):
+        raise ValueError("rating store のヘッダーが不正、または末尾の改行がありません")
+    body = lines[1:-1]
+    registered = False
+    latest = None
+    seen_game = False
+    for line_no, line in enumerate(body, start=2):
+        fields = line.split("\t")
+        if fields[0] == "P":
+            if seen_game or len(fields) != 2:
+                raise ValueError(f"line {line_no}: P 行が不正です")
+            registered = registered or fields[1] == participant_id
+        elif fields[0] == "G":
+            seen_game = True
+            if len(fields) != 9:
+                raise ValueError(f"line {line_no}: G 行は 9 フィールドが必要です")
+            try:
+                black_rating = float(fields[5])
+                white_rating = float(fields[7])
+            except ValueError as exc:
+                raise ValueError(f"line {line_no}: Rating が数値ではありません") from exc
+            if not (math.isfinite(black_rating) and math.isfinite(white_rating)):
+                raise ValueError(f"line {line_no}: Rating が有限ではありません")
+            if fields[2] == participant_id:
+                latest = black_rating
+            elif fields[3] == participant_id:
+                latest = white_rating
+        else:
+            raise ValueError(f"line {line_no}: 未知の行種別です")
+    if not registered:
+        raise ValueError(f"参加者が rating store にありません: {participant_id!r}")
+    return 1500.0 if latest is None else latest
+
+
+# {
 #   "責務": "Champion と Candidate の指標を Profile に従って比べ、昇格か据え置きかを決める",
 #   "処理": ["両者の対局数が min_games 以上か確認する（不足は needs_more_games）",
 #           "安全規則ごとに悪化幅（候補 - 公式）が max_worsening 以下か確認する",

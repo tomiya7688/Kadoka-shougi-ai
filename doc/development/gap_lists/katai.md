@@ -44,7 +44,7 @@
 | #198  | 学習 BadMoveEvaluator と悪手教師データ生成                                                    | doc/training/BAD_MOVE_LABEL_GENERATOR_V1.md（生成側）   | 未実装（BadnessHead 等の grep 該当なし）                                             |
 | #199  | Katai 用 Badness / Risk / Collapse Score Fusion                                    | 読了（Issue 本文を確認）                                    | 未実装（汎用の tools/score_fusion/ のみ。Katai 用は無い）                                |
 | #379  | 辞書順目的関数（LexicographicObjective、loss-risk → win-conversion → opponent-pressure）    | 設計書未作成（関連 doc/training/AUTO_TUNING_STRATEGY_V1.md） | 未実装                                                                       |
-| #201  | 防御性能ベンチマークと Champion 昇格 Profile（#200 採用条件の基準）                                     | 読了（Issue 本文を確認）                                    | 一部実装（tools/katai_profile/katai_profile.py と doc/ai/katai_yatsu/DEFENSE_PROFILE_V1.md。ラベルを要する指標と league 接続は未実装） |
+| #201  | 防御性能ベンチマークと Champion 昇格 Profile（#200 採用条件の基準）                                     | 読了（Issue 本文を確認）                                    | 一部実装（tools/katai_profile/katai_profile.py と doc/ai/katai_yatsu/DEFENSE_PROFILE_V1.md。ラベルの定義と league の対局接続は未実装。league の保存文書から Rating を読む league_elo は実装済み） |
 | #498  | 全公式AIの接続仕様レビュー（承認欄は未承認）                                                           | #498 本文                                            | 設計レビューのみ。実装なし                                                             |
 
 ## 3. #200 本文の内容で、完了条件に無いもの（Issue 番号つき）

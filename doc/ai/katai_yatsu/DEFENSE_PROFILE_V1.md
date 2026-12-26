@@ -1,7 +1,7 @@
 # かたいやつ 防御性能 Profile・Champion 昇格判定（v1）
 
 - 目的: 公式AI「かたいやつ」が勝率だけを上げて通常AI化していないかを、防御指標と固定ベンチマーク局面で確かめる Profile・昇格判定・regression report を定めます。
-- 状態: 一部実装（Profile 検査・ベンチマーク局面集合の形式・指標算出（対局記録とラベルから計算できるもの）・昇格判定・regression report は実装済み。ラベルの定義、局面の実行、league 接続は未実装。依存は要約の表を参照）
+- 状態: 一部実装（Profile 検査・ベンチマーク局面集合の形式・指標算出（対局記録・ラベル・league の保存文書から計算できるもの）・昇格判定・regression report は実装済み。ラベルの定義、局面の実行、league の対局接続は未実装。依存は要約の表を参照）
 - 最終確認日: 2026-12-24
 - 親ページ: [かたいやつ用 Badness / Risk 評価I/F v1](BAD_MOVE_EVALUATOR_V1.md)
 - 関連: Issue #201（親 #15、採用条件の基準は #200）、[公式モデル昇格ゲート](../../specifications/CHAMPION_GATE.md)、[防御性能 Metrics](../../../tools/defense_metrics/defense_metrics.py)
@@ -50,7 +50,7 @@
 | `survival_length` | 大きいほど良い | 負けた対局の平均手数（負けが無い時は比較不可で拒否） | 実装済み |
 | `draw_rate` | 上限で判定 | 同上 | 実装済み |
 | `win_rate` | 参考のみ | 勝ち数 / 対局数 | 実装済み（昇格の根拠にしない） |
-| `elo` | 大きいほど良い | league の rating（入力で受け取る） | 未実装（依存: league 接続。[LEAGUE_RATING_STORE_V1](../LEAGUE_RATING_STORE_V1.md) の結果を入力に使う） |
+| `elo` | 大きいほど良い | league の RatingStore 保存文書から `league_elo` で読む（保存済みの更新後 Rating。再計算はしない） | 実装済み（読み取りのみ。league の実行と保存は対象外。[LEAGUE_RATING_STORE_V1](../LEAGUE_RATING_STORE_V1.md)） |
 | `catastrophic_false_negative_rate` / `eval_collapse_rate` / `king_safety_collapse_rate` / `material_blunder_rate` / `forced_loss_entry_rate` / `over_defense_rate` | 上の向きに従う | 局面ごとの真偽値ラベルから `label_rates` で率を求める | 率の計算は実装済み。ラベルの定義（閾値など）は未決で仕様不足、ラベルの生成は未実装（依存: #15 BadMoveEvaluator の評価結果、#200 の Full Engine） |
 
 指標 dict に無い安全指標や上限指標は、判定時に `ValueError` で拒否します。欠けた値を 0 として扱うことはしません。
@@ -86,11 +86,11 @@
 
 ## 未実装（依存）
 
-- ラベルを要する安全指標と過剰防御率: #15 の BadMoveEvaluator の評価結果が必要です。
-- Elo と league 接続: league の対局結果と rating の接続が必要です（#200 の Full Engine と league participant 化の後）。
+- ラベルを要する安全指標と過剰防御率: #15 の BadMoveEvaluator の評価結果が必要です（率の計算だけ実装済み。ラベルの定義は仕様不足）。
+- league の対局の実行と Rating の定期更新: #200 の Full Engine と league participant 化の後に接続します（番号未確認。本書の `league_elo` は保存文書を読むだけです）。
 - 局面の実行と合法性の検査: #200 の Full Engine と USI 接続が必要です。
 - 運用の閾値（上限・下限・改善量）: 実測後に決めます（#200 の採用条件）。
 
 ## 検証
 
-- `python3 -I tests/katai_profile_test.py` で、Profile の検査、局面集合の検査、勝率だけでは昇格しないこと、重大悪手が増えた候補を昇格させないこと、対局数不足、指標の欠落、対局記録からの指標計算、ラベル由来の率の計算と判定、レポートを確かめます。
+- `python3 -I tests/katai_profile_test.py` で、league の保存文書から Rating を読むこと、Profile の検査、局面集合の検査、勝率だけでは昇格しないこと、重大悪手が増えた候補を昇格させないこと、対局数不足、指標の欠落、対局記録からの指標計算、ラベル由来の率の計算と判定、レポートを確かめます。

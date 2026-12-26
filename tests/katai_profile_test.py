@@ -251,6 +251,52 @@ class KataiProfileTest(unittest.TestCase):
         failed = [c["name"] for c in result["checks"] if not c["passed"]]
         self.assertIn("safety:catastrophic_false_negative_rate", failed)
 
+    # {
+    #   "責務": {"_store_text": "league の rating store 文書を作る"},
+    #   "処理": ["ヘッダーと P 行を書く", "G 行は 9 フィールドで書く（更新後 Rating は 1600 と 1450）"],
+    #   "戻り値": "kadoka.rating_store.v1 の文字列",
+    #   "補足": ["G 行の列順は C++ の serialize_rating_store と同じ"]
+    # }
+    def _store_text(self) -> str:
+        return (
+            "kadoka.rating_store.v1\n"
+            "P\talpha\n"
+            "P\tbeta\n"
+            "G\t1\talpha\tbeta\twin\t1600\t300\t1450\t320\n"
+        )
+
+    # {
+    #   "責務": {"test_league_elo_reads_latest_rating": "保存済みの更新後 Rating を参加者ごとに読むことを確かめる"},
+    #   "処理": ["勝った側の更新後 Rating を読む", "負けた側の更新後 Rating を読む", "対局の無い参加者は初期値 1500 とする"],
+    #   "補足": ["Rating の再計算は行わない（保存値を読む）"]
+    # }
+    def test_league_elo_reads_latest_rating(self) -> None:
+        store = self._store_text()
+        self.assertEqual(kp.league_elo(store, "alpha"), 1600.0)
+        self.assertEqual(kp.league_elo(store, "beta"), 1450.0)
+        empty = "kadoka.rating_store.v1\nP\tgamma\n"
+        self.assertEqual(kp.league_elo(empty, "gamma"), 1500.0)
+
+    # {
+    #   "責務": {"test_league_elo_rejects_bad_store": "形式不正・未登録参加者・非有限値を拒否することを確かめる"},
+    #   "処理": ["未登録の参加者を拒否する", "ヘッダー不正と末尾改行なしを拒否する", "G 行の列数不正・非数・nan を拒否する"],
+    #   "補足": ["欠損を初期値として扱わないことを確かめる"]
+    # }
+    def test_league_elo_rejects_bad_store(self) -> None:
+        store = self._store_text()
+        with self.assertRaises(ValueError):
+            kp.league_elo(store, "unknown")
+        with self.assertRaises(ValueError):
+            kp.league_elo(store.replace("kadoka.rating_store.v1", "other"), "alpha")
+        with self.assertRaises(ValueError):
+            kp.league_elo(store.rstrip("\n"), "alpha")
+        with self.assertRaises(ValueError):
+            kp.league_elo(store.replace("\t1450\t320\n", "\t1450\n"), "alpha")
+        with self.assertRaises(ValueError):
+            kp.league_elo(store.replace("\t1600\t300", "\tx\t300"), "alpha")
+        with self.assertRaises(ValueError):
+            kp.league_elo(store.replace("\t1600\t300", "\tnan\t300"), "alpha")
+
 
 if __name__ == "__main__":
     unittest.main()
