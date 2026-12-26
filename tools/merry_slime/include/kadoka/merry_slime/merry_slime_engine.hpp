@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,10 +25,26 @@ namespace kadoka::merry_slime {
 enum class DeterminismLevel : std::uint8_t { Logical, Strict };
 
 // {
-//   責務: [MerrySlimeConfig: Engineの探索予算・randomizer・決定論の設定を保持する],
+//   責務: [DecisionConfidenceConfig: 停止判定に使う decision_confidence の算出設定（版・最低深さ・飽和差・停止下限）を保持する],
+//   フィールド: [version: 算出方式の版（設定hashと記録に含める）] [min_depth: confidence stopを許可する最低探索深さ（1以上）]
+//   [saturation_gap: この統合スコア差で確信度が1になる差（正の有限値）] [stop_threshold: stopを許可する確信度の下限（0以上1以下）]
+//   補足: [数値は既定の仮の値。実測（A/B・固定局面）で校正する]
+// }
+struct DecisionConfidenceConfig {
+    std::string version = "decision-conf-v1";
+    int min_depth = 3;           // 仮の値（#16）
+    double saturation_gap = 1.0; // 仮の値（#16）
+    double stop_threshold = 0.8; // 仮の値（#16）
+};
+
+// {
+//   責務: [MerrySlimeConfig: Engineの探索予算・randomizer・決定論・部品版・確信度設定を保持する],
 //   フィールド: [depth: 候補ごとの探索深さ（1以上）] [node_limit_per_candidate: 候補ごとのノード上限（1以上）]
 //   [randomizer: 同等候補内で散らす確率（0以上1以下。0は完全決定論）] [near_best_threshold: 同等とみなす統合スコア差（0以上の有限値）]
 //   [seed: randomizerの乱数seed（対局/Participant設定から注入）] [determinism: 決定論レベル] [calibration_version: 統合方式の版（設定hashに含める）]
+//   [policy_version: policy部品の版] [value_version: value/評価部品の版] [opening_version: 定跡部品の版] [search_version: 探索本体の版]
+//   （いずれも独立に設定hashへ含め、部品の版だけを変えた時にhashが変わることを保証する）
+//   [confidence: decision_confidenceの算出設定]
 // }
 struct MerrySlimeConfig {
     int depth = 2;
@@ -37,7 +54,42 @@ struct MerrySlimeConfig {
     std::uint64_t seed = 1;
     DeterminismLevel determinism = DeterminismLevel::Logical;
     std::string calibration_version = "v1";
+    std::string policy_version = "v1";
+    std::string value_version = "v1";
+    std::string opening_version = "v1";
+    std::string search_version = "v1";
+    DecisionConfidenceConfig confidence{};
 };
+
+// {
+//   責務: [DecisionConfidence: 根の1位と2位の差から求めた決定の確からしさと、停止を許可してよいかの判定結果],
+//   フィールド: [value: 0以上1以下の確信度（2位が無い時は0）] [stop_allowed: 最低深さを満たし value が停止下限以上の時true]
+// }
+struct DecisionConfidence {
+    double value = 0.0;
+    bool stop_allowed = false;
+};
+
+// {
+//   責務: [validate_decision_confidence_config: 確信度の設定が範囲内かを検査する],
+//   引数: [config: 検査する設定],
+//   副作用: [なし],
+//   エラー: [std::invalid_argument: min_depthが1未満、saturation_gapが正の有限値でない、stop_thresholdが[0,1]外の場合]
+// }
+void validate_decision_confidence_config(const DecisionConfidenceConfig& config);
+
+// {
+//   責務: [estimate_decision_confidence: 1位・2位の統合スコアと完了深さから確信度と停止可否を求める（純粋関数）],
+//   処理: [1: 設定を検査する] [2: 2位が無ければ確信度0・停止不可] [3: (1位-2位)/saturation_gap を0以上1以下に収める]
+//   [4: 完了深さが最低深さ以上かつ確信度が停止下限以上なら停止可とする],
+//   引数: [best: 1位の統合スコア] [second: 2位の統合スコア（無ければempty）] [completed_depth: 1位と2位の両方が完了した探索深さ] [config: 算出設定],
+//   戻り値: [confidence: 確信度と停止可否],
+//   副作用: [なし],
+//   エラー: [std::invalid_argument: 設定が範囲外の場合]
+// }
+[[nodiscard]] DecisionConfidence estimate_decision_confidence(double best, std::optional<double> second,
+                                                              int completed_depth,
+                                                              const DecisionConfidenceConfig& config);
 
 // {
 //   責務: [RootScorer: 根の候補手1つを評価して統合入力（値・scale・weight・confidence）にする交換可能な部品のI/F],
@@ -137,6 +189,7 @@ class AlphaBetaScorer final : public RootScorer {
 //   責務: [MerrySlimeTelemetry: 直近の探索の記録（停止理由・設定hash・randomizer発動の有無）を保持する],
 //   フィールド: [stop_reason: 停止理由（complete・time_limit・cancel・no_legal_moves）] [config_hash: 設定と部品名から作る16進hash]
 //   [candidates: 評価した候補数] [randomized: randomizerが最高点以外を選んだか] [selected_probability_pool: 同等候補集合の大きさ]
+//   [decision_confidence: 直近の確信度（0以上1以下）] [confidence_stop_allowed: 停止を許可してよいか] [confidence_version: 確信度の算出版]
 // }
 struct MerrySlimeTelemetry {
     std::string stop_reason;
@@ -144,6 +197,9 @@ struct MerrySlimeTelemetry {
     std::size_t candidates = 0;
     bool randomized = false;
     std::size_t selected_probability_pool = 0;
+    double decision_confidence = 0.0;
+    bool confidence_stop_allowed = false;
+    std::string confidence_version;
 };
 
 // {

@@ -4,6 +4,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -216,6 +217,81 @@ void test_cancel_and_strict() {
 }
 
 // {
+//   責務: [test_decision_confidence: 確信度の算出・最低深さ・2位なし・不正設定を確かめる]
+// }
+void test_decision_confidence() {
+    const merry_slime::DecisionConfidenceConfig config;
+    // 差が飽和差以上で最低深さ以上なら停止を許可する。
+    const auto wide = merry_slime::estimate_decision_confidence(3.0, 1.0, 3, config);
+    require(wide.value == 1.0 && wide.stop_allowed, "wide gap at min depth should allow stop");
+    // 差が小さい時は停止を許可しない。
+    const auto narrow = merry_slime::estimate_decision_confidence(1.0, 0.9, 3, config);
+    require(narrow.value < config.stop_threshold && !narrow.stop_allowed, "narrow gap must not allow stop");
+    // 最低深さ未満では差が大きくても停止を許可しない。
+    const auto shallow = merry_slime::estimate_decision_confidence(3.0, 1.0, config.min_depth - 1, config);
+    require(!shallow.stop_allowed && shallow.value == 1.0, "depth below min must not allow stop");
+    // 2位が無い時は確信度0・停止不可。
+    const auto single = merry_slime::estimate_decision_confidence(3.0, std::nullopt, 5, config);
+    require(single.value == 0.0 && !single.stop_allowed, "single candidate must not allow stop");
+    // 不正な設定は例外にする。
+    merry_slime::DecisionConfidenceConfig bad_gap;
+    bad_gap.saturation_gap = 0.0;
+    bool thrown = false;
+    try {
+        merry_slime::validate_decision_confidence_config(bad_gap);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "non-positive saturation gap must throw");
+    merry_slime::DecisionConfidenceConfig bad_threshold;
+    bad_threshold.stop_threshold = 1.5;
+    thrown = false;
+    try {
+        merry_slime::validate_decision_confidence_config(bad_threshold);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "stop threshold out of range must throw");
+    // Engine の記録に確信度の版と停止可否が入る。
+    MerrySlimeConfig engine_config;
+    engine_config.depth = 3;
+    auto engine = make_engine(engine_config, "c", [](std::size_t i) { return i == 0 ? 5.0 : 0.0; });
+    const shogi::SearchResult searched = engine->search(shogi::Position::startpos(), shogi::SearchLimits{});
+    require(searched.action == shogi::EngineAction::Move, "search should return a move action");
+    const auto telemetry = engine->telemetry();
+    require(telemetry.confidence_version == config.version, "telemetry must record confidence version");
+    require(telemetry.decision_confidence == 1.0 && telemetry.confidence_stop_allowed,
+            "clear gap at min depth should be recorded as stop-allowed");
+}
+
+// {
+//   責務: [test_version_hash: 部品版と確信度設定を個別に変えると設定hashが変わることを確かめる]
+// }
+void test_version_hash() {
+    const MerrySlimeConfig base;
+    const auto hash_of = [&](const MerrySlimeConfig& config) {
+        return make_engine(config, "h", [](std::size_t) { return 0.0; })->config_hash();
+    };
+    const std::string base_hash = hash_of(base);
+    MerrySlimeConfig policy = base;
+    policy.policy_version = "v2";
+    MerrySlimeConfig value = base;
+    value.value_version = "v2";
+    MerrySlimeConfig opening = base;
+    opening.opening_version = "v2";
+    MerrySlimeConfig search = base;
+    search.search_version = "v2";
+    MerrySlimeConfig confidence = base;
+    confidence.confidence.min_depth = 4;
+    require(hash_of(policy) != base_hash, "policy_version must change the hash");
+    require(hash_of(value) != base_hash, "value_version must change the hash");
+    require(hash_of(opening) != base_hash, "opening_version must change the hash");
+    require(hash_of(search) != base_hash, "search_version must change the hash");
+    require(hash_of(confidence) != base_hash, "confidence min_depth must change the hash");
+    require(hash_of(base) == base_hash, "same config must give the same hash");
+}
+
+// {
 //   責務: [test_invalid: 不正設定とSearchLimitsの予算反映を確かめる]
 // }
 void test_invalid() {
@@ -256,6 +332,8 @@ int main() {
         test_clear_gap();
         test_cancel_and_strict();
         test_invalid();
+        test_decision_confidence();
+        test_version_hash();
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
         return 1;

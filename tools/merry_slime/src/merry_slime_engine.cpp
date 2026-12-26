@@ -8,10 +8,44 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
 namespace kadoka::merry_slime {
+
+// {
+//   責務: [validate_decision_confidence_config: 確信度の設定が範囲内かを検査する],
+//   引数: [config: 検査する設定],
+//   エラー: [std::invalid_argument: 範囲外の場合]
+// }
+void validate_decision_confidence_config(const DecisionConfidenceConfig& config) {
+    // 最低深さは1以上、飽和差は正の有限値、停止下限は[0,1]に限る。
+    if (config.min_depth < 1)
+        throw std::invalid_argument("confidence min_depth must be at least 1");
+    if (!std::isfinite(config.saturation_gap) || config.saturation_gap <= 0.0)
+        throw std::invalid_argument("confidence saturation_gap must be finite and positive");
+    if (!std::isfinite(config.stop_threshold) || config.stop_threshold < 0.0 || config.stop_threshold > 1.0)
+        throw std::invalid_argument("confidence stop_threshold must be within [0, 1]");
+}
+
+// {
+//   責務: [estimate_decision_confidence: 1位・2位の統合スコアと完了深さから確信度と停止可否を求める],
+//   引数: [best: 1位] [second: 2位（無ければempty）] [completed_depth: 完了深さ] [config: 算出設定],
+//   戻り値: [confidence: 確信度と停止可否]
+// }
+DecisionConfidence estimate_decision_confidence(const double best, const std::optional<double> second,
+                                                const int completed_depth, const DecisionConfidenceConfig& config) {
+    validate_decision_confidence_config(config);
+    DecisionConfidence result;
+    // 2位が無い（合法手が1つ）場合は比較できないため、保守的に確信度0・停止不可とする。
+    if (!second.has_value())
+        return result;
+    const double gap = best - *second;
+    result.value = std::clamp(gap / config.saturation_gap, 0.0, 1.0);
+    result.stop_allowed = completed_depth >= config.min_depth && result.value >= config.stop_threshold;
+    return result;
+}
 namespace {
 
 // {
@@ -92,6 +126,7 @@ MerrySlimeEngine::MerrySlimeEngine(MerrySlimeConfig config, std::vector<std::sha
         throw std::invalid_argument("randomizer must be within [0, 1]");
     if (!std::isfinite(config_.near_best_threshold) || config_.near_best_threshold < 0.0)
         throw std::invalid_argument("near_best_threshold must be finite and non-negative");
+    validate_decision_confidence_config(config_.confidence);
     if (scorers_.empty())
         throw std::invalid_argument("at least one scorer is required");
     for (const auto& s : scorers_)
@@ -108,7 +143,7 @@ std::string MerrySlimeEngine::name() const {
 }
 
 std::string MerrySlimeEngine::config_hash() const {
-    char number[64];
+    char number[256];
     std::string text =
         "depth=" + std::to_string(config_.depth) + ";nodes=" + std::to_string(config_.node_limit_per_candidate);
     std::snprintf(number, sizeof(number), ";rand=%.17g;thr=%.17g", config_.randomizer, config_.near_best_threshold);
@@ -116,6 +151,13 @@ std::string MerrySlimeEngine::config_hash() const {
     text += ";seed=" + std::to_string(config_.seed);
     text += config_.determinism == DeterminismLevel::Strict ? ";det=strict" : ";det=logical";
     text += ";calib=" + config_.calibration_version + ";fusion=" + fusion_.name();
+    // 部品ごとの版は独立に含め、どれか1つを変えても設定hashが変わるようにする。
+    text += ";policy=" + config_.policy_version + ";value=" + config_.value_version;
+    text += ";opening=" + config_.opening_version + ";search=" + config_.search_version;
+    std::snprintf(number, sizeof(number), ";confgap=%.17g;confthr=%.17g", config_.confidence.saturation_gap,
+                  config_.confidence.stop_threshold);
+    text += number;
+    text += ";conf=" + config_.confidence.version + ";confmin=" + std::to_string(config_.confidence.min_depth);
     for (const auto& s : scorers_)
         text += ";scorer=" + s->name();
     for (const auto& p : priors_)
@@ -139,6 +181,7 @@ void MerrySlimeEngine::clear_cancel() noexcept {
 shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, const shogi::SearchLimits& limits) {
     telemetry_ = MerrySlimeTelemetry{};
     telemetry_.config_hash = config_hash();
+    telemetry_.confidence_version = config_.confidence.version;
     shogi::SearchResult result;
     const std::vector<shogi::Move> moves = shogi::generate_legal_moves(position);
     if (moves.empty()) {
@@ -195,6 +238,18 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
             best = c.move;
             best_score = c.score;
         }
+    // 1位と2位の差から確信度を求める。評価値が得られた候補は全て深さ depth に届いている。
+    std::vector<double> ranked;
+    for (const auto& c : scored)
+        ranked.push_back(c.score);
+    std::sort(ranked.begin(), ranked.end(), [](const double a, const double b) { return a > b; });
+    std::optional<double> second;
+    if (ranked.size() >= 2)
+        second = ranked[1];
+    const DecisionConfidence confidence = estimate_decision_confidence(best_score, second, depth, config_.confidence);
+    telemetry_.decision_confidence = confidence.value;
+    telemetry_.confidence_stop_allowed = confidence.stop_allowed;
+
     shogi::Move chosen = best;
     if (config_.randomizer > 0.0) {
         // randomizer は探索後の最終選択層だけに置き、呼び出しごとに seed から作り直す。
