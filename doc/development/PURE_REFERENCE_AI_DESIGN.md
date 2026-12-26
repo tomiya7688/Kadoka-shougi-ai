@@ -482,6 +482,8 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 - 確定した設定（`Exp3EngineConfig`）: `seed`、`default_node_limit = 1000`、`max_rollout_plies = 200`、`score_scale_cp = 1000`、`gamma = 0.1`。すべて暫定 preset（#489）で、値は `search_config_hash` に入る。
 - 最終選択（固定 preset）: 試行済みの候補のうち平均報酬（報酬の合計 / 試行数）が最大の手。同値は小さい添字。未試行の候補は対象外。時間上限で試行が 1 つも終わらなければ、確保済みの先頭の合法手を返す（#489）。
 - 停止理由: `node_limit`、`time_limit`、`cancel`、`terminal`、`no_legal_moves`。打ち切られた rollout の結果は更新に使わない。
+- 千日手の報酬変換: 通常の千日手は 0.5、連続王手の千日手は反則側が根の手番なら 0、相手なら 1 とする（`repetition_reward`、Core の判定を使う）。この変換は無名の関数で、単体試験は未整備（残件、依存なし）。
+- 依存: 新たに未実装の依存先は無い。Core（#217 の SearchRequest 系の型）を使い、独自の合法手生成は持たない。
 
 ### 欠落リスト（担当が実装前に書く）
 

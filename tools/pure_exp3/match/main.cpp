@@ -31,11 +31,11 @@ using namespace kadoka::shogi::runtime;
 namespace {
 
 // 対局の条件（#489）。時間上限は両者同一、rollout 数の上限は既定値、最大手数は #488 と同じ
-constexpr std::uint64_t kOpeningCount = 30;
-constexpr std::uint32_t kOpeningPlies = 4;
-constexpr int kMaxPlies = 160;
-constexpr std::int64_t kTimeLimitMs = 20;
-constexpr std::uint64_t kReproNodeLimit = 200;
+constexpr std::uint64_t kOpeningCount = 30;   // 仮の値（#489）
+constexpr std::uint32_t kOpeningPlies = 4;    // 仮の値（#489）
+constexpr int kMaxPlies = 160;                // 仮の値（#489）
+constexpr std::int64_t kTimeLimitMs = 20;     // 仮の値（#489）
+constexpr std::uint64_t kReproNodeLimit = 200; // 仮の値（#489）
 
 /* {
   "責務": "same_move: Move に等値比較が無いため、全フィールドを比べる",
@@ -298,8 +298,8 @@ class FlatMonteCarloBaseline final : public Engine {
         return result;
     }
 
-    static constexpr std::uint64_t kDefaultNodeLimit = 1000; // EXP3 の既定 node 上限と同じ（#489）
-    static constexpr std::uint32_t kMaxRolloutPlies = 200;   // EXP3 の既定 rollout 上限と同じ（#489）
+    static constexpr std::uint64_t kDefaultNodeLimit = 1000; // EXP3 の既定 node 上限と同じ、仮の値（#489）
+    static constexpr std::uint32_t kMaxRolloutPlies = 200;   // EXP3 の既定 rollout 上限と同じ、仮の値（#489）
 
     std::uint64_t seed_;
 };
