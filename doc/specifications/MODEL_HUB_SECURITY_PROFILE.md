@@ -130,5 +130,5 @@ Security Profile は、AI Package の 6 種の権限（network / filesystem / ch
 ## 未対応
 
 - ファイルからの読み込み・書き込み、保存先の決定。
-- 資源上限（resource limits）の設定。別の Issue で扱います（Issue 番号は未確認です。#80 の完了条件から外しています）。
-- 旧版からの移行（version 1 のみを受け付けます）。
+- 資源上限（resource limits）の設定。未実装（依存: 番号未確認）。別の Issue で扱います（Issue 番号は未確認です。#80 の完了条件から外しています）。
+- 旧版からの移行（version 1 のみを受け付けます）。未実装（依存: 番号未確認）。
