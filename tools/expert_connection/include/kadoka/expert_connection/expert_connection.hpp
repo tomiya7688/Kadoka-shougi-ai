@@ -4,7 +4,8 @@
   "責務": "Expert（専門AI）の根の証拠の記録、残り予算の割当、根の証拠の統合を、対局・Core・学習に依存しない純粋な関数として提供する",
   "依存": ["標準ライブラリと engine.hpp の SearchLimits（ヘッダのみ。リンクしない）"],
   "補足": [
-    "YukiExpert（#305）と ExpertRunner（#443）への接続は、依存先の実装後に行う",
+    "YukiExpert（#305）への接続は yukimura_adapter.hpp の make_yukimura_root_evidence で行う",
+    "ExpertRunner（#443）への接続は、依存先の実装後に行う",
     "取消し（cancel）は SearchLimits に項目が無いため、to_search_limits に含めない",
     "証明の検証（Core の合法手・終局判定）は本モジュールに含めない"
   ]

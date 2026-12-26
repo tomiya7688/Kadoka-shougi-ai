@@ -484,6 +484,13 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_yukimura: 雪の村の死神ユキムラ（Issue #305）の疎特徴NNUE（差分更新・整数推論）、時間帯別αβ選択、第0世代の学習、公式 manifest を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_yukimura tools/yukimura/src/yukimura.cpp tools/yukimura/src/expert.cpp)
+
+target_include_directories(kadoka_shogi_yukimura PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/yukimura/include)
+
+target_link_libraries(kadoka_shogi_yukimura PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
 
@@ -535,6 +542,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_alpha_beta_search_test COMMAND kadoka_alpha_beta_search_test)
+
+  # { 責務: [kadoka_yukimura_test: ユキムラの差分更新と全再計算の一致、保存形式、応答時間の帯、合法手、学習の損失低下、manifest を検証する], 依存: [kadoka_shogi_yukimura] }
+  add_executable(kadoka_yukimura_test tests/yukimura_test.cpp)
+  target_link_libraries(kadoka_yukimura_test PRIVATE kadoka_shogi_yukimura)
+  add_test(NAME kadoka_yukimura_test COMMAND kadoka_yukimura_test)
+
+  # { 責務: [kadoka_yukimura_expert_test: YukiExpert が choose_move を包むこと、予算と帯の不一致の拒否、ExpertManifest の複写を検証する], 依存: [kadoka_shogi_yukimura] }
+  add_executable(kadoka_yukimura_expert_test tests/yukimura_expert_test.cpp)
+  target_link_libraries(kadoka_yukimura_expert_test PRIVATE kadoka_shogi_yukimura)
+  add_test(NAME kadoka_yukimura_expert_test COMMAND kadoka_yukimura_expert_test)
 
   # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
@@ -640,7 +657,7 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
-# { 責務: [kadoka_shogi_expert_connection: Expert の根の証拠の記録、残り予算の割当、予算から SearchLimits への変換、根の証拠の統合を関数として提供する（#518。YukiExpert・ExpertRunner への接続は未実装、依存: #305 #443）], 依存: [標準ライブラリとヘッダの engine.hpp（リンクはしない）] }
+# { 責務: [kadoka_shogi_expert_connection: Expert の根の証拠の記録、残り予算の割当、予算から SearchLimits への変換、根の証拠の統合を関数として提供する（#518。ExpertRunner への接続は未実装、依存: #443。YukiExpert の接続は kadoka_shogi_expert_yukimura_adapter）], 依存: [標準ライブラリとヘッダの engine.hpp（リンクはしない）] }
 add_library(kadoka_shogi_expert_connection tools/expert_connection/src/expert_connection.cpp)
 
 target_include_directories(kadoka_shogi_expert_connection PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/expert_connection/include)
@@ -651,6 +668,17 @@ if(BUILD_TESTING)
   add_executable(kadoka_expert_connection_test tests/expert_connection_test.cpp)
   target_link_libraries(kadoka_expert_connection_test PRIVATE kadoka_shogi_expert_connection)
   add_test(NAME kadoka_expert_connection_test COMMAND kadoka_expert_connection_test)
+endif()
+
+# { 責務: [kadoka_shogi_expert_yukimura_adapter: YukiExpert（#305）の choose 結果を Expert 接続の根の証拠（RootEvidence）へ変換する接続部分（#518）。ExpertRunner（#443）からの呼び出しは未実装], 依存: [kadoka_shogi_expert_connection] [kadoka_shogi_yukimura] }
+add_library(kadoka_shogi_expert_yukimura_adapter tools/expert_connection/src/yukimura_adapter.cpp)
+target_link_libraries(kadoka_shogi_expert_yukimura_adapter PUBLIC kadoka_shogi_expert_connection kadoka_shogi_yukimura)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_expert_yukimura_adapter_test: 実際の YukiExpert から根の証拠を作ること、予算 0 と探索失敗の除外、異尺度の拒否、全 expert 失敗の統合を検証する], 依存: [kadoka_shogi_expert_yukimura_adapter] }
+  add_executable(kadoka_expert_yukimura_adapter_test tests/expert_yukimura_adapter_test.cpp)
+  target_link_libraries(kadoka_expert_yukimura_adapter_test PRIVATE kadoka_shogi_expert_yukimura_adapter)
+  add_test(NAME kadoka_expert_yukimura_adapter_test COMMAND kadoka_expert_yukimura_adapter_test)
 endif()
 
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
