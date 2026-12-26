@@ -300,7 +300,7 @@ class KirariPolicyNetwork {
   },
   "補足": [
     "探索予算（node_limit、time_limit）は使わない。nodes は評価した合法手の数",
-    "千日手による手の除外は未達（#469）。終局判定は Core の adjudicate_terminal_position に従う",
+    "千日手になる手は除外する。全手が除外される時の扱いは仮の既定（全手から選ぶ。#469）。窓より前の反復は見ない（#469）。終局判定は Core の adjudicate_terminal_position に従う",
     "履歴つき要求では直近 H 手を使い、履歴なしの search では現局面だけを使う"
   ]
 }
