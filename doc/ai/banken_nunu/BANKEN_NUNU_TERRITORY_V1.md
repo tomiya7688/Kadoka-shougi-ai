@@ -170,6 +170,8 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 投了の規則: chooser が合法手でない手や None を返した時、合法手が無い時、合法手の問い合わせが失敗した時は `bestmove resign` を返します。不正な `position` は前の局面を保ち、標準エラーに報告します。
 - MEDIUM の候補比較の既定: 専門モデルの候補を使います（Issue #514 の本文の既定）。仮の値です（#514）。実測による決定は未実施です。専門モデルの chooser（分割 5）と fallback 統合（分割 7）が無いため、比較の対局を行えません。
 - 1 手ごとに実行ファイルを起動します。起動の時間の計測は未実施です（#514）。
+- 起動: `python3 tools/banken_nunu/usi_entry.py --legal <kadoka_banken_nunu_legal のパス>` で USI エンジンとして動きます（#514）。chooser は未接続のため、`go` は常に `bestmove resign` を返します。未実装（依存: #202、分割 5 の専門モデルの接続）。
+- 検査: `tests/banken_nunu/full_usi_e2e_test.py` は、実物の合法手の出所に `FullEngineChooser` を繋ぎ、専門モデル・fallback の手が USI の `bestmove` になることを確かめます。専門モデルと判定は検査用の固定の値です（#514）。
 
 本 v1 の制約:
 
@@ -186,8 +188,8 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 使用率: `MoveStats` が fallback の使用件数と使用率（小数 6 桁）を数えます。
 - 対局の接続点: `tools/banken_nunu/full_chooser.py` の `FullEngineChooser` は、`decision_of`（局面 → 縄張りの判定）を受け、`choose_move` で手を選び、`MoveStats` に記録します。選べない時（OUT で fallback が無い、合法手が無い）は None を返し、USI 入口が投了します。想定外の例外は握りつぶしません。
 - 未実装（依存）:
-  - `decision_of` の供給元（anchor からの距離と学習データの visit 回数から `Observation` を作る経路）は未実装です（#508、#202）。
-  - 専門モデルの実体（分割 5 の `SpecialistModel` を `MoveSource` にする接続）と、fallback の具体の実装は未接続です。既定は無しで、無い時は OUT・比較のない局面で投了します（#202）。
+  - `decision_of` の供給元（anchor からの距離と学習データの visit 回数から `Observation` を作る経路）は未実装（依存: #508）です。
+  - 専門モデルの実体（分割 5 の `SpecialistModel` を `MoveSource` にする接続）と、fallback の具体の実装は未実装（依存: #202）です。既定は無しで、無い時は OUT・比較のない局面で投了します。
   - 対局で MEDIUM の既定を実測する作業（#514）。
 - 別ブランチ `claude/ai-issue-202-b3-1797923749` の `engine.py`（`BankenNunuEngine`、`choose_move` の別実装、`anchor_selfplay` に依存）は、本節の `choose_move` と二重になるため取り込んでいません。どちらを正とするかは #202 で決めます（#514）。
 

@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+import argparse
+import sys
+from pathlib import Path
 from typing import Callable, Iterable, Optional, TextIO
 
 from legal_moves import LegalMoveError, LegalMoveSource, LegalPosition
@@ -135,3 +138,47 @@ class BankenUsiSession:
             elif command == "quit":
                 return 0
         return 0
+
+
+# 着手を選ばず None を返す既定の chooser。専門モデルと縄張りの供給元が未接続の間に使う（依存: #508、#202）。
+# {
+#   "責務": {"_resign_chooser": "着手を選ばず、USI 入口に投了させる"},
+#   "引数": {"position": "局面（使わない）"},
+#   "戻り値": {"move": "常に None（投了）"},
+#   "補足": ["仮の動作（#514）。FullEngineChooser を差し込めば置き換わる"]
+# }
+def _resign_chooser(position: LegalPosition) -> Optional[str]:
+    return None
+
+
+# USI エンジンとして起動する入口。標準入力の USI コマンドを読み、標準出力へ応答する。
+# {
+#   "責務": {"main": "引数から合法手の実行ファイルを受け取り、USI の対局を 1 局分の入出力で動かす"},
+#   "引数": {
+#     "argv": "コマンドライン引数（--legal に kadoka_banken_nunu_legal のパスを渡す）",
+#     "stdin": "USI コマンドを読む入力",
+#     "stdout": "USI の応答を書く出力",
+#     "stderr": "報告を書く先"
+#   },
+#   "戻り値": {"exit_code": "正常終了は 0、引数が不正なら 2（argparse の既定）"},
+#   "処理": [
+#     "--legal の実行ファイルを LegalMoveSource として用意する",
+#     "chooser は未接続の既定（投了）を使い、未接続である旨を標準エラーに 1 回書く",
+#     "BankenUsiSession.serve で入出力を処理する"
+#   ],
+#   "副作用": {"stderr": "未接続の報告を 1 回書く", "子プロセス": "局面の問い合わせごとに実行ファイルを起動する"}
+# }
+def main(argv: list[str], stdin: TextIO, stdout: TextIO, stderr: TextIO) -> int:
+    parser = argparse.ArgumentParser(description="番犬ヌーヌーの USI 入口（#514）")
+    parser.add_argument("--legal", required=True, type=Path, help="kadoka_banken_nunu_legal の実行ファイル")
+    args = parser.parse_args(argv)
+    print(
+        "専門モデルと縄張りの供給元は未接続のため、着手は常に投了します（依存: #508、#202）",
+        file=stderr,
+    )
+    session = BankenUsiSession(LegalMoveSource(args.legal), _resign_chooser)
+    return session.serve(stdin, stdout, stderr)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:], sys.stdin, sys.stdout, sys.stderr))

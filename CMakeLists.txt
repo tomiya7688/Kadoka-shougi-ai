@@ -783,6 +783,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_usi_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_usi_test.py
                    $<TARGET_FILE:kadoka_banken_nunu_legal>)
+  # 番犬ヌーヌーの Full Engine と fallback の USI 対局（実物の合法手の出所を使う、#514）の検査
+  add_test(NAME banken_nunu_full_usi_e2e_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/full_usi_e2e_test.py
+                   $<TARGET_FILE:kadoka_banken_nunu_legal>)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
