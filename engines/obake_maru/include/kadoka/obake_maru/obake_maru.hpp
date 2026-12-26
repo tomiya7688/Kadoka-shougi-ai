@@ -37,7 +37,7 @@ struct MaruWeights {
     int scarcity = 4;
 };
 
-/* {"責務": "MaruConfig: まるの版付き設定と seed を保持する。数値はリーグの自動調整の対象", "フィールド": {"seed": "揺らぎと果物の思考の発火を決める乱数seed（同じ値なら再現する）", "thought_budget": "1手の思考予算。候補1件の採点は1、果物の思考は各 cost を消費する", "distraction_enabled": "果物の思考を有効にするか（benchmark 用に無効化できる）", "distraction_percent": "果物の思考が発火する確率（百分率）", "noise_amplitude": "maru_intuition の揺らぎの最大絶対値", "weights": "局所採点の係数"}, "補足": "初期値は仮の値で、#203 の調整の対象。範囲外の値は MaruEngine の構築で拒否する"} */
+/* {"責務": "MaruConfig: まるの版付き設定と seed を保持する。数値は人が設定する（学習による自動更新はしない）","フィールド": {"seed": "揺らぎと果物の思考の発火を決める乱数seed（同じ値なら再現する）", "thought_budget": "1手の思考予算。候補1件の採点は1、果物の思考は各 cost を消費する", "distraction_enabled": "果物の思考を有効にするか（benchmark 用に無効化できる）", "distraction_percent": "果物の思考が発火する確率（百分率）", "noise_amplitude": "maru_intuition の揺らぎの最大絶対値", "weights": "局所採点の係数"}, "補足": "初期値は仮の値（#203）で、人が設定する。範囲外の値は MaruEngine の構築で拒否する"} */
 struct MaruConfig {
     std::uint64_t seed = 0;
     int thought_budget = 100;

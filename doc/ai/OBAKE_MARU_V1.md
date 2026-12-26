@@ -93,7 +93,7 @@ Core / Runtime には `if (maru)` の分岐を入れません。依存は `kadok
 
 このページの完了条件のうち、次は v1 の範囲の外にあり、他の Issue の完成を待ちます。待っている間も、データ型と関数の入口（上の各節）は実装済みです。
 
-- 勝敗・駒損失の character event を表示へつなぐ部分。依存: #87（GUI 全体）。v1 は `CharacterEvent` の判定（`own_piece_taken_event`）と発話文（`character_line`）までです。
-- Maru 由来の対局と拒否 sidecar を、共通の TrainingRecord と Dataset Registry へ登録する部分。依存: #6（共通 TrainingRecord）と #14（source weight と recipe）。v1 は `make_training_record` と JSONL の永続化までです。
-- 「まるの信念と評価の差」の指標（cp と採点合計の比べ方）。依存: #8 の実測。v1 は一致の記録までです。
-- 目標勝率・違法提案率の上限などの採用条件。依存: 実測（指標が定まった後に設計書と承認欄を更新する）。
+- 勝敗・駒損失の character event を表示へつなぐ部分。未実装（依存: #87）。v1 は `CharacterEvent` の判定（`own_piece_taken_event`）と発話文（`character_line`）までです。
+- Maru 由来の対局と拒否 sidecar を、共通の TrainingRecord と Dataset Registry へ登録する部分。未実装（依存: #6 と #14）。#6 は共通 TrainingRecord、#14 は source weight と recipe です。v1 は `make_training_record` と JSONL の永続化までです。
+- 「まるの信念と評価の差」の指標（cp と採点合計の比べ方）。未実装（依存: #8 の実測）。v1 は一致の記録までです。
+- 目標勝率・違法提案率の上限などの採用条件。未実装（依存: 番号未確認。実測後に設計書と承認欄を更新する）。
