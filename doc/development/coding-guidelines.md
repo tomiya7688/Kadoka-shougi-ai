@@ -272,7 +272,7 @@ If performance is part of the feature contract:
 3. document non-obvious optimizations,
 4. keep the external API stable where possible.
 
-## 14. Quick rules for implementation agents
+## 15. Quick rules for implementation agents
 
 Use this checklist before submitting code:
 
@@ -308,3 +308,22 @@ Use this checklist before submitting code:
 - A deliberately adopted inheritance structure is exempt only when its rationale and scope are documented in the project's design source of truth. Existing code with the same structure is not, by itself, a reason for an exception.
 - Distinguish the inheritance rules of languages accepted as input by compilers or analyzers, samples, and test fixtures from this project's own implementation rules.
 - Apply this rule to new and modified project-owned code. It does not require mass changes to unrelated existing code.
+
+## Markdown document formatting
+
+Format only the Markdown documents that you changed. The formatter version is pinned in `tools/requirements-format.txt`, and CI checks the Markdown documents in the diff with the same settings.
+
+Prepare the tool at the repository root:
+
+```sh
+python -m pip install --no-deps -r tools/requirements-format.txt
+```
+
+Format and check only the target files:
+
+```sh
+mdformat --number --end-of-line keep --extensions gfm -- path/to/changed.md
+mdformat --number --end-of-line keep --extensions gfm --check -- path/to/changed.md
+```
+
+Formatting and checking use `--end-of-line keep` and `--extensions gfm`, which keep the existing line breaks and GitHub Flavored Markdown tables. CI uses the same settings to check the ordinary Markdown files in the diff. Do not format whole documents in bulk.
