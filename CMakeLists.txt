@@ -778,6 +778,11 @@ if(BUILD_TESTING)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_bridge_test.py
                    $<TARGET_FILE:kadoka_banken_nunu_bridge>)
 
+  # 番犬ヌーヌーの Python 側 bridge（OpeningBridge）の検査（#509）
+  add_test(NAME banken_nunu_registry_bridge_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_registry_bridge_test.py
+                   $<TARGET_FILE:kadoka_banken_nunu_bridge>)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)
