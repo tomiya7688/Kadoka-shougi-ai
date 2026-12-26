@@ -3,11 +3,13 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/obake_nana/obake_nana.hpp"
 #include "kadoka/repetition.hpp"
+#include "kadoka/usi.hpp"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -369,6 +371,32 @@ void test_reproducible_self_play() {
 
 /*
 {
+  "責務": { "test_tie_break_varies_with_seed": "同点の最高点候補の中から、seed によって別の手が選ばれることを確かめる" },
+  "処理": [
+    "平手の初期局面（初期夜）では歩の前進など同点の候補が複数ある",
+    "seed を 1 から 20 まで変えて 1 手ずつ選び、選ばれた手の種類が 2 種類以上あることを確かめる",
+    "各手が合法手であることも確かめる"
+  ]
+}
+*/
+void test_tie_break_varies_with_seed() {
+    const Position start = Position::startpos();
+    const std::vector<Position> history{start};
+    std::set<std::string> chosen;
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        ObakeNanaConfig config;
+        config.seed = seed;
+        ObakeNanaEngine engine(config);
+        const SearchRequest request{start, SearchLimits{}, SearchHistoryView{std::span<const Position>(history)}};
+        const SearchResult result = engine.search(request);
+        expect(is_legal(start, result.best_move), "tie-break move is legal for seed " + std::to_string(seed));
+        chosen.insert(move_to_usi(result.best_move));
+    }
+    expect(chosen.size() >= 2, "different seeds choose different tied moves");
+}
+
+/*
+{
   "責務": { "test_rejects_bad_input": "不正な入力（空の履歴・手番の不一致・合法手でない遷移）を例外で拒否することを確かめる" },
   "処理": [
     "空の履歴は std::invalid_argument",
@@ -580,6 +608,7 @@ int main() {
     test_win_opportunity_preferred();
     test_no_legal_moves_is_terminal();
     test_check_evasion_is_legal();
+    test_tie_break_varies_with_seed();
     test_rejects_bad_input();
     if (failures != 0) {
         std::fprintf(stderr, "obake_nana_test: %d failure(s)\n", failures);

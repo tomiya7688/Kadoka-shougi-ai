@@ -3,7 +3,7 @@
 // {
 //   責務: [夜のおばけ なな の参加者登録の接続口。公式AIの設定（周期・初期位相・seed・勝利機会優先）を、共通の ParticipantRegistry（tools/kadoka_best）の個体として作り、登録できるようにする（Issue #467 の完了条件「リーグ登録」の Registry 部分）],
 //   依存: [kadoka_shogi_obake_nana（ObakeNanaConfig）, kadoka_shogi_best_manifest（ParticipantRegistry・compute_config_hash）],
-//   補足: [ai_league の対局ハーネスは未実装。昼夜の判定に対局履歴が必要なため、runtime の対局経路が履歴を渡すまで対局には使えない（#467 の未達）]
+//   補足: [未実装（依存: #217 履歴つき SearchRequest の対局経路、#517 League 実対局）。昼夜の判定に対局履歴が必要なため、runtime の対局経路が履歴を渡すまで対局には使えない（#467）]
 // }
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/obake_nana/obake_nana.hpp"
