@@ -41,9 +41,9 @@ coverage の分 = min(1, visits / min_coverage)
 score      = 距離の分 × coverage の分（小数 6 桁）
 ```
 
-段階は `score >= high_threshold` で HIGH、`score >= low_threshold` で MEDIUM、それ未満で LOW です。既定値（high 0.8、low 0.4、max_distance 4、min_coverage 10）は仮の値で、#202 の実測後に定義します。
+段階は `score >= high_threshold` で HIGH、`score >= low_threshold` で MEDIUM、それ未満で LOW です。既定値（high 0.8、low 0.4、max_distance 4、min_coverage 10）は仮の値（#513）で、#202 の実測と #513 の集計の後に定義します。
 
-実測は `tools/banken_nunu/familiarity_survey.py` で行います（#513）。観測ごとの（距離、visit、専門の優位）の JSON Lines を与えると、段階ごとの件数と平均を出し、HIGH ≥ MEDIUM ≥ LOW の単調性を確かめます。閾値は、この集計を見て決めます。実測データはまだ無いため、閾値は仮の値のままです（#513）。
+実測は `tools/banken_nunu/familiarity_survey.py` で行います（#513）。観測ごとの（距離、visit、専門の優位）の JSON Lines を与えると、段階ごとの件数と平均を出し、HIGH ≥ MEDIUM ≥ LOW の単調性を確かめます。閾値は、この集計を見て決めます。実測データはまだ無いため、閾値は仮の値（#513）のままです。観測（距離・visit・専門の優位）を作る経路は未実装（依存: #202）です。専門の優位は、専門と fallback の対局結果から作るため、分割 7・9 の評価経路が必要です。
 
 ## 状態遷移
 
@@ -171,6 +171,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
+- familiarity の閾値の実測（#513）は未実施です。観測の生成経路が未実装（依存: #202）のため、実測データを与えられません。実測データが揃えば、`familiarity_survey.py` で集計して閾値を決めます（#513）。
 
 ## 未確定の点
 

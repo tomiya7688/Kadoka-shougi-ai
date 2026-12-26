@@ -107,14 +107,14 @@ class OpeningTerritory:
 #     "min_coverage": "学習データの visit がこの回数以上で coverage の分を 1 にする"
 #   },
 #   "エラー": {"ValueError": "しきい値が 0 から 1 の範囲外、または low が high を超える時"},
-#   "補足": ["既定値の仮の値は #202 の実測後に定義する"]
+#   "補足": ["既定値は仮の値（#513）で、#202 の実測と #513 の集計の後に定義する"]
 # }
 @dataclass(frozen=True)
 class FamiliarityPolicy:
-    high_threshold: float = 0.8  # 仮の値: #202（実測後に定義）
-    low_threshold: float = 0.4  # 仮の値: #202（実測後に定義）
-    max_distance: int = 4  # 仮の値: #202（実測後に定義）
-    min_coverage: int = 10  # 仮の値: #202（実測後に定義）
+    high_threshold: float = 0.8  # 仮の値（#513）: 実測後に定義（#202）
+    low_threshold: float = 0.4  # 仮の値（#513）: 実測後に定義（#202）
+    max_distance: int = 4  # 仮の値（#513）: 実測後に定義（#202）
+    min_coverage: int = 10  # 仮の値（#513）: 実測後に定義（#202）
 
     # {
     #   "責務": {"__post_init__": "しきい値の範囲と大小関係を検査する"},
