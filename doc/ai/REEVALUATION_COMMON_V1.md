@@ -67,8 +67,8 @@ Priority Sampler v1 は、低信頼・中信頼・高信頼監査の帯と抽選
 | ゲーム | adapter | 状態 |
 | --- | --- | --- |
 | 将棋 | `ShogiConfidenceAdapter`（入力は `ConfidenceInputs`） | 実装済み（`kadoka_shogi_reevaluation_adapter`） |
-| Tetris | 得点（score）を根拠にするadapter | 未実装（依存: Kadoka Tetris AI 側のゲーム状態と得点の入力定義） |
-| Mahjong | 確率と隠れ情報を根拠にするadapter | 未実装（依存: 麻雀ゲームの実装と、隠れ情報を含む入力の定義） |
+| Tetris | 得点（score）を根拠にするadapter | 未実装（依存: 番号未確認。Kadoka Tetris AI 側のゲーム状態と得点の入力定義） |
+| Mahjong | 確率と隠れ情報を根拠にするadapter | 未実装（依存: 番号未確認。麻雀ゲームの実装と、隠れ情報を含む入力の定義） |
 
 将棋adapterは、既存の `DefaultConfidenceScorer` で信頼度を計算し、engine_disagreement と根拠数を共通の形へ写します。出典ratingは信頼度へ加算せず、根拠にも含めません（[Confidence Scorer v1](CONFIDENCE_SCORER_V1.md) の契約どおりです）。
 
@@ -85,10 +85,10 @@ Priority Sampler v1 は、低信頼・中信頼・高信頼監査の帯と抽選
 
 ## 未実装（依存）
 
-- Tetris・Mahjong の信頼度adapter（依存: 各ゲームの入力定義）
-- Priority Sampler と本書の優先度I/Fの統合（依存: 重みの調整方法）
-- RelabelRecord と ReevaluationResult の相互変換（依存: 両型の利用箇所の整理）
-- 評価結果の蓄積と、経験からの重み調整（依存: 結果の保存先の設計）
+- Tetris・Mahjong の信頼度adapter（未実装（依存: 番号未確認。各ゲームの入力定義））
+- Priority Sampler と本書の優先度I/Fの統合（未実装（依存: 番号未確認。重みの調整方法））
+- RelabelRecord と ReevaluationResult の相互変換（未実装（依存: 番号未確認。両型の利用箇所の整理））
+- 評価結果の蓄積と、経験からの重み調整（未実装（依存: 番号未確認。結果の保存先の設計））
 
 ## 検証
 
