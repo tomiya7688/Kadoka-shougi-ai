@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 using namespace kadoka::shogi;
 using namespace kadoka::shogi::runtime;
@@ -21,6 +22,7 @@ using std::chrono::milliseconds;
   "フィールド": {
     "calls_": "search が呼ばれた回数（1 始まり）",
     "last_node_limit_": "最後に受け取った node_limit",
+    "time_limits_": "search ごとに受け取った time_limit の列（1 回目が先頭）",
     "resign_on_call_": "この番号の呼び出しで投了する。0 は投了しない"
   },
   "補足": "王を 5i-5h（先手）と 5a-5b（後手）の間で往復させる。王の位置で手を決めるため、標準初期局面からの往復は 12 ply で4回同一局面になる"
@@ -38,6 +40,7 @@ class ScriptedEngine final : public Engine {
     [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override {
         ++calls_;
         last_node_limit_ = limits.node_limit;
+        time_limits_.push_back(limits.time_limit);
 
         // 時計の計測に差を作るため、最初の呼び出しだけ短く待つ
         if (sleep_on_first_call_ && calls_ == 1) {
@@ -61,6 +64,28 @@ class ScriptedEngine final : public Engine {
         return last_node_limit_;
     }
 
+    /*
+    {
+      "責務": "指定した番号の search 呼び出しで受け取った time_limit を返す",
+      "処理": [
+        "番号が 1 始まりの呼び出し回数に対応する要素を返す",
+        "その番号の呼び出しが無い場合は空を返す"
+      ],
+      "引数": {
+        "call_number": "1 始まりの search 呼び出し番号"
+      },
+      "戻り値": {
+        "time_limit": "その呼び出しで受け取った time_limit。呼び出しが無い、または時計が無い場合は空"
+      }
+    }
+    */
+    [[nodiscard]] std::optional<std::chrono::milliseconds> time_limit_of_call(unsigned call_number) const {
+        if (call_number == 0 || call_number > time_limits_.size()) {
+            return std::nullopt;
+        }
+        return time_limits_[call_number - 1];
+    }
+
   private:
     // 王の現在位置で往復手を決める。ply は局面により始まりが違うため使わない
     [[nodiscard]] static Move scripted_move(const Position& position) {
@@ -82,6 +107,7 @@ class ScriptedEngine final : public Engine {
 
     unsigned calls_{0};
     std::optional<std::uint64_t> last_node_limit_{};
+    std::vector<std::optional<std::chrono::milliseconds>> time_limits_{};
     unsigned resign_on_call_{0};
     bool sleep_on_first_call_{false};
 };
@@ -270,6 +296,31 @@ int main() {
         assert(remaining_after_first->count() < 600000);
         assert(remaining_after_second->count() > remaining_after_first->count());
         assert(remaining_after_second->count() >= 599900);
+    }
+
+    {
+        // CarryRemainingMain では秒読みを参加者の設定値のまま保つ。盤 1 で A が最初に受け取る time_limit は、
+        // 盤 0 の終了時の残り持ち時間に設定の秒読みを足した値になる（秒読みが失われると残り時間だけになる）
+        const Position initial = Position::startpos();
+        const PlayerTimeControl configured{milliseconds{600000}, milliseconds{30000}};
+
+        ScriptedEngine player_a{13};
+        ScriptedEngine player_b;
+        ReplaySeriesLimits limits = default_limits();
+        limits.player_a.time_control = configured;
+        limits.player_b.time_control = configured;
+        limits.clock_policy = ReplayClockPolicy::CarryRemainingMain;
+
+        const ReplaySeriesResult series = run_replay_series(player_a, player_b, initial, limits);
+
+        assert(series.status == ReplaySeriesStatus::Decided);
+        // A は盤 0 で 6 手（呼び出し 1〜6）指し、盤 1 の 1 手目が呼び出し 7 回目になる
+        const auto remaining_after_first = series.boards[0].match.clock.black_main_remaining;
+        const auto time_limit_on_second = player_a.time_limit_of_call(7);
+        assert(remaining_after_first.has_value());
+        assert(time_limit_on_second.has_value());
+        assert(time_limit_on_second->count() >= remaining_after_first->count() + 30000);
+        assert(time_limit_on_second->count() <= remaining_after_first->count() + 30001);
     }
 
     return 0;
