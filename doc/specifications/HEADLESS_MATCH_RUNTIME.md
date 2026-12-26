@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 
 > 補助翻訳: この英語版は補助翻訳です。正本は [日本語版（HEADLESS_MATCH_RUNTIME.ja.md）](HEADLESS_MATCH_RUNTIME.ja.md) で、内容が異なる場合は日本語版が優先します。
 
@@ -116,7 +116,9 @@ winner/loser = present
 
 ## Ply safety guard（手数の安全ガード）
 
-公式の結果に達する前に `max_plies` に到達した場合は、次のようになります。
+Terminal, repetition, and 500-move adjudication (see the Japanese main text, 「終局の裁定順序」) run on the initial position and immediately after every accepted move. `max_plies` applies only when none of them has settled the game. A mate on the final allowed ply is reported as `Checkmate`, not `PlyLimit`.
+
+`max_plies` に到達し、未決着の場合は、次のようになります。
 
 ```text
 result = Unresolved
