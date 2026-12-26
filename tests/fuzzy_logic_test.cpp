@@ -305,6 +305,64 @@ void test_rule_validation() {
 //   戻り値: [0なら全て成功、1なら失敗],
 //   処理: [1: 各テストを実行する] [2: 例外を捕まえて失敗を表示する]
 // }
+// {
+//   責務: [test_feature_spec: 特徴量定義の検査と正規化の境界・欠損と0の区別を検証する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   処理: [1: 不正な定義が拒否されることを確かめる] [2: 欠損と非有限が nullopt になることを確かめる] [3: 観測値0が欠損と区別されることを確かめる] [4: 範囲の端と範囲外の切り詰めを確かめる] [5: None は値を変えないことを確かめる]
+// }
+void test_feature_spec() {
+    fz::FeatureSpec spec;
+    spec.name = "玉周辺の敵の利き";
+    spec.unit = "枚";
+    spec.min_value = 0.0;
+    spec.max_value = 10.0;
+    spec.normalization = fz::FeatureNormalization::Linear01;
+    expect(fz::validate_feature_spec(spec), "valid feature spec was rejected");
+
+    fz::FeatureSpec empty_name = spec;
+    empty_name.name.clear();
+    expect(!fz::validate_feature_spec(empty_name), "empty name must be rejected");
+
+    fz::FeatureSpec equal_range = spec;
+    equal_range.max_value = equal_range.min_value;
+    expect(!fz::validate_feature_spec(equal_range), "min == max must be rejected");
+
+    fz::FeatureSpec infinite_range = spec;
+    infinite_range.max_value = std::numeric_limits<double>::infinity();
+    expect(!fz::validate_feature_spec(infinite_range), "infinite max must be rejected");
+
+    fz::FeatureSpec overflow_range = spec;
+    overflow_range.min_value = -std::numeric_limits<double>::max();
+    overflow_range.max_value = std::numeric_limits<double>::max();
+    expect(!fz::validate_feature_spec(overflow_range), "range whose width overflows must be rejected");
+
+    fz::FeatureSpec zero_version = spec;
+    zero_version.version = 0;
+    expect(!fz::validate_feature_spec(zero_version), "version 0 must be rejected");
+
+    expect(!fz::normalize_feature(spec, std::nullopt).has_value(), "missing input must stay missing");
+    expect(!fz::normalize_feature(spec, std::numeric_limits<double>::quiet_NaN()).has_value(),
+           "NaN must be treated as missing");
+    expect(!fz::normalize_feature(empty_name, 5.0).has_value(), "invalid spec must yield nullopt");
+
+    const auto zero = fz::normalize_feature(spec, 0.0);
+    expect(zero.has_value() && near(*zero, 0.0), "observed 0 must be 0, distinct from missing");
+    const auto lower = fz::normalize_feature(spec, -3.0);
+    expect(lower.has_value() && near(*lower, 0.0), "values below min must clamp to 0");
+    const auto middle = fz::normalize_feature(spec, 5.0);
+    expect(middle.has_value() && near(*middle, 0.5), "midpoint must normalize to 0.5");
+    const auto upper = fz::normalize_feature(spec, 10.0);
+    expect(upper.has_value() && near(*upper, 1.0), "max must normalize to 1");
+    const auto over = fz::normalize_feature(spec, 13.0);
+    expect(over.has_value() && near(*over, 1.0), "values above max must clamp to 1");
+
+    fz::FeatureSpec raw_spec = spec;
+    raw_spec.normalization = fz::FeatureNormalization::None;
+    const auto raw = fz::normalize_feature(raw_spec, 13.0);
+    expect(raw.has_value() && near(*raw, 13.0), "None normalization must keep the value");
+}
+
 int main() {
     try {
         test_membership_boundaries();
@@ -316,6 +374,7 @@ int main() {
         test_conflicting_rules();
         test_sugeno();
         test_rule_validation();
+        test_feature_spec();
     } catch (const std::exception& error) {
         std::cerr << "fuzzy_logic_test failed: " << error.what() << '\n';
         return 1;

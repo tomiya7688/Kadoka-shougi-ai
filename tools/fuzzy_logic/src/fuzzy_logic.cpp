@@ -331,4 +331,34 @@ InferenceResult infer_sugeno(const std::vector<Variable>& inputs, const std::vec
     return result;
 }
 
+// {
+//   責務: [validate_feature_spec: 特徴量定義が推論に使える形かを検査する],
+//   引数: [spec: 検査する特徴量定義],
+//   戻り値: [名前が空でなく、範囲と範囲の差が有限で下端が上端より小さく、版が1以上ならtrue],
+//   処理: [1: 名前が空でないかを調べる] [2: 範囲と範囲の差の有限性と順序を調べる] [3: 版が1以上かを調べる],
+//   副作用: [なし]
+// }
+bool validate_feature_spec(const FeatureSpec& spec) {
+    return !spec.name.empty() && is_finite_value(spec.min_value) && is_finite_value(spec.max_value) &&
+           is_finite_value(spec.max_value - spec.min_value) && spec.min_value < spec.max_value && spec.version >= 1;
+}
+
+// {
+//   責務: [normalize_feature: 観測値を特徴量定義に従って正規化する。欠損と0を区別したまま返す],
+//   引数: [spec: 特徴量定義] [raw: 観測値。欠損はnullopt],
+//   戻り値: [正規化後の値。raw が欠損・非有限、または定義が不正なら nullopt],
+//   処理: [1: 定義を検査し不正なら nullopt を返す] [2: raw が欠損・非有限なら nullopt を返す] [3: None なら raw をそのまま返す] [4: Linear01 は範囲に切り詰めてから (x - min) / (max - min) を返す],
+//   副作用: [なし]
+// }
+std::optional<double> normalize_feature(const FeatureSpec& spec, std::optional<double> raw) {
+    if (!raw.has_value() || !is_finite_value(*raw) || !validate_feature_spec(spec)) {
+        return std::nullopt;
+    }
+    if (spec.normalization == FeatureNormalization::None) {
+        return raw;
+    }
+    const double clamped = std::clamp(*raw, spec.min_value, spec.max_value);
+    return (clamped - spec.min_value) / (spec.max_value - spec.min_value);
+}
+
 } // namespace kadoka::fuzzy

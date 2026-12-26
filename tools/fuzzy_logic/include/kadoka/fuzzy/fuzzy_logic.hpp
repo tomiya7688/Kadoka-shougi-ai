@@ -113,7 +113,7 @@ struct RuleAntecedent {
     "antecedents": "前件の一覧。1件以上で、全ての前件の所属度の min を発火度とする（AND=min）",
     "output_set": "Mamdani型の後件。出力変数の sets での番号",
     "constant_output": "Sugeno型の後件の定数値",
-    "weight": "規則の重み。0以上1以下で、発火度に掛ける。既定値は1"
+    "weight": "規則の重み。0以上1以下で、発火度に掛ける。既定値は1（仮の値（#440））"
   },
   "補足": ["Mamdani型は output_set を使い、Sugeno型は constant_output を使う"]
 }
@@ -123,7 +123,7 @@ struct Rule {
     std::vector<RuleAntecedent> antecedents;
     std::size_t output_set = 0;
     double constant_output = 0.0;
-    double weight = 1.0;
+    double weight = 1.0; // 仮の値（#440）
 };
 
 /*
@@ -203,14 +203,14 @@ struct InferenceResult {
     "samples": "重心計算で定義域を等間隔に区切る標本点の数。2以上",
     "fallback_value": "発火なし・分母0・設定不正の時に返す基準値"
   },
-  "補足": ["標本点による離散化の誤差は推論の参照値として記録する。既定値は暫定で、Issueの確定値ではない"]
+  "補足": ["標本点による離散化の誤差は推論の参照値として記録する。既定値は仮の値（#440）で、Issueの確定値ではない"]
 }
 */
 struct MamdaniConfig {
-    double universe_min = 0.0;
-    double universe_max = 1.0;
-    std::size_t samples = 101;
-    double fallback_value = 0.0;
+    double universe_min = 0.0; // 仮の値（#440）
+    double universe_max = 1.0; // 仮の値（#440）
+    std::size_t samples = 101; // 仮の値（#440）
+    double fallback_value = 0.0; // 仮の値（#440）
 };
 
 // {
@@ -288,5 +288,82 @@ InferenceResult infer_mamdani(const std::vector<Variable>& inputs, const std::ve
 // }
 InferenceResult infer_sugeno(const std::vector<Variable>& inputs, const std::vector<std::optional<double>>& values,
                              const std::vector<Rule>& rules, double fallback_value);
+
+/*
+{
+  "責務": { "FeaturePerspective": "特徴量の視点を表す。手番側の視点と先後の固定視点を区別する" },
+  "値": {
+    "SideToMove": "手番側の視点",
+    "Black": "先手の視点",
+    "White": "後手の視点"
+  },
+  "補足": ["先後反転の処理は特徴抽出（#217 依存、未実装）で行う。本型は視点を記録するだけで値を変えない"]
+}
+*/
+enum class FeaturePerspective : std::uint8_t {
+    SideToMove,
+    Black,
+    White,
+};
+
+/*
+{
+  "責務": { "FeatureNormalization": "特徴量を推論へ渡す前の正規化方法を表す" },
+  "値": {
+    "None": "正規化しない。観測値をそのまま使う",
+    "Linear01": "定義域 [min_value, max_value] を [0, 1] へ線形に写す"
+  }
+}
+*/
+enum class FeatureNormalization : std::uint8_t {
+    None,
+    Linear01,
+};
+
+/*
+{
+  "責務": { "FeatureSpec": "1つの観測量の単位・範囲・正規化・視点・版を保持する" },
+  "フィールド": {
+    "name": "特徴量名。空でないこと",
+    "unit": "単位の表記（例: 升、枚）。表示と検査に使い、値の計算には使わない",
+    "min_value": "定義域の下端。有限で max_value より小さいこと",
+    "max_value": "定義域の上端。有限で min_value より大きく、差も有限であること",
+    "normalization": "FeatureNormalization の値",
+    "perspective": "FeaturePerspective の値",
+    "version": "特徴量定義の版。1以上"
+  },
+  "補足": ["欠損（nullopt）と0を区別する。既定の範囲と既定の版は仮の値（#440）で、Issueの確定値ではない"]
+}
+*/
+struct FeatureSpec {
+    std::string name;
+    std::string unit;
+    double min_value = 0.0; // 仮の値（#440）
+    double max_value = 1.0; // 仮の値（#440）
+    FeatureNormalization normalization = FeatureNormalization::None;
+    FeaturePerspective perspective = FeaturePerspective::SideToMove;
+    std::uint32_t version = 1; // 仮の値（#440）
+};
+
+// {
+//   責務: [validate_feature_spec: 特徴量定義が推論に使える形かを検査する],
+//   引数: [spec: 検査する特徴量定義],
+//   戻り値: [名前が空でなく、範囲と範囲の差が有限で下端が上端より小さく、版が1以上ならtrue],
+//   処理: [1: 名前が空でないかを調べる] [2: 範囲の有限性と順序を調べる] [3: 版が1以上かを調べる],
+//   副作用: [なし],
+//   エラー: [不正な定義は例外にせず false を返す]
+// }
+bool validate_feature_spec(const FeatureSpec& spec);
+
+// {
+//   責務: [normalize_feature: 観測値を特徴量定義に従って正規化する。欠損と0を区別したまま返す],
+//   引数: [spec: 特徴量定義] [raw: 観測値。欠損はnullopt],
+//   戻り値: [正規化後の値。raw が欠損・非有限、または定義が不正なら nullopt],
+//   処理: [1: 定義を検査し不正なら nullopt を返す] [2: raw が欠損・非有限なら nullopt を返す] [3: None なら raw をそのまま返す] [4: Linear01 は範囲に切り詰めてから (x - min) / (max - min) を返す],
+//   副作用: [なし],
+//   エラー: [例外は送出しない。不正な定義と欠損はどちらも nullopt になるため、原因は validate_feature_spec で区別する],
+//   補足: ["範囲外の観測値は定義域の端に切り詰める。観測値0.0は0.0として返り、欠損（nullopt）とは区別される"]
+// }
+std::optional<double> normalize_feature(const FeatureSpec& spec, std::optional<double> raw);
 
 } // namespace kadoka::fuzzy
