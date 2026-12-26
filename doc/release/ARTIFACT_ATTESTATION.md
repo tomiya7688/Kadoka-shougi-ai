@@ -1,8 +1,8 @@
 # 配布成果物の checksum と Artifact Attestation
 
 - 目的: 配布成果物そのものの SHA-256 と、生成元（GitHub Actions の workflow）の検証手順を定めます。
-- 状態: 一部実装です。Linux の tar.gz の checksum と attestation は実装済みです。Windows（Authenticode）と macOS（Developer ID、notarization）は証明書待ちで未実施です（#152）。
-- 最終確認日: 2026-12-23
+- 状態: 一部実装です。Linux の tar.gz の checksum と attestation は実装済みです。Windows（Authenticode）と macOS（Developer ID、notarization）は未実装です（依存: 番号未確認。証明書の調達）。
+- 最終確認日: 2026-12-26
 - 承認: 未承認（主担当の判断待ち）
 - 関連文書: [1.0.0 リリース到達条件](1.0.0.md)、[リリース前E2E検査](RELEASE_E2E.md)、[ユーザー指示の記録](../development/USER_DIRECTIVES.md)（D-01 から D-18 の方針を含みます）
 
@@ -16,9 +16,11 @@
 | ----------------------------------------------------- | ------------------------------------------------ | -------- | ----------- | ------------------------------ |
 | `KadokaShougiAI-linux-x86_64.tar.gz`（Linux 配布一式）      | `.github/workflows/release-artifacts.yml`        | 実装済み     | 実装済み        | 実装済み（CI の検証を含む）                |
 | `SHA256SUMS`（上記 tar.gz の checksum 一覧）                 | 同上                                               | 実装済み     | 実装済み        | 実装済み                           |
-| Windows の .exe / .dll（Authenticode）                   | `.github/workflows/windows-build.yml`（開発用の成果物のみ） | 未実施      | 未実施         | 未実施・証明書待ち（#152）。公開配布の経路ではありません |
-| macOS の .app / .pkg / .dmg（Developer ID、notarization） | なし                                               | 未実施      | 未実施         | 未実施・証明書待ち（#152）                |
+| Windows の .exe / .dll（Authenticode）                   | `.github/workflows/windows-build.yml`（開発用の成果物のみ） | 未実装（依存: 番号未確認。Authenticode 証明書の調達） | 未実装（依存: 番号未確認。証明書の調達） | 未実装。公開配布の経路ではありません |
+| macOS の .app / .pkg / .dmg（Developer ID、notarization） | なし                                               | 未実装（依存: 番号未確認。Developer ID 証明書の調達） | 未実装（依存: 番号未確認。Developer ID 証明書の調達） | 未実装（証明書待ち） |
 | Android の APK / AAB、container image、Python package 等  | なし（この repo は生成していません）                            | —        | —           | 対象外（生成していないため。生成する時に #152 で追加） |
+| CI の試験出力（`training-smoke-output`、`user-model-e2e-output`） | `.github/workflows/ci.yml`                  | 対象外    | 対象外       | 配布物ではない（試験の出力） |
+| リリース前E2E検査の報告（`release-e2e-report`）              | `.github/workflows/release-e2e.yml`              | 対象外    | 対象外       | 配布物ではない（検査の報告） |
 
 Linux の tar.gz は `cmake --install` の結果（`stage`）を、ファイル順・所有者・時刻を固定して作ります。archive の名前は `KadokaShougiAI-linux-x86_64` です。
 
@@ -52,9 +54,10 @@ gh attestation verify SHA256SUMS --repo tomiya7688/Kadoka-shougi-ai
 
 ## 未実施・残件（#152）
 
-- Windows の Authenticode 署名、RFC 3161 の時刻印、CI での署名検証: 証明書と秘密鍵が必要なため、未実施です（証明書待ち）。
-- macOS の Developer ID 署名と notarization、Gatekeeper の確認: 未実施です（証明書待ち）。
-- 既存の公開成果物の調査と再公開: 未実施です。今回の作業では既存の release を書き換えません。
+- Windows の Authenticode 署名、RFC 3161 の時刻印、CI での署名検証: 未実装（依存: 番号未確認。Authenticode 証明書の調達）。
+- macOS の Developer ID 署名と notarization、Gatekeeper の確認: 未実装（依存: 番号未確認。Developer ID 証明書の調達）。
+- CI で本 workflow が成功すること（attestation の付与と検証）: 未確認（依存: push 後の CI 実行。主担当が確認）。
+- 現行の公開成果物: 確認済み（2026-12-26、REST API の release 一覧は 0 件）。再署名・再公開の対象は無いため、既存の release は書き換えません。再現不能な古い成果物もありません。
 - 署名者の名義: attestation の署名者は CI の workflow です。Tomiya 名義の証明書は無いため、Tomiya は作者表記としてのみ使います。
 - 承認: 未承認（主担当の判断待ち）。
 
