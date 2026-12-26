@@ -2,7 +2,7 @@
 
 - 目的: `RatingStore` が参加者の初期Ratingを登録し、確定済みの1局結果からRatingと不確実性を更新する方式を定めます。
 - 状態: 一部実装済み（v1の更新方式に、対局IDによる冪等commitと決定的順序を追加。テスト付き、CMake に登録済み。#546）。attempt ID と Pool の条件識別は依存先待ちです（後述の「仕様不足（#546）」）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-26
 
 ## 目的
 
@@ -91,6 +91,6 @@ RatingのPool（条件の識別）は未対応です。同じ参加者でも、�
 
 ### 未対応の項目
 
-- attempt ID: 同じ対局の再試行（attempt）を区別する識別子は、リポジトリの設計書に定義がありません。依存: 上位層（Scheduler・対局結果Store）の attempt ID の契約。現時点では `match_id` だけで同一性を判定し、attempt ID は受け付けません。
-- Rating Pool の条件識別: 対局時間や設定ごとにPoolを分ける識別子は未定義です。依存: 上位層の対局条件（時間・設定）と Pool の契約。現時点ではPoolを区別せず、全結果を1つのratingに反映します。
-- 未決着の除外: `GameOutcome` は確定結果だけを受け取る型で、ReplayRequired や Unresolved は型として入りません。変換の手前で除外する処理は上位層の責務です。依存: 対局結果Storeから `GameOutcome` へ変換する経路。
+- attempt ID: 未実装（依存: #36）。同じ対局の再試行（attempt）を区別する識別子は、リポジトリの設計書に定義がありません。依存先は上位層（Match Scheduler #34、Match Result Store #36。どちらも closed）の attempt ID の契約です。仮の値（#546）として、現時点は `match_id` だけで同一性を判定し、attempt ID は受け付けません。
+- Rating Pool の条件識別: 未実装（依存: #34、#36）。対局時間や設定ごとにPoolを分ける識別子は未定義です。依存先は上位層の対局条件（時間・設定）と Pool の契約です。仮の値（#546）として、現時点はPoolを区別せず、全結果を1つのratingに反映します。
+- 未決着の除外: 未実装（依存: #36）。`GameOutcome` は確定結果だけを受け取る型で、ReplayRequired や Unresolved は型として入りません。変換の手前で除外する処理は上位層の責務です。依存: 対局結果Storeから `GameOutcome` へ変換する経路（#36）。
