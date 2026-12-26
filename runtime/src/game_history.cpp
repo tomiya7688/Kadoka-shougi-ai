@@ -696,6 +696,7 @@ GameHistoryRecorder::GameHistoryRecorder(Position initial_position, HistoryClock
     : game_id_(game_id.empty() ? generate_ulid() : std::move(game_id)), position_(std::move(initial_position)) {
     validate_game_id(game_id_);
     board_states_.push_back(make_board_state_record(game_id_, 0, position_, std::move(initial_clock)));
+    positions_.push_back(position_);
 }
 
 ActionResult GameHistoryRecorder::apply_and_record(Color actor, const PlayerAction& action, HistoryClock clock_after) {
@@ -734,6 +735,7 @@ ActionResult GameHistoryRecorder::apply_and_record(Color actor, const PlayerActi
         position_ = *application.next_position;
         ++ply_;
         board_states_.push_back(make_board_state_record(game_id_, ply_, position_, std::move(clock_after)));
+        positions_.push_back(position_);
     }
 
     return application.result;

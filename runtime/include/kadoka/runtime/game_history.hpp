@@ -132,6 +132,26 @@ public:
         return events_;
     }
 
+    /*
+    {
+      "責務": { "canonical_positions": "初期局面から現在局面までの accepted legal move 後の局面列を、読み取り専用の span で返す（#217 の段階2）" },
+      "処理": [
+        "コンストラクタで初期局面を先頭に入れる",
+        "apply_and_record で手が accepted になった時だけ、適用後の局面を末尾に足す",
+        "末尾は position() と一致する"
+      ],
+      "戻り値": { "positions": "時系列の局面列。要素は const で、呼び出し側から変更できない" },
+      "副作用": { "なし": "読み取りのみ。次に apply_and_record が呼ばれると、返した span は無効になり得る" },
+      "補足": [
+        "span の寿命は、探索要求（SearchRequest）の呼び出しの間に限る",
+        "illegal な手や resign では増えない（ply と同じ規則）"
+      ]
+    }
+    */
+    [[nodiscard]] std::span<const Position> canonical_positions() const noexcept {
+        return positions_;
+    }
+
     // Applies the normal public Player API action through the authoritative
     // native bridge and records the resulting action event. Accepted moves
     // append exactly one new BoardState; illegal actions leave ply unchanged.
@@ -152,6 +172,8 @@ private:
     bool terminal_pending_{false};
     std::vector<BoardStateRecord> board_states_{};
     std::vector<GameAuxRecord> events_{};
+    // 初期局面と accepted 後の各局面（canonical history。末尾は position_ と一致する）
+    std::vector<Position> positions_{};
 };
 
 } // namespace kadoka::shogi::runtime

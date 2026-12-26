@@ -1,5 +1,7 @@
 #undef NDEBUG
 #include "kadoka/engine.hpp"
+#include "kadoka/repetition.hpp"
+#include "kadoka/usi.hpp"
 
 #include <array>
 #include <cassert>
@@ -8,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 using namespace kadoka::shogi;
 
@@ -176,6 +179,46 @@ int main() {
         const SearchRequest tail_request{after_reply, SearchLimits{}, SearchHistoryView{tail_only}};
         (void)engine.search(tail_request);
         assert(legacy.calls == 2);
+    }
+
+    // g. USI の指し手列から履歴を作ると、先頭は初期局面、末尾は同じ手順で適用した局面になる（#217 段階3）
+    {
+        const std::array<std::string, 2> moves{"7g7f", "3c3d"};
+        const std::vector<Position> history = build_usi_history(Position::startpos(), moves);
+        assert(history.size() == 3);
+        assert(detail::same_position(history[0], Position::startpos()));
+        const Move first = *move_from_usi(Position::startpos(), "7g7f");
+        assert(detail::same_position(history[1], Position::startpos().after_move(first)));
+        assert(!detail::same_position(history.back(), history[1]));
+        assert(history.back().side_to_move() == Color::Black);
+
+        // 指し手が無ければ初期局面だけの履歴になる
+        const std::array<std::string, 0> no_moves{};
+        assert(build_usi_history(Position::startpos(), no_moves).size() == 1);
+    }
+
+    // h. 合法でない USI の指し手は std::invalid_argument で拒否する
+    {
+        const std::array<std::string, 1> illegal{"7g7e"};
+        bool failed = false;
+        try {
+            (void)build_usi_history(Position::startpos(), illegal);
+        } catch (const std::invalid_argument&) {
+            failed = true;
+        }
+        assert(failed);
+    }
+
+    // i. 初期局面から銀の往復を3回（12手）行うと、初期局面が4回目に現れ、既存の裁定で千日手（引き分け）になる
+    {
+        const std::array<std::string, 12> moves{"7i6h", "3a4b", "6h7i", "4b3a", "7i6h", "3a4b",
+                                                "6h7i", "4b3a", "7i6h", "3a4b", "6h7i", "4b3a"};
+        const std::vector<Position> history = build_usi_history(Position::startpos(), moves);
+        assert(history.size() == 13);
+        const RepetitionResult repetition = adjudicate_repetition(history);
+        assert(repetition.status == RepetitionStatus::Draw);
+        assert(repetition.first_occurrence == 0);
+        assert(repetition.fourth_occurrence == 12);
     }
 
     return 0;

@@ -2,6 +2,7 @@
 
 #include "kadoka/movegen.hpp"
 
+#include <stdexcept>
 #include <vector>
 
 namespace kadoka::shogi {
@@ -99,6 +100,23 @@ std::optional<Move> move_from_usi(const Position& position, std::string_view tex
         }
     }
     return std::nullopt;
+}
+
+// 初期局面から USI の指し手列を順に適用し、各局面を履歴として並べる。
+std::vector<Position> build_usi_history(const Position& initial, std::span<const std::string> moves) {
+    std::vector<Position> history;
+    history.reserve(moves.size() + 1);
+    history.push_back(initial);
+
+    // 各手を現在局面の合法手で解釈し、適用した後の局面を末尾に足す。
+    for (const std::string& text : moves) {
+        const std::optional<Move> move = move_from_usi(history.back(), text);
+        if (!move.has_value()) {
+            throw std::invalid_argument("USI move is not legal in the current position: " + text);
+        }
+        history.push_back(history.back().after_move(*move));
+    }
+    return history;
 }
 
 } // namespace kadoka::shogi

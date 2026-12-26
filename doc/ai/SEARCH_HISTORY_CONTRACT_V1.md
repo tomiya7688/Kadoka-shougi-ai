@@ -1,8 +1,8 @@
 # 履歴つき探索の共有契約 v1（#217）
 
 - 目的: 対局の局面履歴を Runtime から Engine へ読み取り専用で渡す共有 I/F を確定し、千日手・連続王手の裁定を Core に一本化する前提を定めます。
-- 状態: 設計案（第1段階の I/F は実装済み、後続の接続は未実装）
-- 最終確認日: 2026-12-23
+- 状態: 設計案（第1段階の I/F と、第2・第3段階の供給部品は実装済み。探索への接続は未実装）
+- 最終確認日: 2026-12-26
 - 承認: 未承認（主担当の判断待ち）
 - 関連: [探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)、[千日手の裁定](../specifications/REPETITION_ADJUDICATION.md)、[Engine Runtime Contract](../specifications/ENGINE_RUNTIME.md)、[AI 実装の接続レビュー](../development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md)
 
@@ -106,9 +106,9 @@ SearchResult result = engine.search(request);
 | 段階  | 内容                                                                      | 状態                                                                |
 | --- | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | 1   | `SearchHistoryView`、`SearchRequest`、`history_aware()`、既定の互換アダプタ、末尾の一致検査 | 実装済み（[SEARCH_REQUEST_V1](../specifications/SEARCH_REQUEST_V1.md)） |
-| 2   | Runtime から Engine への canonical history の受け渡し                            | 未実装（#217）                                                         |
-| 3   | USI の moves 列から履歴を構築する adapter                                          | 未実装（#217）                                                         |
-| 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 判定関数 `adjudicate_search_path` のみ実装（参照実装）。探索への統合は仕様不足（#217） |
+| 2   | Runtime から Engine への canonical history の受け渡し                            | 供給部品を実装済み（`GameHistoryRecorder::canonical_positions()`）。対局ループから探索要求へ渡す接続は未実装（依存: #16） |
+| 3   | USI の moves 列から履歴を構築する adapter                                          | 履歴の構築関数 `build_usi_history` を実装済み。`tools/usi_engine` の position 処理への接続は未実装（依存: #16） |
+| 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 判定関数 `adjudicate_search_path` のみ実装（参照実装）。探索ノードへの統合は未実装（依存: #16、仕様不足） |
 | 5   | history-aware な TT の扱い、incremental 化の計測                                 | 未実装（#217）                                                         |
 
 ## 検証（第1段階）
@@ -117,9 +117,14 @@ SearchResult result = engine.search(request);
 - 末尾が一致する履歴、手数だけが違う同一局面、3局面以上の履歴、末尾が一致しない要求（局面・手番・持ち駒の違い、逆順）、空の履歴、`history_aware()` の既定値、既存の override だけの派生クラスの動作を確かめます。
 - `SearchHistoryView::positions` が `span<const Position>` であることと、`SearchRequest` が代入できないことを、コンパイル時に確かめます。
 
+## 実装済みの検証（第2・第3段階の部品）
+
+- `tests/search_request_test.cpp`: USI の指し手列から作った履歴が先頭は初期局面、末尾は同じ手順の局面になること。不正な指し手を `std::invalid_argument` で拒否すること。初期局面から銀の往復を3回（12手）すると、4回目の同一局面を既存の `adjudicate_repetition` が千日手（引き分け、第1occurrenceは0、第4は12）と判定すること。
+- `tests/game_history_test.cpp`: `canonical_positions()` が初期局面と accepted 後の局面だけを持ち、末尾が `position()` と一致し、不正な手では増えないこと。
+
 ## 残りの検証（後続段階）
 
-- 4回目の同一局面を探索内で千日手として認識すること。
+- 4回目の同一局面を探索内で千日手として認識すること（探索ノードの中での検証。依存: #16）。
 - 連続王手の反復で既存の Core 裁定と同じ敗者になること。
 - prefix と探索 path を合わせて初めて4回目になるケース。
 - 履歴の末尾と current position の不一致を、探索の入口で拒否すること（第1段階で対応済み）。

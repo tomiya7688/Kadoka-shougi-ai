@@ -1,4 +1,5 @@
 #undef NDEBUG
+#include "kadoka/engine.hpp"
 #include "kadoka/runtime/game_history.hpp"
 
 #include <array>
@@ -317,6 +318,21 @@ int main() {
         })");
         assert(aux.event_index == 0);
         assert(aux.event_type == GameAuxEventType::Action);
+    }
+
+    // canonical_positions（#217 段階2）: 初期局面と accepted 後の局面だけを時系列に持ち、末尾は position() と一致する
+    {
+        GameHistoryRecorder recorder(Position::startpos(), sample_clock(), zero_ulid);
+        assert(recorder.canonical_positions().size() == 1);
+        assert(kadoka::shogi::detail::same_position(recorder.canonical_positions().back(), Position::startpos()));
+
+        (void)recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7f")), sample_clock());
+        assert(recorder.canonical_positions().size() == 2);
+        assert(kadoka::shogi::detail::same_position(recorder.canonical_positions().back(), recorder.position()));
+
+        // 不正な手は ply と同じく履歴を増やさない
+        (void)recorder.apply_and_record(Color::White, PlayerAction::move_action(move_from_usi("3c3e")), sample_clock());
+        assert(recorder.canonical_positions().size() == recorder.ply() + 1);
     }
 
     return 0;
