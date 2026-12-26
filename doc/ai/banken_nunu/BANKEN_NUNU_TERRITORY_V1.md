@@ -176,11 +176,11 @@ NN 専門モデルは `NeuralSpecialist` へ推論器（`predictor(position_id, 
 
 | 依存先 | 状態 | 理由と Issue |
 | --- | --- | --- |
-| 学習データの規模と学習環境の決定 | 未決定 | 件数・時間・GPU の使用量が決まらないと学習を起動できません（#512）。 |
-| 局面の特徴量化（SFEN から入力テンソル） | 未実装 | 将棋の adapter は後続 Issue です。banken_nunu のコアは局面を文字列として扱うため、特徴量化は将棋側の adapter が担います（#202）。 |
-| `NnSample` から `tools/learning_core` の学習形式（x・pi・v）への変換 | 未実装 | `learning_core` の shard は方策と価値の形式（x・pi・v）で、`NnSample`（局面・着手・重み）とは形式が違います。変換には上の特徴量化が要ります（#512、#428）。 |
-| GPU での実行の確認 | 未実行 | `tools/learning_core/device.py` の `resolve_device` は torch が必要です。GPU の確認は学習を起動する時に行います（#512）。 |
-| 学習率・反復数・バッチの実測 | 未実施 | `NeuralSpecialistConfig` の既定値は理由付きの初期値です（学習率とバッチは `learning_core` の `TrainConfig` と同じ値、反復数は 1 巡）。実測後に更新します（#512、#428）。 |
+| 学習データの規模と学習環境の決定 | 未実装（依存: #512） | 件数・時間・GPU の使用量が決まらないと学習を起動できません（#512）。 |
+| 局面の特徴量化（SFEN から入力テンソル） | 未実装（依存: #202） | 将棋の adapter は後続 Issue です。banken_nunu のコアは局面を文字列として扱うため、特徴量化は将棋側の adapter が担います（#202）。 |
+| `NnSample` から `tools/learning_core` の学習形式（x・pi・v）への変換 | 未実装（依存: #202、#428） | `learning_core` の shard は方策と価値の形式（x・pi・v）で、`NnSample`（局面・着手・重み）とは形式が違います。変換には上の特徴量化が要ります（#512、#428）。 |
+| GPU での実行の確認 | 未実装（依存: #512） | `tools/learning_core/device.py` の `resolve_device` は torch が必要です。GPU の確認は学習を起動する時に行います（#512）。 |
+| 学習率・反復数・バッチの実測 | 未実装（依存: #512、#428） | `NeuralSpecialistConfig` の既定値は理由付きの初期値です（学習率とバッチは `learning_core` の `TrainConfig` と同じ値、反復数は 1 巡）。実測後に更新します（#512、#428）。 |
 
 依存: 学習データの規模と学習環境の決定（#512）、局面の特徴量化（将棋 adapter、#202）、`NnSample` から学習形式への変換（#428）、GPU の確認と学習率・反復数・バッチの実測（#512、#428）。
 
