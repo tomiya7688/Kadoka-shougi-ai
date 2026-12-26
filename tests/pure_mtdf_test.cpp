@@ -253,6 +253,26 @@ void test_invalid_options() {
     }
 }
 
+// {
+//   責務: [test_checkmated_position: 合法手の無い詰みの固定局面で、最善手が無く評価値が詰み点になることを検証する],
+//   処理: [1: 後手玉5a・先手金5b・先手飛5c・先手玉5iの局面を読む（後手は合法手が無い）] [2: 探索して最善手が無いことと評価値が -kMateScore であることを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [テスト失敗時は例外を送出する],
+//   エラー: [不一致は runtime_error]
+// }
+void test_checkmated_position() {
+    const kadoka::alpha_beta::MaterialEvaluator evaluator;
+    const kadoka::mtdf::MtdfSearch search(evaluator);
+    const auto position = kadoka::shogi::Position::from_sfen("4k4/4G4/4R4/9/9/9/9/9/4K4 w - 1");
+    expect(kadoka::shogi::generate_legal_moves(position).empty(), "詰みの固定局面に合法手があります");
+    kadoka::mtdf::MtdfOptions options;
+    options.max_depth = 3;
+    const auto result = search.search(position, options);
+    expect(!result.best_move.has_value(), "合法手の無い局面で最善手が返りました");
+    expect(result.score == -kadoka::alpha_beta::kMateScore, "詰みの評価値が -kMateScore になりません");
+}
+
 } // namespace
 
 // {
@@ -270,6 +290,7 @@ int main() {
         test_time_limit();
         test_cancel();
         test_invalid_options();
+        test_checkmated_position();
     } catch (const std::exception& error) {
         std::cerr << "pure_mtdf_test failed: " << error.what() << '\n';
         return 1;
