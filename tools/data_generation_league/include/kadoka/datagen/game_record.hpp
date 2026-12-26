@@ -100,7 +100,7 @@ struct MoveRecord {
     "termination": "停止理由",
     "result": "対局結果",
     "moves": "手ごとの記録",
-    "cpu_seconds": "局の CPU 時間（秒）。未計測は std::nullopt（仮の値を入れない）"
+    "cpu_seconds": "局の CPU 時間（秒）。未計測は std::nullopt（仮の値を入れない、#500）"
   },
   "補足": "親単位の分割（train/validation/test）は parent_game_id をもとに行う（#500）。CPU 時間の計測は対局 runner の責務で未実装（#500）"
 } */
