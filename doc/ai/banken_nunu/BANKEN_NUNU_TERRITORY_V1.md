@@ -156,7 +156,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 1   | OpeningTerritory / TerritoryTracker の I/F     | `banken_nunu_territory.py`                                                                                                                                                                                                                   |
 | 2   | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み |
 | 3   | anchor-start / deviation self-play 生成計画       | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは runner に無く未接続）                                      |
-| 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                   |
+| 4   | Territory Dataset Recipe / provenance         | `territory_dataset.py`（provenance の検査・採用判定・逸脱 bucket・Recipe の構成検査）。未実装（依存: #202）: `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`、マニフェスト、同一棋譜の上限                                                                   |
 | 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                               |
 | 7   | Full Engine / fallback 統合                     | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録）                                                                                                                                                                                              |
@@ -174,7 +174,8 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 - 承認: 未記入（主担当が記録する）
 - 責務: 共有 Dataset Pool（#197）を使う時も番犬の Recipe を独立させる手順を定め、外部データの承認を誰がどう記録するかを決めます。
-- 依存先: Recipe 本体（`territory_dataset.py` の `build_recipe`・登録の `registry_bridge`）は、この main には未取り込みです（#202 の分割 4 のブランチにのみ存在）。そのため、Recipe への接続は本体の取り込み後に行います（未実装）。承認の部品は本体に依存しません。
+- Recipe 本体: `territory_dataset.py`（`build_recipe`・`TerritoryRecipe`・`parse_provenance`・`classify_deviation`・`is_admissible_for_specialist`）を取り込み、試験 `tests/banken_nunu/territory_dataset_test.py` を CTest（`banken_nunu_territory_dataset_test`）に登録しました。承認の部品は本体に依存しません。
+- 未実装（依存: #202）: 登録の `registry_bridge.py`（`register_recipe`、C++ の `dataset-add` への接続）、マニフェスト、同一棋譜の上限。これらは #202 の分割 4 の残りで、この Issue では作りません。
 
 ### 外部データの承認の記録（実装済み）
 
@@ -189,7 +190,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 1. 番犬の Recipe は、縄張りの provenance だけから作ります。他の Recipe の record を混ぜません。
 2. 番犬の Dataset を `dataset-add` で登録します。dataset_id は番犬の生成設定 hash の先頭 16 桁です（仮の値: #202）。同じ内容は `exists`、同じ ID で内容が違えば失敗します。
 3. Pool（#197）は番犬の Dataset を参照するだけです。Pool 側へ入れる時は dataset_id と digest で指定し、番犬の Recipe の records は書き換えません。
-4. Pool から外部の出所を参照する時は、承認の記録（`<dataset_id>.approval.json`）が無ければ使いません。Pool 側の検査は #197 で実装します（未実装）。
+4. Pool から外部の出所を参照する時は、承認の記録（`<dataset_id>.approval.json`）が無ければ使いません。Pool 側の検査は未実装（依存: #197）です。
 
 ### 決定事項と退けた案
 
