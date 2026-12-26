@@ -172,30 +172,30 @@ struct Objection {
 
 /*
 {
-  "責務": "JudgePolicy: Objection Judge の採択基準。初期値は #419 の実測前の提案値で、確定ではない",
+  "責務": "JudgePolicy: Objection Judge の採択基準。既定値は #419 の本文に根拠が無いため仮の値で、実測後に決める",
   "フィールド": {
-    "min_severity": "採択に必要な最小の重大度（既定 0.3 #419）",
-    "min_confidence": "採択に必要な最小の信頼度（既定 0.5 #419）"
+    "min_severity": "採択に必要な最小の重大度（既定 0.3、仮の値（#419））",
+    "min_confidence": "採択に必要な最小の信頼度（既定 0.5、仮の値（#419））"
   }
 }
 */
 struct JudgePolicy {
-    double min_severity = 0.3;   /* #419 初期値（提案）。実測後に決める */
-    double min_confidence = 0.5; /* #419 初期値（提案）。実測後に決める */
+    double min_severity = 0.3;   /* 仮の値（#419）。実測後に決める */
+    double min_confidence = 0.5; /* 仮の値（#419）。実測後に決める */
 };
 
 /*
 {
   "責務": "CouncilConfig: 審議の上限。反論は1回、周回は1〜2回が標準（#419）",
   "フィールド": {
-    "max_rounds": "反論・再評価の周回上限（既定 1 #419。1以上）",
-    "deadline_nodes": "審議全体の計算量上限（ノード数の合計。既定 1000000 #419。1以上）"
+    "max_rounds": "反論・再評価の周回上限（既定 1、1以上。仮の値（#419）。標準は1〜2周）",
+    "deadline_nodes": "審議全体の計算量上限（ノード数の合計。既定 1000000、1以上。仮の値（#419））"
   }
 }
 */
 struct CouncilConfig {
-    int max_rounds = 1;                     /* #419 初期値（提案）。標準は1〜2周 */
-    std::uint64_t deadline_nodes = 1000000; /* #419 初期値（提案）。実測後に決める */
+    int max_rounds = 1;                     /* 仮の値（#419）。標準は1〜2周 */
+    std::uint64_t deadline_nodes = 1000000; /* 仮の値（#419）。実測後に決める */
 };
 
 /*
@@ -425,5 +425,50 @@ struct Rebuttal {
 */
 [[nodiscard]] std::vector<Objection> apply_rebuttals(const std::vector<Objection>& accepted,
                                                      const std::vector<Rebuttal>& rebuttals);
+
+/*
+{
+  "責務": "RebuttalFn: 評価器自身が、今周回の採択異議に対する反論を返す関数型。反論は評価値を書き換えず、認める・退けるの結論だけを返す",
+  "引数": {
+    "current": "直前の答申",
+    "accepted": "Objection Judge が採択した異議の列"
+  },
+  "戻り値": "反論の列（1異議につき最大1件。反論の無い異議は認められたまま残る）"
+}
+*/
+using RebuttalFn =
+    std::function<std::vector<Rebuttal>(const EvaluationReport& current, const std::vector<Objection>& accepted)>;
+
+/*
+{
+  "責務": "run_council_with_rebuttal: 異議を判定し、評価器の反論で退けられた異議を除いたうえで、成立した異議の成分だけを評価器に再評価させ、周回上限と計算量の期限で止める（#419 の反論1回を審議に組み込む）",
+  "処理": [
+    "審議の上限・初期答申・全異議の値域を検査する",
+    "未判定の異議が無ければ NoAcceptedObjection で止める",
+    "周回上限に達していれば MaxRounds で止め、計算量の期限に達していれば Deadline で止める",
+    "未判定の異議を ObjectionJudge で判定する",
+    "反論関数が空でなければ、反論を apply_rebuttals で当て、退けられた異議を除く",
+    "成立した異議が無ければ NoAcceptedObjection で止める",
+    "成立した異議の成分マスクで再評価関数を呼び、期限を超えれば直前の答申を保持して Deadline で止める",
+    "答申を採用して周回を1つ進め、先頭から繰り返す",
+    "首位手が初期から変わったかを反転として記録する。評価値は本関数では書き換えない"
+  ],
+  "引数": {
+    "initial": "強い評価器の初期答申",
+    "objections": "Critic が出した異議の列",
+    "reevaluate": "評価器自身による再評価関数",
+    "rebuttal": "評価器自身の反論関数（空なら反論の段階を行わない）",
+    "policy": "採択基準",
+    "config": "審議の上限"
+  },
+  "戻り値": "審議の結果",
+  "副作用": "なし（再評価関数・反論関数の内部の副作用は呼び出し側の責任）",
+  "エラー": "設定・答申・異議の値域が不正なら invalid_argument。再評価関数が空・不正な答申を返した場合も invalid_argument。反論の添字・重複・結論が不正なら invalid_argument"
+}
+*/
+[[nodiscard]] CouncilResult run_council_with_rebuttal(const EvaluationReport& initial,
+                                                      const std::vector<Objection>& objections,
+                                                      const ReevaluationFn& reevaluate, const RebuttalFn& rebuttal,
+                                                      const JudgePolicy& policy, const CouncilConfig& config);
 
 } /* namespace kadoka::matsumoto */

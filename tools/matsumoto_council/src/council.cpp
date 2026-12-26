@@ -241,12 +241,14 @@ std::string top_move(const EvaluationReport& report) {
 
 /*
 {
-  "責務": "run_council: 異議を1回の審議で判定し、成立した異議の成分だけを評価器に再評価させ、周回上限と計算量の期限で止める",
+  "責務": "run_council_with_rebuttal: 異議を判定し、評価器の反論で退けられた異議を除いたうえで、成立した異議の成分だけを評価器に再評価させ、周回上限と計算量の期限で止める",
   "処理": [
     "審議の上限・初期答申・全異議の値域を検査する",
     "未判定の異議が無ければ NoAcceptedObjection で止める",
     "周回上限に達していれば MaxRounds で止める",
-    "未判定の異議を ObjectionJudge で判定し、成立が無ければ NoAcceptedObjection で止める",
+    "未判定の異議を ObjectionJudge で判定する",
+    "反論関数が空でなければ、評価器の反論を apply_rebuttals で当て、退けられた異議を除く（反論は異議1件につき1回）",
+    "成立した異議が無ければ NoAcceptedObjection で止める",
     "成立した異議の成分マスクで再評価関数を呼ぶ",
     "再評価の答申を検査し、計算量を加算する",
     "累計が期限を超えたら、その答申を採用せず Deadline で止める",
@@ -257,16 +259,18 @@ std::string top_move(const EvaluationReport& report) {
     "initial": "強い評価器の初期答申",
     "objections": "Critic が出した異議の列",
     "reevaluate": "評価器自身による再評価関数",
+    "rebuttal": "評価器自身の反論関数（空なら反論の段階を行わない）",
     "policy": "採択基準",
     "config": "審議の上限"
   },
   "戻り値": "審議の結果",
-  "副作用": "なし（再評価関数の内部の副作用は呼び出し側の責任）",
-  "エラー": "設定・答申・異議の値域が不正なら invalid_argument。再評価関数が空・不正な答申を返した場合も invalid_argument"
+  "副作用": "なし（再評価関数・反論関数の内部の副作用は呼び出し側の責任）",
+  "エラー": "設定・答申・異議の値域が不正なら invalid_argument。再評価関数が空・不正な答申を返した場合も invalid_argument。反論の添字・重複・結論が不正なら invalid_argument"
 }
 */
-CouncilResult run_council(const EvaluationReport& initial, const std::vector<Objection>& objections,
-                          const ReevaluationFn& reevaluate, const JudgePolicy& policy, const CouncilConfig& config) {
+CouncilResult run_council_with_rebuttal(const EvaluationReport& initial, const std::vector<Objection>& objections,
+                                        const ReevaluationFn& reevaluate, const RebuttalFn& rebuttal,
+                                        const JudgePolicy& policy, const CouncilConfig& config) {
     validate_config(config);
     validate_report(initial);
     for (const auto& objection : objections)
@@ -300,6 +304,11 @@ CouncilResult run_council(const EvaluationReport& initial, const std::vector<Obj
             if (judge.judge(objections[cursor]) == JudgeResult::AcceptObjection)
                 accepted_now.push_back(objections[cursor]);
         }
+        // 評価器の反論（1異議につき1回）で退けられた異議を除く。反論関数が空なら何もしない。
+        if (rebuttal) {
+            const auto rebuttals = rebuttal(result.final_report, accepted_now);
+            accepted_now = apply_rebuttals(accepted_now, rebuttals);
+        }
         if (accepted_now.empty()) {
             result.stop = StopReason::NoAcceptedObjection;
             break;
@@ -323,6 +332,26 @@ CouncilResult run_council(const EvaluationReport& initial, const std::vector<Obj
     result.final_top_move = top_move(result.final_report);
     result.reversal = result.final_top_move != initial_top;
     return result;
+}
+
+/*
+{
+  "責務": "run_council: 反論の段階を持たない審議を行う（run_council_with_rebuttal に空の反論関数を渡す薄いラッパー）",
+  "引数": {
+    "initial": "強い評価器の初期答申",
+    "objections": "Critic が出した異議の列",
+    "reevaluate": "評価器自身による再評価関数",
+    "policy": "採択基準",
+    "config": "審議の上限"
+  },
+  "戻り値": "審議の結果（反論の段階を行わない）",
+  "副作用": "なし（再評価関数の内部の副作用は呼び出し側の責任）",
+  "エラー": "run_council_with_rebuttal と同じ"
+}
+*/
+CouncilResult run_council(const EvaluationReport& initial, const std::vector<Objection>& objections,
+                          const ReevaluationFn& reevaluate, const JudgePolicy& policy, const CouncilConfig& config) {
+    return run_council_with_rebuttal(initial, objections, reevaluate, RebuttalFn{}, policy, config);
 }
 
 std::vector<Objection> apply_rebuttals(const std::vector<Objection>& accepted, const std::vector<Rebuttal>& rebuttals) {

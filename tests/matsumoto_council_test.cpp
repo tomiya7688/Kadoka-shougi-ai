@@ -352,6 +352,59 @@ void test_rebuttal_overrules_only_the_rebutted() {
     require(rejected_verdict, "unknown rebuttal verdict must be rejected");
 }
 
+/*
+{
+  "責務": "test_rebuttal_in_council: 評価器の反論が退けた異議は再評価されず、認めた異議だけが再評価されることを審議の中で確かめる（#419 の反論1回）",
+  "処理": [
+    "全件を退ける反論では評価器を呼ばず、元の答申と首位手を保つ",
+    "全件を認める反論では再評価して反転を記録する"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "不一致なら runtime_error"
+}
+*/
+void test_rebuttal_in_council() {
+    CouncilConfig config;
+    config.max_rounds = 1;
+    config.deadline_nodes = 1000;
+    int calls = 0;
+    const auto reevaluate = [&calls](const EvaluationReport&, const std::vector<Objection>&, RecheckMask) {
+        ++calls;
+        ReevaluationResult out;
+        out.report = make_report(0.2, 0.9);
+        out.nodes_used = 100;
+        return out;
+    };
+    const auto overrule_all = [](const EvaluationReport&, const std::vector<Objection>& accepted) {
+        std::vector<Rebuttal> rebuttals;
+        for (std::size_t i = 0; i < accepted.size(); ++i)
+            rebuttals.push_back({i, RebuttalVerdict::Overruled});
+        return rebuttals;
+    };
+    const auto sustain_all = [](const EvaluationReport&, const std::vector<Objection>& accepted) {
+        std::vector<Rebuttal> rebuttals;
+        for (std::size_t i = 0; i < accepted.size(); ++i)
+            rebuttals.push_back({i, RebuttalVerdict::Sustained});
+        return rebuttals;
+    };
+    const std::vector<Objection> objections = {make_objection(EvalComponent::KingSafety)};
+
+    const auto kept =
+        run_council_with_rebuttal(make_report(1.0, 0.5), objections, reevaluate, overrule_all, JudgePolicy{}, config);
+    require(calls == 0, "an overruled objection must not trigger re-evaluation");
+    require(!kept.reversal && kept.final_top_move == "7g7f", "the initial top move must be kept");
+    require(kept.rounds_used == 0 && kept.stop == StopReason::NoAcceptedObjection, "overruled council must stop");
+
+    calls = 0;
+    const auto revised =
+        run_council_with_rebuttal(make_report(1.0, 0.5), objections, reevaluate, sustain_all, JudgePolicy{}, config);
+    require(calls == 1, "a sustained objection must be re-evaluated once");
+    require(revised.reversal && revised.final_top_move == "2g2f", "a sustained objection may reverse the top move");
+    require(revised.rounds_used == 1, "a sustained objection must count one round");
+}
+
 } // namespace
 
 int main() {
@@ -365,6 +418,7 @@ int main() {
         test_council_max_rounds_and_invalid_reevaluation();
         test_repeated_objection_does_not_cycle();
         test_rebuttal_overrules_only_the_rebutted();
+        test_rebuttal_in_council();
     } catch (const std::exception& error) {
         std::cerr << "matsumoto_council_test failed: " << error.what() << '\n';
         return 1;
