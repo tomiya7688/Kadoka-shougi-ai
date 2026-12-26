@@ -46,7 +46,7 @@ Issue #9 の「checkpoint manifest」は、この形式の先頭部分（format 
 
 未対応（Issue #9 の非対象）: GUI pause button、best model選定、定期scheduler。`latest` pointer、periodic、best、retention は `CheckpointManager`（[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)）が担当します。
 
-未完了（Issue #9、依存先あり）: 実trainerでの長時間学習の停止・再開は、学習用runner（`tools/heavy_job/run_heavy_slot.sh`）がmainに入るまで実行しません。runner未着のため、実学習での再開実測は本Issueの範囲で行っていません（依存先: runner の main 反映）。
+未完了（Issue #9、依存先あり）: 実trainerでの長時間学習の停止・再開は、学習用runner（`tools/heavy_job/run_heavy_slot.sh`）がmainに入るまで実行しません。runner未着のため、実学習での再開実測は本Issueの範囲で行っていません（未実装（依存: 番号未確認）: runner の main 反映）。
 
 runnerの接続規則（runner実装前に決めた口。runner側はこの規則に合わせます）:
 
