@@ -49,31 +49,59 @@ alpha_beta::SearchOptions to_search_options(const shogi::SearchLimits& limits) {
 struct SearchCancelled {};
 
 // {
-//   責務: [CancelAwareEvaluator: 評価の前に中断旗を確認し、立っていれば探索を中断する評価関数],
-//   処理: ["評価の前に旗を読む" "立っていれば SearchCancelled を投げる" "立っていなければ内側の評価関数に委ねる"],
-//   フィールド: [inner_: 内側の評価関数（参照）] [cancel_: 中断旗（参照）],
+//   責務: [SearchTimeUp: 時間上限に達したことを評価関数から探索の外へ伝える内部の例外],
+//   処理: [評価関数が期限を過ぎた時刻を見つけたときに投げ、PureCmaEsEngine::search だけが捕まえる],
+//   フィールド: [なし],
+//   補足: [alpha_beta 探索の時刻確認は一定ノードごとのため、評価ごとの確認で超過を小さく保つ]
+// }
+struct SearchTimeUp {};
+
+// {
+//   責務: [CancelAwareEvaluator: 評価の前に中断旗と期限を確認し、超えていれば探索を中断する評価関数],
+//   処理: [
+//     "評価の前に中断旗を読む。立っていれば SearchCancelled を投げる",
+//     "期限があれば現在時刻と比べる。過ぎていれば SearchTimeUp を投げる",
+//     "内側の評価関数に委ねる"
+//   ],
+//   フィールド: [
+//     "inner_: 内側の評価関数（参照）",
+//     "cancel_: 中断旗（参照）",
+//     "deadline_: 時間上限の期限（空なら時間制限なし）"
+//   ],
 //   補足: [αβ探索本体を変えずに中断口を作るための包み。探索は評価関数の中身を知らない]
 // }
 class CancelAwareEvaluator final : public alpha_beta::Evaluator {
   public:
     // {
-    //   責務: [CancelAwareEvaluator: 内側の評価関数と中断旗を受け取る],
-    //   引数: [inner: 内側の評価関数（寿命は呼び出し側が保証する）] [cancel: 中断旗（同上）],
+    //   責務: [CancelAwareEvaluator: 内側の評価関数・中断旗・期限を受け取る],
+    //   引数: [
+    //     "inner: 内側の評価関数（寿命は呼び出し側が保証する）",
+    //     "cancel: 中断旗（同上）",
+    //     "deadline: 時間上限の期限（空なら時間制限なし）"
+    //   ],
     //   戻り値: [evaluator: 包んだ評価関数]
     // }
-    CancelAwareEvaluator(const alpha_beta::Evaluator& inner, const std::atomic<bool>& cancel)
-        : inner_(inner), cancel_(cancel) {}
+    CancelAwareEvaluator(const alpha_beta::Evaluator& inner, const std::atomic<bool>& cancel,
+                         std::optional<std::chrono::steady_clock::time_point> deadline)
+        : inner_(inner), cancel_(cancel), deadline_(deadline) {}
 
     // {
-    //   責務: [evaluate: 中断旗を確認してから評価する],
-    //   処理: ["旗が立っていれば SearchCancelled を投げる" "内側の評価関数を呼ぶ"],
+    //   責務: [evaluate: 中断旗と期限を確認してから評価する],
+    //   処理: [
+    //     "旗が立っていれば SearchCancelled を投げる",
+    //     "期限を過ぎていれば SearchTimeUp を投げる",
+    //     "内側の評価関数を呼ぶ"
+    //   ],
     //   引数: [position: 評価する局面],
     //   戻り値: [score: 手番側の視点の評価値],
-    //   エラー: [SearchCancelled: 中断要求がある]
+    //   エラー: [SearchCancelled: 中断要求がある] [SearchTimeUp: 期限を過ぎた]
     // }
     [[nodiscard]] int evaluate(const shogi::Position& position) const override {
         if (cancel_.load(std::memory_order_relaxed)) {
             throw SearchCancelled{};
+        }
+        if (deadline_.has_value() && std::chrono::steady_clock::now() >= *deadline_) {
+            throw SearchTimeUp{};
         }
         return inner_.evaluate(position);
     }
@@ -81,6 +109,7 @@ class CancelAwareEvaluator final : public alpha_beta::Evaluator {
   private:
     const alpha_beta::Evaluator& inner_;
     const std::atomic<bool>& cancel_;
+    std::optional<std::chrono::steady_clock::time_point> deadline_;
 };
 
 } // namespace
@@ -212,7 +241,12 @@ shogi::SearchResult PureCmaEsEngine::search(const shogi::Position& position, con
     }
     std::string stop = "depth";
     std::uint64_t total_nodes = 0;
-    const CancelAwareEvaluator guarded(evaluator_, cancel_);
+    // 時間上限の期限は探索の開始時刻から数える（評価ごとの確認に使う）
+    std::optional<std::chrono::steady_clock::time_point> deadline;
+    if (options.time_limit_ms.has_value()) {
+        deadline = started + std::chrono::milliseconds(*options.time_limit_ms);
+    }
+    const CancelAwareEvaluator guarded(evaluator_, cancel_, deadline);
     const alpha_beta::AlphaBetaSearch searcher(guarded);
 
     for (int depth = 1; depth <= options.max_depth; ++depth) {
@@ -244,6 +278,10 @@ shogi::SearchResult PureCmaEsEngine::search(const shogi::Position& position, con
             found = searcher.search(position, step);
         } catch (const SearchCancelled&) {
             stop = "cancel";
+            break;
+        } catch (const SearchTimeUp&) {
+            // 評価の途中で期限を過ぎた。この深さの結果は捨て、完了済みの深さの手を返す
+            stop = "time";
             break;
         }
         total_nodes += found.nodes;
