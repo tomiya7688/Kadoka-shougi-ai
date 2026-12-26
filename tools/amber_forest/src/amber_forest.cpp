@@ -104,6 +104,19 @@ void append_section(std::string& out, const std::string& name, const std::string
     out += body;
 }
 
+/*
+{
+  "責務": { "require_not_cancelled": "取消フラグが真なら学習を止めるための例外を投げる" },
+  "引数": { "cancel": "取消フラグ。nullptr なら何もしない" },
+  "エラー": { "std::runtime_error": "取消フラグが真" }
+}
+*/
+void require_not_cancelled(const std::atomic<bool>* cancel) {
+    if (cancel != nullptr && cancel->load()) {
+        throw std::runtime_error("琥珀の森の学習が取り消されました");
+    }
+}
+
 } // namespace
 
 AmberForestModel::AmberForestModel(gb::GradientBoostingModel wdl_win, gb::GradientBoostingModel wdl_draw,
@@ -151,6 +164,24 @@ std::size_t AmberForestModel::select_move(const gb::Matrix& candidates) const {
     return best;
 }
 
+std::optional<std::size_t> AmberForestModel::select_legal_move(const gb::Matrix& candidates,
+                                                               const std::vector<bool>& legal) const {
+    require(legal.size() == candidates.size(), "合法フラグと候補の件数が一致しません");
+    std::optional<std::size_t> best;
+    double best_score = 0.0;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        if (!legal[i]) {
+            continue;
+        }
+        const double score = rank_.predict(candidates[i]);
+        if (!best.has_value() || score > best_score) {
+            best = i;
+            best_score = score;
+        }
+    }
+    return best;
+}
+
 std::string AmberForestModel::serialize() const {
     std::string out = std::string(kFormatHeader) + "\n";
     append_section(out, "wdl_win", wdl_win_.serialize());
@@ -189,24 +220,92 @@ const gb::GradientBoostingModel& AmberForestModel::rank() const {
     return rank_;
 }
 
-AmberForestFit train_amber_forest(const AmberForestSamples& samples, const gb::GradientBoostingConfig& config) {
+AmberForestFit train_amber_forest(const AmberForestSamples& samples, const gb::GradientBoostingConfig& config,
+                                  const std::atomic<bool>* cancel) {
     check_rows(samples.wdl_x, samples.wdl_outcome.size(), false);
     check_rows(samples.rank_x, samples.rank_target.size(), false);
     check_rows(samples.wdl_heldout_x, samples.wdl_heldout_outcome.size(), true);
     check_rows(samples.rank_heldout_x, samples.rank_heldout_target.size(), true);
 
+    // 回帰 1 本ごとに取消フラグを確かめる。木の途中では止めない
+    const auto check_cancel = [cancel]() { require_not_cancelled(cancel); };
+
     std::vector<gb::GradientBoostingFit> wdl_fits;
     wdl_fits.reserve(kOutcomeCount);
     for (std::size_t k = 0; k < kOutcomeCount; ++k) {
+        check_cancel();
         wdl_fits.push_back(gb::fit_gradient_boosting(samples.wdl_x, one_hot_target(samples.wdl_outcome, k),
                                                      samples.wdl_heldout_x,
                                                      one_hot_target(samples.wdl_heldout_outcome, k), config));
     }
+    check_cancel();
     gb::GradientBoostingFit rank_fit = gb::fit_gradient_boosting(
         samples.rank_x, samples.rank_target, samples.rank_heldout_x, samples.rank_heldout_target, config);
 
     AmberForestModel model(wdl_fits[0].model, wdl_fits[1].model, wdl_fits[2].model, rank_fit.model);
     return AmberForestFit{std::move(model), std::move(wdl_fits), std::move(rank_fit)};
+}
+
+WdlOutput apply_calibration(const WdlOutput& raw, const WdlCalibration& calibration) {
+    require(std::isfinite(calibration.temperature) && calibration.temperature > 0.0,
+            "温度は 0 より大きい有限値である必要があります");
+    const double exponent = 1.0 / calibration.temperature;
+    const double p[kOutcomeCount] = {raw.win, raw.draw, raw.loss};
+    double powered[kOutcomeCount];
+    double sum = 0.0;
+    for (std::size_t i = 0; i < kOutcomeCount; ++i) {
+        powered[i] = std::pow(p[i], exponent);
+        sum += powered[i];
+    }
+    if (!(sum > 0.0)) {
+        return WdlOutput{};
+    }
+    WdlOutput output;
+    output.win = powered[0] / sum;
+    output.draw = powered[1] / sum;
+    output.loss = powered[2] / sum;
+    return output;
+}
+
+WdlCalibration fit_wdl_temperature(const AmberForestModel& model, const gb::Matrix& heldout_x,
+                                   const std::vector<int>& heldout_outcome) {
+    check_rows(heldout_x, heldout_outcome.size(), false);
+    for (const int value : heldout_outcome) {
+        require(value >= 0 && static_cast<std::size_t>(value) < kOutcomeCount,
+                "結果は 0 から 2 の値である必要があります");
+    }
+    // 温度の候補は 0.50 から 2.00 まで 0.05 刻み（整数から作り、丸め誤差を溜めない）
+    constexpr int kGridMin = 10;
+    constexpr int kGridMax = 40;
+    constexpr double kGridScale = 20.0;
+    // 対数の発散を防ぐ確率の下限（仮の値（#559））
+    constexpr double kProbabilityFloor = 1e-12;
+
+    std::vector<WdlOutput> raw_outputs;
+    raw_outputs.reserve(heldout_x.size());
+    for (const auto& x : heldout_x) {
+        raw_outputs.push_back(model.predict_wdl(x));
+    }
+
+    WdlCalibration best;
+    double best_loss = 0.0;
+    bool has_best = false;
+    for (int step = kGridMin; step <= kGridMax; ++step) {
+        const WdlCalibration candidate{static_cast<double>(step) / kGridScale};
+        double loss = 0.0;
+        for (std::size_t row = 0; row < raw_outputs.size(); ++row) {
+            const WdlOutput calibrated = apply_calibration(raw_outputs[row], candidate);
+            const std::size_t outcome = static_cast<std::size_t>(heldout_outcome[row]);
+            const double p = outcome == 0 ? calibrated.win : (outcome == 1 ? calibrated.draw : calibrated.loss);
+            loss -= std::log(p > kProbabilityFloor ? p : kProbabilityFloor);
+        }
+        if (!has_best || loss < best_loss) {
+            best = candidate;
+            best_loss = loss;
+            has_best = true;
+        }
+    }
+    return best;
 }
 
 } // namespace kadoka::amber_forest

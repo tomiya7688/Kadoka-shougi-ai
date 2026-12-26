@@ -1,6 +1,7 @@
 #undef NDEBUG
 #include "kadoka/amber_forest/amber_forest.hpp"
 
+#include <atomic>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -174,6 +175,94 @@ void test_invalid_inputs_are_rejected() {
     expect_invalid([&] { discard(fit.model.select_move(Matrix{})); });
 }
 
+/*
+{
+  "責務": { "test_legal_move_skips_illegal_candidates": "合法フラグが偽の候補を選ばず、同点なら合法な候補の中で添字が小さい候補を選ぶ" }
+}
+*/
+void test_legal_move_skips_illegal_candidates() {
+    const AmberForestFit fit = train_amber_forest(make_samples(), small_config());
+    // 最大スコアの候補（添字 2）が違法なら、次に良い合法な候補（添字 1）を選ぶ
+    const auto picked = fit.model.select_legal_move({{1.0}, {0.0}, {2.0}}, {true, false, true});
+    assert(picked.has_value() && *picked == 2);
+    const auto without_best = fit.model.select_legal_move({{1.0}, {0.0}, {2.0}}, {true, false, false});
+    assert(without_best.has_value() && *without_best == 0);
+    assert(!fit.model.select_legal_move({{1.0}, {0.0}}, {false, false}).has_value());
+    assert(!fit.model.select_legal_move(Matrix{}, {}).has_value());
+
+    AmberForestSamples flat = make_samples();
+    for (double& target : flat.rank_target) {
+        target = 0.0;
+    }
+    const AmberForestFit tie = train_amber_forest(flat, small_config());
+    const auto tie_pick = tie.model.select_legal_move({{0.0}, {1.0}, {2.0}}, {false, true, true});
+    assert(tie_pick.has_value() && *tie_pick == 1);
+
+    expect_invalid([&] { discard(fit.model.select_legal_move({{1.0}, {0.0}}, {true})); });
+}
+
+/*
+{
+  "責務": { "test_cancel_stops_training": "取消フラグが真なら学習を止め、偽または nullptr なら通常と同じ結果になることを確かめる" }
+}
+*/
+void test_cancel_stops_training() {
+    std::atomic<bool> cancelled{true};
+    bool thrown = false;
+    try {
+        discard(train_amber_forest(make_samples(), small_config(), &cancelled));
+    } catch (const std::runtime_error&) {
+        thrown = true;
+    }
+    assert(thrown);
+
+    std::atomic<bool> running{false};
+    const std::string with_flag = train_amber_forest(make_samples(), small_config(), &running).model.serialize();
+    const std::string without_flag = train_amber_forest(make_samples(), small_config()).model.serialize();
+    assert(with_flag == without_flag);
+}
+
+/*
+{
+  "責務": { "test_calibration_flattens_and_fits_no_worse_than_identity": "温度 1 は恒等、温度 2 は確率を平らにし、検証で選んだ温度は温度 1 より負の対数尤度が大きくないことを確かめる" }
+}
+*/
+void test_calibration_flattens_and_fits_no_worse_than_identity() {
+    const WdlOutput raw{0.9, 0.05, 0.05};
+    const WdlOutput identity = apply_calibration(raw, WdlCalibration{1.0});
+    assert(std::abs(identity.win - raw.win) < 1e-12);
+    assert(std::abs(identity.draw - raw.draw) < 1e-12);
+    assert(std::abs(identity.loss - raw.loss) < 1e-12);
+
+    const WdlOutput flat = apply_calibration(raw, WdlCalibration{2.0});
+    assert(flat.win < raw.win && flat.draw > raw.draw);
+    assert(std::abs(flat.win + flat.draw + flat.loss - 1.0) < 1e-12);
+
+    const AmberForestFit fit = train_amber_forest(make_samples(), small_config());
+    const Matrix heldout_x{{0.0}, {1.0}, {0.0}, {1.0}};
+    const std::vector<int> heldout_outcome{0, 2, 1, 2};
+    const WdlCalibration chosen = fit_wdl_temperature(fit.model, heldout_x, heldout_outcome);
+    assert(chosen.temperature >= 0.5 && chosen.temperature <= 2.0);
+
+    const auto negative_log_likelihood = [&](const WdlCalibration& calibration) {
+        double loss = 0.0;
+        for (std::size_t row = 0; row < heldout_x.size(); ++row) {
+            const WdlOutput out = apply_calibration(fit.model.predict_wdl(heldout_x[row]), calibration);
+            const double outcome_p = heldout_outcome[row] == 0   ? out.win
+                                     : heldout_outcome[row] == 1 ? out.draw
+                                                                 : out.loss;
+            loss -= std::log(outcome_p);
+        }
+        return loss;
+    };
+    assert(negative_log_likelihood(chosen) <= negative_log_likelihood(WdlCalibration{1.0}) + 1e-12);
+
+    expect_invalid([&] { discard(apply_calibration(raw, WdlCalibration{0.0})); });
+    expect_invalid([&] { discard(apply_calibration(raw, WdlCalibration{-1.0})); });
+    expect_invalid([&] { discard(fit_wdl_temperature(fit.model, Matrix{}, {})); });
+    expect_invalid([&] { discard(fit_wdl_temperature(fit.model, heldout_x, {0, 3, 1, 2})); });
+}
+
 } // namespace
 
 int main() {
@@ -182,5 +271,8 @@ int main() {
     test_serialize_round_trip_is_exact();
     test_training_is_deterministic();
     test_invalid_inputs_are_rejected();
+    test_legal_move_skips_illegal_candidates();
+    test_cancel_stops_training();
+    test_calibration_flattens_and_fits_no_worse_than_identity();
     return 0;
 }

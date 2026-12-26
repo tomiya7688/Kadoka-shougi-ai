@@ -2,7 +2,9 @@
 
 #include "kadoka/gradient_boosting/gradient_boosting.hpp"
 
+#include <atomic>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -100,6 +102,28 @@ class AmberForestModel final {
     }
     */
     [[nodiscard]] std::size_t select_move(const kadoka::gradient_boosting::Matrix& candidates) const;
+
+    /*
+    {
+      "責務": { "select_legal_move": "合法と印の付いた候補のうち順位スコアが最大の候補の添字を返す（合法 fallback）" },
+      "処理": [
+        "legal が真の候補だけについて predict_rank を計算する",
+        "スコアが最大の候補を選ぶ。同点なら添字が小さい候補を選ぶ",
+        "合法な候補が 1 つも無いなら nullopt を返し、呼び出し側が代わりの手を決める"
+      ],
+      "引数": {
+        "candidates": "候補手ごとの特徴。行の順が候補の添字に対応する",
+        "legal": "候補ごとの合法フラグ。candidates と同じ件数であること"
+      },
+      "戻り値": { "index": "選んだ候補の添字。合法な候補が無ければ nullopt" },
+      "エラー": {
+        "std::invalid_argument": "legal と candidates の件数が一致しない、または次元が順位モデルと一致しない"
+      },
+      "補足": ["候補が空のときは合法な候補が無いものとして nullopt を返す（Issue #559 の合法 fallback）"]
+    }
+    */
+    [[nodiscard]] std::optional<std::size_t> select_legal_move(const kadoka::gradient_boosting::Matrix& candidates,
+                                                               const std::vector<bool>& legal) const;
 
     /*
     {
@@ -219,20 +243,85 @@ struct AmberForestFit {
   "処理": [
     "結果を one-hot の 3 目標に分け、GradientBoosting の回帰を勝ち・引き分け・負けの順に学習する",
     "候補順位は目標値をそのまま回帰する",
+    "各回帰の開始前に取消フラグを確かめ、立っていれば学習を止める（木の途中では止まらない）",
     "検証データの有無と木の設定は GradientBoosting の仕様に従う"
   ],
   "引数": {
     "samples": "訓練と検証の学習データ",
-    "config": "木数・η・深さ・葉の最小数・patience の設定（#478 の既定値）"
+    "config": "木数・η・深さ・葉の最小数・patience の設定（#478 の既定値）",
+    "cancel": "取消フラグ。nullptr なら取消を見ない。真になると学習を止める"
   },
   "戻り値": { "fit": "学習結果" },
   "副作用": { "なし": "引数は変更しない。乱数を使わないため同じ入力なら同じ結果になる" },
   "エラー": {
-    "std::invalid_argument": "必須の訓練データが空、行数や次元の不一致、結果が 0 から 2 の外、目標値が非有限、または GradientBoosting の検査に失敗"
-  }
+    "std::invalid_argument": "必須の訓練データが空、行数や次元の不一致、結果が 0 から 2 の外、目標値が非有限、または GradientBoosting の検査に失敗",
+    "std::runtime_error": "取消フラグが真になったため学習を途中で止めた"
+  },
+  "補足": ["取消の粒度は回帰 1 本ごと。木の途中での取消は GradientBoosting 側の対応が必要で、未実装（#559）"]
 }
 */
 [[nodiscard]] AmberForestFit train_amber_forest(const AmberForestSamples& samples,
-                                                const kadoka::gradient_boosting::GradientBoostingConfig& config);
+                                                const kadoka::gradient_boosting::GradientBoostingConfig& config,
+                                                const std::atomic<bool>* cancel = nullptr);
+
+/*
+{
+  "責務": { "WdlCalibration": "WDL の確率を温度で平らにする校正の設定を保持する" },
+  "処理": [
+    "確率の各要素を 1/temperature 乗し、和で割って和を 1 に戻す",
+    "temperature が 1 のときは校正前と同じ値になる"
+  ],
+  "フィールド": {
+    "temperature": "温度。0 より大きい有限値。1 は校正なし。大きいほど 3 値が近づく"
+  },
+  "補足": ["既定値 1.0 は校正なしを表す"]
+}
+*/
+struct WdlCalibration {
+    double temperature{1.0};
+};
+
+/*
+{
+  "責務": { "apply_calibration": "WDL の確率に温度校正を掛けて返す" },
+  "処理": [
+    "各確率を 1/temperature 乗する",
+    "和で割り、3 値の和が 1 になるようにする"
+  ],
+  "引数": {
+    "raw": "校正前の WDL 確率（predict_wdl の出力）",
+    "calibration": "温度を含む校正の設定"
+  },
+  "戻り値": { "output": "校正後の勝ち・引き分け・負けの確率" },
+  "副作用": { "なし": "引数は変更しない" },
+  "エラー": { "std::invalid_argument": "温度が 0 以下、または有限でない" }
+}
+*/
+[[nodiscard]] WdlOutput apply_calibration(const WdlOutput& raw, const WdlCalibration& calibration);
+
+/*
+{
+  "責務": { "fit_wdl_temperature": "検証データで負の対数尤度が最小になる温度を選ぶ" },
+  "処理": [
+    "温度の候補は 0.50 から 2.00 まで 0.05 刻みとする",
+    "各局面の校正前の確率を一度だけ計算し、候補ごとに結果の確率の負の対数尤度を合計する",
+    "尤度が同じなら温度が小さい候補を選ぶ"
+  ],
+  "引数": {
+    "model": "校正前の確率を出す学習済みモデル",
+    "heldout_x": "検証の局面特徴行列。空でないこと",
+    "heldout_outcome": "検証の結果（0 = 勝ち、1 = 引き分け、2 = 負け）。heldout_x と同じ行数"
+  },
+  "戻り値": { "calibration": "選んだ温度の校正設定" },
+  "副作用": { "なし": "引数は変更しない。乱数を使わない" },
+  "エラー": {
+    "std::invalid_argument": "検証データが空、行数の不一致、結果が 0 から 2 の外、または次元の不一致"
+  },
+  "補足": ["確率の下限は 1e-12 で切る（仮の値（#559））。検証データに確率 0 の結果があっても対数が発散しないようにするため"]
+}
+*/
+[[nodiscard]] WdlCalibration fit_wdl_temperature(const AmberForestModel& model,
+                                                 const kadoka::gradient_boosting::Matrix& heldout_x,
+                                                 const std::vector<int>& heldout_outcome);
 
 } // namespace kadoka::amber_forest
