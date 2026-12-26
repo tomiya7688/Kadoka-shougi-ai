@@ -28,9 +28,9 @@ namespace kadoka::tabu {
 */
 struct TabuConfig {
     std::uint64_t seed = 0;
-    std::size_t neighborhood_size = 4;
+    std::size_t neighborhood_size = 4; // 仮の値（#485）
     std::size_t tenure = 5;
-    std::size_t max_iterations = 64;
+    std::size_t max_iterations = 64; // 仮の値（#485）
     bool aspiration_on_best_update = true;
 };
 

@@ -50,10 +50,10 @@ class TimedEngine final : public Engine {
     }
 
     // {
-    //   責務: [search: 委譲先で探索し、所要時間を記録する],
+    //   責務: [search: 委譲先で探索し、所要時間を記録する。Tabu Searchの収束も記録する],
     //   引数: [position: 局面] [limits: 探索の制限],
     //   戻り値: [委譲先の探索結果],
-    //   副作用: [times_ms に所要時間を追加する],
+    //   副作用: [times_ms に所要時間を追加する] [probe があれば収束の集計を更新する],
     //   エラー: [委譲先の例外をそのまま送出する]
     // }
     [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override {
@@ -66,6 +66,9 @@ class TimedEngine final : public Engine {
         if (is_blunder(position, result.best_move)) {
             ++blunders;
         }
+        if (probe != nullptr) {
+            record_convergence(probe->last_best_history());
+        }
         return result;
     }
 
@@ -73,8 +76,38 @@ class TimedEngine final : public Engine {
     std::uint64_t moves = 0;
     std::uint64_t blunders = 0;
     std::uint64_t nodes = 0;
+    // 収束の記録を取る Tabu Search（null なら記録しない）
+    const kadoka::tabu::PureTabuSearchEngine* probe = nullptr;
+    std::uint64_t convergence_moves = 0;
+    std::uint64_t convergence_iterations = 0;
+    std::uint64_t convergence_last_improve = 0;
 
   private:
+    /* {
+      "責務": "record_convergence: 1手分の最良値の推移から、反復数と最後に最良値が上がった反復を集計する",
+      "引数": [
+        "history: 各反復の終わりの最良評価値の列"
+      ],
+      "処理": [
+        "1: 反復数を加える",
+        "2: 最良値が上がった最後の反復の番号を求める（上がらなければ0）",
+        "3: 手数を加える"
+      ],
+      "副作用": "convergence_* の集計を書き換える"
+    }
+    */
+    void record_convergence(const std::vector<int>& history) {
+        std::uint64_t last_improve = 0;
+        for (std::size_t i = 1; i < history.size(); ++i) {
+            if (history[i] > history[i - 1]) {
+                last_improve = i;
+            }
+        }
+        convergence_moves += 1;
+        convergence_iterations += history.size();
+        convergence_last_improve += last_improve;
+    }
+
     /* {
       "責務": "is_blunder: 指した手が参照探索の最善手より閾値以上悪いかを判定する（悪手率の定義）",
       "引数": [
@@ -239,6 +272,7 @@ int main(int argc, char** argv) {
     std::vector<double> tabu_times;
     std::vector<double> baseline_times;
     std::uint64_t tabu_moves = 0, tabu_blunders = 0, tabu_nodes = 0;
+    std::uint64_t conv_moves = 0, conv_iterations = 0, conv_last_improve = 0;
     std::uint64_t base_moves = 0, base_blunders = 0, base_nodes = 0;
 
     for (int game = 0; game < games; ++game) {
@@ -252,6 +286,7 @@ int main(int argc, char** argv) {
         // 偶数局は先手が Tabu、奇数局は後手が Tabu（色を入れ替える）
         const bool tabu_black = game % 2 == 0;
         TimedEngine timed_tabu(tabu);
+        timed_tabu.probe = &tabu; // Tabu 側の収束を集計する
         TimedEngine timed_baseline(baseline);
         Engine& black = tabu_black ? static_cast<Engine&>(timed_tabu) : static_cast<Engine&>(timed_baseline);
         Engine& white = tabu_black ? static_cast<Engine&>(timed_baseline) : static_cast<Engine&>(timed_tabu);
@@ -275,6 +310,9 @@ int main(int argc, char** argv) {
         tabu_moves += timed_tabu.moves;
         tabu_blunders += timed_tabu.blunders;
         tabu_nodes += timed_tabu.nodes;
+        conv_moves += timed_tabu.convergence_moves;
+        conv_iterations += timed_tabu.convergence_iterations;
+        conv_last_improve += timed_tabu.convergence_last_improve;
         base_moves += timed_baseline.moves;
         base_blunders += timed_baseline.blunders;
         base_nodes += timed_baseline.nodes;
@@ -307,5 +345,8 @@ int main(int argc, char** argv) {
               << " baseline_blunder_rate=" << rate(base_blunders, base_moves)
               << " tabu_nodes_per_move=" << rate(tabu_nodes, tabu_moves)
               << " baseline_nodes_per_move=" << rate(base_nodes, base_moves) << "\n";
+    // 収束の要約。1手あたりの反復数と、最良値が最後に上がった反復の平均（手法固有の収束）
+    std::cout << "convergence tabu_moves=" << conv_moves << " mean_iterations=" << rate(conv_iterations, conv_moves)
+              << " mean_last_improve_iteration=" << rate(conv_last_improve, conv_moves) << "\n";
     return illegal_outputs == 0 ? 0 : 1;
 }

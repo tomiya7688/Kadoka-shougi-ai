@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -19,15 +20,31 @@ namespace {
 constexpr std::uint64_t kClockCheckInterval = 256;
 
 // {
-//   責務: [SearchBudget: 1回の根手探索で使うノード数と時間の上限を保持する],
-//   フィールド: [node_limit: ノード数の上限] [nodes: 使ったノード数] [deadline: 時間上限の時刻（空なら時間制限なし）] [exhausted: 上限に達したか]
+//   責務: [SearchBudget: 1回の根手探索で使うノード数と時間の上限と中断の口を保持する],
+//   フィールド: [node_limit: ノード数の上限] [nodes: 使ったノード数] [deadline: 時間上限の時刻（空なら時間制限なし）] [cancel_check: 外部からの中断の問い合わせ（空なら中断なし）] [exhausted: 上限に達したか]
 // }
 struct SearchBudget {
     std::uint64_t node_limit = 0;
     std::uint64_t nodes = 0;
     std::optional<std::chrono::steady_clock::time_point> deadline{};
+    std::function<bool()> cancel_check{};
     bool exhausted = false;
 };
+
+// {
+//   責務: [budget_stopped: 時間上限を過ぎたか、外部から中断されたかを確認する],
+//   処理: [1: 時間上限があり過ぎていればtrue] [2: 中断の問い合わせがあればその結果を返す],
+//   引数: [budget: 探索の予算],
+//   戻り値: [stopped: 止めるべき時はtrue],
+//   副作用: [なし（時刻と中断の問い合わせを読むだけ）],
+//   エラー: [中断の問い合わせが例外を送出した時は、その例外をそのまま送出する]
+// }
+bool budget_stopped(const SearchBudget& budget) {
+    if (budget.deadline && std::chrono::steady_clock::now() >= *budget.deadline) {
+        return true;
+    }
+    return budget.cancel_check && budget.cancel_check();
+}
 
 // {
 //   責務: [negamax: 固定深さのminimaxで局面の手番側の評価を求める（αβ剪定なし）],
@@ -48,8 +65,7 @@ int negamax(const shogi::Position& position, int depth, int ply, const alpha_bet
         return 0;
     }
     ++budget.nodes;
-    if (budget.deadline && budget.nodes % kClockCheckInterval == 0 &&
-        std::chrono::steady_clock::now() >= *budget.deadline) {
+    if (budget.nodes % kClockCheckInterval == 0 && budget_stopped(budget)) {
         budget.exhausted = true;
         return 0;
     }
@@ -127,16 +143,27 @@ std::string PureTabuSearchEngine::name() const {
 }
 
 // {
+//   責務: [last_best_history: 直前の search の最良評価値の推移（収束の記録）を返す],
+//   戻り値: [history: 各反復の終わりの最良評価値。直前の search が無ければ空],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+const std::vector<int>& PureTabuSearchEngine::last_best_history() const noexcept {
+    return last_best_history_;
+}
+
+// {
 //   責務: [search: 局面の根手をTabu Searchで選ぶ],
 //   処理: [1: 合法手を生成する] [2: 各根手の固定深さminimax評価を予算付きで行う] [3: run_tabu_searchで最良を得る]
-//   [4: 評価が無ければ最初の合法手を返す],
+//   [4: 評価が無ければ最初の合法手を返す] [5: 最良評価値の推移を記録する],
 //   引数: [position: 探索する局面（変更しない）] [limits: 探索の制限],
 //   戻り値: [result: 合法手・評価値・ノード数・深さ・説明],
-//   副作用: [なし（局面は変更しない）],
+//   副作用: [なし（局面は変更しない）。直前の収束の記録 last_best_history_ を書き換える],
 //   エラー: [なし]
 // }
 shogi::SearchResult PureTabuSearchEngine::search(const shogi::Position& position, const shogi::SearchLimits& limits) {
     shogi::SearchResult out;
+    last_best_history_.clear();
     const auto root_moves = shogi::generate_legal_moves(position);
     if (root_moves.empty()) {
         out.score_cp = -alpha_beta::kMateScore;
@@ -151,6 +178,7 @@ shogi::SearchResult PureTabuSearchEngine::search(const shogi::Position& position
     if (limits.time_limit) {
         budget.deadline = std::chrono::steady_clock::now() + *limits.time_limit;
     }
+    budget.cancel_check = options_.cancel_check;
     const alpha_beta::MaterialEvaluator evaluator;
 
     TabuConfig config;
@@ -171,6 +199,7 @@ shogi::SearchResult PureTabuSearchEngine::search(const shogi::Position& position
     };
 
     const TabuResult result = run_tabu_search(root_moves.size(), config, scorer);
+    last_best_history_ = result.best_history;
     out.nodes = budget.nodes;
     out.depth = static_cast<unsigned>(depth);
     if (result.best_index) {

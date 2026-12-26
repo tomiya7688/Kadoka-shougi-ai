@@ -312,12 +312,71 @@ void test_score_sign_perspective() {
     expect(white.score_cp < 0, "side to move without the extra rook must get a negative score");
 }
 
+/* {
+  "責務": "test_cancel_hook_stops_search: 中断の口（cancel_check）が真を返すと探索が止まり、合法手を返すことを検証する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 常に中断を要求する cancel_check を設定して探索する",
+    "2: 合法手を返し、停止理由が予算切れか合法fallbackであることを確認する",
+    "3: 中断の確認間隔（256ノード）の内側で止まることを確認する"
+  ],
+  "補足": "cancel は SearchLimits に無いため、口の試験だけを行う（本番の中断の接続は #305 に依存）"
+}
+*/
+void test_cancel_hook_stops_search() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    const Position start = Position::startpos();
+    const auto legal = generate_legal_moves(start);
+
+    PureTabuOptions options;
+    options.cancel_check = [] { return true; };
+    PureTabuSearchEngine engine(options);
+    SearchLimits limits;
+    limits.node_limit = 1000000;
+    const SearchResult result = engine.search(start, limits);
+    expect(is_legal_move(legal, result.best_move), "cancelled move must be legal");
+    expect(result.info.find("stop=budget_exhausted") != std::string::npos ||
+               result.info.find("stop=fallback") != std::string::npos,
+           "cancel hook must stop by budget or use the fallback");
+    expect(result.nodes <= 256, "cancel hook must stop at the first check");
+}
+
+/* {
+  "責務": "test_convergence_record: 直前の探索の最良値の推移が単調で、最後の値が結果の評価値と一致することを検証する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 通常の探索をして収束の記録を得る",
+    "2: 記録が空でなく、値が減らないことを確認する",
+    "3: 記録の最後の値が結果の評価値と一致することを確認する"
+  ]
+}
+*/
+void test_convergence_record() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    PureTabuSearchEngine engine;
+    SearchLimits limits;
+    limits.node_limit = 20000;
+    const SearchResult result = engine.search(Position::startpos(), limits);
+    const auto& history = engine.last_best_history();
+    expect(!history.empty(), "convergence record must not be empty after a search");
+    for (std::size_t i = 1; i < history.size(); ++i) {
+        expect(history[i] >= history[i - 1], "convergence record must be monotone");
+    }
+    expect(history.back() == result.score_cp, "last convergence value must equal the result score");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Tabu Searchの純粋アルゴリズムとCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
-//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する] [4: 合法手ゼロと時間上限の停止を検証する] [5: 評価値の視点と符号を検証する],
+//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する] [4: 合法手ゼロと時間上限の停止を検証する] [5: 評価値の視点と符号を検証する] [6: 中断の口と収束の記録を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -328,6 +387,8 @@ int main() {
         test_no_legal_moves();
         test_time_limit_hard_stop();
         test_score_sign_perspective();
+        test_cancel_hook_stops_search();
+        test_convergence_record();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

@@ -291,8 +291,8 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 
 ### 着手・学習設計（確定）
 
-- 根手を状態とし、各根手を固定深さのminimaxで評価する（既定の深さは2。search の depth_limit があればそれを使う）。評価器は tools/alpha_beta の MaterialEvaluator に固定する。
-- 近傍は、tabuでない合法根手の部分集合（既定4手）。未評価の候補を並べ順で優先し、足りなければ評価済みの候補を評価値の高い順に入れる。
+- 根手を状態とし、各根手を固定深さのminimaxで評価する（既定の深さは2。仮の値（#485）。search の depth_limit があればそれを使う）。評価器は tools/alpha_beta の MaterialEvaluator に固定する。
+- 近傍は、tabuでない合法根手の部分集合（既定4手。仮の値（#485））。未評価の候補を並べ順で優先し、足りなければ評価済みの候補を評価値の高い順に入れる。
 - tabu は選んだ根手を tenure（既定5）反復のあいだ禁止する FIFO。全候補が tabu なら最も古い tabu を解除する。
 - 新しい評価が最良値を更新したら tabu を全て解除する（aspiration_on_best_update、既定on）。
 - seed で候補の並べ順を決める（mt19937_64 の Fisher-Yates）。同じ seed と同じ入力なら同じ結果になる。
@@ -328,11 +328,11 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 
 - 読み取り: 同じノード上限では対照の方が多くのノードを使い、20000では対照が勝ち越した（2勝11敗）。同一時間では差が無い（5勝4敗）。いずれも40局で引き分けが多く、統計的に有意な差とは言えない。p95 時間は全条件で tabu が短い。
 - 合法手ゼロ（詰み）局面の試験: test_no_legal_moves が、ノード上限 1・5000・20000 で no_legal_moves・ノード0・詰みの負値を返すことを固定している。
-- 未実施: 局数のさらなる増加（100局以上）による有意差の判定（Issue #485）。
+- 未実施: 局数のさらなる増加（100局以上）による有意差の判定（Issue #485）。試験時間が長いため、今回の作業では実行していない。
 - 時間上限の試験: test_time_limit_hard_stop が、時間上限0msで合法手を返し、時計の確認間隔（256ノード）の内側で止まることを固定している。
 - 評価値の符号の試験: test_score_sign_perspective が、先手だけが飛を持つ局面で、手番側の評価値が先手番で正、後手番で負になることを固定している。
-- 未実施: 手法固有の収束（最良値の推移）を対局ログに記録すること（Issue #485）。
-- 仕様不足（#485）: 外部からの中断（cancel）は SearchLimits（engine/include/kadoka/engine.hpp）に無いため、試験していない。時間上限だけを hard deadline としている。
+- 収束の記録: 手法固有の収束は、対局ログの convergence 行に、1手あたりの反復数と最良値が最後に上がった反復の平均として出す（kadoka_pure_tabu_match）。PureTabuSearchEngine::last_best_history() が最良値の推移を返し、test_convergence_record が推移の単調性と最後の値を固定している。
+- 未実装（依存: #305）: 外部からの中断（cancel）は SearchLimits（engine/include/kadoka/engine.hpp）に無い。口として PureTabuOptions の cancel_check を作り、真を返すと時間上限と同じ確認間隔（256ノード）で止める。test_cancel_hook_stops_search が口の動作だけを試験している。SearchLimits への接続は #305 に依存する。時間上限だけが現時点の hard deadline である。
 
 ### 欠落リストの解消
 
