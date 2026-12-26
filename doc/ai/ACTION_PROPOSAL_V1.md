@@ -2,7 +2,7 @@
 
 - 状態: v1（依存しない核の実装）。Sampled subset の抽出（`sample_action_subset`）と sampled subset 上の方策改善（`improve_sampled_policy`）を追加しました。探索との接続と対局での比較は未実装です（依存: #221、#210）。
 - 親の Issue: [#222](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/222)（親 #205、関連 #210 #213）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-26
 
 ## 要約
 
@@ -68,7 +68,7 @@ Sampled MuZero の「sampled action subset 上での policy improvement」の純
 | `expanded_size` | 24 | 不確実性が高い時の提案数 |
 | `uncertainty_threshold` | 0.5 | 拡張する uncertainty の下限 |
 | `audit_probability` | 0.1 | 提案外から1手を監査する確率 |
-| `improve_sampled_policy` の `temperature` | 1.0（仮の値、#222） | Q値の重みの温度 |
+| `improve_sampled_policy` の `temperature` | 1.0（仮の値（#222）） | Q値の重みの温度 |
 
 既定値は、本文に数値の指定が無いため、v1 の核が動くことを確かめるための値です。根拠は次のとおりです。
 
@@ -102,10 +102,11 @@ Sampled MuZero の「sampled action subset 上での policy improvement」の純
 
 ## 未実装（依存）
 
-- 探索が `proposed` と `audited` だけを重点評価する連携（依存: #210 の探索 Strategy）。
-- policy から事前確率を作る部分（依存: #221 の MuZero 系 policy）。
-- 探索のQ値を `SampledAction::q` に入れ、改善方策で探索の行動を選ぶ連携（依存: #210）。温度の既定値の見直し（依存: #221、#210）。
-- 将棋・チェス・麻雀の候補手削減、Tetris の配置候補削減の比較（依存: 各ゲームの合法手列挙と対局評価、#208 の Game Adapter 契約）。
+- 未実装（依存: #210）: 探索が `proposed` と `audited` だけを重点評価する連携（#210 の探索 Strategy）。
+- 未実装（依存: #221）: policy から事前確率を作る部分（#221 の MuZero 系 policy）。
+- 未実装（依存: #210）: 探索のQ値を `SampledAction::q` に入れ、改善方策で探索の行動を選ぶ連携。
+- 未実装（依存: #221、#210）: 温度の既定値の見直し。
+- 未実装（依存: #208、#221）: 将棋・チェス・麻雀の候補手削減、Tetris の配置候補削減の比較（各ゲームの合法手列挙と対局評価、#208 の Game Adapter 契約）。
 
 ## 仕様不足（#222）
 

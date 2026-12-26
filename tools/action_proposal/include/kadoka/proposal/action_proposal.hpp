@@ -176,6 +176,6 @@ struct ImprovedAction {
   "補足": "探索の訪問回数や価値の正規化は含まない。探索との接続（依存: #210、#221）で決める"
 } */
 [[nodiscard]] std::vector<ImprovedAction> improve_sampled_policy(std::span<const SampledAction> sampled,
-                                                                 double temperature = 1.0); // 仮の値 #222
+                                                                 double temperature = 1.0); // 仮の値（#222）
 
 } /* namespace kadoka::proposal */
