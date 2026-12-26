@@ -298,6 +298,75 @@ void test_engine_adapter() {
 
 /*
 {
+  "責務": "test_unseen_opponent: 未見の相手では全体の品質で標本を選ぶことを検証する",
+  "処理": [
+    "1: 2つの標本の全体の成績を同じにし、相手 A・B の記録を偏らせる",
+    "2: 未見の相手 C では相手別の記録が無いため、全体の品質が同点になり区画番号の小さい標本が選ばれることを確かめる",
+    "3: 空の相手の識別子でも、同じ標本が選ばれることを確かめる"
+  ],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "検証が失敗した時" }
+}
+*/
+void test_unseen_opponent() {
+    SpecimenArchive archive;
+    const Descriptor cell_x = describe(StrategyParams{100, 0}, 0);
+    const Descriptor cell_y = describe(StrategyParams{100, 8}, 0);
+    expect(archive.offer(make_specimen("X", 100, 0), cell_x), "empty cell must accept X");
+    expect(archive.offer(make_specimen("Y", 100, 8), cell_y), "empty cell must accept Y");
+    for (int i = 0; i < 10; ++i) {
+        archive.record_result(cell_x, "A", Outcome::Win);
+        archive.record_result(cell_x, "B", Outcome::Loss);
+        archive.record_result(cell_y, "A", Outcome::Loss);
+        archive.record_result(cell_y, "B", Outcome::Win);
+    }
+    // 全体の成績は X・Y とも 10 勝 10 敗（品質 0.5）で同点。区画番号の小さい X が選ばれる
+    const auto unseen = archive.select(0, "C");
+    expect(unseen && unseen->id == "X", "an unseen opponent must use the global quality and the smaller cell index");
+    const auto blank = archive.select(0, "");
+    expect(blank && blank->id == "X", "an empty opponent id must give the same choice as an unseen opponent");
+}
+
+/*
+{
+  "責務": "test_side_swap: 手番を入れ替えた同じ盤面で、評価値と選ぶ方策が同じになることを検証する",
+  "処理": [
+    "1: 平手の盤面を先手番と後手番で探索し、評価値が同じになることを確かめる",
+    "2: 両方で同じ標本が選ばれ、合法手が返ることを確かめる"
+  ],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "検証が失敗した時" }
+}
+*/
+void test_side_swap() {
+    // 平手の盤面は 180 度回転と駒の色の入れ替えで不変なので、手番だけが違う同じ盤面になる
+    const Position black_to_move = Position::startpos();
+    const Position white_to_move =
+        Position::from_sfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1");
+    const auto legal_white = kadoka::shogi::generate_legal_moves(white_to_move);
+    expect(!legal_white.empty(), "the white-to-move start board must have legal moves");
+
+    SpecimenArchive archive;
+    const Specimen elite = make_specimen("elite", 150, 30);
+    expect(archive.offer(elite, describe(elite.params, difficulty_bin(30))), "the elite must be stored");
+    StardustSpecimenEngine engine{archive};
+
+    const SearchResult black_result = engine.search(black_to_move, SearchLimits{});
+    const SearchResult white_result = engine.search(white_to_move, SearchLimits{});
+    expect(black_result.score_cp == white_result.score_cp,
+           "the same board with the sides swapped must give the same score from the mover's view");
+    expect(is_legal_move(legal_white, white_result.best_move), "the white-to-move search must return a legal move");
+    expect(engine.choose(black_to_move).specimen && engine.choose(white_to_move).specimen &&
+               engine.choose(black_to_move).specimen->id == engine.choose(white_to_move).specimen->id,
+           "the same board must choose the same specimen for either side to move");
+}
+
+/*
+{
   "責務": "test_invalid_limits_and_time_budget: 0 の制限は既定値に置き換えられ、時間 0 は最初のノードで打ち切ることを検証する",
   "処理": [
     "1: depth_limit = 0 と node_limit = 0 で、既定値に置き換えて完了することを確かめる",
@@ -452,6 +521,8 @@ int main() {
         test_quality_and_selection_by_opponent();
         test_archive_replacement_and_fallback();
         test_engine_adapter();
+        test_unseen_opponent();
+        test_side_swap();
         test_invalid_limits_and_time_budget();
         test_options_and_registry();
         test_archive_json_round_trip();
