@@ -9,9 +9,9 @@ import learning_profile
 import learning_trigger
 
 # 学習に使う直近の行数の上限。仕様が未確定のため #227 で決める（類似実装の桁、学習基盤の実測で見直す）。
-WINDOW_ROWS = 100_000
+WINDOW_ROWS = 100_000  # 仮の値（#227）
 # 評価（holdout）に回す直近行の割合。仕様が未確定のため #227 で決める（一般的な 10% に合わせる）。
-HOLDOUT_RATIO = 0.1
+HOLDOUT_RATIO = 0.1  # 仮の値（#227）
 # 学習と評価に分けるために必要な最小行数（学習 1 行と評価 1 行）。
 MIN_SPLIT_ROWS = 2
 

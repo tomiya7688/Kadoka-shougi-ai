@@ -2,7 +2,7 @@
 
 - 目的: LUGL（arXiv:2609.03660）の考え方に沿い、LightGBM などの非 incremental な学習器を、自己対局の再学習サイクルへ組み込む純粋部分の仕様を定義します。
 - 状態: 現行（v1）。学習本体は未実装です（依存: 学習基盤）。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-26
 - 関連: [League Learning Trigger v1](LEAGUE_LEARNING_TRIGGER_V1.md)、[League Dataset Export v1](LEAGUE_DATASET_EXPORT_V1.md)、[Learning Profile v1](LEARNING_PROFILE_V1.md)、[学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)
 
 ## 要約
@@ -47,6 +47,19 @@
 | `HOLDOUT_RATIO` | 0.1      | 一般的な検証分割の割合です。評価は直近の対局に限ります（LEARNING_PROFILE の holdout の方針に合わせます）。 |
 
 この2つは定数として一箇所にまとめ、呼び出し側で上書きできる引数にもします。既定値を暗黙に使うことはありません。
+
+## 完了条件の状態（#227）
+
+依存しない部分（再学習サイクルの純粋部分、学習器の差し替え口、蒸留の教師値を目的値として受け取れる入口）は実装済みです。残りは学習基盤に依存するため、次のとおり未実装として残します。
+
+| 完了条件 | 状態 | 依存 |
+| --- | --- | --- |
+| Shougi / Othello / Mahjong の構造化特徴で GBT を試す | 未実装（依存: 学習基盤。盤面からの特徴量作成と LightGBM 学習本体） | 学習基盤（Issue 番号は未特定） |
+| NN teacher から GBT への蒸留を直接学習と比較する | 未実装（依存: 学習基盤、NN teacher の出力） | 学習基盤（Issue 番号は未特定）、NN teacher |
+| GTX1080 環境での CPU 学習 baseline の有用性を測る | 未実装（依存: 学習基盤、実測環境） | 学習基盤（Issue 番号は未特定） |
+
+- 蒸留の入口: 教師値は `target` として `fit_fresh_learner` に渡せます（有限の数であることを検査します）。教師値の生成は学習基盤の仕事です。
+- 完了条件の状態は、学習基盤の Issue 番号が確定した時点で `#N` に書き換えます。
 
 ## 起動判定
 
