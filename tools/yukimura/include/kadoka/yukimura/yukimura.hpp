@@ -291,6 +291,40 @@ struct TrainingReport {
 [[nodiscard]] TrainingReport train_network(Network& network, const std::vector<TrainingSample>& samples,
                                            const TrainingOptions& options);
 
+// 比較の最低局数（Issue #305 の統計判定の規則。差 0.05 を見分ける目安は約 386 局で、実装は 400 局。仮値 #305）。
+inline constexpr int kMinComparisonGames = 400;
+
+// {
+//   責務: [ComparisonVerdict: 新版と旧版の比較の判定を表す。局数不足・新版が良い・新版が悪い・決められない の4通り],
+//   補足: [局数不足の結果は採否の根拠にしない（Issue #305）]
+// }
+enum class ComparisonVerdict : std::uint8_t { insufficient_games, new_better, new_worse, undecided };
+
+// {
+//   責務: [ComparisonJudgement: 勝敗の集計から求めた勝率・95%信頼区間・判定を保持する],
+//   フィールド: [games: 対局数（勝ち＋引き分け＋負け）] [win_rate: 勝率（勝ち1・引き分け0.5・負け0）]
+//   [ci_low・ci_high: 勝率の95%信頼区間（Wilson のスコア区間。0以上1以下）] [verdict: 判定],
+//   補足: [区間は勝率を二項分布の割合として求める。引き分けは0.5勝として数える（提案 #305）]
+// }
+struct ComparisonJudgement {
+    int games = 0;
+    double win_rate = 0.0;
+    double ci_low = 0.0;
+    double ci_high = 0.0;
+    ComparisonVerdict verdict = ComparisonVerdict::insufficient_games;
+};
+
+// {
+//   責務: [judge_comparison: 新版の対局結果を勝率の95%信頼区間で判定する（Issue #305 の統計判定の規則）],
+//   処理: [1: 件数が負なら拒否する] [2: 対局数が 0 なら局数不足として返す] [3: 勝率と Wilson の95%信頼区間を求める]
+//   [4: 対局数が kMinComparisonGames 未満なら局数不足] [5: 区間の下限が0.5を超えれば新版が良い、上限が0.5未満なら新版が悪い、それ以外は決められない],
+//   引数: [wins: 新版の勝ち数] [draws: 引き分け数] [losses: 新版の負け数],
+//   戻り値: [judgement: 集計・区間・判定],
+//   副作用: [なし],
+//   エラー: [いずれかの件数が負なら std::invalid_argument]
+// }
+[[nodiscard]] ComparisonJudgement judge_comparison(int wins, int draws, int losses);
+
 // {
 //   責務: [OfficialManifest: 公式AI（ユキムラ）の識別情報を保持する],
 //   フィールド: [id: 識別子] [display_name: 表示名] [network_version: 重みの版] [search: 探索の方式の説明] [learns: 学習の有無]

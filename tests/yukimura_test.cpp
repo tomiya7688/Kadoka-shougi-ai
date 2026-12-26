@@ -284,6 +284,48 @@ void test_manifest() {
     require(manifest.network_version == kadoka::yukimura::kNetworkVersion, "manifest version must match");
 }
 
+// {
+//   責務: [test_comparison_judgement: 勝率の95%信頼区間による比較の判定と最低局数、件数の拒否を検証する（Issue #305）],
+//   処理: [1: 局数不足・0局を確かめる] [2: 400局で明確な勝ち・負け・決められないを確かめる] [3: 負の件数を拒否する],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_comparison_judgement() {
+    using kadoka::yukimura::ComparisonVerdict;
+    using kadoka::yukimura::judge_comparison;
+
+    const auto empty = judge_comparison(0, 0, 0);
+    require(empty.games == 0 && empty.verdict == ComparisonVerdict::insufficient_games, "0 games must be insufficient");
+
+    const auto short_run = judge_comparison(399, 0, 0);
+    require(short_run.verdict == ComparisonVerdict::insufficient_games, "399 games must not decide");
+    require(short_run.win_rate == 1.0, "win rate must be the mean of results");
+
+    const auto better = judge_comparison(300, 0, 100);
+    require(better.games == 400 && better.verdict == ComparisonVerdict::new_better, "300-100 over 400 must be better");
+    require(better.ci_low > 0.5 && better.ci_high < 1.0 && better.ci_low < 0.75, "interval must bracket the rate");
+
+    const auto worse = judge_comparison(100, 0, 300);
+    require(worse.verdict == ComparisonVerdict::new_worse, "100-300 over 400 must be worse");
+
+    const auto even = judge_comparison(200, 0, 200);
+    require(even.ci_low < 0.5 && even.ci_high > 0.5, "even results must contain 0.5");
+    require(even.verdict == ComparisonVerdict::undecided, "even results must be undecided");
+
+    const auto draws = judge_comparison(150, 100, 150);
+    require(draws.win_rate == 0.5, "draws count as half a win");
+
+    bool rejected = false;
+    try {
+        (void)judge_comparison(-1, 0, 0);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "negative counts must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -298,6 +340,7 @@ int main() {
         test_training_reduces_loss();
         test_training_rejects_invalid_options();
         test_manifest();
+        test_comparison_judgement();
     } catch (const std::exception& error) {
         std::cerr << "yukimura_test failed: " << error.what() << '\n';
         return 1;

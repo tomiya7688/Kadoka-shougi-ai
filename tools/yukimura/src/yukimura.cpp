@@ -3,6 +3,7 @@
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <istream>
 #include <ostream>
@@ -628,6 +629,50 @@ TrainingReport train_network(Network& network, const std::vector<TrainingSample>
     }
     report.loss_after = mean_squared_error(network, samples);
     return report;
+}
+
+// {
+//   責務: [judge_comparison: 新版の対局結果を勝率の95%信頼区間で判定する（Issue #305 の統計判定の規則）],
+//   処理: [1: 件数が負なら拒否する] [2: 対局数が 0 なら局数不足として返す] [3: 勝率と Wilson の95%信頼区間を求める]
+//   [4: 対局数が kMinComparisonGames 未満なら局数不足] [5: 区間の下限が0.5を超えれば新版が良い、上限が0.5未満なら新版が悪い、それ以外は決められない],
+//   引数: [wins: 新版の勝ち数] [draws: 引き分け数] [losses: 新版の負け数],
+//   戻り値: [judgement: 集計・区間・判定],
+//   副作用: [なし],
+//   エラー: [いずれかの件数が負なら std::invalid_argument]
+// }
+ComparisonJudgement judge_comparison(const int wins, const int draws, const int losses) {
+    if (wins < 0 || draws < 0 || losses < 0)
+        throw std::invalid_argument("comparison counts must not be negative");
+
+    ComparisonJudgement judgement;
+    judgement.games = wins + draws + losses;
+    if (judgement.games == 0) {
+        judgement.verdict = ComparisonVerdict::insufficient_games;
+        return judgement;
+    }
+
+    // 95% の両側に対応する標準正規分布の分位点。
+    constexpr double z = 1.959963984540054;
+    const double n = static_cast<double>(judgement.games);
+    const double p = (static_cast<double>(wins) + 0.5 * static_cast<double>(draws)) / n;
+    const double z2 = z * z;
+    const double denominator = 1.0 + z2 / n;
+    const double center = (p + z2 / (2.0 * n)) / denominator;
+    const double half_width = z * std::sqrt(p * (1.0 - p) / n + z2 / (4.0 * n * n)) / denominator;
+
+    judgement.win_rate = p;
+    judgement.ci_low = std::max(0.0, center - half_width);
+    judgement.ci_high = std::min(1.0, center + half_width);
+
+    if (judgement.games < kMinComparisonGames)
+        judgement.verdict = ComparisonVerdict::insufficient_games;
+    else if (judgement.ci_low > 0.5)
+        judgement.verdict = ComparisonVerdict::new_better;
+    else if (judgement.ci_high < 0.5)
+        judgement.verdict = ComparisonVerdict::new_worse;
+    else
+        judgement.verdict = ComparisonVerdict::undecided;
+    return judgement;
 }
 
 OfficialManifest yukimura_manifest() {
