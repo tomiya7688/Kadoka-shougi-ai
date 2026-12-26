@@ -101,7 +101,7 @@
 
 - 応手の生成（苦手な相手に対する新しい AI の学習）: 未実装（依存: 学習器の共通 I/F と対局実行の接続。[学習器の共通I/F](../training/REFERENCE_TRAINER_V1.md)）
 - 対局割当の接続（`assign_match_pairs` の結果をリーグの対局の選択に渡す）: 純粋計算は実装済み。接続は未実装（依存: [リーグ対局スケジューラ v1](LEAGUE_MATCH_SCHEDULER_V1.md)）
-- 勝率行列の Rating Store への接続（リーグの対局結果から `PairTally` を取り出す）: 未実装（依存: [リーグ評価の Rating Store](LEAGUE_RATING_STORE_V1.md) の結果の取り出し）。対局集計から `WinRateMatrix` を作る純粋関数 `build_win_rate_matrix` は実装済み
+- 勝率行列の Rating Store への接続（リーグの対局結果から `PairTally` を取り出す）: 未実装（依存: #546（リーグRatingStore）、[リーグ評価の Rating Store](LEAGUE_RATING_STORE_V1.md) の結果の取り出し）。対局集計から `WinRateMatrix` を作る純粋関数 `build_win_rate_matrix` は実装済み
 - Hall of Fame と特化候補の Registry 登録: 未実装（依存: [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md) への登録 I/F）
 - Shougi/Othello/Chess への適用と Mahjong の多人数拡張: 未実装（依存: 各ゲームの対局結果の集計と #205 の共通 I/F）
 
