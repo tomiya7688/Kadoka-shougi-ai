@@ -1,5 +1,6 @@
 # TrainingRecord v1
 
+- 目的: BoardState/GameAux を参照する共通 TrainingRecord schema v1 の形式・検証・join を定めます。
 - 状態: 現行仕様（TrainingRecord schema v1）です。
 - 最終確認日: 2026-12-20
 - 関連: [対局履歴 Record v1](GAME_HISTORY_RECORD.md)、[Training Sample v1](../training/TRAINING_SAMPLE_V1.md)
