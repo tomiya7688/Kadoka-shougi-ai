@@ -356,7 +356,8 @@ target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_katai: かたいやつの着手選択と1局の対局、閾値の自動調整を担う], 依存: [kadoka_shogi_bad_move_evaluator] }
 add_library(kadoka_shogi_katai tools/katai/src/katai_engine.cpp tools/katai/src/katai_game.cpp
-                                   tools/katai/src/katai_tuning.cpp tools/katai/src/katai_risk.cpp)
+                                   tools/katai/src/katai_tuning.cpp tools/katai/src/katai_risk.cpp
+                                   tools/katai/src/katai_usi.cpp)
 
 target_include_directories(kadoka_shogi_katai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/katai/include)
 
@@ -485,6 +486,11 @@ if(BUILD_TESTING)
   add_executable(katai_risk_test tests/katai_risk_test.cpp)
   target_link_libraries(katai_risk_test PRIVATE kadoka_shogi_katai)
   add_test(NAME katai_risk_test COMMAND katai_risk_test)
+
+  # { 責務: [katai_usi_test: かたいやつの1手が USI の合法手として返り、詰みでは resign、全危険でも least-bad を返すかを検証する], 依存: [kadoka_shogi_katai] }
+  add_executable(katai_usi_test tests/katai_usi_test.cpp)
+  target_link_libraries(katai_usi_test PRIVATE kadoka_shogi_katai)
+  add_test(NAME katai_usi_test COMMAND katai_usi_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
