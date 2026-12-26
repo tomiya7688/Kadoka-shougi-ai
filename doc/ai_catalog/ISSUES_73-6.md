@@ -847,15 +847,15 @@
 
 ### #22 兄弟プロジェクト共通メタデータ項目を定義し文書化する
 
-- 確認日: 2026-12-17
+- 確認日: 2026-12-26
 - 分類: 基盤・ツール（根拠: 「兄弟プロジェクトへ移植可能な契約として文書化する」）
 - 目的: 「Shougi / Othello / TetrisのAI package/model metadataで共通利用する項目を将棋側に定義し、兄弟プロジェクトへ移植可能な契約として文書化する。」
 - 完了条件:
-  - [x] metadata common schema draft（実装場所: doc/specifications/AI_MODEL_METADATA.md と doc/specifications/AIモデルメタデータ.md の kadoka.ai_metadata.v1。model_name、format_version、runtime_requirements、search_config、training_recipe、dataset_provenance、benchmark_results、license、created_at を含む / テスト: なし）
-  - [ ] game-specific extension point（未確認のため未実装扱い / テスト: なし）
-  - [x] provenance/license field（実装場所: 同文書の dataset_provenance と license / テスト: なし）
-  - [x] docに兄弟repoとの対応表（実装場所: doc/specifications/AIモデルメタデータ.md の「兄弟repoの対応表」節 / テスト: なし）
-  - [ ] 将棋既存manifestとの整合確認（未確認のため未実装扱い / テスト: なし）
+  - [x] metadata common schema draft（実装場所: doc/specifications/AI_MODEL_METADATA.md と doc/specifications/AIモデルメタデータ.md の kadoka.ai_metadata.v1。model_name、format_version、runtime_requirements、search_config、training_recipe、dataset_provenance、benchmark_results、license、created_at を含む / テスト: tests/family_metadata_test.py の test_required_fields_and_game、test_optional_types）
+  - [x] game-specific extension point（実装場所: 同文書の game_extension、tools/family_metadata/script/validate_metadata.py の許可項目 / テスト: tests/family_metadata_test.py の test_game_extension_and_unknown_fields_are_allowed、test_game_extension_must_be_object）
+  - [x] provenance/license field（実装場所: 同文書の dataset_provenance と license / テスト: tests/family_metadata_test.py の test_license_object_and_string、test_provenance_requires_dataset_id）
+  - [x] docに兄弟repoとの対応表（実装場所: doc/specifications/AIモデルメタデータ.md の「兄弟repoの対応表」節 / テスト: なし（文書））
+  - [x] 将棋既存manifestとの整合確認（実装場所: tools/family_metadata/script/validate_metadata.py の check_manifest_consistency、CI の --manifest 付き検査 / テスト: tests/family_metadata_test.py の test_bundled_metadata_matches_bundled_manifest、test_manifest_mismatch_reports_each_field、test_missing_values_are_not_compared）
 - 仕様（要約）:
   - 共通候補は model_name/version、architecture、format_version、game、runtime_requirements、search_config、training_recipe、dataset_provenance、seed/deterministic settings、benchmark_results、license、created_at。
   - 非対象は「他repoへの実装、探索手法の移植、Runtime統一、CI統一」。
@@ -865,7 +865,7 @@
 - 実装場所の探し方:
   - (1) 番号参照（tools tests engine）: 該当なし。
   - (2) 「metadata」「sibling」の rg -l -i: doc 側のみ。コードの対応は確認できず。
-  - (3) シンボル rg: ModelManifest（tools/model_registry/include/kadoka/model_registry/model_registry.hpp）との整合は未確認。
+  - (3) 既存 manifest との整合: models/examples/model_manifest_v1.json（kadoka.model_manifest.v1）と validate_metadata.py の check_manifest_consistency で、重複項目（META120〜META126）の一致を検査する。C++ の ModelManifest（tools/model_registry/include/kadoka/model_registry/model_registry.hpp）とは対応づけていない。
 - GitHub: https://github.com/tomiya7688/Kadoka-shougi-ai/issues/22
 
 ### #16 賢者メリースライム: コンポーネント統合I/Fと決定論モードを実装する
