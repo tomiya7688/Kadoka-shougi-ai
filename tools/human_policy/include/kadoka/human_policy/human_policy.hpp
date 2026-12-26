@@ -6,6 +6,7 @@
 // }
 
 #include "kadoka/dataset/dataset_splitter.hpp"
+#include "kadoka/human_policy/human_game.hpp"
 #include "kadoka/move_selector/move_selector.hpp"
 
 #include <array>
@@ -80,7 +81,57 @@ std::optional<std::size_t> assign_mover_level(bool sente_to_move, double sente_r
                                               std::span<const double> boundaries);
 
 /* {
-  "責務": { "PolicyObservation": "1局面の合法手上の方策分布と、人間が実際に指した手の位置を組にする" },
+  "責務": { "LevelDatasetCount": "棋力帯1つ分の、Lv別 dataset の件数を保持する" },
+  "フィールド": {
+    "games": "この帯に1手以上入った教師棋譜の数",
+    "moves": "この帯に割り当てられた手の数（着手者の Rating が有限な手）"
+  },
+  "補足": [
+    "件数は境界の決定（Issue #361「Rating分布の調査と境界決定」）の材料であり、学習データ本体ではない"
+  ]
+} */
+struct LevelDatasetCount {
+    std::size_t games = 0;
+    std::size_t moves = 0;
+};
+
+/* {
+  "責務": { "LevelDatasetSummary": "Lv別 dataset の件数と、どの帯にも入らなかった手の数を保持する" },
+  "フィールド": {
+    "levels": "帯の添字順（0がLv1）の件数",
+    "unassigned_moves": "着手者の Rating が欠損・非有限で、どの帯にも入らなかった手の数"
+  }
+} */
+struct LevelDatasetSummary {
+    std::array<LevelDatasetCount, kLevelCount> levels{};
+    std::size_t unassigned_moves = 0;
+};
+
+/* {
+  "責務": { "count_level_dataset": "人間同士の教師棋譜を、着手者本人の Rating で Lv別（棋力帯別）に件数だけ数える" },
+  "処理": [
+    "classify_training_use が policy_teacher の棋譜だけを対象にする（自己対局・エンジン対局・AI 棋譜は数えない）",
+    "0始まりの手の添字が偶数の手を先手、奇数の手を後手の着手とする",
+    "着手者本人の対局時点の Rating を assign_strength_level で帯へ割り当て（相手の Rating は使わない）、その帯の moves を1増やす",
+    "その棋譜が帯に1手以上入ったら、その帯の games を1増やす",
+    "着手者の Rating が欠損・非有限の手は unassigned_moves に数え、どの帯にも入れない"
+  ],
+  "引数": {
+    "games": "件数を数える棋譜の列",
+    "boundaries": "同じ情報源の境界値の昇順の列（要素数は kLevelCount - 1）"
+  },
+  "戻り値": { "summary": "帯ごとの件数と、帯に入らなかった手の数" },
+  "副作用": [ "なし" ],
+  "エラー": { "std::invalid_argument": "境界の個数・有限性・昇順が不正な場合（assign_strength_level と同じ）" },
+  "補足": [
+    "棋譜の手順は先手から始まる前提（将棋の規則）。手順の並びが異なる由来を混ぜる場合は呼び出し側で揃える",
+    "各手の合法性は見ない。合法手との照合は Core 側（find_human_move_index）の責務"
+  ]
+} */
+LevelDatasetSummary count_level_dataset(std::span<const HumanGame> games, std::span<const double> boundaries);
+
+/* {
+  "責務": { "PolicyObservation":"1局面の合法手上の方策分布と、人間が実際に指した手の位置を組にする" },
   "フィールド": {
     "probabilities": "合法手ごとの方策の確率（呼び出し側の合法手の順。有限かつ0以上で合計が1）",
     "actual_index": "人間が実際に指した手の probabilities 上の添字"

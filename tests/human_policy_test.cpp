@@ -20,6 +20,7 @@ using kadoka::human_policy::assign_mover_level;
 using kadoka::human_policy::assign_strength_level;
 using kadoka::human_policy::classify_training_use;
 using kadoka::human_policy::compute_level_cross_evaluation;
+using kadoka::human_policy::count_level_dataset;
 using kadoka::human_policy::compute_policy_metrics;
 using kadoka::human_policy::decide_next_fetch;
 using kadoka::human_policy::FetchAction;
@@ -416,6 +417,54 @@ void test_training_use_boundary() {
                                         "duplicate legal moves must be rejected");
 }
 
+/* {
+  "責務": { "test_level_dataset_counts": "Lv別 dataset の件数が、着手者本人の Rating と教師の条件で正しく数えられることを確かめる" },
+  "処理": [
+    "教師の棋譜の手が着手者の帯に入ること（相手の Rating を使わないこと）を確かめる",
+    "自己対局の棋譜が数えられないことを確かめる",
+    "着手者の Rating が欠損した手が unassigned_moves に入ることを確かめる",
+    "境界の不正が例外になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": [ "標準出力へ結果を出さない。失敗時は例外で終了する" ],
+  "エラー": { "runtime_error": "期待した件数と一致しない場合" }
+} */
+void test_level_dataset_counts() {
+    const std::vector<double> boundaries{1500.0, 1800.0, 2100.0};
+
+    HumanGame teacher;
+    teacher.origin = GameOrigin::human_vs_human;
+    teacher.human_verified = true;
+    teacher.moves = {"7g7f", "3c3d", "2g2f", "8c8d"};
+    teacher.player_strength_sente = 1600.0;
+    teacher.player_strength_gote = 1900.0;
+
+    HumanGame self_play = teacher;
+    self_play.origin = GameOrigin::self_play;
+
+    HumanGame missing = teacher;
+    missing.moves = {"7g7f", "3c3d"};
+    missing.player_strength_sente = std::nullopt;
+    missing.player_strength_gote = 2200.0;
+
+    const std::vector<HumanGame> games{teacher, self_play, missing};
+    const auto summary = count_level_dataset(games, boundaries);
+
+    // teacher: 先手1600は Lv2（添字1）、後手1900は Lv3（添字2）。手は交互に入る。
+    // missing: 先手の Rating が無いので1手目は除外、後手2200は Lv4（添字3）。
+    require(summary.levels[0].games == 0 && summary.levels[0].moves == 0, "Lv1 must be empty");
+    require(summary.levels[1].games == 1 && summary.levels[1].moves == 2, "Lv2 must count sente moves of teacher");
+    require(summary.levels[2].games == 1 && summary.levels[2].moves == 2, "Lv3 must count gote moves of teacher");
+    require(summary.levels[3].games == 1 && summary.levels[3].moves == 1, "Lv4 must count the known mover only");
+    require(summary.unassigned_moves == 1, "a move with a missing mover rating must be unassigned");
+
+    expect_throw<std::invalid_argument>([&games] { count_level_dataset(games, std::vector<double>{1.0, 2.0}); },
+                                        "wrong boundary count must be rejected");
+    expect_throw<std::invalid_argument>([&games] { count_level_dataset(games, std::vector<double>{3.0, 2.0, 4.0}); },
+                                        "non-ascending boundaries must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -429,6 +478,7 @@ int main() {
         test_human_game_filter();
         test_training_use_boundary();
         test_gentle_fetch();
+        test_level_dataset_counts();
     } catch (const std::exception& error) {
         std::cerr << "human_policy_test failed: " << error.what() << '\n';
         return 1;

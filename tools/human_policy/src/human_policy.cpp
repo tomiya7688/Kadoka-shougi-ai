@@ -126,6 +126,48 @@ std::optional<std::size_t> assign_mover_level(const bool sente_to_move, const do
     return assign_strength_level(sente_to_move ? sente_rating : gote_rating, boundaries);
 }
 
+LevelDatasetSummary count_level_dataset(std::span<const HumanGame> games, std::span<const double> boundaries) {
+    // 境界の検査は assign_strength_level と同じ規則を、手を数える前に一度だけ行う。
+    LevelDatasetSummary summary;
+    if (boundaries.size() != kLevelCount - 1)
+        throw std::invalid_argument("boundaries must have kLevelCount - 1 values");
+    for (std::size_t i = 0; i < boundaries.size(); ++i) {
+        if (!std::isfinite(boundaries[i]))
+            throw std::invalid_argument("boundaries must be finite");
+        if (i > 0 && !(boundaries[i - 1] < boundaries[i]))
+            throw std::invalid_argument("boundaries must be strictly ascending");
+    }
+
+    for (const HumanGame& game : games) {
+        // 教師に使えない棋譜（自己対局・エンジン対局・AI 棋譜など）は数えない。
+        if (classify_training_use(game) != TrainingUse::policy_teacher)
+            continue;
+
+        // 帯ごとに、この棋譜が1手以上入ったかを記録する。
+        std::array<bool, kLevelCount> touched{};
+        for (std::size_t ply = 0; ply < game.moves.size(); ++ply) {
+            // 将棋は先手から始まるため、0始まりの偶数の手は先手の着手とする。
+            // 相手の棋力は使わず、着手者本人の棋力だけで帯を決める（assign_mover_level と同じ規則）。
+            const bool sente_to_move = (ply % 2 == 0);
+            const std::optional<double> mover_rating =
+                sente_to_move ? game.player_strength_sente : game.player_strength_gote;
+            const std::optional<std::size_t> level =
+                mover_rating.has_value() ? assign_strength_level(*mover_rating, boundaries) : std::nullopt;
+            if (!level.has_value()) {
+                ++summary.unassigned_moves;
+                continue;
+            }
+            ++summary.levels[*level].moves;
+            touched[*level] = true;
+        }
+        for (std::size_t level = 0; level < kLevelCount; ++level) {
+            if (touched[level])
+                ++summary.levels[level].games;
+        }
+    }
+    return summary;
+}
+
 PolicyMetrics compute_policy_metrics(std::span<const PolicyObservation> observations) {
     if (observations.empty())
         throw std::invalid_argument("policy metrics need at least one observation");
