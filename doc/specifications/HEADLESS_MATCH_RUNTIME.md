@@ -137,6 +137,15 @@ reason = PlyLimit
 
 得点とデータセットのメタデータには `outcome` を使うべきです。`stopped_side` は診断専用です。
 
+## Setting scope and remaining work (#548)（設定の範囲と残件）
+
+This is a supplementary translation. The Japanese version is the primary text.
+
+- Implemented in `MatchLimits`: `max_plies` and `max_engine_attempts_per_turn` as `std::optional` (`std::nullopt` means unlimited), `Cancelled`, saturating illegal-output counts, and an independent `automatic_impasse_rule`.
+- The defaults of 512 plies and 3 attempts are safety limits. They are temporary values (#548). The unlimited official-league default is not implemented (depends on a shared LeagueConfig).
+- Not implemented (depends on a shared LeagueConfig; related #543 to #547 and #500): propagation to MatchConfig, runners, CLI/config files and GUI; a ban on per-AI overrides; recording the config version, hash and effective values; and a reproduction test.
+- Not implemented (depends on #544): independent monitoring, cancellation and isolation of unresponsive or infinitely retrying engines.
+
 ## Deferred result sources（保留中の結果の発生源）
 
 外部プロセスのクラッシュや切断の方針も、まだ保留中です。明示的な対局方針でそう定めない限り、公式の対局の敗北と混同すべきではありません。

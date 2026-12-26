@@ -155,6 +155,22 @@ stopped_side = 停止時の手番
 
 得点とデータセットのメタデータには `outcome` を使うべきです。`stopped_side` は診断専用です。
 
+## 設定の範囲と残件（#548）
+
+runtime（`MatchLimits`）側で実装済みの範囲と、依存先が必要な残件を分けて記します。
+
+- 実装済み: `max_plies` と `max_engine_attempts_per_turn` の `std::optional` 化、無制限の意味づけ、`Cancelled`、不正着手数の飽和、500 手規則の独立設定（`automatic_impasse_rule`）。
+- 既定値の `512` 手と `3` 回は従来の安全上限です。仮の値（#548）で、公式リーグの無制限既定は未実装です（依存: 共通 LeagueConfig）。
+- 未実装（依存: 共通 LeagueConfig。関連 #543〜#547、#500）:
+  - 共通 LeagueConfig から MatchConfig、runner、CLI・設定ファイル、存在する GUI へ伝搬すること。`tools/ai_league` には LeagueConfig がなく、個別 runner が `MatchLimits` を直接渡しています。
+  - 個別 AI による暗黙の上書きを禁止すること。
+  - 設定の版・hash・実効値を対局ログ、棋譜、データセット、rating pool に保存すること。
+  - 設定保存と再現の回帰テスト。
+  - 公式リーグの 500 手規則の既定有効を、別ルールプロファイルで無効化できる形にすること。runtime の既定値（`Jsa500Moves`）は既に有効です。
+- 未実装（依存: #544）: 無応答や無限 retry を、独立した監視・キャンセル・隔離で扱うこと。
+- 無制限の手数や再試行の回帰テストは `tests/headless_match_limits_test.cpp` にあります。500 手規則の有効・無効は `tests/headless_impasse_test.cpp` で確認します。
+- 512 手超の既定挙動を、長い棋譜で実測する試験は未実装です（仮の値（#548）の検証は、実測を伴うため対象外）。
+
 ## 保留中の結果の発生源
 
 外部プロセスのクラッシュや切断の方針も、まだ保留中です。明示的な対局方針でそう定めない限り、公式の対局の敗北と混同すべきではありません。
