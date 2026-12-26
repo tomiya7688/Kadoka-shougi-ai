@@ -199,6 +199,70 @@ class AdoptionGateTest(unittest.TestCase):
         self.assertEqual(data["decision"], "adopt")
         self.assertIn("win_rate", data["reason"])
 
+    # {
+    #   "責務": {"guard_case": "学習前後の結果を書き出し、--guard を付けて CLI を実行する"},
+    #   "処理": ["before と after の合成データを作る", "目的指標 win_rate・min-gain 0.1・min-games 10 と、渡された --guard の引数で CLI を実行する"],
+    #   "引数": {"before": "学習前の局結果", "after": "学習後の局結果", "guards": "--guard に渡す文字列の配列"},
+    #   "戻り値": {"result": "(終了コード, 標準出力, 標準エラー)"}
+    # }
+    def guard_case(self, before, after, guards):
+        b = write_case(self.root / "before", before)
+        a = write_case(self.root / "after", after)
+        argv = ["--before", str(b), "--after", str(a), "--metric", "win_rate", "--min-gain", "0.1", "--min-games", "10"]
+        for guard in guards:
+            argv += ["--guard", guard]
+        return run_cli(argv)
+
+    # {
+    #   "責務": {"test_guard_violation_is_rejected": "目的指標が改善しても、安全指標が許容量を超えて悪化すると差し戻すことを確かめる"},
+    #   "処理": ["win_rate は 0.4 → 0.6 で改善、time_forfeit_rate は 0 → 0.2 で悪化する局結果を作る", "time_forfeit_rate の許容量 0.1 で判定する", "終了コード 1 と decision reject を調べる"],
+    #   "副作用": {}
+    # }
+    def test_guard_violation_is_rejected(self) -> None:
+        before = [("a_win", "win")] * 4 + [("b_win", "win")] * 6
+        after = [("a_win", "win")] * 6 + [("b_win", "time_forfeit")] * 2 + [("b_win", "win")] * 2
+        code, out, _ = self.guard_case(before, after, ["time_forfeit_rate=0.1"])
+        self.assertEqual(code, 1)
+        data = json.loads(out)
+        self.assertEqual(data["decision"], "reject")
+        self.assertIn("安全指標 time_forfeit_rate", data["reason"])
+
+    # {
+    #   "責務": {"test_guard_within_tolerance_is_adopted": "安全指標の悪化が許容量ちょうどなら、目的指標どおり採用することを確かめる"},
+    #   "処理": ["同じ局結果で許容量 0.2 を指定する", "終了コード 0 と decision adopt を調べる"],
+    #   "副作用": {}
+    # }
+    def test_guard_within_tolerance_is_adopted(self) -> None:
+        before = [("a_win", "win")] * 4 + [("b_win", "win")] * 6
+        after = [("a_win", "win")] * 6 + [("b_win", "time_forfeit")] * 2 + [("b_win", "win")] * 2
+        code, out, _ = self.guard_case(before, after, ["time_forfeit_rate=0.2"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["decision"], "adopt")
+
+    # {
+    #   "責務": {"test_bad_guard_argument_is_error": "--guard の形式・指標名・許容量が不正なら終了コード 2 にすることを確かめる"},
+    #   "処理": ["形式違い、未知の指標、負の許容量、同じ指標の重複を CLI に渡す", "どれも終了コード 2 を調べる"],
+    #   "副作用": {}
+    # }
+    def test_bad_guard_argument_is_error(self) -> None:
+        before = [("a_win", "win")] * 4 + [("b_win", "win")] * 6
+        after = [("a_win", "win")] * 6 + [("b_win", "win")] * 4
+        for guards in (["time_forfeit_rate"], ["unknown=0.1"], ["time_forfeit_rate=-0.1"], ["time_forfeit_rate=0.1", "time_forfeit_rate=0.2"]):
+            code, _, _ = self.guard_case(before, after, guards)
+            self.assertEqual(code, 2, guards)
+
+    # {
+    #   "責務": {"test_guard_same_as_target_is_undetermined": "安全指標に目的指標と同じ名前を指定すると判定不能（終了コード 2）になることを確かめる"},
+    #   "処理": ["目的指標 win_rate と同じ guard を指定する", "終了コード 2 を調べる"],
+    #   "副作用": {}
+    # }
+    def test_guard_same_as_target_is_undetermined(self) -> None:
+        before = [("a_win", "win")] * 4 + [("b_win", "win")] * 6
+        after = [("a_win", "win")] * 6 + [("b_win", "win")] * 4
+        code, _, err = self.guard_case(before, after, ["win_rate=0.1"])
+        self.assertEqual(code, 2)
+        self.assertIn("目的指標", err)
+
     def test_negative_min_gain_is_error(self) -> None:
         code, _, _ = self.judge_case(WIN_BEFORE, WIN_AFTER, "win_rate", min_gain="-0.1")
         self.assertEqual(code, 2)

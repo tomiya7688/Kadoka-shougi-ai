@@ -69,7 +69,7 @@
 python3 tools/league_learning/adoption_gate.py \
   --before <学習前の summary.json> --after <学習後の summary.json> \
   --metric <win_rate|time_forfeit_rate|dangerous_move_rate> --min-gain <0以上の数> --min-games <1以上の整数>
-  [--danger-flags-before <JSON> --danger-flags-after <JSON>]
+  [--guard <指標=許容量> ...] [--danger-flags-before <JSON> --danger-flags-after <JSON>]
 ```
 
 | 引数                      | 必須   | 内容                                                                   |
@@ -79,8 +79,9 @@ python3 tools/league_learning/adoption_gate.py \
 | `--metric`              | 必須   | `win_rate`、`time_forfeit_rate`、または `dangerous_move_rate`。それ以外はエラーです。 |
 | `--min-gain`            | 必須   | 採用に必要な改善量の下限。0 以上の数です。有理数として比較します。                                   |
 | `--min-games`           | 必須   | before と after の両方に必要な最少局数。1 以上の整数です。                                |
-| `--danger-flags-before` | 条件付き | 学習前の危険判定ファイル。`dangerous_move_rate` のときだけ必須で、他の指標では指定するとエラーです。        |
-| `--danger-flags-after`  | 条件付き | 学習後の危険判定ファイル。`dangerous_move_rate` のときだけ必須で、他の指標では指定するとエラーです。        |
+| `--guard`               | 任意   | 安全指標と許容量（`指標=許容量`、許容量は 0 以上の数）。複数回指定できます。目的指標が採用でも、安全指標が許容量を超えて悪化すると `reject` にします。指定がなければ安全指標は見ません。同じ指標の重複、目的指標との同一指定はエラーです。 |
+| `--danger-flags-before` | 条件付き | 学習前の危険判定ファイル。目的指標か `--guard` で `dangerous_move_rate` を使うときだけ必須で、それ以外では指定するとエラーです。 |
+| `--danger-flags-after`  | 条件付き | 学習後の危険判定ファイル。目的指標か `--guard` で `dangerous_move_rate` を使うときだけ必須で、それ以外では指定するとエラーです。 |
 
 ## 出力
 
@@ -108,6 +109,6 @@ python3 tools/league_learning/adoption_gate.py \
 ## 未対応
 
 - 学習の起動: 学習は行いません。判定結果を見て、呼び出し側が採用または巻き戻しを行います。
-- 複数指標の総合判定: 判定に使う指標は1つだけです。複数の指標を組み合わせる判定は、後続の作業で扱います。
+- 複数指標の総合判定: 採用の判定に使う目的指標は1つだけです。安全指標は `--guard` で悪化の上限を付けられますが、AI ごとの安全指標と許容量の決め方は学習プロファイル（LEARNING_PROFILE_V1）に従い、後続の作業で扱います。
 - リアルタイムの判定: 対局が終わった `summary.json` を読む、バッチの判定だけを扱います。
 - 危険判定の生成（悪手ラベル生成器との接続）: 危険手の判定は、このツールでは行いません。`dangerous_move_rate` は、外部が作った判定ファイルを読んで集計するだけです。判定ファイルを作る処理は、後続の作業で悪手ラベル生成器と接続して扱います。
