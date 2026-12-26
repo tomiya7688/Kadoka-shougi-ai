@@ -415,6 +415,8 @@ void test_denoise_behaviour() {
         const Position position = Position::from_sfen(sfen);
         const Position history[1] = {position};
         const DenoiseOutcome outcome = run_denoise(model, position, history, SearchLimits{}, config, never);
+        // 未来が再生され、再生が不整合を検出していること（全仮説無効の状況を実際に作る）
+        assert(outcome.replay_valid && outcome.replay.failure != ReplayFailure::None);
         assert(contains(generate_legal_moves(position), outcome.legal_moves[outcome.best_index]));
     }
 }

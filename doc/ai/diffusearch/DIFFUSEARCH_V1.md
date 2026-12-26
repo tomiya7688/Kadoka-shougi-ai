@@ -74,7 +74,7 @@ Issue #444 の項目ごとの状況です。未達は同じ行に Issue 番号�
 
 ## 検証
 
-`pure_diffusearch_test`（tokenizer・再生診断・遷移確率・データ・分割・装置選択・学習の再現・denoise の停止と再現・遮断・同点は先頭の合法手）と、`pure_diffusearch_match_test`（Registry・Engine・リーグ対局・固定 seed・αβ 基準との対局）です。
+`pure_diffusearch_test`（tokenizer・再生診断・遷移確率・データ・分割・装置選択・学習の再現・denoise の停止と再現・遮断・同点は先頭の合法手・生成した未来（sample 0）が不整合でも現在手は合法手、を含みます。この試験は、再生が不整合を検出したことを確かめてから合法手の選択を見ます。複数 sample の全件無効は未試験）と、`pure_diffusearch_match_test`（Registry・Engine・リーグ対局・固定 seed・αβ 基準との対局）です。
 
 ## 範囲外
 
