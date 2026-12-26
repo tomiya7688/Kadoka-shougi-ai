@@ -27,7 +27,7 @@ double ratio(std::size_t count, std::size_t denominator) {
   "責務": "summarize_league_quality: 生成局の集合から品質レポート（停止理由・結果・安全・開始由来・重複）を作る",
   "引数": "records: 生成局の記録の列（順序は問わない）",
   "戻り値": "LeagueQualityReport。空の入力では全件数と率が0",
-  "処理": "各記録を validate_game_record で検査してから、停止理由・結果・手ごとの安全状態・開始由来を数える。job_key の既出を重複として数える",
+  "処理": "各記録を validate_game_record で検査してから、停止理由・結果・手ごとの安全状態・開始由来を数える。job_key の既出を重複として数える。計測済みの局の CPU 時間と手数を合計する",
   "補足": "不正な記録は std::invalid_argument を送出し、集計しない。率は分母が0なら0を返す（#500）"
 } */
 LeagueQualityReport summarize_league_quality(const std::vector<GameRecord>& records) {
@@ -82,11 +82,21 @@ LeagueQualityReport summarize_league_quality(const std::vector<GameRecord>& reco
             if (move.chosen_risk == RiskStatus::unchecked)
                 ++report.unchecked_move_count;
         }
+
+        // 未計測の局は速度の分母にも分子にも入れない（#500）
+        if (record.cpu_seconds) {
+            ++report.cpu_measured_game_count;
+            report.cpu_measured_move_count += record.moves.size();
+            report.total_cpu_seconds += *record.cpu_seconds;
+        }
     }
 
     report.normal_end_rate = ratio(report.normal_end_count, report.game_count);
     report.duplicate_rate = ratio(report.duplicate_job_count, report.game_count);
     report.unsafe_move_rate = ratio(report.unsafe_move_count, report.move_count);
+    report.cpu_seconds_per_move = report.cpu_measured_move_count == 0
+                                      ? 0.0
+                                      : report.total_cpu_seconds / static_cast<double>(report.cpu_measured_move_count);
     return report;
 }
 

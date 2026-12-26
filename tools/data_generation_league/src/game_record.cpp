@@ -73,7 +73,7 @@ void require_probability(double value, const char* field) {
   "責務": "validate_game_record: 生成局の記録が保存の規則を満たすかを検査する",
   "引数": "record: 検査する生成局の記録",
   "戻り値": "なし。違反があれば理由を含む std::invalid_argument を送出する",
-  "処理": "ID・job_key・参加者・設定hashの空欄、開始由来と親IDの対応、外部棋譜の利用範囲、停止理由と結果の整合（打切りは引分にしない）、手ごとの件数・確率・信頼度の範囲を順に確かめる",
+  "処理": "ID・job_key・参加者・設定hashの空欄、開始由来と親IDの対応、外部棋譜の利用範囲、停止理由と結果の整合（打切りは引分にしない）、手ごとの件数・確率・信頼度の範囲、CPU時間の有限性と非負を順に確かめる",
   "補足": "初期局面で親IDがある、または分岐で親IDが無い場合は拒否する（#500）。合法性・終局の再生は別の試験で行う"
 } */
 void validate_game_record(const GameRecord& record) {
@@ -122,6 +122,10 @@ void validate_game_record(const GameRecord& record) {
         if (move.quality_confidence)
             require_probability(*move.quality_confidence, "quality_confidence");
     }
+
+    // CPU時間は計測した場合だけ値を持つ。計測値は有限かつ非負でなければ拒否する（#500）
+    if (record.cpu_seconds && (!std::isfinite(*record.cpu_seconds) || *record.cpu_seconds < 0.0))
+        throw std::invalid_argument("cpu_seconds must be a finite non-negative value when measured");
 }
 
 /* {

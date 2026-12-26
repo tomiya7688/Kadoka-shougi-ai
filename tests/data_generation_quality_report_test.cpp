@@ -288,5 +288,43 @@ int main() {
     }
     expect(batch_rejected, "one invalid record must reject the whole batch");
 
+    // 14. 速度: 計測済みの局だけを分母・分子に入れる。未計測の局を0秒として混ぜない（#500）
+    using namespace kadoka::datagen;
+    GameRecord timed_short = make_game("job-timed-short", Termination::normal_end, GameResult::black_win);
+    timed_short.cpu_seconds = 2.0;
+    GameRecord timed_long = make_game("job-timed-long", Termination::normal_end, GameResult::draw);
+    timed_long.moves.push_back(timed_long.moves[0]);
+    timed_long.moves.push_back(timed_long.moves[0]);
+    timed_long.cpu_seconds = 4.0;
+    const GameRecord untimed = make_game("job-untimed", Termination::normal_end, GameResult::white_win);
+    const LeagueQualityReport speed = kadoka::datagen::summarize_league_quality({timed_short, timed_long, untimed});
+    expect(speed.cpu_measured_game_count == 2 && speed.cpu_measured_move_count == 4,
+           "only measured games and their moves must be counted for speed");
+    expect(near(speed.total_cpu_seconds, 6.0) && near(speed.cpu_seconds_per_move, 1.5),
+           "cpu seconds per move must be total measured seconds over measured moves");
+    const LeagueQualityReport no_timing = kadoka::datagen::summarize_league_quality({untimed});
+    expect(no_timing.cpu_measured_game_count == 0 && near(no_timing.cpu_seconds_per_move, 0.0),
+           "no measured game must give zero speed without division");
+
+    bool negative_cpu_rejected = false;
+    GameRecord negative_cpu = make_game("job-negative-cpu", Termination::normal_end, GameResult::black_win);
+    negative_cpu.cpu_seconds = -0.1;
+    try {
+        static_cast<void>(kadoka::datagen::summarize_league_quality({negative_cpu}));
+    } catch (const std::invalid_argument&) {
+        negative_cpu_rejected = true;
+    }
+    expect(negative_cpu_rejected, "negative cpu seconds must be rejected");
+
+    bool nan_cpu_rejected = false;
+    GameRecord nan_cpu = make_game("job-nan-cpu", Termination::normal_end, GameResult::black_win);
+    nan_cpu.cpu_seconds = std::numeric_limits<double>::quiet_NaN();
+    try {
+        static_cast<void>(kadoka::datagen::summarize_league_quality({nan_cpu}));
+    } catch (const std::invalid_argument&) {
+        nan_cpu_rejected = true;
+    }
+    expect(nan_cpu_rejected, "NaN cpu seconds must be rejected");
+
     return 0;
 }

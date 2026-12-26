@@ -26,9 +26,13 @@ namespace kadoka::datagen {
     "archive_start_count": "archive 分岐から始まった局の数",
     "normal_end_rate": "normal_end_count / game_count（0件なら0）",
     "duplicate_rate": "duplicate_job_count / game_count（0件なら0）",
-    "unsafe_move_rate": "unsafe_move_count / move_count（0手なら0）"
+    "unsafe_move_rate": "unsafe_move_count / move_count（0手なら0）",
+    "cpu_measured_game_count": "cpu_seconds を計測済みの局の数",
+    "cpu_measured_move_count": "計測済みの局に含まれる手数の合計（局面数に相当）",
+    "total_cpu_seconds": "計測済みの局の CPU 時間の合計（秒）",
+    "cpu_seconds_per_move": "total_cpu_seconds / cpu_measured_move_count（0手なら0）"
   },
-  "補足": "速度（局面あたりCPU時間）は生成側の計測値を持たないため含めない（#500）。品質の判定元別の集計は未実装"
+  "補足": "速度は計測済みの局だけで求め、未計測の局を0秒として混ぜない（#500）。品質の判定元別の集計は未実装（#500）"
 } */
 struct LeagueQualityReport {
     std::size_t game_count = 0;
@@ -47,6 +51,10 @@ struct LeagueQualityReport {
     double normal_end_rate = 0.0;
     double duplicate_rate = 0.0;
     double unsafe_move_rate = 0.0;
+    std::size_t cpu_measured_game_count = 0;
+    std::size_t cpu_measured_move_count = 0;
+    double total_cpu_seconds = 0.0;
+    double cpu_seconds_per_move = 0.0;
 };
 
 /* {

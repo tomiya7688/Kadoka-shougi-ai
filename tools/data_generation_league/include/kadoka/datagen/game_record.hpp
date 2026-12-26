@@ -99,9 +99,10 @@ struct MoveRecord {
     "usage_scope": "外部棋譜の利用範囲（外部棋譜では必須、それ以外は空）",
     "termination": "停止理由",
     "result": "対局結果",
-    "moves": "手ごとの記録"
+    "moves": "手ごとの記録",
+    "cpu_seconds": "局の CPU 時間（秒）。未計測は std::nullopt（仮の値を入れない）"
   },
-  "補足": "親単位の分割（train/validation/test）は parent_game_id をもとに行う（#500）"
+  "補足": "親単位の分割（train/validation/test）は parent_game_id をもとに行う（#500）。CPU 時間の計測は対局 runner の責務で未実装（#500）"
 } */
 struct GameRecord {
     std::string game_id;
@@ -117,6 +118,7 @@ struct GameRecord {
     Termination termination = Termination::normal_end;
     GameResult result = GameResult::unobserved;
     std::vector<MoveRecord> moves;
+    std::optional<double> cpu_seconds;
 };
 
 /* {
