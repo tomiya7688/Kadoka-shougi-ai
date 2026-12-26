@@ -29,13 +29,13 @@ inline constexpr const char* kPureInformationGainSearchId = "pure_information_ga
 /* {
   "責務": { "PureInformationGainOptions": "情報獲得探索の根手探索の設定を保持する" },
   "フィールド": {
-    "max_expansions": "根手の評価回数の上限。既定 64 は暫定値（#555 で同予算比較により確定する）",
-    "budget": "根手評価の計算費用の合計上限。根手1回の費用は 1 とする（深さ固定の評価で費用が近いと仮定する。#555）",
-    "prior_variance": "未訪問の根手に入れる事前分散。既定 1.0 は暫定値（#555 で確定する）",
-    "minimax_depth": "根手の評価に使う固定深さ。既定 2 は Tabu Search（#485）の対照と揃えるため（#555）",
-    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限。既定 20000 は Tabu Search（#485）と揃えた暫定値（#555）"
+    "max_expansions": "根手の評価回数の上限。既定 64 は仮の値（#555）で、同予算比較により確定する（#555）",
+    "budget": "根手評価の計算費用の合計上限。根手1回の費用は仮の値（#555）で 1 とする（深さ固定の評価で費用が近いと仮定する）",
+    "prior_variance": "未訪問の根手に入れる事前分散。既定 1.0 は仮の値（#555）で、確定は #473 の比較結果による（#555）",
+    "minimax_depth": "根手の評価に使う固定深さ。既定 2 は仮の値（#555）で、Tabu Search（#485）の対照と揃えるため",
+    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限。既定 20000 は Tabu Search（#485）と揃えた仮の値（#555）"
   },
-  "補足": ["既定値は暫定の設定。変えた時は search_config_hash も変わり、個体 ID が変わる（#555）"]
+  "補足": ["既定値は仮の値（#555）。変えた時は search_config_hash も変わり、個体 ID が変わる（#555）"]
 } */
 struct PureInformationGainOptions {
     std::size_t max_expansions = 64;

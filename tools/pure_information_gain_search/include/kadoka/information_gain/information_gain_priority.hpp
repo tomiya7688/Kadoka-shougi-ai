@@ -22,7 +22,7 @@ namespace kadoka::information_gain {
     "visits": "評価した回数。0なら未訪問",
     "cost": "1回追加で評価する計算費用。0より大きい有限値"
   },
-  "補足": ["既定値は暫定の値で、確定値ではない（#555 で確定する。実装時点の既定値）"]
+  "補足": ["既定値は仮の値（#555）で、確定値ではない（#555 で確定する）"]
 } */
 struct CandidateStats {
     double mean = 0.0;
@@ -38,7 +38,7 @@ struct CandidateStats {
     "max_expansions": "評価回数の上限。0なら評価しない",
     "prior_variance": "未訪問候補に入れる事前分散。0より大きい有限値"
   },
-  "補足": ["既定値は暫定の値で、確定値ではない（#555 で確定する。実装時点の既定値）"]
+  "補足": ["既定値は仮の値（#555）で、確定値ではない（#555 で確定する）"]
 } */
 struct SearchConfig {
     double budget = 0.0;
