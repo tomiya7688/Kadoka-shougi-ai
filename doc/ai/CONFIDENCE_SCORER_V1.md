@@ -1,4 +1,4 @@
-# Confidence / Uncertainty Scorer v1
+# 信頼度・不確かさスコアラー v1（Confidence / Uncertainty Scorer v1）
 
 - 状態: v1 仕様
 - 最終確認日: 2026-12-05

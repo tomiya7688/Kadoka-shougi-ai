@@ -1,4 +1,4 @@
-# Multi-engine Relabeling v1
+# 複数エンジン再ラベル付け v1（Multi-engine Relabeling v1）
 
 - 目的: 既存のDatasetサンプルの局面を複数のAI backendで評価し、元レコードを保持したままRelabelRecordとして返す機能を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）

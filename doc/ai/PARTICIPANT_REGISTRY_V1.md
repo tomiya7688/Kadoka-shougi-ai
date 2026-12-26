@@ -7,7 +7,7 @@
 
 `ParticipantRegistry` は古典AI、外部AI、実験AIを同じ登録表で扱います。競技個体のIDにはfamily、層、model IDとversion、探索・orchestrator・時間制御の各設定hashを含めます。対局予定、Rating、対局実行、Dataset出力はこのRegistryの責務に含めません。
 
-## Participant
+## 参加者（Participant）
 
 | Field                       | Meaning                                     |
 | --------------------------- | ------------------------------------------- |
