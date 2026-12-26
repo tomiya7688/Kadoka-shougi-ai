@@ -29,12 +29,12 @@
 
 ## 登録記録の形式
 
-| フィールド | 内容 | 検証 |
-| --- | --- | --- |
-| `weight_sha256` | 重みファイルの `sha256:<64桁小文字hex>` | 接頭辞と hex 形式 |
-| `search_config_hash` | 探索設定の config hash | `sha256:` + 小文字 hex 64桁（Registry の規則） |
-| `orchestrator_config_hash` | orchestrator 設定の config hash | 同上 |
-| `time_control_config_hash` | 時間制御設定の config hash | 同上 |
+| フィールド                      | 内容                           | 検証                                    |
+| -------------------------- | ---------------------------- | ------------------------------------- |
+| `weight_sha256`            | 重みファイルの `sha256:<64桁小文字hex>` | 接頭辞と hex 形式                           |
+| `search_config_hash`       | 探索設定の config hash            | `sha256:` + 小文字 hex 64桁（Registry の規則） |
+| `orchestrator_config_hash` | orchestrator 設定の config hash | 同上                                    |
+| `time_control_config_hash` | 時間制御設定の config hash          | 同上                                    |
 
 `model_version` は `weight_sha256` の接頭辞 `sha256:` を `sha256-` に置き換えた値です。Registry の ASCII token は `:` を許さないため、この変換を使います。
 
@@ -49,24 +49,24 @@
 
 ## 項目ごとの状態（Issue #517）
 
-| 項目 | 状態 | 理由 |
-| --- | --- | --- |
-| 公式として登録できる強さの学習済み重みを作る | 未実装 | 学習と教師データが必要で、GPU の学習を伴うため、この作業の範囲外です。 |
-| `yuki_pool.py` で `pool_registry.json` へ実エントリを登録する | 一部実装 | `tools/yuki_pool/yuki_pool.py` は登録記録（sha256 と 3 つの config hash、model_version）を JSON で作れます。実重みが無いため実エントリは作らず、`pool_registry.json` の構造は仕様不足のため書込みは未実装です。 |
-| `make_yuki_participant` の個体を ParticipantRegistry へ登録し保存・復元する | 実装済み（受け口とテスト） | 本 v1 の `make_yuki_participant`、`register_yuki_participant`、テスト `kadoka_yuki_participant_test` で確認します。 |
-| `kadoka_yuki_cli usi` を使った League の USI 対局 | 未実装 | CLI が main に無く、重みも無いため、対局を実行できません。 |
-| 同一 compute の判定で登録版が直前の採用版より強いこと | 未実装 | 対局結果が無いため判定できません。 |
+| 項目                                                           | 状態            | 理由                                                                                                                                                     |
+| ------------------------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 公式として登録できる強さの学習済み重みを作る                                       | 未実装           | 学習と教師データが必要で、GPU の学習を伴うため、この作業の範囲外です。                                                                                                                  |
+| `yuki_pool.py` で `pool_registry.json` へ実エントリを登録する            | 一部実装          | `tools/yuki_pool/yuki_pool.py` は登録記録（sha256 と 3 つの config hash、model_version）を JSON で作れます。実重みが無いため実エントリは作らず、`pool_registry.json` の構造は仕様不足のため書込みは未実装です。 |
+| `make_yuki_participant` の個体を ParticipantRegistry へ登録し保存・復元する | 実装済み（受け口とテスト） | 本 v1 の `make_yuki_participant`、`register_yuki_participant`、テスト `kadoka_yuki_participant_test` で確認します。                                                  |
+| `kadoka_yuki_cli usi` を使った League の USI 対局                   | 未実装           | CLI が main に無く、重みも無いため、対局を実行できません。                                                                                                                     |
+| 同一 compute の判定で登録版が直前の採用版より強いこと                              | 未実装           | 対局結果が無いため判定できません。                                                                                                                                      |
 
 ## 仕様不足（#517）
 
 次の値と形式は、main にも #305・#517 の本文にも定義が無いため、この v1 では決めません。根拠の無い値は置かず、決まった時点で設計書と実装を同じ作業で更新します。
 
-| 未定義の項目 | 必要になる作業 | 決める場所 |
-| --- | --- | --- |
-| `official/yuki/pool_registry.json` のファイル構造（トップレベルのキー、エントリの並び、版の扱い、追記と上書きの規則） | `yuki_pool.py` の書込み、登録の再現 | 本設計書の登録記録の節 |
-| 公式として登録できる強さの基準（対局相手、勝率や棋力の下限、教師データの量と出典） | 学習済み重みの採用判定 | #305 の教師方針 |
-| `kadoka_yuki_cli usi` のコマンド引数、USI の起動手順、出力形式 | League の USI 対局の実行 | 本設計書の「接続の仮定（依存先の未接続部分）」 |
-| 同一 compute の判定基準（局数、持ち時間、判定の統計的な基準、直前の採用版の指定方法） | 登録版が直前の採用版より強いことの判定 | #517 の完了条件と、同一 compute 判定の設計書 |
+| 未定義の項目                                                                       | 必要になる作業                   | 決める場所                         |
+| ---------------------------------------------------------------------------- | ------------------------- | ----------------------------- |
+| `official/yuki/pool_registry.json` のファイル構造（トップレベルのキー、エントリの並び、版の扱い、追記と上書きの規則） | `yuki_pool.py` の書込み、登録の再現 | 本設計書の登録記録の節                   |
+| 公式として登録できる強さの基準（対局相手、勝率や棋力の下限、教師データの量と出典）                                    | 学習済み重みの採用判定               | #305 の教師方針                    |
+| `kadoka_yuki_cli usi` のコマンド引数、USI の起動手順、出力形式                                 | League の USI 対局の実行        | 本設計書の「接続の仮定（依存先の未接続部分）」       |
+| 同一 compute の判定基準（局数、持ち時間、判定の統計的な基準、直前の採用版の指定方法）                              | 登録版が直前の採用版より強いことの判定       | #517 の完了条件と、同一 compute 判定の設計書 |
 
 これらが決まるまで、`pool_registry.json` の実エントリ、League の対局記録、同一 compute の判定は作りません。
 
