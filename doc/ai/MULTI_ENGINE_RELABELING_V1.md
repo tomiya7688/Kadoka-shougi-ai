@@ -17,7 +17,7 @@ RelabelRecordは以下をまとめて返します。
 - 評価前のdataset ID、revision、sample ID、SFEN、観測着手、観測評価値
 - 各評価個体のParticipantId、model version、config hash
 - 評価時点のrating snapshot（呼び出し側が渡した場合のみ。未評価個体はempty）
-- 方策・価値・行動価値（`RelabelAuxiliaryOutput`。現行の評価経路では記録されず、未記録はnullopt。依存先、#8）
+- 方策・価値・行動価値（`RelabelAuxiliaryOutput`。現行の評価経路では記録されず、未記録はnullopt。未実装（依存: 番号未確認））
 - record単位で共通の要求SearchLimits（backendでの遵守は保証しない）
 - 成功時のTurnStatus、SearchResult、決定時間
 - backend例外または違法手のエラー
@@ -59,11 +59,11 @@ kadoka_relabeler_testは異なる2個のAI出力、元ラベルとprovenanceの�
 
 ## 未対応の項目と依存先
 
-- policy/value/Q の記録: 接続の口のみ実装、値は未記録、#8。現行の `shogi::SearchResult`（engine/include/kadoka/engine.hpp）は best_move・score_cp・nodes・depth・info・action のみを持ち、policy/value/Q を返さない。依存先は engine の SearchResult 拡張（Issue番号は未確定のため #8 で追跡する）。
+- policy/value/Q の記録: 未実装（依存: 番号未確認）。接続の口のみ実装し、値は未記録。現行の `shogi::SearchResult`（engine/include/kadoka/engine.hpp）は best_move・score_cp・nodes・depth・info・action のみを持ち、policy/value/Q を返さない。依存先は engine の SearchResult 拡張（対応する Issue 番号は未確認）。
   - 口: `RelabelAuxiliaryOutput`（方策の着手と確率、value、q）を `RelabelEvaluation::auxiliary` に任意で持つ。既定は未記録（nullopt）。
   - 検査: `validate_auxiliary_output` が、有限値、方策着手の非空と重複なし、確率の範囲（0以上1以下）、確率合計の上限（1 + 許容誤差）を検査する。許容誤差 1e-6 は仮の値（#8）。
   - 接続規則（engine 拡張が入った時）: (1) engine の SearchResult 拡張から `RelabelAuxiliaryOutput` を作る変換を1つの純粋関数にまとめる。(2) 変換結果は必ず `validate_auxiliary_output` を通してから `auxiliary` に入れる。(3) 方策の着手が局面で合法かの検査は、この変換側で行う（#8）。(4) 拡張が無い backend の結果は未記録のまま残し、偽の値で埋めない。
-- 学習を伴う再評価の実測: 未実行、#8。runner（tools/heavy_job/run_heavy_slot.sh）は main に未着のため、学習・重い推論は runner が main に入った後に 1 件ずつ・1 コア固定（taskset -c 0 nice -n 19）で実行する。runner 未着。
+- 学習を伴う再評価の実測: 未実行（依存: 番号未確認）。runner（tools/heavy_job/run_heavy_slot.sh）は main に未着のため、学習・重い推論は runner が main に入った後に 1 件ずつ・1 コア固定（taskset -c 0 nice -n 19）で実行する。runner 未着。
 
 ## 既定値と退けた案
 
