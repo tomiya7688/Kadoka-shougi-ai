@@ -117,6 +117,9 @@ void test_pure_algorithm() {
     for (std::size_t i = 1; i < first.best_history.size(); ++i) {
         expect(first.best_history[i] >= first.best_history[i - 1], "best_history must be monotone");
     }
+    expect(first.best_iteration < first.iterations, "best_iteration must be a finished iteration number");
+    expect(first.best_history.empty() || first.best_history.back() == first.best_score,
+           "best_history must end at the best score");
 
     const TabuResult again = run_fixture(scores, config);
     expect(again.trace == run_fixture(scores, config).trace, "same seed must give the same trace");
@@ -194,6 +197,10 @@ void test_engine_adapter() {
     expect(is_legal_move(legal, result.best_move), "best move must be legal");
     expect(result.nodes <= 5000, "nodes must not exceed node_limit");
     expect(result.depth == 2, "depth must be the configured minimax depth");
+    expect(result.info.find("node_limit=5000") != std::string::npos, "info must record the node limit");
+    expect(result.info.find("seed=") != std::string::npos && result.info.find("aspiration=1") != std::string::npos,
+           "info must record the seed and the aspiration setting");
+    expect(result.info.find("best_iteration=") != std::string::npos, "info must record the best iteration");
 
     const SearchResult again = engine.search(start, limits);
     expect(same_move(again.best_move, result.best_move) && again.nodes == result.nodes && again.info == result.info &&

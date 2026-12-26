@@ -28,19 +28,19 @@ inline constexpr const char* kPureTabuSearchId = "pure_tabu_search";
     "max_iterations": "反復の上限",
     "aspiration_on_best_update": "最良値の更新時にtabuを解除するか",
     "minimax_depth": "根手の評価に使う固定深さのminimax（既定の深さ。search の depth_limit があればそれを使う）",
-    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限（暫定値。#485 で調整）"
+    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限（仮の値（#485）。対局試験で調整する）"
   },
-  "補足": ["既定値は暫定の設定。対局試験の結果で変わり得るため、変えた時は設定の hash も変える"]
+  "補足": ["既定値は仮の値（#485）。対局試験の結果で変わり得るため、変えた時は設定の hash も変える"]
 }
 */
 struct PureTabuOptions {
     std::uint64_t seed = 0;
-    std::size_t neighborhood_size = 4;
-    std::size_t tenure = 5;
-    std::size_t max_iterations = 64;
+    std::size_t neighborhood_size = 4; // 仮の値（#485）
+    std::size_t tenure = 5; // 仮の値（#485）
+    std::size_t max_iterations = 64; // 仮の値（#485）
     bool aspiration_on_best_update = true;
     int minimax_depth = 2;
-    std::int64_t default_node_limit = 20000; // 暫定値 #485
+    std::int64_t default_node_limit = 20000; // 仮の値（#485）
 };
 
 /*

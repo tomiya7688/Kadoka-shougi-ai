@@ -77,12 +77,13 @@ int negamax(const shogi::Position& position, int depth, int ply, const alpha_bet
 }
 
 // {
-//   責務: [make_info: 探索の結果を人間向けの1行の説明にする],
-//   引数: [options: 探索の設定] [result: Tabu Searchの結果] [stop_by_budget: 時間またはノード上限で止まったか] [fallback: 合法fallbackを返したか],
+//   責務: [make_info: 探索の結果を人間向けの1行の説明にする（seed・予算・設定・反復・収束の反復番号・停止理由）],
+//   引数: [options: 探索の設定] [result: Tabu Searchの結果] [node_limit: 使ったノード数の上限] [stop_by_budget: 時間またはノード上限で止まったか] [fallback: 合法fallbackを返したか],
 //   戻り値: [info: 1行の説明],
-//   処理: [1: 設定・反復数・評価数・停止理由を連結する]
+//   処理: [1: 停止理由を決める] [2: 設定・上限・反復数・評価数・最良の反復番号を連結する]
 // }
-std::string make_info(const PureTabuOptions& options, const TabuResult& result, bool stop_by_budget, bool fallback) {
+std::string make_info(const PureTabuOptions& options, const TabuResult& result, std::uint64_t node_limit,
+                      bool stop_by_budget, bool fallback) {
     std::string stop = "iteration_limit";
     if (fallback) {
         stop = "fallback";
@@ -91,8 +92,10 @@ std::string make_info(const PureTabuOptions& options, const TabuResult& result, 
     }
     return std::string("pure_tabu_search seed=") + std::to_string(options.seed) +
            " tenure=" + std::to_string(options.tenure) + " neighborhood=" + std::to_string(options.neighborhood_size) +
-           " iterations=" + std::to_string(result.iterations) + " evaluations=" + std::to_string(result.evaluations) +
-           " stop=" + stop;
+           " aspiration=" + (options.aspiration_on_best_update ? "1" : "0") +
+           " node_limit=" + std::to_string(node_limit) + " iterations=" + std::to_string(result.iterations) +
+           " evaluations=" + std::to_string(result.evaluations) +
+           " best_iteration=" + std::to_string(result.best_iteration) + " stop=" + stop;
 }
 
 } // namespace
@@ -176,12 +179,12 @@ shogi::SearchResult PureTabuSearchEngine::search(const shogi::Position& position
     if (result.best_index) {
         out.best_move = root_moves[*result.best_index];
         out.score_cp = result.best_score;
-        out.info = make_info(options_, result, result.stop == StopReason::BudgetExhausted, false);
+        out.info = make_info(options_, result, budget.node_limit, result.stop == StopReason::BudgetExhausted, false);
     } else {
         // 評価が1つも終わらなかった時は、合法手の先頭を返す（合法fallback）
         out.best_move = root_moves.front();
         out.score_cp = 0;
-        out.info = make_info(options_, result, result.stop == StopReason::BudgetExhausted, true);
+        out.info = make_info(options_, result, budget.node_limit, result.stop == StopReason::BudgetExhausted, true);
     }
     return out;
 }

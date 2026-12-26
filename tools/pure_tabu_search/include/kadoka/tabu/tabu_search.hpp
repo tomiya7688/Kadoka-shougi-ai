@@ -23,14 +23,14 @@ namespace kadoka::tabu {
     "max_iterations": "反復の上限。0なら反復しない",
     "aspiration_on_best_update": "最良値が更新された時にtabuを解除するか。falseなら解除しない"
   },
-  "補足": ["既定値は暫定の設定で、Issueの確定値ではない（実装時点の既定値）"]
+  "補足": ["既定値は仮の値（#485）で、Issueの確定値ではない（実装時点の既定値）"]
 }
 */
 struct TabuConfig {
     std::uint64_t seed = 0;
-    std::size_t neighborhood_size = 4;
-    std::size_t tenure = 5;
-    std::size_t max_iterations = 64;
+    std::size_t neighborhood_size = 4; // 仮の値（#485）
+    std::size_t tenure = 5; // 仮の値（#485）
+    std::size_t max_iterations = 64; // 仮の値（#485）
     bool aspiration_on_best_update = true;
 };
 
@@ -68,6 +68,7 @@ enum class StopReason : std::uint8_t {
     "best_index": "評価した候補のうち最も評価値が高い候補番号。1つも評価できなければ空",
     "best_score": "best_index の評価値。best_index が空なら0",
     "iterations": "実行した反復数",
+    "best_iteration": "最良値が最後に更新された反復番号（0始まり）。評価中の反復で更新された場合もその番号。最良が無ければ0。収束の記録に使う",
     "evaluations": "評価関数を呼んで得た評価の数",
     "trace": "各反復で選んだ候補番号の列",
     "best_history": "各反復の終わりの最良評価値の列。値は減らず、単調に増加または据え置きになる",
@@ -79,6 +80,7 @@ struct TabuResult {
     std::optional<std::size_t> best_index{};
     int best_score = 0;
     std::size_t iterations = 0;
+    std::size_t best_iteration = 0; // 最良値が最後に更新された反復番号（0始まり）。最良が無ければ0
     std::size_t evaluations = 0;
     std::vector<std::size_t> trace{};
     std::vector<int> best_history{};

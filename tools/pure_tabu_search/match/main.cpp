@@ -91,11 +91,11 @@ class TimedEngine final : public Engine {
     }
     */
     static bool is_blunder(const Position& position, const Move& move) {
-        constexpr int kBlunderThresholdCp = 200; // 暫定値 #485
+        constexpr int kBlunderThresholdCp = 200; // 仮の値（#485）
         kadoka::alpha_beta::MaterialEvaluator evaluator;
         kadoka::alpha_beta::SearchOptions reference;
         reference.max_depth = 3;
-        reference.node_limit = 200000; // 暫定値 #485
+        reference.node_limit = 200000; // 仮の値（#485）
         const auto best = kadoka::alpha_beta::AlphaBetaSearch(evaluator).search(position, reference);
         const Position child = position.after_move(move);
         if (generate_legal_moves(child).empty()) {
@@ -229,7 +229,7 @@ int main(int argc, char** argv) {
         std::cerr << "usage: kadoka_pure_tabu_match [games>0] [seed] [node_limit>0] [max_plies>0] [time_ms>=0]\n";
         return 2;
     }
-    // 時間比較では、ノード上限を実質無効にして時間だけで止める（暫定値 #485）
+    // 時間比較では、ノード上限を実質無効にして時間だけで止める（仮の値（#485））
     const std::uint64_t effective_nodes = time_ms > 0 ? 100000000ULL : node_limit;
 
     int tabu_wins = 0;

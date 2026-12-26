@@ -129,6 +129,7 @@ TabuResult run_tabu_search(std::size_t candidate_count, const TabuConfig& config
             if (!result.best_index || *score > result.best_score) {
                 result.best_index = index;
                 result.best_score = *score;
+                result.best_iteration = iteration;
                 improved = true;
             }
         }
