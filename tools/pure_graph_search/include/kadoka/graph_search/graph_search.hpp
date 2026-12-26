@@ -272,7 +272,7 @@ AbReport run_ab(const Game& game, const SearchBudget& budget, const SearchConfig
     "graph の NN 評価回数が木版より多ければ理由に加える",
     "graph のノード数が木版より多ければ理由に加える",
     "graph の重複評価が木版より多ければ理由に加える",
-    "graph の regret が木版より大きければ理由に加える（許容誤差 1e-12）"
+    "graph の regret が木版より大きければ理由に加える（許容誤差 1e-12。仮の値（#223））"
   ],
   "戻り値": "悪化の理由の一覧（空なら採用）",
   "副作用": [],

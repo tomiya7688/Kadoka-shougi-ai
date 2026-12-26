@@ -24,9 +24,9 @@ constexpr std::size_t kNoNode = static_cast<std::size_t>(-1);
 
 /* {
   "責務": "A/B の regret 比較で許す誤差",
-  "補足": "浮動小数の丸め誤差だけを許す値"
+  "補足": "浮動小数の丸め誤差だけを許す値。仮の値（#223）。実局面の値域で妥当かは未確認（依存: 番号未確認）"
 } */
-constexpr double kRegretTolerance = 1e-12;
+constexpr double kRegretTolerance = 1e-12; // 仮の値（#223）
 
 /* {
   "責務": "合法手が無い（探索できない）根の regret の値",
