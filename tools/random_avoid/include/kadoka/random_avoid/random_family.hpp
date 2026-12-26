@@ -18,17 +18,18 @@ namespace kadoka::random_avoid {
 
 /*
 {
-  "責務": "Random Family の方式を表す（Uniform・RandomAvoid・Softmax・Epsilon-Greedy・Rank）",
+  "責務": "Random Family の方式を表す（Uniform・RandomAvoid・Softmax・Top-K・Epsilon-Greedy・Rank）",
   "フィールド": {
     "uniform": "全合法手から一様抽選する（R0）",
     "random_avoid": "悪手を除いてから一様抽選する（R1）",
     "softmax": "評価値を温度付き softmax で確率へ変えて抽選する（R2）",
+    "top_k": "評価上位 K 手だけから一様抽選する（R3）",
     "epsilon_greedy": "確率 1-epsilon で最善手、残りで一様抽選する（R4）",
     "rank": "評価順位 r の手を exp(-lambda * r) の確率で抽選する（R5）"
   }
 }
 */
-enum class RandomFamilyKind { uniform, random_avoid, softmax, epsilon_greedy, rank };
+enum class RandomFamilyKind { uniform, random_avoid, softmax, top_k, epsilon_greedy, rank };
 
 /*
 {
@@ -37,6 +38,7 @@ enum class RandomFamilyKind { uniform, random_avoid, softmax, epsilon_greedy, ra
     "kind": "方式の種類",
     "avoid_preset": "random_avoid のときに使う悪手回避の強度（それ以外では使わない）",
     "temperature": "softmax の温度 T（有限かつ 0 より大きいこと。T が大きいほど一様に近づく）",
+    "top_k": "top_k の候補数 K（1 以上の整数。既定値 3 は仮の値（#207））",
     "epsilon": "epsilon_greedy の乱択確率（[0, 1] の有限値）",
     "lambda": "rank の減衰係数（有限かつ 0 以上。0 で一様）"
   },
@@ -47,6 +49,7 @@ struct RandomFamilyConfig {
     RandomFamilyKind kind = RandomFamilyKind::uniform;
     AvoidPreset avoid_preset = AvoidPreset::standard;
     double temperature = 1.0;
+    std::size_t top_k = 3; /* 仮の値（#207）。K の既定値 */
     double epsilon = 0.0;
     double lambda = 0.0;
 };
@@ -54,7 +57,7 @@ struct RandomFamilyConfig {
 /*
 {
   "責務": "Random Family の設定が範囲内か検査する",
-  "処理": ["temperature が有限かつ 0 より大きいか確かめる", "epsilon が [0, 1] の有限値か確かめる", "lambda が有限かつ 0 以上か確かめる"],
+  "処理": ["temperature が有限かつ 0 より大きいか確かめる", "top_k が 1 以上か確かめる", "epsilon が [0, 1] の有限値か確かめる", "lambda が有限かつ 0 以上か確かめる"],
   "引数": {
     "config": "検査する設定"
   },
@@ -81,6 +84,32 @@ void validate_family_config(const RandomFamilyConfig& config);
 }
 */
 [[nodiscard]] std::string_view family_name(RandomFamilyKind kind) noexcept;
+
+/*
+{
+  "責務": "評価上位 K 手の中から一様に1手を選ぶ（R3 Top-K Random）",
+  "処理": [
+    "K を合法手の件数で頭打ちにし、先頭 K 手を候補にする",
+    "seed から一様な実数を作り、候補の中から一様に1手を選ぶ（確率は 1/候補数）"
+  ],
+  "引数": {
+    "key": "参加者ごとに固定の seed の元",
+    "game_id": "対局の識別子",
+    "ply": "手数",
+    "ranked_moves": "評価の良い順に並んだ合法手の列（先頭が最善。重複が無いこと）",
+    "k": "候補数 K（1 以上）"
+  },
+  "戻り値": {
+    "decision": "抽選の結果と由来（candidates は先頭 K 手。手が無ければ selected は nullopt）"
+  },
+  "副作用": "なし（同じ引数なら同じ結果を返す）",
+  "エラー": {
+    "std::invalid_argument": "K が 0 の場合"
+  }
+}
+*/
+[[nodiscard]] RandomDecision choose_top_k(const RandomSeedKey& key, std::uint64_t game_id, std::uint64_t ply,
+                                          std::span<const Move> ranked_moves, std::size_t k);
 
 /*
 {

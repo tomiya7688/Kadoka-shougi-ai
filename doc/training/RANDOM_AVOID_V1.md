@@ -1,8 +1,8 @@
 # RandomAvoid（悪手回避付きランダム）v1
 
 - 目的: 明らかな悪手を除いてから一様に抽選する RandomAvoid（R1）と、全合法手から一様に抽選する Uniform（R0）を、対戦データを生成する参加者の方式として定めます。
-- 状態: 一部実装（R0・R1・R2 Softmax・R4 Epsilon-Greedy・R5 Rank・Random Family の設定スキーマ・RandomnessBudget・seed 再現性・悪手評価器の差し替えを実装。評価軸の variant・残りの方式・ベンチマークは未実装）
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（R0・R1・R2 Softmax・R3 Top-K・R4 Epsilon-Greedy・R5 Rank・Random Family の設定スキーマ・RandomnessBudget・seed 再現性・悪手評価器の差し替えを実装。評価軸の variant・残りの方式・ベンチマークは未実装）
+- 最終確認日: 2026-12-26
 - 親ページ: [悪手ラベル生成器 v1](BAD_MOVE_LABEL_GENERATOR_V1.md)、[着手選択器（Move Selector）の共通I/Fと2方式（v1）](MOVE_SELECTOR_V1.md)
 - 関連 Issue: #207（本体）、#206（手作りの評価器。評価軸 variant の特徴量に依存）
 
@@ -58,15 +58,16 @@ RandomAvoid は、局面の合法手ごとの悪さ（`badness`）を悪手評�
   - `seed`、`evaluator_name`、`rng_version`
 - 評価器が契約に反する結果を返したら、`validate_evaluation` の `std::invalid_argument` をそのまま返します。
 
-## Random Family の追加方式（R2・R4・R5）と測定
+## Random Family の追加方式（R2・R3・R4・R5）と測定
 
 RandomAvoid 以外の方式は、評価値や最善手を入力に受け取る純粋関数として実装します。評価器には依存しません。
 
+- Top-K（R3）: 評価の良い順の合法手から先頭 K 手を候補にし、候補から一様に選びます。確率は `1 / min(K, 合法手数)` です。K が 0 のときは `std::invalid_argument` にします。K が合法手数を超えるときは全手が候補になります。K の既定値 `3` は仮の値（#207）です。K の選択肢（2・3・5・10）は設定値として扱い、`adaptive`（K の動的な決定）は仕様が本文にないため未実装です。
 - Softmax（R2）: `P(a|s) = softmax(score(a) / T)`。温度 `T` は有限かつ 0 より大きい値です。評価値の件数が合法手と違う場合や非有限の場合は拒否します。候補は合法手全体です。
 - Epsilon-Greedy（R4）: 確率 `1 - epsilon` で最善手、残りの確率で合法手から一様に選びます。最善手の確率は `1 - epsilon + epsilon / n`、他の手は `epsilon / n` です。
 - Rank（R5）: 順位 `r`（0 が最善）の手を `exp(-lambda * r)` の正規化確率で選びます。`lambda = 0` は一様です。
 - 乱数: 実数は mt19937_64 の上位53ビットから作ります（処理系に依存しない作り方。版は `mt19937_64_unit_v1`）。seed は `derive_seed` と同じものです。
-- 設定スキーマ（`RandomFamilyConfig`）: 方式の種類と、各方式のパラメータ（`avoid_preset`・`temperature`・`epsilon`・`lambda`）を持ちます。範囲外の値は `validate_family_config` が拒否します。方式の provenance 名は `pure_uniform_random_v1`・`pure_random_avoid_v1`・`pure_softmax_move_sampling_v1`・`pure_epsilon_greedy_v1`・`pure_rank_sampling_v1` です。
+- 設定スキーマ（`RandomFamilyConfig`）: 方式の種類と、各方式のパラメータ（`avoid_preset`・`temperature`・`epsilon`・`lambda`）を持ちます。範囲外の値は `validate_family_config` が拒否します。方式の provenance 名は `pure_uniform_random_v1`・`pure_random_avoid_v1`・`pure_softmax_move_sampling_v1`・`pure_topk_random_v1`・`pure_epsilon_greedy_v1`・`pure_rank_sampling_v1` です。
 - RandomnessBudget: 抽選分布のエントロピー（nat）、`KL(greedy || policy) = -log p(最善手)`、後悔量（最大の評価値との差）を、対局全体で累積します。候補が2手以上で確率が1つに決まらない抽選を stochastic として数えます。
 
 ## 実装の場所
@@ -88,17 +89,19 @@ RandomAvoid 以外の方式は、評価値や最善手を入力に受け取る�
 - Evaluator Mix（R9）: 依存（評価器の集合と Dirichlet の alpha）が仕様不足です。
 - Persona（R10）: persona の候補集合と各 objective の重みが仕様不足です。
 - Opening（R11）・Branch（R12）: 定跡と対局の流れの接続が必要なため未実施です（依存: 定跡・対局駆動）。
-- Top-K（R3）: 既存の `TopKSelector`（`tools/move_selector`）があります。本文書の参加者とは未接続です（依存: 参加者登録）。
+- Top-K（R3）の adaptive（K の動的な決定）: 仕様が本文にないため未実装です。固定の K は実装済みです。
+- Top-K（R3）の参加者登録: 既存の `TopKSelector`（`tools/move_selector`）とは別に、本文書の Random Family 方式として実装しました。ParticipantRegistry への登録は未実施です（依存: 参加者登録）。
 - ParticipantRegistry への登録、provenance の保存先、対局への組み込み: 未実施です（依存: リーグの参加者登録）。
 - Strength × Diversity のベンチマーク、同一相手・同一 seed group での variant 比較、ダッシュボード: 未実施です（依存: #323 と対局データ）。
 
 ## テスト
 
 - `random_family_test` は次を確かめます。
-  - 設定スキーマの既定値・方式の名前・温度 0、非有限値、epsilon の範囲外、負の lambda の拒否
+  - 設定スキーマの既定値・方式の名前・温度 0、非有限値、epsilon の範囲外、負の lambda、K=0 の拒否
   - Softmax の確率が `exp(score / T)` の正規化と一致し、同じ入力で同じ手になること、温度が大きいと一様に近づき小さいと最善に寄ること
   - Softmax の件数不一致・非有限の評価・温度 0 の拒否と、合法手が無いときの `nullopt`
   - Epsilon-Greedy で epsilon 0 は常に最善、epsilon 1 は確率 1/n、最善手と他の手の記録確率
+  - Top-K で K 件の候補に限られ確率が 1/K になること、K が件数を超えたら全手が候補になること、K=1 が最善手になること、K=0 の拒否
   - Rank で lambda 0 は一様、lambda 1 は正規化された `exp(-r)`、負の lambda の拒否
   - エントロピー（一様は log n）・KL（-log p(最善)）・後悔量・累積と stochastic の件数
 - `random_avoid_test` は次を確かめます。

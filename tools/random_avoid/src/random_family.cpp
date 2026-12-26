@@ -129,7 +129,7 @@ RandomDecision make_decision(const RandomSeedKey& key, const std::uint64_t game_
 /*
 {
   "責務": "validate_family_config: Random Family の設定が範囲内か検査する",
-  "処理": ["temperature が有限かつ 0 より大きいか確かめる", "epsilon が [0, 1] の有限値か確かめる", "lambda が有限かつ 0 以上か確かめる"],
+  "処理": ["temperature が有限かつ 0 より大きいか確かめる", "top_k が 1 以上か確かめる", "epsilon が [0, 1] の有限値か確かめる", "lambda が有限かつ 0 以上か確かめる"],
   "引数": {
     "config": "検査する設定"
   },
@@ -143,6 +143,8 @@ RandomDecision make_decision(const RandomSeedKey& key, const std::uint64_t game_
 void validate_family_config(const RandomFamilyConfig& config) {
     if (!is_finite_positive(config.temperature))
         throw std::invalid_argument("RandomFamilyConfig: temperature must be finite and greater than 0");
+    if (config.top_k == 0)
+        throw std::invalid_argument("RandomFamilyConfig: top_k must be at least 1");
     if (!is_unit_interval(config.epsilon))
         throw std::invalid_argument("RandomFamilyConfig: epsilon must be finite in [0, 1]");
     if (!std::isfinite(config.lambda) || config.lambda < 0.0)
@@ -170,12 +172,57 @@ std::string_view family_name(const RandomFamilyKind kind) noexcept {
         return "pure_random_avoid_v1";
     case RandomFamilyKind::softmax:
         return "pure_softmax_move_sampling_v1";
+    case RandomFamilyKind::top_k:
+        return "pure_topk_random_v1";
     case RandomFamilyKind::epsilon_greedy:
         return "pure_epsilon_greedy_v1";
     case RandomFamilyKind::rank:
         return "pure_rank_sampling_v1";
     }
     return "pure_uniform_random_v1";
+}
+
+/*
+{
+  "責務": "choose_top_k: 評価上位 K 手の中から一様に1手を選ぶ（R3）",
+  "処理": [
+    "K が 0 でないか検査する",
+    "K を合法手の件数で頭打ちにし、先頭 K 手を候補にする",
+    "seed から一様な実数 u を作り、添字 floor(u * 候補数) の手を選ぶ"
+  ],
+  "引数": {
+    "key": "参加者ごとに固定の seed の元",
+    "game_id": "対局の識別子",
+    "ply": "手数",
+    "ranked_moves": "評価の良い順に並んだ合法手の列",
+    "k": "候補数 K"
+  },
+  "戻り値": {
+    "decision": "抽選の結果と由来（candidates は先頭 K 手、probability は 1/候補数）"
+  },
+  "副作用": "なし",
+  "エラー": {
+    "std::invalid_argument": "K が 0 の場合"
+  }
+}
+*/
+RandomDecision choose_top_k(const RandomSeedKey& key, const std::uint64_t game_id, const std::uint64_t ply,
+                            std::span<const Move> ranked_moves, const std::size_t k) {
+    if (k == 0)
+        throw std::invalid_argument("choose_top_k: k must be at least 1");
+
+    const std::size_t count = std::min(k, ranked_moves.size());
+    RandomDecision decision = make_decision(key, game_id, ply, "top_k_order", ranked_moves.first(count));
+    if (count == 0)
+        return decision;
+
+    std::mt19937_64 rng(decision.seed);
+    /* 一様な添字。丸めで件数に届いた場合は最後の候補にする。 */
+    const std::size_t index =
+        std::min(static_cast<std::size_t>(draw_unit(rng) * static_cast<double>(count)), count - 1);
+    decision.selected = ranked_moves[index];
+    decision.probability = 1.0 / static_cast<double>(count);
+    return decision;
 }
 
 /*

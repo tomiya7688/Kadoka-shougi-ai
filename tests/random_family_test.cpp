@@ -19,6 +19,7 @@ using kadoka::random_avoid::add_decision;
 using kadoka::random_avoid::choose_epsilon_greedy;
 using kadoka::random_avoid::choose_rank;
 using kadoka::random_avoid::choose_softmax;
+using kadoka::random_avoid::choose_top_k;
 using kadoka::random_avoid::family_name;
 using kadoka::random_avoid::kl_from_greedy;
 using kadoka::random_avoid::RandomDecision;
@@ -123,6 +124,7 @@ void test_family_config_schema() {
     require(family_name(RandomFamilyKind::softmax) == "pure_softmax_move_sampling_v1", "softmax family name");
     require(family_name(RandomFamilyKind::epsilon_greedy) == "pure_epsilon_greedy_v1", "epsilon family name");
     require(family_name(RandomFamilyKind::rank) == "pure_rank_sampling_v1", "rank family name");
+    require(family_name(RandomFamilyKind::top_k) == "pure_topk_random_v1", "top_k family name");
 
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const double inf = std::numeric_limits<double>::infinity();
@@ -173,6 +175,16 @@ void test_family_config_schema() {
         thrown = true;
     }
     require(thrown, "negative lambda must be rejected");
+
+    RandomFamilyConfig top_k_zero{};
+    top_k_zero.top_k = 0;
+    thrown = false;
+    try {
+        validate_family_config(top_k_zero);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "top_k 0 must be rejected");
 }
 
 /*
@@ -379,6 +391,58 @@ void test_rank_sampling() {
 
 /*
 {
+  "責務": "test_top_k_sampling: Top-K が先頭 K 手だけから一様に選び、同じ入力で同じ手になることを検証する",
+  "処理": [
+    "K=2 で候補が先頭2手だけになり、確率が 1/2 になることを確かめる",
+    "K が件数を超えたら全手が候補になることを確かめる",
+    "K=1 なら常に最善手になることを確かめる",
+    "K=0 が拒否されることを確かめる",
+    "同じ引数で2回呼んで同じ結果になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": {
+    "runtime_error": "検証に失敗した場合"
+  }
+}
+*/
+void test_top_k_sampling() {
+    const std::vector<Move> ranked = four_moves();
+
+    const RandomDecision top2 = choose_top_k(RandomSeedKey{3, 3, 3}, 0, 0, ranked, 2);
+    require(top2.selected.has_value(), "top_k must select");
+    require(top2.candidates.size() == 2, "top_k candidates must be the first K moves");
+    require(index_of(ranked, *top2.selected) < 2, "top_k selected move must be within the first K");
+    require(std::abs(top2.probability - 0.5) < 1e-12, "top_k probability must be 1/K");
+
+    const RandomDecision wide = choose_top_k(RandomSeedKey{3, 3, 3}, 0, 0, ranked, 10);
+    require(wide.candidates.size() == ranked.size(), "K above the move count must use every move");
+    require(std::abs(wide.probability - 1.0 / static_cast<double>(ranked.size())) < 1e-12,
+            "K above the move count must give 1/n");
+
+    for (std::uint64_t game = 0; game < 20; ++game) {
+        const RandomDecision best_only = choose_top_k(RandomSeedKey{3, 3, 3}, game, 0, ranked, 1);
+        require(same_move(*best_only.selected, ranked.front()), "top_k 1 must always pick the best move");
+    }
+
+    const RandomDecision again = choose_top_k(RandomSeedKey{3, 3, 3}, 0, 0, ranked, 2);
+    require(same_move(*again.selected, *top2.selected), "top_k must reproduce with the same seed");
+
+    bool thrown = false;
+    try {
+        static_cast<void>(choose_top_k(RandomSeedKey{}, 0, 0, ranked, 0));
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "top_k 0 must be rejected");
+
+    const RandomDecision empty = choose_top_k(RandomSeedKey{3, 3, 3}, 0, 0, std::vector<Move>{}, 3);
+    require(!empty.selected.has_value(), "top_k with no moves must return nullopt");
+}
+
+/*
+{
   "責務": "test_randomness_budget: エントロピー・KL・後悔量と累積の件数を検証する",
   "処理": ["一様分布のエントロピーが log(n) であることを確かめる", "greedy からの KL が -log p(最善) であることを確かめる", "後悔量と累積の件数を確かめる", "確率が不正な分布を拒否する"],
   "引数": {},
@@ -430,6 +494,7 @@ int main() {
         test_epsilon_greedy_extremes();
         test_epsilon_greedy_probability();
         test_rank_sampling();
+        test_top_k_sampling();
         test_randomness_budget();
     } catch (const std::exception& error) {
         std::cerr << "random_family_test failed: " << error.what() << '\n';
