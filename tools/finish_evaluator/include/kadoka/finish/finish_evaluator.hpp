@@ -73,7 +73,7 @@ struct FinishCandidate {
     "distance": "推定寄せ距離1手あたりの減点",
     "unknown_distance_cap": "推定寄せ距離が nullopt のときに使う距離（この値で減点する）"
   },
-  "補足": "既定値 1 は重みの比較実験（#195 の対局ベンチマーク）より前に置く値で、比較実験による決定は未実施（依存: #195）"
+  "補足": "既定値 1 と unknown_distance_cap の 32 は仮の値（#193）。重みの比較実験（#195 の対局ベンチマーク）による決定は未実施（依存: #195）"
 } */
 struct FinishWeights {
     std::uint16_t king_escape = 1;
