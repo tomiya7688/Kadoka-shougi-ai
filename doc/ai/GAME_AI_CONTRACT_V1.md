@@ -2,7 +2,7 @@
 
 - 目的: Shougi・Othello・Mahjong・Chess・Tetris で AI の思想を共有するため、ゲーム固有の盤面と規則（GameAdapter）と、AI の手法（Strategy・Trainer）を分ける共通契約を定めます。
 - 状態: v1 仕様（契約のヘッダーと検査は実装済み。manifest 接続、chance 拡張、Evaluator・Router・Orchestrator は未実装）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-26
 - 関連文書: [Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)、[αβ探索 v1](tree/ALPHA_BETA_SEARCH_V1.md)、[Kadoka Best 構成 manifest v1](KADOKA_BEST_MANIFEST_V1.md)（Issue #205 の manifest 接続先）
 - 実装: `tools/game_ai_contract/include/kadoka/game_ai/game_ai_contract.hpp`（ヘッダーのみ）、検査: `tests/game_ai_contract_test.cpp`（CTest 名 `game_ai_contract_test`）
 - 対象外: 盤面型、合法手生成、個別ゲームの規則。これらは各ゲームの Adapter が持ち、この契約へ型を漏らしません。
@@ -44,11 +44,11 @@
 
 ## 未実装（依存先）
 
-- manifest 接続: 手法の manifest を #205 の共通 manifest に載せる部分。#205 の manifest schema が未実装のため未実装（依存: #205）。
-- chance と hidden-information の拡張: Mahjong の山、Tetris の出現順を表す拡張 concept。対応ゲームの Adapter の実装が必要なため未実装（依存: 対応ゲームの Adapter 実装）。この契約には含めていません。
-- Evaluator、Searcher、Router、Orchestrator: v1 では Strategy の rank と budget で代替し、個別の型は作っていません。必要になった時に別の仕様として定めます（依存: 手法の実装 Issue）。
-- 軽量 Strategy の差し替えは、Nim の Adapter 上で Random と Greedy の 2 種類を使って検査しています。Shougi、Othello、Mahjong、Chess、Tetris の Adapter での動作は未実装（依存: 各ゲームの Adapter）。
-- checkpoint の永続化、中断後の再開の保存形式: 契約は `resume` の関数形だけを定めます。保存形式は checkpoint 管理の設計で定めます（既存の checkpoint 管理の文書を参照）。
+- manifest 接続: 手法の manifest を #205 の共通 manifest に載せる部分。#205 の manifest schema が未実装のため未実装（依存: #205、#209）。
+- chance と hidden-information の拡張: Mahjong の山、Tetris の出現順を表す拡張 concept。対応ゲームの Adapter の実装が必要なため未実装（依存: 番号未確認。対応ゲームの Adapter 実装）。この契約には含めていません。
+- Evaluator、Searcher、Router、Orchestrator: v1 では Strategy の rank と budget で代替し、個別の型は作っていません。必要になった時に別の仕様として定めます。未実装（依存: #213（Router・Orchestrator）、#204・#206（Evaluator））。
+- 軽量 Strategy の差し替えは、Nim の Adapter 上で Random と Greedy の 2 種類を使って検査しています。Shougi、Othello、Mahjong、Chess、Tetris の Adapter での動作は未実装（依存: 番号未確認。各ゲームの Adapter）。
+- checkpoint の永続化、中断後の再開の保存形式: 契約は `resume` の関数形だけを定めます。保存形式は checkpoint 管理の設計で定めます（既存の checkpoint 管理の文書を参照）。未実装（依存: 番号未確認）。
 
 ## 仕様不足（#208）
 
@@ -62,7 +62,7 @@
 
 ### 決定: DecisionLimits の規則（#208）
 
-`DecisionLimits` は、AI 手法の共通契約（#205 の `AI_TECHNIQUE_CATALOG_V1` と `contract.hpp`。本書の更新時点では main に未取り込み）の、1 手の決定に与える制限です。`time_limit`、`node_limit`、`depth_limit` を持ち、未指定は上限なしです。#205・#209 の `TechniqueRegistration` への変換が待っていた、設定 hash の正規化規則を次のとおり決めます。本節は決定だけで、コードは未実装です。
+`DecisionLimits` は、AI 手法の共通契約（#205 の `AI_TECHNIQUE_CATALOG_V1` と `contract.hpp`。本書の更新時点では main に未取り込み）の、1 手の決定に与える制限です。`time_limit`、`node_limit`、`depth_limit` を持ち、未指定は上限なしです。#205・#209 の `TechniqueRegistration` への変換が待っていた、設定 hash の正規化規則を次のとおり決めます。本節は決定だけで、コードは未実装です（依存: #205 の contract.hpp）。
 
 #### 決定（案 B）
 
