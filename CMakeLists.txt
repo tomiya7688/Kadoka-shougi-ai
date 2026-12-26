@@ -281,7 +281,7 @@ add_library(
   kadoka_shogi_model_registry
   tools/model_registry/src/model_registry.cpp tools/model_registry/src/security_view.cpp
   tools/model_registry/src/model_hub_trust_store.cpp tools/model_registry/src/model_hub_security_profile.cpp
-  tools/model_registry/src/model_hub_package_detail.cpp)
+  tools/model_registry/src/model_hub_package_detail.cpp tools/model_registry/src/model_download.cpp)
 
 add_dependencies(kadoka_shogi_model_registry kadoka_rule_check)
 
@@ -812,6 +812,11 @@ if(BUILD_TESTING)
   add_executable(model_hub_package_detail_test tests/model_hub_package_detail_test.cpp)
   target_link_libraries(model_hub_package_detail_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
   add_test(NAME model_hub_package_detail_test COMMAND model_hub_package_detail_test)
+
+  # { 責務: [model_download_test: 取得・SHA-256照合・再試行・原子的配置を検証する], 依存: [kadoka_shogi_model_registry] }
+  add_executable(model_download_test tests/model_download_test.cpp)
+  target_link_libraries(model_download_test PRIVATE kadoka_shogi_model_registry)
+  add_test(NAME model_download_test COMMAND model_download_test)
 endif()
 
 add_library(kadoka_shogi_league_diversity_metrics tools/dataset_registry/src/league_diversity_metrics.cpp)
