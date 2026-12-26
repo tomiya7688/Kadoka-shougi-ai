@@ -2,7 +2,7 @@
 
 - 目的: 公式AI「かたいやつ」の核として、合法手ごとの badness / risk / collapse / confidence を返す交換可能な評価I/F `BadMoveEvaluator` と、安全手選択 helper を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）。学習Evaluator・Score Fusion・Full Engine は後続Issueです。
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-26
 - 親ページ: [悪手ラベル生成器 v1](../../training/BAD_MOVE_LABEL_GENERATOR_V1.md)
 
 > **この文書は日本語正本（canonical document）です。**
@@ -100,10 +100,10 @@ Mistake Collector（false negative / false positive の収集）
 
 ## 非対象
 
-- 学習モデル本体、neural architecture、Dataset Recipe
-- Blame Assignment 本体、Mistake Collector 本体、CVaR / Worst-case 本体（既存を利用）
-- badness / risk / collapse の固定融合式、Auto Tuning、Champion 昇格
-- Full Engine、USI 統合
+- 学習モデル本体（#198）、neural architecture、Dataset Recipe（#70）
+- Blame Assignment 本体（#53）、Mistake Collector 本体（#71）、CVaR / Worst-case 本体（#54。既存を利用）
+- badness / risk / collapse の固定融合式（#199）、Auto Tuning、Champion 昇格（#201）
+- Full Engine、USI 統合（#200）
 
 ## テスト
 
@@ -133,8 +133,8 @@ Mistake Collector（false negative / false positive の収集）
 
 - 玉周辺の守備変化（king exposure）と取られ得る駒の総量の増加: #217（盤面からの特徴量）に依存するため、本Issueでは作りません。
 - 着手後の駒損と玉周辺変化を別特徴として出す出力: 現行の `BadMoveScore` には特徴量の欄が無いため、#217 の後続で契約を広げます。
-- `RiskSearchStrategy` の正規化 adapter: 探索に依存するため後続です。本文書の接続境界だけを固定します。
-- 探索予算と取消（cancel）: v1 の参照評価器は探索を行わず、予算を使わないため作りません。予算・取消は「かたいやつ」Full Engine（後続Issue）で定めます。
+- `RiskSearchStrategy` の正規化 adapter: 探索に依存するため後続（#200）です。本文書の接続境界だけを固定します。
+- 探索予算と取消（cancel）: v1 の参照評価器は探索を行わず、予算を使わないため作りません。予算・取消は「かたいやつ」Full Engine（#200）で定めます。
 - 学習の実行: runner（`tools/heavy_job/run_heavy_slot.sh`）が main に入るまで実行しません。runner 未着のため、本Issueでは学習を行いません（#15）。
 - 探索・対局評価・GUI（#323）・統合（#16）: 本Issueの対象外です。
 
