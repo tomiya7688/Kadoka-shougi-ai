@@ -82,6 +82,8 @@
 
 router の教師は、同一局面で各成果と予算を変えた時の反実仮想評価、独立した強い教師、対局結果から作ります。選ばれた成果だけのログで、優劣を断定しません。
 
+実装の状況: 第1段（固定 rule）は、[固定 rule の router v1](MERRY_SLIME_FIXED_ROUTER_V1.md) の純粋関数として実装済みです。閾値の値は仮の値（#443）で、実測で定めます。第2段と第3段は未実装です（依存: [#435](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/435)）。
+
 ### 3.4 統合の構造
 
 統合は、次の流れで行います。既存の Engine、SearchRequest、SearchResult、ParticipantRegistry に接続します。

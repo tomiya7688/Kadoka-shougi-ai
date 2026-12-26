@@ -648,6 +648,7 @@ add_library(kadoka_shogi_merry_slime
   tools/merry_slime/src/expert_runner.cpp
   tools/merry_slime/src/move_selector.cpp
   tools/merry_slime/src/contribution_registry.cpp
+  tools/merry_slime/src/fixed_router.cpp
 )
 
 target_include_directories(kadoka_shogi_merry_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/merry_slime/include)
@@ -677,6 +678,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_merry_slime_registry_test tests/merry_slime_registry_test.cpp)
   target_link_libraries(kadoka_merry_slime_registry_test PRIVATE kadoka_shogi_merry_slime)
   add_test(NAME kadoka_merry_slime_registry_test COMMAND kadoka_merry_slime_registry_test)
+
+  # { 責務: [kadoka_merry_slime_fixed_router_test: 固定 rule の router の判定理由（強制手・証明・時間不足・上位差の不明と明確と接近）・判定の優先順位・閾値の境界・不正な閾値の拒否を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_fixed_router_test tests/merry_slime_fixed_router_test.cpp)
+  target_link_libraries(kadoka_merry_slime_fixed_router_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_fixed_router_test COMMAND kadoka_merry_slime_fixed_router_test)
 
   # { 責務: [kadoka_merry_slime_ab_contract_test: 賢者メリースライムの AB baseline が使う αβ 探索の入出力契約（合法手の最善手・合法手が無い局面・上限到達時の合法手の先頭・0以下の上限の拒否）を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_merry_slime_ab_contract_test tests/merry_slime_ab_contract_test.cpp)
