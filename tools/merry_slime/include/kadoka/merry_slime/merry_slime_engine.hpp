@@ -28,7 +28,7 @@ enum class DeterminismLevel : std::uint8_t { Logical, Strict };
 //   責務: [DecisionConfidenceConfig: 停止判定に使う decision_confidence の算出設定（版・最低深さ・飽和差・停止下限）を保持する],
 //   フィールド: [version: 算出方式の版（設定hashと記録に含める）] [min_depth: confidence stopを許可する最低探索深さ（1以上）]
 //   [saturation_gap: この統合スコア差で確信度が1になる差（正の有限値）] [stop_threshold: stopを許可する確信度の下限（0以上1以下）]
-//   補足: [数値は既定の仮の値。実測（A/B・固定局面）で校正する]
+//   補足: [数値は既定の仮の値。実測（A/B・固定局面）で校正する] 仮の値（#16）
 // }
 struct DecisionConfidenceConfig {
     std::string version = "decision-conf-v1";
