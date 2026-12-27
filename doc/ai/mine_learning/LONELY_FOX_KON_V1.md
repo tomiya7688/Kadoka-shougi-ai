@@ -17,19 +17,19 @@
 
 ## 構成
 
-| 要素 | 実装 | 内容 |
-| --- | --- | --- |
-| PositionKey | `experience_store.hpp` | 上記の正準キー |
-| ExperienceStore | `experience_store.hpp` | キー単位の V・Q・訪問回数を出自別に持つハッシュ表（tabular） |
-| Learner I/F | `learner.hpp` | `ValueLearner` が差し替え口。`TabularReturnLearner` が標準実装 |
-| ExplorationPolicy | `exploration_policy.hpp` | 探索戦略を設定で切り替える |
-| Outcome/TD updater | `learner.hpp` | Monte Carlo・TD・n-step を `LearnerConfig` で切り替える |
-| Checkpoint | `experience_store.hpp` | `serialize_checkpoint` と `deserialize_checkpoint` |
-| Player 統合 | `fox_engine.hpp` | `FoxEngine` は Core の `Engine` を実装する |
-| 自己対局 | `fox_engine.hpp` | `run_self_play` が対局し、終局から学習する |
-| Registry・比較 | `fox_league.hpp` | `register_fox_participant` と `run_comparison` |
-| 学習 runner 受け口 | `training_runner.hpp` | `run_training_via_runner` が 1 コア指定で自己対局学習し checkpoint を返す |
-| AI Package manifest | `fox_league.hpp` | `make_fox_manifest` が `kadoka.best_manifest.v1` の raw 層 manifest を作る。model は `lonely_fox_kon`、config_hash は個体の search_config_hash と同じ値（#504） |
+| 要素                  | 実装                       | 内容                                                                                                                                           |
+| ------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| PositionKey         | `experience_store.hpp`   | 上記の正準キー                                                                                                                                      |
+| ExperienceStore     | `experience_store.hpp`   | キー単位の V・Q・訪問回数を出自別に持つハッシュ表（tabular）                                                                                                          |
+| Learner I/F         | `learner.hpp`            | `ValueLearner` が差し替え口。`TabularReturnLearner` が標準実装                                                                                           |
+| ExplorationPolicy   | `exploration_policy.hpp` | 探索戦略を設定で切り替える                                                                                                                                |
+| Outcome/TD updater  | `learner.hpp`            | Monte Carlo・TD・n-step を `LearnerConfig` で切り替える                                                                                               |
+| Checkpoint          | `experience_store.hpp`   | `serialize_checkpoint` と `deserialize_checkpoint`                                                                                            |
+| Player 統合           | `fox_engine.hpp`         | `FoxEngine` は Core の `Engine` を実装する                                                                                                          |
+| 自己対局                | `fox_engine.hpp`         | `run_self_play` が対局し、終局から学習する                                                                                                                |
+| Registry・比較         | `fox_league.hpp`         | `register_fox_participant` と `run_comparison`                                                                                                |
+| 学習 runner 受け口       | `training_runner.hpp`    | `run_training_via_runner` が 1 コア指定で自己対局学習し checkpoint を返す                                                                                    |
+| AI Package manifest | `fox_league.hpp`         | `make_fox_manifest` が `kadoka.best_manifest.v1` の raw 層 manifest を作る。model は `lonely_fox_kon`、config_hash は個体の search_config_hash と同じ値（#504） |
 
 ## 学習単位
 
@@ -74,7 +74,7 @@ ExperienceStore は局面ごとに V(s) を、着手ごとに Q(s,a) を、出�
 ## 未実装と暫定値
 
 - 湯のみコウモリ本体が未実装のため、履歴あり/なしの ablation と実機比較は未達です（#57、#58）。比較口の `run_comparison` と、同じ条件で動く `Engine` I/F までを用意しています（#504）。
-- AI Package の manifest は `make_fox_manifest` で作り、検証・JSON 化・復元まで対応しました（#504）。サンドボックス経由で外部プロセスとして実行する部分は未達です。その仕様（実行の入口と資源制限）が設計書にないため、仕様不足として飛ばしました（#504）。`Engine` I/F は runtime の `NativeEngineBackend`（`AIBackend` への既存の変換口）で Player 側の `AIBackend` として呼べることまでを確かめ、1 コア指定の学習 runner 受け口（`run_training_via_runner`）を行いました（#504）。
+- AI Package の manifest は `make_fox_manifest` で作り、検証・JSON 化・復元まで対応しました（#504）。サンドボックス経由で外部プロセスとして実行する部分は未達です。runner の process core は [AI Package サンドボックス runner](../../specifications/AI_PACKAGE_SANDBOXED_RUNNER.md) にありますが、コン用の実行入口（コマンドと入出力の形式）と隔離 backend が未定のため、仕様不足として飛ばしました（#504）。`Engine` I/F は runtime の `NativeEngineBackend`（`AIBackend` への既存の変換口）で Player 側の `AIBackend` として呼べることまでを確かめ、1 コア指定の学習 runner 受け口（`run_training_via_runner`）を行いました（#504）。
 - 公式AIとしての掲載（`OfficialAiCatalog` への登録と Technique の部品指定）は未達です。依存先は #205（兄弟ゲーム間の共有 AI 手法カタログ）です。現状は ParticipantRegistry へ種別 experimental・層 raw で登録しています（#504）。
 - 棋力の世代推移・汎化性能の長時間評価は未実施です（#504）。
 - 外部棋譜を取り込む入口（`ExperienceSource::External` で `PositionExperience` を作る変換）は、型だけを用意し、棋譜の読み込みは未実装です（#504）。
@@ -84,7 +84,7 @@ ExperienceStore は局面ごとに V(s) を、着手ごとに Q(s,a) を、出�
 
 Issue #504 の本文と既存設計書だけでは決められず、推測で実装しなかった項目です。仕様が確定するまで、以下は未実装のままにします。
 
-- AI Package のサンドボックス実行: 外部プロセスとして起動する入口（コマンド・入出力の形式）と、時間・メモリなどの資源制限の値が未定です。
+- AI Package のサンドボックス実行: runner の process core は実装済みです。ただし、コン用の外部プロセス入口（コマンド・入出力の形式）、OS 固有の隔離 backend、時間・メモリなどの資源制限の値が未定です。隔離なしで起動するには明示の許可が必要なため、この判断もユーザーの確認事項として残します（#504）。
 - 外部棋譜の取り込み: 入力形式（棋譜の種類・読み込み単位）と、外部由来の重み既定値（`SourceWeights` の外部側）が未定です。現状は型だけがあります。
 - 公式AIの掲載: `OfficialAiCatalog` への登録と Technique の部品指定の仕様が、依存先 #205 に無いため未定です。
 - 湯のみコウモリとの履歴あり/なし ablation: 比較相手の湯のみコウモリ本体が未実装のため（#57、#58）、実機比較の条件（開始局面集合・対局数・打ち切り手数）を確定できません。
