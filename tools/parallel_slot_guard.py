@@ -23,7 +23,8 @@ TARGET = 16
 UPPER = 24
 HOLD_SECONDS = 6 * 3600
 ISSUE_PATTERN = re.compile(r"#\d+")
-FORBIDDEN_HOLD_WORDS = ("仕様待ち", "判断待ち", "ユーザー")
+STALE_SECONDS = 12 * 3600
+FORBIDDEN_HOLD_WORDS = ("仕様待ち", "判断待ち", "ユーザーの確認", "ユーザーの判断", "ユーザーに確認")
 STATES = ("running", "done", "partial", "none")
 
 
@@ -73,7 +74,7 @@ def save(path: Path, data: dict) -> None:
     #   副作用: [台帳ファイルを置き換える]
     # }
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, path)
 
@@ -84,7 +85,19 @@ def running(data: dict) -> list:
     #   引数: [data: 台帳]
     #   戻り値: [list: state が running の担当]
     # }
-    return [a for a in data.get("agents", []) if isinstance(a, dict) and a.get("state") == "running"]
+    return [a for a in data.get("agents", []) if isinstance(a, dict) and a.get("state") == "running" and not is_stale(a)]
+
+
+def is_stale(agent: dict, now: float = None) -> bool:
+    # {
+    #   責務: [is_stale: 12 時間を過ぎた実行中の行を古いものと判定する]
+    #   処理: [started が無い行、または 12 時間以上前の行は古いとする]
+    #   引数: [agent: 担当の行] [now: 現在時刻（UNIX 秒、省略時は現在）]
+    #   戻り値: [bool: 古ければ True]
+    # }
+    now = time.time() if now is None else now
+    started = agent.get("started")
+    return not isinstance(started, (int, float)) or now - started > STALE_SECONDS
 
 
 def active_hold(data: dict, now: float) -> str:
@@ -184,6 +197,9 @@ def cmd_check(path: Path, _args: list) -> int:
         print(f"台帳の異常: {error} 直して、もう一度 check してください。")
         return 2
     n = len(running(data))
+    stale = [a for a in data.get("agents", []) if isinstance(a, dict) and a.get("state") == "running" and is_stale(a)]
+    if stale:
+        print(f"警告: 12 時間を過ぎた実行中の行が {len(stale)} 件あります（数えていません）。done か start し直しで整理してください。")
     hold = active_hold(data, time.time())
     if n > UPPER:
         print(f"警告: 実行中 {n} 件は上限 {UPPER} 件を超えています。")

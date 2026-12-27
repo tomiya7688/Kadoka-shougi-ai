@@ -86,21 +86,23 @@ def running_from_ledger(path: Path) -> set:
 def report(result: dict) -> str:
     # {
     #   責務: [report: 残りの作業の判定を日本語の文にする]
+    #   処理: [項目の無い Issue があれば判定不能と書く。0 件と言えるのは両方が空の時だけ]
     #   引数: [result: classify の戻り値]
     #   戻り値: [str: 完了判定と候補の一覧]
     # }
-    lines = []
-    if not result["remaining"]:
-        lines.append("残りの作業は 0 件です（未チェック項目が無い）。アプリで作るものは残っていません。")
-    else:
-        lines.append(
-            f"残りの作業: {len(result['remaining'])} 件（未チェック項目つき）。"
-            f"実行中 {len(result['running'])} 件、候補 {len(result['candidates'])} 件。"
-        )
-        for row in result["candidates"]:
-            lines.append(f"  候補 #{row['number']}（未チェック {row['unchecked']}）{row['title'][:60]}")
     if result["no_items"]:
-        lines.append(f"注意: チェック項目が無い Issue が {len(result['no_items'])} 件あります。完了条件を Issue 本文に書いてください。")
+        return (
+            f"判定不能: チェック項目の無い Issue が {len(result['no_items'])} 件あります。"
+            "0 件とは言えません。完了条件を Issue 本文に書いてから数え直してください。"
+        )
+    if not result["remaining"]:
+        return "残りの作業は 0 件です（未チェック項目が無く、項目の無い Issue も無い）。アプリで作るものは残っていません。"
+    lines = [
+        f"残りの作業: {len(result['remaining'])} 件（未チェック項目つき）。"
+        f"実行中 {len(result['running'])} 件、候補 {len(result['candidates'])} 件。"
+    ]
+    for row in result["candidates"]:
+        lines.append(f"  候補 #{row['number']}（未チェック {row['unchecked']}）{row['title'][:60]}")
     return "\n".join(lines)
 
 

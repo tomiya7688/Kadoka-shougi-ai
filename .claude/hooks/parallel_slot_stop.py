@@ -59,11 +59,14 @@ def run_check(root: Path) -> subprocess.CompletedProcess:
 def main() -> int:
     # {
     #   責務: [main: 検査を実行し、不足の時だけ差し戻す]
-    #   処理: [台帳が無ければ検査する（実行中 0 件として扱う）。検査 2 の時だけ 1 回差し戻す]
+    #   処理: [台帳が無い手番は検査しない（担当を 1 件も登録していない）。検査 2 の時だけ 1 回差し戻す]
     #   戻り値: [int: 0=終了を許す、2=差し戻す]
     # }
     payload = read_payload()
     root = project_root()
+    if not (root / ".claude" / "state" / "parallel_slots.json").exists():
+        # 台帳が無い手番は、並列担当をまだ登録していない（質問への回答など）とみなして検査しない
+        return 0
     try:
         result = run_check(root)
     except (subprocess.TimeoutExpired, OSError) as error:
