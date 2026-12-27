@@ -98,8 +98,8 @@ target_include_directories(kadoka_shogi_ai_package PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_ai_package PUBLIC kadoka_shogi_runtime kadoka_shogi_json)
 
-# { 責務: [kadoka_lyrical_slime: リリカルスライムの Board-MobileNet（inverted residual と共通 PV Head）を依存なしで提供する（Issue #400）], 依存: [] }
-add_library(kadoka_lyrical_slime tools/lyrical_slime/src/board_mobilenet.cpp)
+# { 責務: [kadoka_lyrical_slime: リリカルスライムの Board-MobileNet（inverted residual と共通 PV Head）と探索量の指標の式を依存なしで提供する（Issue #400）], 依存: [] }
+add_library(kadoka_lyrical_slime tools/lyrical_slime/src/board_mobilenet.cpp tools/lyrical_slime/src/exploration_metrics.cpp)
 
 target_include_directories(kadoka_lyrical_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/lyrical_slime/include)
 
@@ -914,6 +914,11 @@ if(BUILD_TESTING)
   add_executable(lyrical_slime_board_mobilenet_test tests/lyrical_slime_board_mobilenet_test.cpp)
   target_link_libraries(lyrical_slime_board_mobilenet_test PRIVATE kadoka_lyrical_slime)
   add_test(NAME lyrical_slime_board_mobilenet_test COMMAND lyrical_slime_board_mobilenet_test)
+
+  # { 責務: [lyrical_slime_exploration_metrics_test: SearchCapacity と ExplorationGain の式をCTestに登録する（Issue #400）] }
+  add_executable(lyrical_slime_exploration_metrics_test tests/lyrical_slime_exploration_metrics_test.cpp)
+  target_link_libraries(lyrical_slime_exploration_metrics_test PRIVATE kadoka_lyrical_slime)
+  add_test(NAME lyrical_slime_exploration_metrics_test COMMAND lyrical_slime_exploration_metrics_test)
 
   add_executable(ai_package_sandbox_backend_test tests/ai_package_sandbox_backend_test.cpp)
   target_link_libraries(ai_package_sandbox_backend_test PRIVATE kadoka_shogi_ai_package)
