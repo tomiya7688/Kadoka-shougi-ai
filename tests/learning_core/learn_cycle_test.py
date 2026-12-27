@@ -256,6 +256,29 @@ class LearnSlotTest(unittest.TestCase):
         with open(record_path, encoding="utf-8") as fp:
             self.assertEqual(len(fp.read().splitlines()), 1)
 
+    # {
+    #   "責務": {"test_run_in_slot_timeout_releases_slot": "時間上限を超えた学習が timed_out になり、枠が解放されて次の取得ができることを確かめる"},
+    #   "処理": ["0.5 秒の上限で 30 秒の sleep を run_in_slot に渡す", "timed_out が真、exit_code が None であることを調べる", "待ち 0 秒の取得が成功する（枠が解放されている）ことを調べる"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    @unittest.skipUnless(
+        shutil.which("taskset") and shutil.which("nice"),
+        "Linux 以外では taskset が無いため skip（Issue #428）",
+    )
+    def test_run_in_slot_timeout_releases_slot(self) -> None:
+        result = learn_slot.run_in_slot(
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            limit_sec=0.5,
+            core=0,
+            lock_path=self.lock_path,
+            wait_sec=0,
+        )
+        self.assertTrue(result["timed_out"])
+        self.assertIsNone(result["exit_code"])
+        handle = learn_slot.acquire_slot(self.lock_path, 0)
+        learn_slot.release_slot(handle)
+
 
 if __name__ == "__main__":
     unittest.main()
