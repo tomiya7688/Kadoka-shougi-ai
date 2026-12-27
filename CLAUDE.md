@@ -86,9 +86,9 @@
 - PR のマージは完了ではない。Issue は、本文の完了条件（チェックボックス）を全部満たした時だけ完了とする。
 - PR 本文は「部分実装」「未完了の条件」を具体的に書き、残りの条件を次の担当に渡す。
 - PR を作っても並列担当の台帳の状態は running のままにし、完了条件が全部満たされた時だけ done にする。
-- 台帳は `.claude/state/parallel_slots.json`（JSON、プロジェクト直下、Git 管理外）で、最初の start で作られ、トップレベルに agents（担当の行の list）と hold（保留の辞書）を持つ。
+- 台帳は `.claude/state/parallel_slots.json`（JSON、プロジェクト直下、Git 管理外）で、最初の start で作られ、トップレベルに agents（担当の行の list）を持つ。
 - agents の各行の列は、id（担当 ID の文字列）・issue（Issue 番号の整数を文字列で書く。例 "938"。`#` は付けない）・worktree（作業場のパス）・state（running / done / partial / none のいずれか）・started（開始時刻の UNIX 秒の整数）である。
-- hold は、Issue 番号つきの保留理由を入れる辞書である。
+- 台帳は running / done / partial / none の状態だけを持つ。枠が足りない時は候補を探す。候補が 0 件の時は、台帳と候補の数を報告して止める。
 - 完了条件の未達を理由に担当を止めない。未達の条件を台帳に書き、補充の候補に戻す。
 
 ## 並列の優先度と枠
