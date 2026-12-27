@@ -256,5 +256,27 @@ int main() {
         assert(!verify_checkmate_proof(root, duplicated_reply, 3));
     }
 
+    /* 11. ノード数の基準値: 同じ局面と手数で展開する攻め側の節の数を固定し、探索順の変更を検出する。時間は計測しない（df-pn 比較と同時に決める。doc/ai/tsumeru_yatsu/MATE_PROOF_SEARCH_V1.md） */
+    {
+        const MateSearchResult one = search_checkmate_by_checks(Position::from_sfen(kMateInOne), make_options(1));
+        assert(one.nodes == 1);
+
+        const Position three_root = Position::from_sfen(kMateInThree);
+        const MateSearchResult three_shallow = search_checkmate_by_checks(three_root, make_options(1));
+        assert(three_shallow.nodes == 1);
+        const MateSearchResult three_deep = search_checkmate_by_checks(three_root, make_options(3));
+        assert(three_deep.nodes == 16);
+        const MateSearchResult three_shortest = search_shortest_checkmate_by_checks(three_root, 5, 1000000);
+        assert(three_shortest.nodes == 1 + 16);
+
+        const Position five_root = Position::from_sfen(kMateInFive);
+        const MateSearchResult five_three = search_checkmate_by_checks(five_root, make_options(3));
+        assert(five_three.nodes == 27);
+        const MateSearchResult five_five = search_checkmate_by_checks(five_root, make_options(5));
+        assert(five_five.nodes == 55);
+        const MateSearchResult five_shortest = search_shortest_checkmate_by_checks(five_root, 5, 1000000);
+        assert(five_shortest.nodes == 1 + 27 + 55);
+    }
+
     return 0;
 }
