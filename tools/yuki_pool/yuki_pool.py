@@ -32,12 +32,14 @@ def is_valid_hash(value: str) -> bool:
 
 # {
 #   "責務": {"sha256_of_file": "重みファイルの sha256 を、ファイル全体をチャンクで読んで求める"},
-#   "処理": ["ファイルを READ_CHUNK_BYTES ずつ開いて読む", "sha256 に順に流し込む", "sha256:<hex> 形式で返す"],
+#   "処理": ["通常ファイルか確かめ、通常ファイルでなければ ValueError にする", "ファイルを READ_CHUNK_BYTES ずつ開いて読む", "sha256 に順に流し込む", "sha256:<hex> 形式で返す"],
 #   "引数": {"path": "重みファイルのパス"},
 #   "戻り値": {"weight_sha256": "sha256:<64桁小文字hex>"},
-#   "エラー": {"OSError": "ファイルを開けない、または読めないとき"}
+#   "エラー": {"ValueError": "通常ファイルでないとき（ディレクトリ、/dev/null など。存在しないパスも含む）", "OSError": "ファイルを開けない、または読めないとき"}
 # }
 def sha256_of_file(path: Path) -> str:
+    if not path.is_file():
+        raise ValueError(f"weight must be a regular file: {path}")
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(READ_CHUNK_BYTES), b""):
@@ -65,7 +67,7 @@ def model_version_of(weight_sha256: str) -> str:
 #     "time_control_config_hash": "時間制御設定の config hash（sha256:<hex>）"
 #   },
 #   "戻り値": {"record": "weight_sha256・各 config hash・model_version を持つ辞書"},
-#   "エラー": {"ValueError": "設定 hash の形式が不正なとき", "OSError": "重みファイルを読めないとき"}
+#   "エラー": {"ValueError": "設定 hash の形式が不正なとき、または重みが通常ファイルでないとき", "OSError": "重みファイルを読めないとき"}
 # }
 def build_pool_record(
     weight_path: Path,
@@ -93,7 +95,7 @@ def build_pool_record(
 #   "処理": ["引数を読む", "build_pool_record で記録を作る", "JSON を標準出力へ書く"],
 #   "引数": {"argv": "コマンドライン引数（省略時は sys.argv）"},
 #   "戻り値": {"exit_code": "成功時 0、入力の不備や読込失敗時 1、必須引数の欠落など引数の形式の誤りは argparse により 2"},
-#   "補足": ["登録先 official/yuki/pool_registry.json への書込みは行わない（ファイル構造は仕様不足のため）"]
+#   "補足": ["登録先 official/yuki/pool_registry.json への書込みは行わない（ファイル構造は仕様不足のため、#517）"]
 # }
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ユキムラの登録記録を作る")

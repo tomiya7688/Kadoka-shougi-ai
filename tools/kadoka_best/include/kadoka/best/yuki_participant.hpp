@@ -31,7 +31,7 @@ struct YukiPoolEntry {
   "責務": "[validate_yuki_pool_entry: 登録記録が公式ユキムラの個体として登録可能かを検査する]",
   "引数": "[entry: 検査する登録記録]",
   "戻り値": "[問題がなければ空、それ以外は人間向けエラー一覧]",
-  "処理": "[1: 重み hash の形式を検査する 2: 個体化した内容を validate_participant で検査する]"
+  "処理": "[1: 重み hash の形式を検査する 2: 重み hash が正しい時だけ個体の model_version を作る 3: 設定 hash を含めて validate_participant で検査し、全エラーを集める]"
 } */
 [[nodiscard]] std::vector<std::string> validate_yuki_pool_entry(const YukiPoolEntry& entry);
 

@@ -35,23 +35,28 @@ std::string yuki_model_version(const std::string& weight_sha256) {
 
 std::vector<std::string> validate_yuki_pool_entry(const YukiPoolEntry& entry) {
     std::vector<std::string> errors;
-    if (!is_weight_hash(entry.weight_sha256))
+    const bool weight_ok = is_weight_hash(entry.weight_sha256);
+    if (!weight_ok)
         errors.emplace_back("weight_sha256 must be a lowercase sha256:<hex> hash");
-
-    // 重み hash が不正な場合は model_version を作れないため、個体の検証は形式が正しい時だけ行う。
-    if (!errors.empty())
-        return errors;
 
     Participant participant;
     participant.kind = ParticipantKind::experimental;
     participant.family = "yuki";
     participant.layer = LayerType::full;
     participant.model_id = "official.yuki";
-    participant.model_version = yuki_model_version(entry.weight_sha256);
+    // 重み hash が不正な場合は model_version を作れないため空のままにし、その欠落は上の weight_sha256 のエラーで報告する。
+    // 個体化（participant_id）は行わないため、ここでは設定 hash を含めた検査だけを続ける。
+    if (weight_ok)
+        participant.model_version = yuki_model_version(entry.weight_sha256);
     participant.search_config_hash = entry.search_config_hash;
     participant.orchestrator_config_hash = entry.orchestrator_config_hash;
     participant.time_control_config_hash = entry.time_control_config_hash;
-    return validate_participant(participant);
+    for (const auto& error : validate_participant(participant)) {
+        if (!weight_ok && error.rfind("model_version", 0) == 0)
+            continue;
+        errors.push_back(error);
+    }
+    return errors;
 }
 
 Participant make_yuki_participant(const YukiPoolEntry& entry) {
