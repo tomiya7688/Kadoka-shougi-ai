@@ -9,7 +9,7 @@ Training Checkpointは、学習処理を再開するための状態を保存し�
 
 この層が保存する状態は、epoch、optimizer step、学習設定hash、dataset version、任意の数値metricsも含みます。optimizerを使わない場合など、不要なbyte列は空にできます。重み、config hash、dataset versionは必須です。
 
-## API
+## API（公開インターフェース）
 
 - `save_checkpoint(path, state)` はtargetが存在しない場合だけ保存します。
 - 保存先の親directoryは事前に存在する必要があります。

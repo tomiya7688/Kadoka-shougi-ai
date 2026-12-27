@@ -63,7 +63,7 @@
 - `summary.json` と `games.jsonl` が一致しない、または読めない。
 - `dangerous_move_rate` で、before または after の手の総数（分母）が 0。
 
-## CLI
+## CLI（コマンドライン）
 
 ```text
 python3 tools/league_learning/adoption_gate.py \

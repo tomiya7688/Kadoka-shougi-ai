@@ -36,7 +36,7 @@
 
 空行は数えません。JSON として読めない行、またはオブジェクトでない行は、データを黙って失わないようにエラーにします。
 
-## CLI
+## CLI（コマンドライン）
 
 ```text
 python3 tools/league_dataset/export_games.py <games.jsonl>... \

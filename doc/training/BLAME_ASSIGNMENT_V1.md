@@ -13,7 +13,7 @@
 
 対象は、手と崩壊の一覧から責任の配分を計算することです。崩壊の検出、評価値の計算、結果の保存は対象外です。
 
-## API
+## API（公開インターフェース）
 
 `tools/blame/include/kadoka/blame/blame_assignment.hpp` が次を提供します。
 
