@@ -327,6 +327,54 @@ void test_invalid_inputs() {
     require(throws(base_config(Family::Uniform), -1), "negative ply must be rejected");
 }
 
+/* {"責務": "test_terminal_and_side_flip: 詰みの局面（合法手が空）と先後反転の局面で、選択と記録が定義どおりかを検証する", "処理": ["1: 後手玉が詰んでいる局面で、全方式が手を返さず候補・確率が空になることを確かめる", "2: 同じ盤面を先手番と後手番にした時、候補がその手番の合法手と一致し、確率が1になることを確かめる", "3: 先後で候補の集合が異なることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_terminal_and_side_flip() {
+    // 後手玉（1a）が詰んでいる局面（#352: alpha_beta_search_test の詰み局面と同じ）。
+    const Position mated = Position::from_sfen("8k/7G1/7L1/9/9/9/9/9/K8 w - 1");
+    require(kadoka::shogi::generate_legal_moves(mated).empty(), "fixture must be a checkmate with no legal moves");
+    const Family families[] = {Family::Uniform,
+                               Family::RandomAvoid,
+                               Family::Softmax,
+                               Family::TopK,
+                               Family::EpsilonGreedy,
+                               Family::RankRandom,
+                               Family::ConfidenceRandom,
+                               Family::PhaseRandom,
+                               Family::SearchBudgetRandom,
+                               Family::EvaluatorMix,
+                               Family::Persona,
+                               Family::OpeningRandom,
+                               Family::BranchRandom};
+    for (const Family family : families) {
+        const SelectionResult result = RandomFamilySelector(base_config(family)).select(mated, 20);
+        require(!result.move.has_value(), "a terminal position must give no move");
+        require(result.trace.candidates.empty() && result.trace.probabilities.empty(),
+                "a terminal position must give empty candidates and probabilities");
+        require(!result.trace.selected_index.has_value(), "a terminal position must have no selected index");
+    }
+
+    // 同じ盤面で手番だけを変える（先後反転）。候補は各手番の合法手と一致する。
+    const Position black = Position::from_sfen("4k4/9/9/9/9/9/9/9/4KG3 b - 1");
+    const Position white = Position::from_sfen("4k4/9/9/9/9/9/9/9/4KG3 w - 1");
+    const RandomFamilySelector uniform(base_config(Family::Uniform));
+    const SelectionResult black_result = uniform.select(black, 0);
+    const SelectionResult white_result = uniform.select(white, 0);
+    require(black_result.trace.candidates.size() == kadoka::shogi::generate_legal_moves(black).size(),
+            "black candidates must match black's legal moves");
+    require(white_result.trace.candidates.size() == kadoka::shogi::generate_legal_moves(white).size(),
+            "white candidates must match white's legal moves");
+    check_distribution(black_result.trace);
+    check_distribution(white_result.trace);
+    require(black_result.move.has_value() && white_result.move.has_value(), "both sides must have a move");
+    std::vector<std::string> black_usi;
+    std::vector<std::string> white_usi;
+    for (const auto& move : black_result.trace.candidates)
+        black_usi.push_back(kadoka::shogi::move_to_usi(move));
+    for (const auto& move : white_result.trace.candidates)
+        white_usi.push_back(kadoka::shogi::move_to_usi(move));
+    require(black_usi != white_usi, "side to move must change the candidate set");
+}
+
 } // namespace
 
 /* {"責務": "main: Random Family の全検証を実行し、失敗があれば終了コードを1にする", "処理": ["1: 各検証を順に実行する", "2: 失敗を標準エラーに出す"], "引数": {}, "戻り値": {"exit_code": "0なら全て通過"}, "副作用": "標準出力・標準エラーへ結果を書く", "エラー": "検証が失敗すると1"} */
@@ -342,6 +390,7 @@ int main() {
         test_records_and_budget();
         test_pareto_and_benchmark();
         test_invalid_inputs();
+        test_terminal_and_side_flip();
     } catch (const std::exception& error) {
         std::cerr << "random_family_test failed: " << error.what() << '\n';
         return 1;

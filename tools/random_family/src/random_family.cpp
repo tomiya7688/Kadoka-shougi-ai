@@ -345,7 +345,7 @@ Scored evaluate_recorded(DecisionTrace& trace, const shogi::Position& position, 
     return scored;
 }
 
-/* {"責務": "spec_from_weights: Dirichlet の重みを評価項目の spec 文字列にする", "処理": ["1: 各重みを仮の倍率で整数にする", "2: 項目名=重み の形でカンマ区切りにする"], "引数": {"weights": "項目ごとの割合（kTermNames と同じ順）"}, "戻り値": {"spec": "評価項目の spec"}, "副作用": "なし", "エラー": "なし"} */
+/* {"責務": "spec_from_weights: Dirichlet の重みを評価項目の spec 文字列にする", "処理": ["1: 各重みを仮の倍率（#352）で整数にする", "2: 項目名=重み の形でカンマ区切りにする"], "引数": {"weights": "項目ごとの割合（kTermNames と同じ順）"}, "戻り値": {"spec": "評価項目の spec"}, "副作用": "なし", "エラー": "なし"} */
 std::string spec_from_weights(const std::vector<double>& weights) {
     std::string spec;
     for (std::size_t i = 0; i < weights.size(); ++i) {

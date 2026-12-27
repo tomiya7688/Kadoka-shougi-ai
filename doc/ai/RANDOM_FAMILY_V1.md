@@ -107,6 +107,7 @@ Issue #352 の完了条件21件のうち、次は未達です。
 - #323 の画面（dashboard）。本設計は JSON の記録と指標の値までです。
 - #351 の MINOR との比較（coverage-aware の方式が未実装のため）。
 - 定跡からの分岐点検出（R12 は `branch_plies` の指定だけ）。
+- 探索の取消と停止理由（実装着手仕様 v2 の「取消」）。現在の探索 API に取消の入口が無く、公開 API の変更が必要なため未実装です。
 - 人格の希少手の選好（rare_move は素材評価と同じ仮の重み）。
 - R6 の disagreement（複数の評価器の不一致）は未実装。v1 は gap のみ。
 - 実際の棋譜を使う Strength × Diversity のベンチマーク（局面の数・対局の実行）。
@@ -116,7 +117,7 @@ Issue #352 の完了条件21件のうち、次は未達です。
 
 ## 検証
 
-- 単体テスト: `kadoka_random_family_test`（`tests/random_family_test.cpp`）が、一様・seed 再現・Softmax・Top-K・Rank・Epsilon・RandomAvoid・段階・探索量・重み・人格・序盤・分岐・記録・予算・指標・不正入力を検証します。
+- 単体テスト: `kadoka_random_family_test`（`tests/random_family_test.cpp`）が、一様・seed 再現・Softmax・Top-K・Rank・Epsilon・RandomAvoid・段階・探索量・重み・人格・序盤・分岐・記録・予算・指標・不正入力を検証します。詰みの局面（合法手が空）では全方式が手を返さないこと、先後反転で候補が各手番の合法手と一致することも検証します。
 - 実行: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`ctest -R kadoka_random_family_test`。
 
 ## 関連資料
