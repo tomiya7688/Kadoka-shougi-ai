@@ -55,9 +55,9 @@ def ledger_with_states() -> str:
 
 class CandidatesTest(unittest.TestCase):
     # {
-    #   "責務": {"CandidatesTest": "候補の除外（running・done）と残す state、台帳の異常、終了コードを検査する"},
+    #   "責務": {"CandidatesTest": "候補の除外（running のみ）と残す state、台帳の異常、終了コードを検査する"},
     #   "処理": ["一時ディレクトリに台帳と Issue 一覧を書く", "candidates と main の結果を比べる"],
-    #   "補足": ["台帳の形は tools/parallel_slot_guard.py の仕様（agents の list）に合わせる"]
+    #   "補足": ["台帳の形は agents の list を持つ JSON とする", "open PR の有無は入力に無いため、PR を持つ Issue も running でなければ候補に残る"]
     # }
 
     def setUp(self) -> None:
@@ -67,17 +67,17 @@ class CandidatesTest(unittest.TestCase):
         self.dir = tmp.name
         self.issues = str(write_text(self.dir, "issues.tsv", ISSUES))
 
-    def test_running_and_done_are_excluded(self) -> None:
-        # running（101・106）と done（102）の Issue は候補から外れる
+    def test_running_is_excluded(self) -> None:
+        # running（101・106）の Issue だけが候補から外れ、done（102）は残る
         ledger = write_text(self.dir, "parallel_slots.json", ledger_with_states())
         numbers = [n for n, _ in candidates.candidates(str(ledger), self.issues)]
-        self.assertEqual(numbers, ["103", "104", "105"])
+        self.assertEqual(numbers, ["102", "103", "104", "105"])
 
     def test_partial_none_and_other_states_remain(self) -> None:
-        # partial・none・failed は除外せず、再投入の候補に残す
+        # done・partial・none・failed は除外せず、候補に残す（PR を持つ Issue も同様）
         ledger = write_text(self.dir, "parallel_slots.json", ledger_with_states())
         numbers = [n for n, _ in candidates.candidates(str(ledger), self.issues)]
-        for remain in ("103", "104", "105"):
+        for remain in ("102", "103", "104", "105"):
             self.assertIn(remain, numbers)
 
     def test_missing_ledger_excludes_nothing(self) -> None:
@@ -119,8 +119,8 @@ class CandidatesTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = candidates.main(["candidates.py", str(ledger), self.issues])
         self.assertEqual(code, 0)
-        self.assertEqual(out.getvalue().splitlines()[0], "103\t実装C")
-        self.assertEqual(len(out.getvalue().splitlines()), 3)
+        self.assertEqual(out.getvalue().splitlines()[0], "102\t実装B")
+        self.assertEqual(len(out.getvalue().splitlines()), 4)
 
     def test_main_broken_ledger_returns_1(self) -> None:
         # 台帳の異常は理由を出し、終了コード 1 を返す（候補は出さない）

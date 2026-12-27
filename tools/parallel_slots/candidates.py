@@ -1,8 +1,8 @@
 """並列担当の候補を出す検査。open な非 PR Issue のうち、実行中でないものを列挙する。
 
-除外するのは台帳で state が running（実行中）または done（完了報告済み）の Issue だけである。
+除外するのは台帳で state が running（実行中）の Issue だけである。done・partial・none などは除外しない。
 open PR・リモート枝・commit の有無・main の実装の有無は除外理由にしない。
-台帳は `.claude/state/parallel_slots.json`（Git 管理外）で、形は tools/parallel_slot_guard.py の仕様に従う。
+台帳は `.claude/state/parallel_slots.json`（Git 管理外）で、形は CLAUDE.md の「Issue の完了判定」節に従う（トップレベルに agents の list と hold の辞書）。
 台帳が無ければ除外は無い（最初の start で台帳ができる）。台帳が壊れていれば候補を出さず終了コード 1 にする。
 使い方: python3 -I tools/parallel_slots/candidates.py <台帳 parallel_slots.json> <open Issue の tsv>
 Issue の tsv は1行ごとに「番号<TAB>タイトル」で、番号は `#` 付きでも無くてもよい。
@@ -11,8 +11,8 @@ import json
 import sys
 from pathlib import Path
 
-# 候補から除外する台帳の state
-EXCLUDED_STATES = ("running", "done")
+# 候補から除外する台帳の state（実行中の担当の Issue だけ）
+EXCLUDED_STATES = ("running",)
 
 
 class LedgerError(Exception):
@@ -39,12 +39,12 @@ def normalize_issue(value):
 
 
 # {
-#   "責務": { "running_issues": "台帳で実行中または完了報告済みの Issue 番号を集める" },
-#   "処理": ["台帳 JSON を読む（無ければ空の台帳として扱う）", "agents の各行のうち state が running か done のものを選ぶ", "その issue 欄を正規化して集合に入れる"],
+#   "責務": { "running_issues": "台帳で実行中の Issue 番号を集める" },
+#   "処理": ["台帳 JSON を読む（無ければ空の台帳として扱う）", "agents の各行のうち state が running のものを選ぶ", "その issue 欄を正規化して集合に入れる"],
 #   "引数": { "ledger_path": "台帳 parallel_slots.json のパス" },
 #   "戻り値": { "running": "除外対象の Issue 番号の集合（文字列）" },
 #   "エラー": { "LedgerError": "JSON が壊れている、または agents が list でない" },
-#   "補足": ["台帳の列定義: 各 agents 行は id（担当 ID）・issue（Issue 番号の文字列）・worktree（作業場）・state（running / done / partial / none）・started（開始の UNIX 秒）", "running は古さに関係なく除外する（二重起動を防ぐため）", "partial と none は除外しない（再投入の候補に残す）", "failed など上記以外の state も除外しない"]
+#   "補足": ["台帳の列定義: 各 agents 行は id（担当 ID の文字列）・issue（Issue 番号の整数を文字列で書く、`#` なし）・worktree（作業場のパス）・state（running / done / partial / none）・started（開始の UNIX 秒）", "running は古さに関係なく除外する（二重起動を防ぐため）", "done・partial・none・failed など running 以外は除外しない（再投入の候補に残す）"]
 # }
 def running_issues(ledger_path):
     # 集合を空で作る
