@@ -319,5 +319,24 @@ int main() {
         assert(threw);
     }
 
+    /*
+    {
+      "責務": "設定 hash: 同じ行列・重みは同じ個体 ID、1.0 と 1.0000001 のような小数第 6 位より細かい差は別の ID になる（config_summary の hexfloat 化の確認）"
+    }
+    */
+    {
+        SuccessorFeatureGpiConfig same_a;
+        SuccessorFeatureGpiConfig same_b;
+        assert(make_gpi_participant(same_a).search_config_hash == make_gpi_participant(same_b).search_config_hash);
+        assert(make_gpi_participant(same_a).id.value == make_gpi_participant(same_b).id.value);
+        SuccessorFeatureGpiConfig fine;
+        fine.policies.front()[0][0] = 1.0000001;
+        assert(make_gpi_participant(same_a).search_config_hash != make_gpi_participant(fine).search_config_hash);
+        assert(make_gpi_participant(same_a).id.value != make_gpi_participant(fine).id.value);
+        SuccessorFeatureGpiConfig weight_fine;
+        weight_fine.reward_weights[0] = 1.0000001;
+        assert(make_gpi_participant(same_a).search_config_hash != make_gpi_participant(weight_fine).search_config_hash);
+    }
+
     return 0;
 }

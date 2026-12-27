@@ -1,6 +1,7 @@
 #include "kadoka/successor/sf_gpi_league.hpp"
 
 #include <map>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -34,8 +35,22 @@ const char* result_name(runtime::GameResult result) {
 
 /*
 {
+  "責務": { "exact_double_text": "double を、値を完全に区別できる hexfloat の文字列にする（小数第 6 位より細かい差も別の文字列になる）" },
+  "処理": ["std::hexfloat で出力し、同じ値なら同じ文字列、異なる値なら異なる文字列にする"],
+  "引数": { "value": "文字列にする浮動小数点の値" },
+  "戻り値": { "text": "hexfloat 形式の文字列（例: 1.0 は 0x1p+0）" }
+}
+*/
+std::string exact_double_text(double value) {
+    std::ostringstream out;
+    out << std::hexfloat << value;
+    return out.str();
+}
+
+/*
+{
   "責務": { "config_summary": "policy の M_i と報酬の重み w を、設定 hash に入れる固定の文字列にする" },
-  "処理": ["policy を順に、行列の要素を空白区切りで並べ、最後に w を並べる", "要素は std::to_string で書く（同じ値なら同じ文字列）"],
+  "処理": ["policy を順に、行列の要素を空白区切りで並べ、最後に w を並べる", "要素は exact_double_text（hexfloat）で書く（値が違えば文字列も違う）"],
   "引数": { "config": "policy の集合と報酬の重み" },
   "戻り値": { "summary": "設定の要約文字列" }
 }
@@ -45,14 +60,14 @@ std::string config_summary(const SuccessorFeatureGpiConfig& config) {
     for (const PolicyMatrix& policy : config.policies) {
         for (const auto& row : policy) {
             for (double value : row) {
-                summary += std::to_string(value) + " ";
+                summary += exact_double_text(value) + " ";
             }
         }
         summary += "| ";
     }
     summary += "w:";
     for (double weight : config.reward_weights) {
-        summary += " " + std::to_string(weight);
+        summary += " " + exact_double_text(weight);
     }
     return summary;
 }
