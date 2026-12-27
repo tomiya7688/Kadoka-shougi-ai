@@ -8,7 +8,7 @@ description:
 
 依頼: $ARGUMENTS（無ければ下の「候補の選び方」で自動に選ぶ）。
 
-手順の正本は `doc/development/DELIVERY_WORKFLOW.md`。評価は `tools/delivery_gate.py`、候補の一覧は `tools/next_work.py`。
+手順の正本は `doc/development/DELIVERY_WORKFLOW.md`。評価は `tools/delivery_gate.py`。Issue の候補は `tools/parallel_slots/candidates.py`（台帳の running を除く）、設計書の候補は `tools/next_work.py` が出します。
 
 ## 原則
 
@@ -25,7 +25,7 @@ description:
 ## 候補の選び方
 
 1. 依頼で指定された目標があれば、それを最優先にする。
-2. 無ければ `python3 tools/next_work.py` を実行し、次の順に選ぶ。
+2. 無ければ、次の順に選ぶ。Issue の候補は `python3 -I tools/parallel_slots/candidates.py` の出力（台帳の running を除く）から、設計書の候補は `python3 tools/next_work.py` の該当節から選ぶ。
    - **Issue の続き**: 未完了Issueを優先度（P0→P1→P2）と番号の順に。依存のあるものは依存元から。
    - **既存部分の改良**: 状態が「一部実装」「実装中」「未実装」の設計書の残りを実装する。
    - **新規設計**: 実装の有無を確かめた上で、設計書のない機能を設計して実装する。
@@ -70,7 +70,7 @@ python3 tools/delivery_gate.py --base origin/main --head HEAD --build-dir <build
 2. 累計を確かめる: `python3 tools/next_work.py --since <基点>`。
    - 終了コード 0（目安に届いた）→ 手順6へ。
    - 終了コード 1（未達）→ **止まらずに** 手順3へ。
-3. 次の候補を選ぶ: `python3 tools/next_work.py` の一覧から、未着手の候補を1つ選び、手順0へ戻る。
+3. 次の候補を選ぶ: Issue は `python3 -I tools/parallel_slots/candidates.py` の出力（台帳の running を除く）、設計書の候補は `python3 tools/next_work.py` の該当節から、未着手の候補を1つ選び、手順0へ戻る。
    - 候補が既に満たされていた場合（例: 完了条件を既存のテストが検査している）は、根拠（ファイルと行）を1行残し、コードは変えずに次の候補へ進む。
    - 候補が大きすぎる場合は、目安の残りに収まる区切りで止めず、同じ候補の次の区切り（コミット可能な単位）まで進む。
 4. 候補が尽きた、または確認が必要な例外に当たった場合だけ、手順6へ進む。

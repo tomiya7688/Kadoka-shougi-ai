@@ -10,14 +10,14 @@
 
 目安は変更 5000 行（追加と削除の合計）です。これは上限ではなく、超えても問題ありません。目安に届くまで候補を続けて進めます。候補の途中では切らず、テスト通過・設計書更新済み・コミット可能な区切りで止めます。
 
-実行の入口は skill `delivery-unit`（`.claude/skills/delivery-unit/SKILL.md`）です。候補の一覧は `tools/next_work.py`、評価は `tools/delivery_gate.py` が行います。
+実行の入口は skill `delivery-unit`（`.claude/skills/delivery-unit/SKILL.md`）です。Issue の候補は `tools/parallel_slots/candidates.py`（台帳の running を除く）、設計書の候補は `tools/next_work.py` が出します。評価は `tools/delivery_gate.py` が行います。
 
 1回の「次」は、目安に届いたあと、必ず PR の作成、レビュー、CI の確認、マージまで行います。PR を作らずに完了とはしません。マージは、後述の判定をすべて満たした時だけ行います。判定を満たさない時は、マージせずに理由を報告します。手順は「PR からマージまで」を見てください。
 
 ## 候補の選び方
 
 1. 依頼で目標が指定されていれば、それを最優先にする。
-2. 無ければ `python3 tools/next_work.py` で候補を見る。
+2. 無ければ候補を見る。Issue の候補は `python3 -I tools/parallel_slots/candidates.py .claude/state/parallel_slots.json <open Issue の tsv>` の出力（台帳の running を除く）から選ぶ。設計書の候補（既存部分の改良・新規設計）は `python3 tools/next_work.py` の該当節を見る。
    - **Issue の続き**: 未完了Issueを、優先度（ラベルか件名の `[P0]` などの順に P0、P1、P2）と番号の順に選ぶ。依存のあるものは依存元から扱う。
    - **既存部分の改良**: 状態が「一部実装」「実装中」「未実装」の設計書の残りを実装する。
    - **新規設計**: 実装の有無を確かめたうえで、設計書のない機能を設計して実装する。
