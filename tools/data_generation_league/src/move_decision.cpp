@@ -19,7 +19,7 @@ using shogi::PieceType;
 using shogi::Position;
 
 /* {
-  "責務": "閾値定数: 危険判定・劣勢優勢判定・犠牲補償の仮値を保持する",
+  "責務": "閾値定数: 危険判定・劣勢優勢判定・犠牲補償の仮値（#500）を保持する",
   "補足": "すべて仮値 #500。pilot の結果で確定する"
 } */
 constexpr double kDangerLoss = 3.0;            // 仮値 #500
