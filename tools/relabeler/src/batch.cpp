@@ -1,6 +1,7 @@
 #include "kadoka/relabel/batch.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -12,7 +13,7 @@ namespace {
 
 // {
 //   責務: [validate_batch: backend実行前にqueue全体と予算の契約を検証する],
-//   処理: [1: cursorと時間の範囲を検証する] [2: 個体の必須情報を検証する]
+//   処理: [1: cursorと時間の範囲を検証する] [2: 個体の必須情報とratingの有限性を検証する]
 //     [3: 元sampleの一意性と局面を検証する],
 //   引数: [queue: 固定queue] [evaluators: 評価個体] [request: 実行要求] [sink: 保存先],
 //   戻り値: []
@@ -33,6 +34,9 @@ void validate_batch(const RelabelBatchQueue& queue, std::span<const RelabelEvalu
         if (evaluator.participant.value.empty() || evaluator.model_version.empty() || evaluator.config_hash.empty() ||
             evaluator.backend == nullptr || !participants.insert(evaluator.participant.value).second)
             throw std::invalid_argument("batch evaluator metadata must be complete and unique");
+        if (evaluator.rating &&
+            (!std::isfinite(evaluator.rating->rating) || !std::isfinite(evaluator.rating->uncertainty)))
+            throw std::invalid_argument("batch evaluator rating must be finite");
     }
     std::set<std::tuple<std::string, std::string, std::string>> samples;
     for (const auto& source : queue.sources) {

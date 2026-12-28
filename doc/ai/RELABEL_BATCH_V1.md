@@ -2,7 +2,7 @@
 
 - 目的: Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursorを定義します。
 - 状態: v1 仕様
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-28
 
 Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursorを扱います。
 公開APIは `kadoka/relabel/batch.hpp` と `kadoka/relabel/batch_file_store.hpp`、
@@ -54,20 +54,28 @@ sinkが例外を投げた場合はそのまま伝播します。保存の成否�
 `RelabelBatchFileStore(directory, queue.revision)` はqueue専用ディレクトリを作成し、
 `0000000000000000.batch` から始まる連続した確定ファイルを読んでcursorを復元します。
 各ファイルは形式version、queue revision、次cursor、元source、探索制限、全AI評価結果を含みます。
-新規保存は探索制限を含む `KRB2` 形式です。旧 `KRB1` は読み取れますが、探索制限は保存されていないため未指定として復元します。
+新規保存は探索制限と評価時点のrating snapshotを含む `KRB3` 形式です。
+旧 `KRB2` はratingを未記録として、旧 `KRB1` はさらに探索制限を未指定として復元します。
+`KRB3` を書いたディレクトリは、この形式に未対応の旧版では開けません。
 16MiBを超えるrecord、欠番、不正形式、revision不一致は復元時に拒否します。
 評価個体数の保存・読み取り上限は1024です。超過したrecordは確定前に例外で拒否し、cursorを進めません。
 
 初回は `store.cursor()` をrequestへ渡し、sinkから `store.save(record, next)` を呼びます。
 再起動後は同じディレクトリ・revisionでstoreを開き、復元したcursorから再開します。
 `store.load(index)` で確定済みrecordを読み直せます。
+ratingは任意値で、個体ID・rating・不確実性・対局数を往復可能な精度で保存します。
+非有限値は読み戻せないため、batchはbackend呼び出し前に、storeは書き込み前に例外で拒否します。
+形式の案は次の3つを比べました。versionを上げる案を採用しています。
+`KRB2` の末尾へ追加する案は旧recordと区別できず、別ファイルに分ける案はrecordとcursorの原子的な確定を崩します。
+snapshotの個体IDは評価個体IDから推定せず、渡された値をそのまま保存します。
+
 一時ファイルへ書いて閉じた後、同じディレクトリ内で確定ファイル名へrenameします。
 未確定の `.tmp` は復元時に無視し、次の保存で上書きします。
 1つのディレクトリには同時に1 writerだけを使用してください。
 OS・ストレージの電源断耐久性を保証するfsyncは実装していません。
 
 `kadoka_relabel_batch_test` はファイルを開き直した再開、部分成功recordの復元、
-件数・node・時間予算、sink拒否、欠番・破損・revision違いの拒否を検査します。
+件数・node・時間予算、sink拒否、ratingの復元と旧形式の読取り、欠番・破損・revision違いの拒否を検査します。
 専用のDB adapterや操作用CLIは提供していません。
 
 ## 停止理由

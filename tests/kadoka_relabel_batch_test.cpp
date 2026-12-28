@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -320,11 +321,85 @@ void test_failure_and_corruption() {
     check(corruption_rejected, "malformed record must fail recovery");
 }
 
+// {
+//   責務: [test_rating_persistence: ratingの保存・復元、旧形式の互換、非有限値の拒否を確認する],
+//   処理: [1: rating付きと無しの評価を保存して開き直す] [2: ratingを持たないKRB2を読む]
+//     [3: 非有限ratingがbackend実行前と保存前に拒否されることを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_rating_persistence() {
+    using namespace kadoka;
+    TestDirectory directory;
+    auto queue = make_queue();
+    int calls = 0;
+    shogi::runtime::FunctionAIBackend backend(shogi::runtime::AIBackendKind::Native, "rated",
+                                              [&calls](const shogi::Position&, const shogi::SearchLimits&) {
+                                                  ++calls;
+                                                  shogi::SearchResult result;
+                                                  result.best_move = shogi::runtime::move_from_usi("7g7f");
+                                                  return result;
+                                              });
+    const best::ParticipantId rated{"sha256:" + std::string(64, '5')};
+    std::vector<relabel::RelabelEvaluator> evaluators{
+        {rated, "v1", "cfg1", &backend, league::RatingSnapshot{rated, 1620.0 + 1.0 / 3.0, 80.125, 12}},
+        {{"sha256:" + std::string(64, '6')}, "v2", "cfg2", &backend},
+    };
+    relabel::RelabelBatchFileStore store(directory.path / "rating", queue.revision);
+    relabel::RelabelBatchRequest request;
+    request.cursor = store.cursor();
+    request.max_samples = 1;
+    const auto save = [&store](const relabel::RelabelRecord& record, const relabel::RelabelBatchCursor& next) {
+        return store.save(record, next);
+    };
+    check(relabel::evaluate_relabel_batch(queue, evaluators, request, save).saved_samples == 1,
+          "rated sample must be saved");
+    relabel::RelabelBatchFileStore reopened(directory.path / "rating", queue.revision);
+    auto record = reopened.load(0);
+    const auto& rating = record.evaluations[0].rating;
+    check(rating && rating->participant.value == rated.value && rating->rating == 1620.0 + 1.0 / 3.0 &&
+              rating->uncertainty == 80.125 && rating->games == 12,
+          "rating snapshot must survive reopening exactly");
+    check(!record.evaluations[1].rating, "unrated evaluator must stay unrated after reopening");
+
+    const auto previous_path = directory.path / "previous";
+    std::filesystem::create_directory(previous_path);
+    {
+        std::ofstream previous(previous_path / "0000000000000000.batch", std::ios::binary);
+        previous << "KRB2 \"batch-revision-1\" 1\n\"dataset\" \"source-revision\" \"sample-0\" "
+                    "\"position\" 0 0 0 1 99 0 1\n\"participant\" \"model\" \"config\" 0 0 0 0 0\n";
+    }
+    relabel::RelabelBatchFileStore previous_store(previous_path, queue.revision);
+    const auto previous_record = previous_store.load(0);
+    check(previous_record.limits.node_limit == 99 && !previous_record.evaluations.at(0).rating,
+          "KRB2 records must keep limits and load without rating");
+
+    evaluators[0].rating->uncertainty = std::numeric_limits<double>::infinity();
+    request.cursor = reopened.cursor();
+    calls = 0;
+    bool request_rejected = false;
+    try {
+        (void)relabel::evaluate_relabel_batch(queue, evaluators, request, save);
+    } catch (const std::invalid_argument&) {
+        request_rejected = true;
+    }
+    check(request_rejected && calls == 0, "non-finite rating must be rejected before calling backends");
+
+    record.evaluations[0].rating->rating = std::numeric_limits<double>::quiet_NaN();
+    bool save_rejected = false;
+    try {
+        (void)reopened.save(record, {queue.revision, 2});
+    } catch (const std::invalid_argument&) {
+        save_rejected = true;
+    }
+    check(save_rejected && reopened.cursor().next_index == 1, "non-finite rating must never be committed");
+}
+
 } // namespace
 
 // {
 //   責務: [main: バッチ予算・再開・部分保存の公開契約を検査する],
-//   処理: [1: 正常な保存と再開を確認する] [2: 予算と保存障害を確認する],
+//   処理: [1: 正常な保存と再開を確認する] [2: 予算と保存障害を確認する] [3: ratingの保存を確認する],
 //   引数: [],
 //   戻り値: [0: 成功] [1: 検証失敗]
 // }
@@ -332,6 +407,7 @@ int main() {
     try {
         test_resume_and_budgets();
         test_failure_and_corruption();
+        test_rating_persistence();
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
