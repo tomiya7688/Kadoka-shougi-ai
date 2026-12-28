@@ -2,12 +2,12 @@
 
 - 状態: 現行
 - 目的: player、runtime、Shogi core の間の契約（1手API、結果、外部AIとの境界）を定めます。
-- 最終確認日: 2026-12-20
-- 関連: [英語版（補助翻訳）](ENGINE_RUNTIME.md)、[文書言語方針](../architecture/DOCUMENTATION_POLICY.md)
+- 最終確認日: 2026-12-28
+- 関連: [文書言語方針](../architecture/DOCUMENTATION_POLICY.md)
 
 > 要約: この文書は、player 実装（human/native/external/script）と権威ある shogi core の間に位置する runtime 層の契約を定めます。game は通常のプレイヤーが知りうる情報だけを公開し、player は action を返し、game はその結果を報告します。runtime は指し手を core の合法性で検証してから正準局面を進めます。投了や入玉宣言などの非指し手の決定は、盤上の手として偽装せず明示的に扱います。
 
-この文書が日本語の正本です。英語版は補助翻訳であり、内容が異なる場合は日本語版が優先します。
+この文書が日本語の正本です。
 
 ## 適用範囲
 
@@ -178,5 +178,7 @@ end
 - `SearchLimits` を超える timeout/cancellation の結果方針
 - JSON/USI のシリアライズ
 - dataset のロギング
+
+対局時の時間切れ負けは [ヘッドレス対局 Runtime](HEADLESS_MATCH_RUNTIME.ja.md)、Player API の JSON は [Player JSON と対局履歴](PLAYER_JSON_AND_GAME_HISTORY.md) が定めます。上の一覧は、この 1手API の層に限った保留事項です。
 
 これらは、この runtime 契約を迂回するのではなく、この契約の上に構築されるべきです。

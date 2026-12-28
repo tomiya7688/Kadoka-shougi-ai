@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import sys
 
+# {"責務": "作業の種類ごとの参照先を持つ", "処理": "種類名からソース・試験・日本語正本の文書を引く", "戻り値": "種類名をキーとする辞書"}
 ROUTES = {
     "core-state": ("engine/src/position.cpp + engine/include", "tests/core_smoke_test.cpp", "doc/architecture/ARCHITECTURE.md"),
     "move-generation": ("engine/src/{movegen,legal,attack}.cpp", "tests/{movegen,legal_move}_test.cpp", "doc/specifications/{MOVE_GENERATION,LEGAL_MOVE_GENERATION}.md"),
-    "runtime": ("runtime/", "tests/runtime_turn_runner_test.cpp", "doc/specifications/ENGINE_RUNTIME.md"),
+    "runtime": ("runtime/", "tests/runtime_turn_runner_test.cpp", "doc/specifications/ENGINE_RUNTIME.ja.md"),
     "protocol": ("protocol/", "matching protocol tests", "doc/architecture/ARCHITECTURE.md"),
     "engines": ("engines/", "fixed-position engine tests/benchmarks", "engine/runtime contract"),
     "tooling": ("tools/", "command-specific smoke", "doc/architecture/ARCHITECTURE.md"),

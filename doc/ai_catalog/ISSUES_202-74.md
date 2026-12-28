@@ -960,7 +960,7 @@ ______________________________________________________________________
 - 目的（本文より）: 「現在英語中心になっている主要設計・仕様書を、日本語で読める正本へ移行する。」
 - 完了条件（状態つき）:
   - [x] 上記主要docの日本語化（実装場所: doc/architecture/ARCHITECTURE.md、doc/specifications/ENGINE_RUNTIME.ja.md、HEADLESS_MATCH_RUNTIME.ja.md、PLAYER_JSON_AND_GAME_HISTORY.md、LEGAL_MOVE_GENERATION.md、MOVE_GENERATION.md、doc/architecture/SIBLING_PROJECT_ALIGNMENT.md / テスト: python3 -I tools/check_docs.py doc、check_links、check_shortcuts）
-  - [x] 日本語版を正本として明記（実装場所: 上記7文書の冒頭または本文の「正本」注記。英語版 ENGINE_RUNTIME.md・HEADLESS_MATCH_RUNTIME.md は補助翻訳と明記 / テスト: check_docs）
+  - [x] 日本語版を正本として明記（実装場所: 上記7文書の冒頭または本文の「正本」注記。旧名 ENGINE_RUNTIME.md・HEADLESS_MATCH_RUNTIME.md は日本語正本への案内ページ / テスト: check_docs）
   - [x] READMEのリンク更新（実装場所: doc/README.md、AI_CONTEXT.md、README.md、RUNTIME_CORE_ADAPTER_BOUNDARY.md、ENGINE_RUNTIME.md の参照を .ja.md へ / テスト: check_links）
   - [x] 内容整合確認（実装場所: 文書内容の突合。ARCHITECTURE・PLAYER_JSON・LEGAL・MOVE_GENERATION は全文、ENGINE_RUNTIME.ja.md・HEADLESS_MATCH_RUNTIME.ja.md・SIBLING は全文を読み、Player API / 違法手 / 履歴 / Core 責務と結果語彙（GameEndReason・MatchResult）の用語が一致することを確認。コードとの突合は完了条件の外 / テスト: python3 tools/check_docs.py doc、check_links（全文書）、check_shortcuts）
 - 仕様（要約）:
