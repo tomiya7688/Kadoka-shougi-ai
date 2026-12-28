@@ -278,6 +278,26 @@ def run_batch_checks(engine: Path) -> None:
     assert code == 0, code
     assert lines[-1] == "bestmove resign", lines
 
+    # Search=m2cts は合法手を返し、不正な値は info string で報告して直前の方式を保つ（#435）。
+    code, lines, _ = run_once(
+        engine,
+        [
+            "setoption name Search value m2cts",
+            "setoption name Search value unknown",
+            "position startpos moves 7g7f",
+            "go nodes 16",
+            "quit",
+        ],
+    )
+    assert code == 0, code
+    assert "info string Search error: unknown value" in lines, lines
+    move = lines[-1].split(" ", 1)[1]
+    assert BESTMOVE_PATTERN.match(move) and move[1] in "abc", lines
+    code, lines, _ = run_once(
+        engine, ["setoption name Search value m2cts", "position sfen 8k/7G1/7L1/9/9/9/9/9/K8 w - 1", "go", "quit"]
+    )
+    assert code == 0 and lines[-1] == "bestmove resign", lines
+
     # コマンドライン引数を渡しても起動して正常終了する（引数は無視される）。
     completed = subprocess.run(
         [str(engine), "12345"],

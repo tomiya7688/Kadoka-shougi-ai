@@ -1,11 +1,13 @@
 #include "go_time.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/alpha_beta/evaluation_terms.hpp"
+#include "kadoka/m2cts/m2cts.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
 
 #include <charconv>
+#include <chrono>
 #include <cstdint>
 #include <exception>
 #include <iostream>
@@ -27,15 +29,23 @@ constexpr int kDefaultDepth = 3;
 // go nodes の指定が無い時の探索ノード数の上限。
 constexpr std::int64_t kDefaultNodeLimit = 1000000;
 
+// M2CTS で nodes も時間も指定が無い時の評価回数（暫定、#435）。
+constexpr std::int64_t kM2ctsDefaultPlayouts = 400;
+
+// M2CTS で時間だけを指定した時の評価回数の上限（メモリを抑える暫定値、#435）。
+constexpr std::int64_t kM2ctsTimedPlayouts = 20000;
+
 /*
 {
   "責務": { "EngineState": "対局中の局面と、探索の深さの設定を保持する" },
   "フィールド": {
     "position": "現在の局面。既定は平手の開始局面",
     "max_depth": "探索の最大の深さ（1以上）。既定は 3。setoption name Depth で変わる",
-    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる"
+    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる",
+    "history": "position で作った局面の履歴。末尾は position。M2CTS の千日手判定に使う",
+    "use_m2cts": "setoption name Search value m2cts で true。既定は αβ探索"
   },
-  "副作用": { "max_depth": "setoption name Depth を受けた時だけ変わる", "evaluator": "setoption name EvalTerms が有効な時だけ変わる" }
+  "副作用": { "max_depth": "setoption name Depth を受けた時だけ変わる", "evaluator": "setoption name EvalTerms が有効な時だけ変わる", "use_m2cts": "setoption name Search で変わる" }
 }
 */
 struct EngineState {
@@ -43,6 +53,8 @@ struct EngineState {
     int max_depth = kDefaultDepth;
     std::shared_ptr<const kadoka::alpha_beta::Evaluator> evaluator{
         kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)};
+    std::vector<kadoka::shogi::Position> history{kadoka::shogi::Position::startpos()};
+    bool use_m2cts = false;
 };
 
 /*
@@ -131,6 +143,7 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
 
     // moves の列を順に適用する。途中で失敗したら局面は更新しない。
     Position current = base;
+    std::vector<Position> history{base};
     if (index < tokens.size()) {
         if (tokens[index] != "moves") {
             std::cerr << "position の形式が不正です\n";
@@ -143,18 +156,21 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
                 return false;
             }
             current = current.after_move(*move);
+            history.push_back(current);
         }
     }
 
     state.position = current;
+    state.history = std::move(history);
     return true;
 }
 
 /*
 {
-  "責務": { "apply_setoption": "setoption のうち name Depth value N と name EvalTerms value SPEC を読み、設定を変える" },
+  "責務": { "apply_setoption": "setoption のうち Depth・EvalTerms・Search（alphabeta か m2cts）を読み、設定を変える" },
   "処理": [
-    "name Depth value N / name EvalTerms value SPEC の形以外の setoption は無視する",
+    "name Depth value N / name EvalTerms value SPEC / name Search value NAME の形以外の setoption は無視する",
+    "Search: alphabeta か m2cts なら探索方式を変える。他の値は info string でエラーを返し、直前の方式を保つ",
     "Depth: N が 1 以上の整数で int に収まれば深さを変える。不正なら変えず標準エラーに 1 行出す",
     "EvalTerms: SPEC を解析して評価関数を作る。不正なら変えず info string でエラーを返す"
   ],
@@ -176,6 +192,14 @@ void apply_setoption(EngineState& state, const std::vector<std::string>& tokens)
             state.evaluator = kadoka::alpha_beta::make_evaluator_from_spec(tokens[4]);
         } catch (const std::invalid_argument& error) {
             std::cout << "info string EvalTerms error: " << error.what() << '\n' << std::flush;
+        }
+        return;
+    }
+    if (tokens.size() == 5 && tokens[1] == "name" && tokens[2] == "Search" && tokens[3] == "value") {
+        if (tokens[4] == "alphabeta" || tokens[4] == "m2cts") {
+            state.use_m2cts = tokens[4] == "m2cts";
+        } else {
+            std::cout << "info string Search error: unknown value\n" << std::flush;
         }
         return;
     }
@@ -245,6 +269,52 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
     return kadoka::shogi::move_to_usi(*result.best_move);
 }
 
+/*
+{
+  "責務": { "choose_m2cts_bestmove": "M2CTS（龍門の三姉妹、固定位相 Router）で現在の局面の手を選び、USI の文字列にする（#435）" },
+  "処理": [
+    "nodes があればその値、無くて時間指定があれば kM2ctsTimedPlayouts、どちらも無ければ kM2ctsDefaultPlayouts を評価回数にする",
+    "履歴つきで探索する",
+    "合法手が無ければ resign。根が終端で探索しない場合は最初の合法手を返す"
+  ],
+  "引数": { "state": "局面と履歴", "nodes": "go nodes の値。無ければ空", "time_limit_ms": "1手の思考時間。無ければ空" },
+  "戻り値": { "text": "bestmove に続ける USI 文字列" }
+}
+*/
+std::string choose_m2cts_bestmove(const EngineState& state, std::optional<std::int64_t> nodes,
+                                  std::optional<std::int64_t> time_limit_ms) {
+    const std::vector<kadoka::shogi::Move> legal = kadoka::shogi::generate_legal_moves(state.position);
+    if (legal.empty()) {
+        return "resign";
+    }
+    kadoka::shogi::SearchLimits limits;
+    limits.node_limit =
+        static_cast<std::uint64_t>(nodes.value_or(time_limit_ms ? kM2ctsTimedPlayouts : kM2ctsDefaultPlayouts));
+    if (time_limit_ms) {
+        limits.time_limit = std::chrono::milliseconds(*time_limit_ms);
+    }
+    kadoka::shogi::m2cts::M2ctsEngine engine;
+    const auto outcome = engine.search_with_outcome(
+        kadoka::shogi::SearchRequest{state.position, limits, kadoka::shogi::SearchHistoryView{state.history}});
+    return kadoka::shogi::move_to_usi(outcome.root_moves.empty() ? legal.front() : outcome.result.best_move);
+}
+
+/*
+{
+  "責務": { "read_requested_nodes": "go に読める nodes がある時だけ、その値を返す" },
+  "引数": { "tokens": "go コマンドの語の列" },
+  "戻り値": { "nodes": "1以上の整数。無ければ空" }
+}
+*/
+std::optional<std::int64_t> read_requested_nodes(const std::vector<std::string>& tokens) {
+    for (std::size_t i = 1; i + 1 < tokens.size(); ++i) {
+        if (tokens[i] == "nodes") {
+            return parse_positive_integer(tokens[i + 1]);
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 /*
@@ -252,7 +322,7 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
   "責務": { "main": "標準入力の USI コマンドを 1 行ずつ処理し、応答を標準出力へ返す" },
   "処理": [
     "1 行ずつコマンドを読み、対応する応答を出して flush する",
-    "go は αβ探索で手を選ぶ",
+    "go は既定で αβ探索、Search=m2cts なら M2CTS で手を選ぶ",
     "quit で 0 を返して終了する"
   ],
   "引数": { "なし": "コマンドライン引数は読まず、無視する" },
@@ -291,9 +361,10 @@ int main() {
             // 内部の例外で終了せず、手を返せないときは resign を返す。
             std::string best = "resign";
             try {
-                best =
-                    choose_bestmove(state, read_node_limit(tokens),
-                                    kadoka::usi_engine::compute_time_limit_ms(tokens, state.position.side_to_move()));
+                const auto time_limit =
+                    kadoka::usi_engine::compute_time_limit_ms(tokens, state.position.side_to_move());
+                best = state.use_m2cts ? choose_m2cts_bestmove(state, read_requested_nodes(tokens), time_limit)
+                                       : choose_bestmove(state, read_node_limit(tokens), time_limit);
             } catch (const std::exception& error) {
                 std::cerr << "着手の生成に失敗しました: " << error.what() << '\n';
             }

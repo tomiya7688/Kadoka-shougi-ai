@@ -11,7 +11,7 @@
 ## 適用範囲
 
 - 対象: USI プロトコルで標準入出力を話す実行ファイル `kadoka_usi_engine` と、その中で使う USI 文字列変換（`engine/include/kadoka/usi.hpp`）、および探索に使う αβ 探索（`tools/alpha_beta/include/kadoka/alpha_beta/alpha_beta_search.hpp`）です。
-- 非対象: `usi` 応答での `option` 宣言、時間管理、定跡、GUI、`info` 行の出力、`setoption` の Depth と EvalTerms 以外の設定。
+- 非対象: `usi` 応答での `option` 宣言、時間管理、定跡、GUI、`info` 行の出力、`setoption` の Depth・EvalTerms・Search 以外の設定。
 - 関連: 対局を回すのは [USI 対局ランナー](USI_MATCH_RUNNER.md) です。合法手の規則は [合法手生成](LEGAL_MOVE_GENERATION.md) を参照してください。
 
 ## 指し手の文字列
@@ -37,6 +37,7 @@
 | `isready`                                                                 | `readyok`                                   | 準備完了の確認                                                              |
 | `setoption name Depth value <N>`                                          | なし                                          | 探索の深さを変える（[探索の設定](#%E6%8E%A2%E7%B4%A2%E3%81%AE%E8%A8%AD%E5%AE%9A)）   |
 | `setoption name EvalTerms value <spec>`                                   | `info string EvalTerms error: ...`（不正な時のみ）  | 評価項目と重みを変える（[探索の設定](#%E6%8E%A2%E7%B4%A2%E3%81%AE%E8%A8%AD%E5%AE%9A)） |
+| `setoption name Search value <alphabeta または m2cts>`                       | `info string Search error: ...`（不正な時のみ）     | 探索方式を変える（[M2CTS の選択](#m2cts-%E3%81%AE%E9%81%B8%E6%8A%9E)）            |
 | `setoption ...`（上以外）                                                      | なし                                          | 無視                                                                   |
 | `usinewgame`                                                              | なし                                          | 無視                                                                   |
 | `position startpos [moves ...]`                                           | なし                                          | 平手の開始局面から指し手を適用                                                      |
@@ -62,6 +63,13 @@
 - `<spec>` が不正（空・未知の ID・重みが整数でない・重複・空白を含む）の時は、`info string EvalTerms error: <理由>` を標準出力に 1 行返し、直前の評価関数を保ちます。
 - ノード数の上限（`node_limit`）: `go nodes <N>` の `N` を使います（`N` は 1 以上の整数）。`nodes` が無い、または `N` が読めない時は既定の 1000000 を使います。上限に達した時は、完了した最後の深さの結果を返します。
 - 評価関数は `MaterialEvaluator` です。盤上と持ち駒の駒の価値（歩 100・香 300・桂 400・銀 500・金 600・角 800・飛 1000。成駒は成った後の価値、玉は 0）を、手番側から相手側を引いた値で評価します。
+
+### M2CTS の選択
+
+- `setoption name Search value m2cts` で、龍門の三姉妹（[M2CTS](../ai/tree/M2CTS_V1.md)、固定位相 Router と固定評価器の専門家）に切り替えます。既定は `alphabeta` です（#435）。
+- 評価回数は `go nodes` の値です。無い時は、時間指定があれば 20000、無ければ 400 です（暫定値、#435）。
+- 千日手の判定には `position` の指し手列から作った履歴を使います。`Depth` と `EvalTerms` は M2CTS には効きません。
+- 値が `alphabeta`・`m2cts` 以外なら `info string Search error: unknown value` を返し、直前の方式を保ちます。
 
 ### go の扱い
 

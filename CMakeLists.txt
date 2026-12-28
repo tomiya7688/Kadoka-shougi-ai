@@ -358,11 +358,11 @@ add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
 
-# { 責務: [kadoka_usi_engine: αβ探索で手を選ぶ USI エンジンの実行ファイルを作る], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+# { 責務: [kadoka_usi_engine: αβ探索で手を選ぶ USI エンジンの実行ファイルを作る], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_m2cts] }
 add_executable(kadoka_usi_engine tools/usi_engine/main.cpp)
 target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
 
-target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
+target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_m2cts)
 
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
@@ -520,16 +520,18 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
-# { 責務: [kadoka_shogi_m2cts: 探索木の各 leaf で Router が専門家を選び、校正済みの value と policy を混合する龍門の三姉妹の公式AI（M2CTS）を提供する（Issue #435）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+# { 責務: [kadoka_shogi_m2cts: 探索木の各 leaf で Router が専門家を選び、校正済みの value と policy を混合する龍門の三姉妹の公式AI（M2CTS）を提供する（Issue #435）], 依存: [kadoka_shogi_core] [kadoka_shogi_runtime] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_m2cts tools/m2cts/src/m2cts.cpp tools/m2cts/src/m2cts_training.cpp
-                               tools/m2cts/src/m2cts_participant.cpp tools/m2cts/src/m2cts_release.cpp)
+                               tools/m2cts/src/m2cts_participant.cpp tools/m2cts/src/m2cts_release.cpp
+                               tools/m2cts/src/m2cts_runner.cpp)
 set_target_properties(kadoka_shogi_m2cts PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_m2cts kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_m2cts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/m2cts/include)
 
-target_link_libraries(kadoka_shogi_m2cts PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+target_link_libraries(kadoka_shogi_m2cts PUBLIC kadoka_shogi_core kadoka_shogi_runtime kadoka_shogi_alpha_beta
+                                                kadoka_shogi_best_manifest)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_m2cts_test: 専門家I/F・Value校正・Router・node単位の専門家選択・バッチ推論・証明優先・版固定・fixtureを検証する], 依存: [kadoka_shogi_m2cts] }
@@ -560,6 +562,16 @@ if(BUILD_TESTING)
     target_compile_options(kadoka_m2cts_release_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(kadoka_m2cts_release_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [kadoka_m2cts_runner_test: Router学習runnerと先後交換ablationの集計を検証する], 依存: [kadoka_shogi_m2cts] }
+  add_executable(kadoka_m2cts_runner_test tests/m2cts_runner_test.cpp)
+  target_link_libraries(kadoka_m2cts_runner_test PRIVATE kadoka_shogi_m2cts)
+  add_test(NAME kadoka_m2cts_runner_test COMMAND kadoka_m2cts_runner_test)
+  if(MSVC)
+    target_compile_options(kadoka_m2cts_runner_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(kadoka_m2cts_runner_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [kadoka_m2cts_match_test: Registry登録と、Engine境界からの先後交換の固定条件対局・同総予算の比較を検証する], 依存: [kadoka_shogi_m2cts] [kadoka_shogi_runtime] }
