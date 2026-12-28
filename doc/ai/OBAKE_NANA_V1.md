@@ -1,7 +1,7 @@
 # 夜のおばけ なな v1
 
-- 状態: v1 実装（基本版）。Registry 登録は実装済み。対局ハーネスと固有評価は未達
-- 最終確認日: 2026-12-25
+- 状態: v1 実装（基本版）。Registry 登録と対局ハーネスは実装済み。固有評価は未達
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -56,12 +56,22 @@
 - `obake_nana_league_metadata` は棋譜・リーグ記録の metadata 用に `period` と `initial_phase` を返します。
 - 試験: `tests/obake_nana_registration_test.cpp`（ターゲット `obake_nana_registration_test`）。2026-12-25 に Release で単体ビルドし、両試験の終了コードが 0 であることを確認しました（#467）。
 
+## 対局ハーネス
+
+- `runtime::run_headless_match` は局面だけを渡し、対局履歴を渡しません。`ObakeNanaMatchEngine` が、前回の局面へ自分の手を適用し、相手の 1 手で今回の局面に繋がることを確かめて履歴を復元します。
+- 繋がらない局面は新しい対局とみなし、履歴と行動ログを捨てます。ハーネスは各局の前にも `reset` を呼びます。同じ局面の再要求では、ログを増やしません。
+- 後手と途中局面開始では、最初の手番の局面が住処の起点になります（#467）。
+- `run_obake_nana_league` は Registry へ登録し、`ai_league` の計画どおりに対局します。棋譜ごとに手順と、なな 側の `period`・`initial_phase`・行動ログを保存します。保存先はメモリ上の `LeagueRun` で、ファイル形式は定めません。
+
+| 案 | 内容 | 判断 |
+| -- | ---- | ---- |
+| A | 本AI側で履歴を復元する | 採用。全AI共通の runtime を変えず、相手の 1 手から一意な局面へ繋がるためです |
+| B | runtime が `search(SearchRequest)` を呼ぶ | 不採用。全AIの対局経路に影響し、本 Issue の範囲を超えます。#217 で入った場合は A を置き換えられます |
+
 ## 未達
 
-依存先（main に無いもの）: 対局ハーネスは runtime 側の履歴渡し経路（#217）に依存し、評価指標は #428 に依存します。これらは本版では実装しません（#467）。
+依存先（main に無いもの）: 評価指標は #428 に依存します。本版では実装しません（#467）。
 
-- `ai_league` の対局ハーネス: 未達（#467）。`runtime::run_headless_match` と `AIBackend` は `Engine::search(position, limits)` だけを呼び、対局履歴を渡さないため、履歴つき探索の本来の昼夜判定ができません。履歴を渡す経路の追加は runtime の共通変更になるため、別途判断が必要です。
-- リーグ棋譜の metadata への周期・位相の保存: 対局ハーネスの未達に従い未達（#467）。metadata の材料は `obake_nana_league_metadata` で用意済みです。
 - 評価指標（夜の前進率、昼の帰宅方向率、帰宅成功率、帰宅不能率、周期遵守、合法性、fallback率、勝率）: 未達（#428 の固有目的評価に従う）。
 - 千日手の履歴つき判定（Core の `adjudicate_repetition`）は、試験で成立を確かめるだけです。探索は千日手を避けず、合法手を候補から外しません（#217）。千日手での期待手（避ける・選ぶ）は仕様不足のため未定です。
 
@@ -70,5 +80,6 @@
 - ヘッダ: `tools/obake_nana/include/kadoka/obake_nana/obake_nana.hpp`
 - 実装: `tools/obake_nana/src/obake_nana.cpp`
 - 試験: `tests/obake_nana_test.cpp`（ターゲット `obake_nana_test`）
-- CMake ターゲット: `kadoka_shogi_obake_nana`、`kadoka_shogi_obake_nana_registration`
+- 対局接続: `tools/obake_nana/src/obake_nana_league.cpp`。試験は `tests/obake_nana_league_test.cpp`（ターゲット `obake_nana_league_test`）。対局経路の手と行動ログが全履歴を渡した場合と一致すること、metadata、対局境界を確かめます。
+- CMake ターゲット: `kadoka_shogi_obake_nana`、`kadoka_shogi_obake_nana_registration`、`kadoka_shogi_obake_nana_league`
 - 試験の範囲: 位相の周期、先後反転、帰宅、戻れない駒、捕獲、打ち、成り、住処が塞がれた時の近傍帰宅、勝利機会優先（詰み）、合法手が無い終局、王手回避、千日手の履歴で合法手を返すこと、同じ seed の再現、同じ Engine で新しい対局を渡した時の昼夜と ID の初期化（対局リセット）（`tests/obake_nana_test.cpp`）。千日手での行動の選好は仕様不足のため試験していません（#467）。
