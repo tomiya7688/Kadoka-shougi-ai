@@ -397,5 +397,33 @@ int main() {
         assert(match_limits_hash(rule_off) != hash);
     }
 
+    {
+        // 手数無制限では 512 手を超えても打ち切られず、停止要求で Cancelled（Unresolved）になる。500 手規則は無効。
+        const Position initial = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 511");
+        ScriptedEngine black({
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+            Move{Square{4, 9}, Square{5, 9}, PieceType::None, false},
+        });
+        ScriptedEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+            Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = std::nullopt;
+        limits.automatic_impasse_rule = AutomaticImpasseRule::Disabled;
+        limits.cancel_requested = [&black] { return black.calls() >= 2; };
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+
+        assert(result.outcome.result == GameResult::Unresolved);
+        assert(result.outcome.reason == GameEndReason::Cancelled);
+        assert(result.stopped_side == Color::Black);
+        assert(result.accepted_moves.size() == 2);
+        assert(result.final_position.ply() == 513);
+        assert(black.calls() == 2);
+        assert(white.calls() == 1);
+    }
+
     return 0;
 }
