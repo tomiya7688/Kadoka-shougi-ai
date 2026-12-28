@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
 import sys
 import tempfile
 import unittest
+from fractions import Fraction
 from pathlib import Path
 
 # tools/league_learning を import できるようにする。
@@ -402,3 +404,117 @@ class DangerousMoveRateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# 勝率 4/10 → 6/10 で、時間切れ負けは 2/10 → 1/10（改善のみ）。
+GUARD_BEFORE = [("a_win", "win")] * 4 + [("b_win", "win")] * 4 + [("b_win", "time_forfeit")] * 2
+GUARD_AFTER_OK = [("a_win", "win")] * 6 + [("b_win", "win")] * 3 + [("b_win", "time_forfeit")] * 1
+# 勝率は 6/10 に上がるが、時間切れ負けが 2/10 → 4/10 に悪化する（悪化量 0.2）。
+GUARD_AFTER_BAD = [("a_win", "win")] * 6 + [("b_win", "time_forfeit")] * 4
+
+
+# {
+#   "責務": {"ParseGuardTest": "--guard の値（METRIC=TOLERANCE）の読み取りを検査する"},
+#   "処理": ["正しい形を受け付けることを確かめる", "形・指標名・許容量の不正を拒否することを確かめる"],
+#   "フィールド": {},
+#   "補足": ["安全指標の許容量に既定値が無いことを、拒否の検査で確かめる"]
+# }
+class ParseGuardTest(unittest.TestCase):
+    # {
+    #   "責務": {"test_valid_guard": "正しい METRIC=TOLERANCE を指標名と Fraction に読む"},
+    #   "処理": ["time_forfeit_rate=0.02 を読む"],
+    #   "副作用": {},
+    #   "エラー": {}
+    # }
+    def test_valid_guard(self) -> None:
+        self.assertEqual(adoption_gate.parse_guard("time_forfeit_rate=0.02"), ("time_forfeit_rate", Fraction(1, 50)))
+
+    # {
+    #   "責務": {"test_invalid_guard_is_rejected": "形・未知の指標・負の値・非有限の値を拒否する"},
+    #   "処理": ["不正な文字列ごとに ArgumentTypeError を確かめる"],
+    #   "副作用": {},
+    #   "エラー": {}
+    # }
+    def test_invalid_guard_is_rejected(self) -> None:
+        for text in ["win_rate", "=0.1", "time_forfeit_rate=", "unknown=0.1", "win_rate=-0.1", "win_rate=nan", "win_rate=inf", "win_rate=abc"]:
+            with self.subTest(text=text), self.assertRaises(argparse.ArgumentTypeError):
+                adoption_gate.parse_guard(text)
+
+
+# {
+#   "責務": {"GuardJudgeTest": "安全指標の許容量が判定に効くことを、CLI の結果で検査する"},
+#   "処理": ["許容量内の悪化は採用、許容量超えの悪化は不採用、目的指標と同じ指標や重複は拒否を確かめる"],
+#   "フィールド": {},
+#   "補足": ["テスト用の一時フォルダは各テストごとに作って削除する"]
+# }
+class GuardJudgeTest(unittest.TestCase):
+    # {
+    #   "責務": {"setUp": "各テストで使う一時ディレクトリを用意する"},
+    #   "処理": ["一時ディレクトリを作る"],
+    #   "副作用": {"テスト用ディレクトリ": "tearDown まで残る一時ディレクトリを作る"}
+    # }
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+
+    # {
+    #   "責務": {"tearDown": "一時ディレクトリを削除する"},
+    #   "処理": ["一時ディレクトリを片付ける"],
+    #   "副作用": {"テスト用ディレクトリ": "削除する"}
+    # }
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    # {
+    #   "責務": {"guard_case": "学習前後の局結果を書き出し、guard を付けて CLI を実行する"},
+    #   "処理": ["before と after の合成データを作る", "目的指標 win_rate・min-gain 0.1・min-games 10 と guard を渡して CLI を実行する"],
+    #   "引数": {"after": "学習後の局結果", "guards": "--guard の文字列の配列"},
+    #   "戻り値": {"result": "(終了コード, 標準出力, 標準エラー)"}
+    # }
+    def guard_case(self, after, guards):
+        b = write_case(self.root / "before", GUARD_BEFORE)
+        a = write_case(self.root / "after", after)
+        argv = ["--before", str(b), "--after", str(a), "--metric", "win_rate", "--min-gain", "0.1", "--min-games", "10"]
+        for g in guards:
+            argv += ["--guard", g]
+        return run_cli(argv)
+
+    def test_guard_within_tolerance_is_adopted(self) -> None:
+        code, out, _ = self.guard_case(GUARD_AFTER_OK, ["time_forfeit_rate=0.02"])
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertEqual(data["decision"], "adopt")
+        self.assertTrue(data["guards"][0]["ok"])
+
+    def test_guard_drop_beyond_tolerance_is_rejected(self) -> None:
+        # 勝率は上がるが、時間切れ負けの悪化 0.2 が許容量 0.05 を超えるため不採用。
+        code, out, _ = self.guard_case(GUARD_AFTER_BAD, ["time_forfeit_rate=0.05"])
+        self.assertEqual(code, 1)
+        data = json.loads(out)
+        self.assertEqual(data["decision"], "reject")
+        self.assertEqual(data["gain"], 0.2)
+        self.assertFalse(data["guards"][0]["ok"])
+        self.assertIn("time_forfeit_rate", data["reason"])
+
+    def test_guard_drop_at_tolerance_is_adopted(self) -> None:
+        # 悪化量と許容量が同じ 0.2 のときは、許容量の内とみなす。
+        code, out, _ = self.guard_case(GUARD_AFTER_BAD, ["time_forfeit_rate=0.2"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["decision"], "adopt")
+
+    def test_without_guard_output_has_no_guards_key(self) -> None:
+        code, out, _ = self.guard_case(GUARD_AFTER_BAD, [])
+        self.assertEqual(code, 0)
+        self.assertNotIn("guards", json.loads(out))
+
+    def test_guard_on_target_metric_is_error(self) -> None:
+        code, _, _ = self.guard_case(GUARD_AFTER_OK, ["win_rate=0.1"])
+        self.assertEqual(code, 2)
+
+    def test_duplicate_guard_is_error(self) -> None:
+        code, _, _ = self.guard_case(GUARD_AFTER_OK, ["time_forfeit_rate=0.1", "time_forfeit_rate=0.2"])
+        self.assertEqual(code, 2)
+
+    def test_danger_guard_without_flags_is_error(self) -> None:
+        code, _, _ = self.guard_case(GUARD_AFTER_OK, ["dangerous_move_rate=0.1"])
+        self.assertEqual(code, 2)

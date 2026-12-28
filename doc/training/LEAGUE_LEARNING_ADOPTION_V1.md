@@ -2,7 +2,7 @@
 
 - 目的: 学習前後の AI を同じ条件で対局させた結果から、更新を「採用」か「戻す」かを判定する CLI の仕様を定義します。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-28
 - 関連: [League Dataset Export v1](LEAGUE_DATASET_EXPORT_V1.md)、[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)
 
 ## 要約
@@ -55,6 +55,14 @@
 
 `--metric` で選んだ指標だけを判定に使います。別の指標が悪化していても判定は変わりません。その場合は `reason` にその指標の変化を書きます。
 
+### 安全指標（`--guard`、任意）
+
+`--guard <指標名>=<許容量>` を指定した指標は、判定に使います（Issue #428 の完了条件 3）。悪化量（学習前から学習後へ下がった量）が許容量を超えたら、目的指標が改善していても `reject` にします。悪化量が許容量と同じなら内とみなします。許容量に既定値はありません。複数指定できますが、同じ指標の重複と `--metric` と同じ指標は拒否します。`--guard` を指定しないときは、従来どおり安全指標を判定に使いません。
+
+- 許容量は CLI の呼び出し側が決めて渡します。`tools/learning_core/learn_update.py` の `guards_from_noise` は、学習していない同じチェックポイントの繰り返し測定から許容量を推定する部品です（`k = 2`、標準の慣習）。
+- `dangerous_move_rate` を安全指標にする場合も、危険判定ファイルの 2 つの引数が必要です。
+- 出力の `guards` に、指標ごとの前後の値、悪化量、許容量、`ok` を書きます。
+
 ## 判定不能
 
 次のどちらかの場合は判定せず、`decision` を `undetermined` にします。
@@ -69,7 +77,7 @@
 python3 tools/league_learning/adoption_gate.py \
   --before <学習前の summary.json> --after <学習後の summary.json> \
   --metric <win_rate|time_forfeit_rate|dangerous_move_rate> --min-gain <0以上の数> --min-games <1以上の整数>
-  [--danger-flags-before <JSON> --danger-flags-after <JSON>]
+  [--guard <指標名>=<許容量>]... [--danger-flags-before <JSON> --danger-flags-after <JSON>]
 ```
 
 | 引数                      | 必須   | 内容                                                                   |
@@ -79,6 +87,7 @@ python3 tools/league_learning/adoption_gate.py \
 | `--metric`              | 必須   | `win_rate`、`time_forfeit_rate`、または `dangerous_move_rate`。それ以外はエラーです。 |
 | `--min-gain`            | 必須   | 採用に必要な改善量の下限。0 以上の数です。有理数として比較します。                                   |
 | `--min-games`           | 必須   | before と after の両方に必要な最少局数。1 以上の整数です。                                |
+| `--guard`               | 任意   | 安全指標と許容量（`METRIC=TOLERANCE`、0 以上の数）。悪化量が許容量を超えたら採用しません。複数指定可。既定値はありません。 |
 | `--danger-flags-before` | 条件付き | 学習前の危険判定ファイル。`dangerous_move_rate` のときだけ必須で、他の指標では指定するとエラーです。        |
 | `--danger-flags-after`  | 条件付き | 学習後の危険判定ファイル。`dangerous_move_rate` のときだけ必須で、他の指標では指定するとエラーです。        |
 

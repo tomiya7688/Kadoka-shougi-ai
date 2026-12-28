@@ -63,19 +63,20 @@ python3 tools/league_dataset/export_games.py <games.jsonl>... \
 
 ### `<dataset_id>.manifest.json`
 
-| 項目                                               | 内容                                   |
-| ------------------------------------------------ | ------------------------------------ |
-| `dataset_id`                                     | 指定された ID                             |
-| `source_type`                                    | 常に `self_play`                       |
-| `generator_model_id` / `generator_model_version` | 指定された時だけ記録                           |
-| `opponent_model_id` / `opponent_model_version`   | 指定された時だけ記録                           |
-| `generation`                                     | 常に `0`                               |
-| `created_at`                                     | 作成時刻（UTC、秒精度、`YYYY-MM-DDTHH:MM:SSZ`） |
-| `license`                                        | 指定された利用条件                            |
-| `role`                                           | 指定された用途                              |
-| `games_file_sha256`                              | 出力した games.jsonl の SHA-256（小文字64桁）   |
-| `game_count`                                     | 書き出した局数                              |
-| `skipped_count`                                  | 対象外の行数                               |
+| 項目                                               | 内容                                                                                                                      |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `dataset_id`                                     | 指定された ID                                                                                                                |
+| `source_type`                                    | 常に `self_play`                                                                                                          |
+| `generator_model_id` / `generator_model_version` | 指定された時だけ記録                                                                                                              |
+| `opponent_model_id` / `opponent_model_version`   | 指定された時だけ記録                                                                                                              |
+| `generation`                                     | 常に `0`                                                                                                                  |
+| `created_at`                                     | 作成時刻（UTC、秒精度、`YYYY-MM-DDTHH:MM:SSZ`）                                                                                    |
+| `license`                                        | 指定された利用条件                                                                                                               |
+| `role`                                           | 指定された用途                                                                                                                 |
+| `games_file_sha256`                              | 出力した games.jsonl の SHA-256（小文字64桁）                                                                                      |
+| `game_count`                                     | 書き出した局数                                                                                                                 |
+| `skipped_count`                                  | 対象外の行数                                                                                                                  |
+| `games`                                          | 出力した行と同じ順の `game_id` と `series_id`。決め方は [Learning Cycle Core v1](LEARNING_CYCLE_CORE_V1.md) の「Dataset Registry への接続」です。 |
 
 ## エラー条件
 
@@ -100,7 +101,7 @@ python3 tools/league_dataset/export_games.py <games.jsonl>... \
 
 ## 未対応
 
-- Dataset Registry への登録は含みません。登録は後続の作業で行います。
+- この CLI は Dataset Registry への登録を含みません。学習サイクルでは `cycle_launch.py` が公開します（[Learning Cycle Core v1](LEARNING_CYCLE_CORE_V1.md)）。
 - `parent_dataset_id` による派生（`source_type` が `derived` の出力）は未対応です。
 - リアルタイムの書き出しや、対局中の追記は対象外です。
 - 入力ファイル自体の内容（局の妥当性、着手の合法性）は検査しません。

@@ -86,6 +86,9 @@ class ExportGamesTest(unittest.TestCase):
         self.assertEqual(manifest["game_count"], 2)
         self.assertEqual(manifest["skipped_count"], 2)
         self.assertEqual(manifest["games_file_sha256"], hashlib.sha256(data).hexdigest())
+        # Registry 用の識別子は、書き出した行と同じ数で、game_id は重複しない。
+        self.assertEqual(len(manifest["games"]), manifest["game_count"])
+        self.assertEqual(len({g["game_id"] for g in manifest["games"]}), manifest["game_count"])
         self.assertRegex(manifest["created_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
         self.assertNotIn("generator_model_id", manifest)
         self.assertNotIn("opponent_model_id", manifest)

@@ -151,6 +151,7 @@
 | [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                                      |
 | [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                                        |
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                                      |
+| [Dataset Content Manifest v2](training/DATASET_MANIFEST_V2.md)                | 内容hash・複数親lineage・評価データ漏洩防止・排他公開                                  |
 | [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                                |
 | [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                                       |
 | [Danger Flags Adapter v1](training/DANGER_FLAGS_ADAPTER_V1.md)                | 局ごとの解析記録から危険手の判定ファイル（採用判定の入力）を作る                                  |
@@ -159,6 +160,7 @@
 | [Learning Cycle Record v1](training/LEARNING_CYCLE_RECORD_V1.md)              | 1回の学習サイクルの記録（データセット・チェックポイント・採用判定）を作る                             |
 | [League Learning Trigger v1](training/LEAGUE_LEARNING_TRIGGER_V1.md)          | 対局数の累計から学習サイクルを起動すべきかを判定する（学習は起動しない）                              |
 | [Learning Profile v1](training/LEARNING_PROFILE_V1.md)                        | AI ごとの学習プロファイルの必須項目と検査（学習器が未選定の AI は学習対象にしない）                     |
+| [Learning Cycle Core v1](training/LEARNING_CYCLE_CORE_V1.md)                  | 学習サイクルの段階・契機・採用判定と、学習の時間上限と枠（1コア・排他）の仕様      |
 | [Training Sample v1](training/TRAINING_SAMPLE_V1.md)                          | 経路履歴つき学習sampleの形式・検証・JSON Lines書き出し                               |
 | [Trainer v1](training/TRAINER_V1.md)                                          | path-aware sampleのkey別統計と checkpoint 保存・読込                        |
 | [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                                    |
@@ -188,6 +190,7 @@
 | [後悔を最小化する選択（Minimax Regret）（v1）](training/MINIMAX_REGRET_V1.md)               | 場合ごとの後知恵最善との差を行列にし、最大後悔を最小化する候補手を選ぶ（Core接続・学習の入口・登録まで実装。#323 は後続） |
 | [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                                        |
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                                      |
+| [Dataset Content Manifest v2](training/DATASET_MANIFEST_V2.md)                | 内容hash・複数親lineage・評価データ漏洩防止・排他公開                                  |
 | [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                                |
 | [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                                       |
 | [Danger Flags Adapter v1](training/DANGER_FLAGS_ADAPTER_V1.md)                | 局ごとの解析記録から危険手の判定ファイル（採用判定の入力）を作る                                  |
