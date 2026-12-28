@@ -802,6 +802,137 @@ void test_distance_invalid_inputs() {
 
 /*
 {
+  "責務": { "test_reference_presets": "識別名ごとの設定が、有効な成分だけで手を選ぶことを検証する" },
+  "処理": [
+    "実装がある5識別名の name と、有効な成分以外の重みが0であることを確かめる",
+    "各 preset の選択が最大の順位の値を持つことと、潜在距離と未知の名前の拒否を確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "想定と異なるとき" }
+}
+*/
+void test_reference_presets() {
+    using kadoka::dynamic_machine::reference_options;
+    const Position position = Position::from_sfen(kCaptureSfen);
+    const auto moves = kadoka::shogi::generate_legal_moves(position);
+    for (const auto name : kadoka::dynamic_machine::kReferenceNames) {
+        if (name == kadoka::dynamic_machine::kPureLatentStateDeltaName ||
+            name == kadoka::dynamic_machine::kPureDynamicCascadeName)
+            continue;
+        const DynamicMachineOptions options = reference_options(name);
+        const DynamicMachine machine(options);
+        require(machine.name() == name, "preset name must match the identity");
+        const DynamicChoice choice = machine.choose(position);
+        for (const auto& move : moves) {
+            require(options.evaluator.evaluate(position, position.after_move(move)).total <= choice.signature.total,
+                    "preset choice must be the argmax of its own delta");
+        }
+    }
+    const auto control = reference_options(kadoka::dynamic_machine::kPureControlMapDeltaName).evaluator.weights();
+    for (std::size_t index = 0; index < kDeltaComponentCount; ++index) {
+        require(control[index] == (index == static_cast<std::size_t>(DeltaComponent::Control) ? 1.0 : 0.0),
+                "control preset must enable only the control component");
+    }
+    for (const auto name : {kadoka::dynamic_machine::kPureLatentStateDeltaName, std::string_view{"unknown"}}) {
+        bool thrown = false;
+        try {
+            static_cast<void>(reference_options(name));
+        } catch (const std::invalid_argument&) {
+            thrown = true;
+        }
+        require(thrown, "unimplemented or unknown reference names must be rejected");
+    }
+}
+
+/*
+{
+  "責務": { "test_dynamic_cascade_selector": "2手先読みの preset が、応手の最大変化量を割り引いて足した値で手を選ぶことを検証する" },
+  "処理": [
+    "各手の即時の変化量と、相手の最大変化量の応手を独立に計算する",
+    "選んだ値がその最大と一致し、評価した局面数が候補数より多いことを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "想定と異なるとき" }
+}
+*/
+void test_dynamic_cascade_selector() {
+    const Position position = Position::from_sfen(kCaptureSfen);
+    const DynamicMachine machine(
+        kadoka::dynamic_machine::reference_options(kadoka::dynamic_machine::kPureDynamicCascadeName));
+    require(machine.name() == kadoka::dynamic_machine::kPureDynamicCascadeName, "cascade identity name");
+    const DynamicChoice choice = machine.choose(position);
+
+    const BoardDeltaEvaluator evaluator;
+    double best = -1.0;
+    for (const auto& move : kadoka::shogi::generate_legal_moves(position)) {
+        const Position after = position.after_move(move);
+        double reply = 0.0;
+        for (const auto& answer : kadoka::shogi::generate_legal_moves(after)) {
+            const double total = evaluator.evaluate(after, after.after_move(answer)).total;
+            if (total > reply)
+                reply = total;
+        }
+        const double score =
+            evaluator.evaluate(position, after).total + kadoka::dynamic_machine::kDefaultCascadeGamma * reply;
+        if (score > best)
+            best = score;
+    }
+    require(choice.cascade_score == best, "cascade choice must maximize immediate plus discounted reply delta");
+    require(choice.evaluated > choice.candidates, "cascade must evaluate reply positions");
+}
+
+/*
+{
+  "責務": { "test_injected_guard_evaluator": "強さガードが差し替えた Eval で候補を絞ることと、不整合な設定の拒否を検証する" },
+  "処理": [
+    "特定の1手だけを高く評価する Eval を渡し、その手が選ばれることを確かめる",
+    "epsilon なしの Eval、手数と識別名の不整合、非有限の評価値を拒否することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "想定と異なるとき" }
+}
+*/
+void test_injected_guard_evaluator() {
+    const Position position = Position::from_sfen(kCaptureSfen);
+    const Move wanted = kadoka::shogi::generate_legal_moves(position).back();
+    const std::string wanted_sfen = position.after_move(wanted).to_sfen();
+
+    DynamicMachineOptions options;
+    options.strength_guard_epsilon = 0.0;
+    options.guard_evaluator = [&wanted_sfen](const Position& after, kadoka::shogi::Color) {
+        return after.to_sfen() == wanted_sfen ? 1.0 : 0.0;
+    };
+    const DynamicChoice choice = DynamicMachine(options).choose(position);
+    require(same_move(choice.move, wanted) && choice.guarded == 1, "guard must use the injected evaluator");
+
+    const auto rejects = [&position](const DynamicMachineOptions& invalid) {
+        try {
+            static_cast<void>(DynamicMachine(invalid).choose(position));
+        } catch (const std::invalid_argument&) {
+            return true;
+        } catch (const std::runtime_error&) {
+            return true;
+        }
+        return false;
+    };
+    DynamicMachineOptions no_epsilon = options;
+    no_epsilon.strength_guard_epsilon.reset();
+    require(rejects(no_epsilon), "guard evaluator without epsilon must be rejected");
+    DynamicMachineOptions deep;
+    deep.cascade_depth = 2;
+    require(rejects(deep), "official identity must stay one ply");
+    DynamicMachineOptions nan = options;
+    nan.guard_evaluator = [](const Position&, kadoka::shogi::Color) {
+        return std::numeric_limits<double>::quiet_NaN();
+    };
+    require(rejects(nan), "non-finite guard score must be rejected");
+}
+
+/*
+{
   "責務": { "run_all": "各テストを実行し、失敗を報告する" },
   "処理": ["テストを順に実行して結果を表示する", "失敗が1件でもあれば非0を返す"],
   "引数": {},
@@ -824,6 +955,9 @@ int run_all() {
         {"search_without_legal_moves", test_search_without_legal_moves},
         {"strength_guard_restricts_candidates", test_strength_guard_restricts_candidates},
         {"reference_names", test_reference_names},
+        {"reference_presets", test_reference_presets},
+        {"dynamic_cascade_selector", test_dynamic_cascade_selector},
+        {"injected_guard_evaluator", test_injected_guard_evaluator},
         {"invalid_options_throw", test_invalid_options_throw},
         {"dataset_tags", test_dataset_tags},
         {"component_helpers", test_component_helpers},

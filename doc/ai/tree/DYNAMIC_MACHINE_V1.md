@@ -8,7 +8,7 @@
 
 ダイナミックマシンは、局面 `s` から合法手 `a` を指した後の局面 `s'` について、盤面の変化量 `BoardDelta(s, s')` を計算し、最大の手を選びます。変化量は、占有・材料・利き・擬似合法手数・合法手数・攻撃の辺・歩の筋・脅威・玉周囲の危険度・成り駒数の10成分を、それぞれ固定のスケールで割って重み付きで足したものです。成分の差は絶対値で測るため、局面が良くなるか悪くなるかは問わず、変化の大きさだけを見ます。
 
-v1 では、1手先読みの公式Pure（`pure_dynamic_position_v1`）と、最良の材料差から許容差以内の手に絞る強さガード変種（`pure_dynamic_position_guard_v1`）を実装しています。成分のうち `ContactGraph`・`Structure`・`ThreatMap`・`KingSafety` は Issue の定義より狭い簡略版です。残りの定義は後続単位として「完了条件の状態」に書きます。潜在空間の距離（latent-distance research preset）と multi-ply の Dynamic Cascade は、盤面に依らない純粋関数（距離・割引和）だけを `dynamic_distance.hpp` に実装しました。埋め込みモデルと相手応手のモデルは未実装です（#359）。`#323` の画面表示も未実装です。
+v1 では、1手先読みの公式Pure（`pure_dynamic_position_v1`）と、最良の材料差から許容差以内の手に絞る強さガード変種（`pure_dynamic_position_guard_v1`）を実装しています。成分のうち `ContactGraph`・`Structure`・`ThreatMap`・`KingSafety` は Issue の定義より狭い簡略版です。残りの定義は後続単位として「完了条件の状態」に書きます。ほかに、利きだけ・攻撃の辺だけなどの研究 preset と、相手も BoardDelta 最大の手を指すと仮定する2手先読みの `pure_dynamic_cascade_v1` を実装しています。潜在空間の距離（latent-distance research preset）は距離の純粋関数（`dynamic_distance.hpp`）だけで、埋め込みモデルは未実装です（#359）。`#323` の画面表示も未実装です。
 
 仮の値（成分のスケール `kComponentScales`、高遷移のしきい値 `kHighTransitionThreshold`、強さガードの許容差）は、実測後に決めます。この文書の数値は、実装時点の仮の値です。
 
@@ -21,7 +21,7 @@ v1 では、1手先読みの公式Pure（`pure_dynamic_position_v1`）と、最�
 - 対象: 盤面（占有）、持駒、利き、擬似合法手数、合法手数、攻撃の辺、歩の筋、脅威、玉周囲の危険度、成り駒数。
 - 依存: `kadoka_shogi_core`（局面・合法手・攻撃判定・`Engine`）。
 - 配置: 実装は `tools/dynamic_machine/`（`include/kadoka/dynamic_machine/` と `src/`）、テストは `tests/dynamic_machine_test.cpp`、CMake の対象は `kadoka_shogi_dynamic_machine` と `dynamic_machine_test` です。
-- 対象外: 多手先読み、潜在空間の距離、UI（#323）、データセット生成の本体、勝率や棋力の比較（#428 の採用条件で別に扱います）。
+- 対象外: 潜在空間の埋め込みモデル、UI（#323）、データセット生成の本体、勝率や棋力の比較（#428 の採用条件で別に扱います）。
 
 ## 入力（Core からの adapter）
 
@@ -47,16 +47,16 @@ Issue #359 本文の完了条件（20項目）ごとの状態です。達成は�
 | KingSafetyDelta                 | 部分  | 玉周囲8升のうち敵の利きに入る升数と王手の有無（両色の差の絶対値の合計）                                        | Issue は玉の安全度の式を定めていないため、隣接升の利きと王手で定義しました。玉囲いの評価は未実装です（#359）。                        |
 | PromotionDelta reuse            | 部分  | 成り駒数の差（本モジュール内の成分）                                                          | #357 の PromotionDelta と PromotedActivity は、作業場に無く未接続です（#357）。                       |
 | DynamicSignature                | 達成  | `DynamicSignature`（raw・normalized・weighted・total）                           | 成分内訳を保存します。                                                                         |
-| 1-ply official selector         | 達成  | `DynamicMachine::choose`（argmax と手の鍵による同点処理）                                | 1手先読みだけを行います。同点は手の鍵が小さい方を選びます。同点の試験は `tie_break_uses_move_key` です。                      |
-| strength-guard variant          | 部分  | `strength_guard_epsilon` による絞り込み（`pure_dynamic_position_guard_v1`）          | 評価は材料差で代用しています。Issue の `Eval(a) >= BestEval - epsilon` の評価関数は作業場に接続先が無く未実装です（#359）。 |
+| 1-ply official selector         | 達成  | `DynamicMachine::choose`（argmax と手の鍵による同点処理）                                | 公式Pureは1手先読みです。同点は手の鍵が小さい方を選びます。同点の試験は `tie_break_uses_move_key` です。                      |
+| strength-guard variant | 部分 | `strength_guard_epsilon` と `guard_evaluator`（`Eval(a) >= BestEval - epsilon`） | 絞り込みと評価器の差し替え口は実装しました。強い評価器は未接続で、未指定なら材料差で代用します（#208・#210）。 |
 | latent-distance research preset | 部分  | `latent_distance`（埋め込み2つの L2 距離、`dynamic_distance.hpp`）                      | 埋め込みモデル `z` の学習と仕様は Issue に無いため未実装です（#505、#359）。距離の式だけを純粋関数にしました。                       |
-| multi-ply Dynamic Cascade       | 部分  | `dynamic_cascade`（即時の値と期待応手の値の割引和、既定の割引率は `kDefaultCascadeGamma`） | 相手応手のモデルと深さが Issue に未定義のため、呼び出し側が応手の値の列を与えます（#359、#505）。v1 の Pure は1手のみです。 |
+| multi-ply Dynamic Cascade | 達成 | `pure_dynamic_cascade_v1`（`cascade_depth`・`cascade_gamma`） | 応手は BoardDelta 最大の手と仮定します（下の「多手先読みの応手」）。深さと割引率は仮の値です（#359）。 |
 | dataset tags                    | 部分  | `dataset_tags`（`high_transition`、`dominant:<成分名>`）                          | タグを付ける関数のみです。データセット生成への組み込みは未実装です（#359）。                                            |
-| Pure/Reference                  | 部分  | `kPureName`、`kStrengthGuardName`、`kReferenceNames`（Issue の6識別名）             | 識別名は6つそろえました。実装があるのは公式Pureだけで、残り5つは識別名の予約です（#359）。                                  |
+| Pure/Reference | 部分 | `reference_options`（6識別名のうち5つ） | `pure_latent_state_delta_v1` は埋め込みモデルが未定のため未実装です（#359）。 |
 | #323 visualization              | 未実装 | なし                                                                          | 表示（UI）は #323 の範囲で、後続単位です（#323）。本モジュールは表示に必要な内訳（`DynamicSignature`）を保存します。           |
 | AI creation component           | 部分  | `BoardDeltaEvaluator` の重み差し替え、`DynamicMachineOptions`、`Engine` の実装          | 成分の登録簿（Registry）の入口は作業場に無く、登録は後続単位です（#317）。固定条件での対局も未実装です（#359）。                    |
 
-集計: 達成 8項目、部分 11項目、未実装 1項目です。未達（部分と未実装の合計）は 12項目です。
+集計: 達成 9項目、部分 10項目、未実装 1項目です。未達（部分と未実装の合計）は 11項目です。
 
 ## Pure/Reference の識別名
 
@@ -64,14 +64,37 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 
 | 定数                           | 識別名                           | 実装           |
 | ---------------------------- | ----------------------------- | ------------ |
-| `kPureBoardStateDeltaName`   | `pure_board_state_delta_v1`   | 予約のみ（#359）   |
-| `kPureControlMapDeltaName`   | `pure_control_map_delta_v1`   | 予約のみ（#359）   |
-| `kPureContactGraphDeltaName` | `pure_contact_graph_delta_v1` | 予約のみ（#359）   |
+| `kPureBoardStateDeltaName`   | `pure_board_state_delta_v1`   | 実装済み   |
+| `kPureControlMapDeltaName`   | `pure_control_map_delta_v1`   | 実装済み   |
+| `kPureContactGraphDeltaName` | `pure_contact_graph_delta_v1` | 実装済み   |
 | `kPureName`                  | `pure_dynamic_position_v1`    | 公式Pure（実装済み） |
 | `kPureLatentStateDeltaName`  | `pure_latent_state_delta_v1`  | 予約のみ（#359）   |
-| `kPureDynamicCascadeName`    | `pure_dynamic_cascade_v1`     | 予約のみ（#359）   |
+| `kPureDynamicCascadeName`    | `pure_dynamic_cascade_v1`     | 実装済み   |
 
 強さガード変種の `pure_dynamic_position_guard_v1`（`kStrengthGuardName`）は、Issue の一覧にない別の識別子です。公式Pureと別の識別子として扱います。テスト `reference_names` は、6識別名の順序と重複の無さを確かめます。
+
+`reference_options(識別名)` が、識別名ごとの設定を作ります。Issue は識別名だけを列挙しているため、中身は次のように定めました。
+
+| 識別名                           | 有効な成分（重み1.0、他は0） | 手数  |
+| ----------------------------- | ---------------- | --- |
+| `pure_dynamic_position_v1`    | 全10成分            | 1   |
+| `pure_board_state_delta_v1`   | 占有・材料・成り         | 1   |
+| `pure_control_map_delta_v1`   | 利き               | 1   |
+| `pure_contact_graph_delta_v1` | 攻撃の辺             | 1   |
+| `pure_dynamic_cascade_v1`     | 全10成分            | 2   |
+
+識別名と手数が合わない設定、実装の無い識別名、公式以外の識別名への強さガードの指定は、`std::invalid_argument` で拒否します。
+
+- `pure_board_state_delta_v1` は、利きや手数などの派生値を使わず、盤上と持駒の状態だけを測ります。公式Pureの別名にする案は、比較対象として区別できないため退けました。
+- 合法手が複数あり全成分の寄与が0の場合は、同点の規則で決まります（攻撃の辺だけの preset で起こりやすいです）。
+
+### 多手先読みの応手
+
+`DynamicCascade = immediate + gamma * reply_1 + gamma^2 * reply_2 + …` です。`reply_k` は、その局面で手番側が BoardDelta 最大の手（同点は手の鍵が小さい方）を指したときの変化量です。合法手が無ければ打ち切ります。計算量は、候補数×応手数×（手数−1）の程度です。時間の予算は未実装です（#505）。
+
+- 採用: 応手側も BoardDelta を最大化すると仮定します。強い評価器に依存せず、結果が決定的で、固有目的と同じ基準です。
+- 退けた案: 全応手の平均は、静かな応手で変化が薄まり、深さごとの候補数が指数的に増えるため退けました。
+- 退けた案: 強い評価器の最善応手は、未接続の評価器（#208・#210）に依存するため今は使いません。
 
 ## BoardDelta の成分と単純化
 
@@ -102,7 +125,7 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 - 距離の既定: 特徴量の距離は重み付き L1 を既定にします（Issue の「解釈可能な weighted L1 系を優先」に従います）。L2 とコサイン変化は比較候補として関数を用意します。
 - コサイン変化量の端の扱い: 両方がゼロベクトルなら 0、片方だけがゼロベクトルなら 1（直交と同じ扱い）です（#359）。
 - `DynamicMachineOptions::strength_guard_epsilon`: 既定は空（公式Pure）です。値を指定すると、0以上の有限値であることを検証します。許容差の値は実測後に決めます（#359）。
-- 探索の既定: 深さ1です。`nodes` は着手後に評価した局面数（候補数と同じ）で、根の特徴量は数えません。
+- 探索の既定: 深さ1です（`pure_dynamic_cascade_v1` は `kDefaultCascadeDepth` = 2、仮の値です #359）。`nodes` は変化量を計算した着手後局面の数（1手先読みでは候補数と同じ）で、根の特徴量は数えません。
 - `score_cp` は着手後の材料差に100を掛けた値で、探索の評価値ではなく材料差ベースの値です（1駒を100cpとする換算は仮の値です）。USI の info へ接続する前に、値の意味と尺度を確認します（#359）。
 - 合法手が無い局面: `search` は例外を送出せず、最善手を空にし `EngineAction::Resign` を返します（AlphaBeta が空の最善手を返し、USI で投了にするのと同じ扱いです）。`choose` は `std::invalid_argument` を送出します。
 - 同点の処理: 手の鍵（移動元の有無・筋・段・行先・打つ駒・成り）が小さい方を選びます。手の鍵は正規化せず、移動元の有無・移動元の筋・段・行先の筋・段・打つ駒・成りの生の値を、この順に比べます。
@@ -110,9 +133,9 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 
 ## テストと検証
 
-テストは `tests/dynamic_machine_test.cpp` にあり、次の23関数を実行します。
+テストは `tests/dynamic_machine_test.cpp` にあり、次の26関数を実行します。
 
-- `start_position_features`、`side_flip_has_no_delta`（手番反転だけでは変化量が増えないこと）、`capture_components`、`attack_edges_fixture`（攻撃の辺の手計算との一致）、`check_threat`（王手になる手数と脅威成分への加算）、`promotion_component`、`adapter_matches_feature_path`（Core 入力の接続）、`choice_is_argmax_and_deterministic`、`tie_break_uses_move_key`（平手で最大値が同点の手を、手の鍵が最小の手に決めること）、`search_result_matches_choice`、`empty_candidates_throw`（`choose` の例外）、`search_without_legal_moves`（`search` が例外なしで投了を返すこと）、`strength_guard_restricts_candidates`、`reference_names`、`invalid_options_throw`、`dataset_tags`、`component_helpers`。
+- `start_position_features`、`side_flip_has_no_delta`（手番反転だけでは変化量が増えないこと）、`capture_components`、`attack_edges_fixture`（攻撃の辺の手計算との一致）、`check_threat`（王手になる手数と脅威成分への加算）、`promotion_component`、`adapter_matches_feature_path`（Core 入力の接続）、`choice_is_argmax_and_deterministic`、`tie_break_uses_move_key`（平手で最大値が同点の手を、手の鍵が最小の手に決めること）、`search_result_matches_choice`、`empty_candidates_throw`（`choose` の例外）、`search_without_legal_moves`（`search` が例外なしで投了を返すこと）、`strength_guard_restricts_candidates`、`reference_names`、`reference_presets`、`dynamic_cascade_selector`、`injected_guard_evaluator`、`invalid_options_throw`、`dataset_tags`、`component_helpers`。
 - 距離とカスケードの純粋関数（`dynamic_distance.hpp`）: `distance_fixtures`（重み付き L1・L2 の手計算と対称性）、`cosine_change`（同一・直交・反対・ゼロベクトル）、`latent_distance`（5 の距離と次元・空の拒否）、`dynamic_cascade`（3 の値、γ=0、応手なし、範囲外のγ）、`dominant_share`（一様、全て0、負の拒否）、`distance_invalid_inputs`（長さ不一致、負の重み、NaN の拒否）。
 
 確認の手順は次のとおりです。
@@ -120,7 +143,7 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 1. `cmake --build build --target dynamic_machine_test`
 2. `ctest --test-dir build -R dynamic_machine_test --output-on-failure`
 
-確認結果: 21件すべて成功（`21/21 passed`）。JSON風コメントの検査（`tools/check_json_comments.py`）は件数62、無効0です。
+確認結果: 26件すべて成功（`26/26 passed`）。
 
 ## 退けた案
 
@@ -137,7 +160,7 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 
 - 1手の計算量: 候補ごとに着手後の特徴量（両色の合法手生成と SFEN 往復を含む）を作るため、候補数×合法手生成のままです。BoardDelta の定義上必要な計算で、高速化は後続の作業です（#359）。
 - latent-distance research preset（埋め込みモデル）: 距離の式は実装済みです。潜在表現モデル `z` の仕様と学習が Issue に無いため後続単位です（#505、#359）。
-- multi-ply Dynamic Cascade（相手応手のモデル）: 割引和の計算は実装済みです。相手応手のモデルと深さ k は未定義のため後続単位です（#359、#505）。
+- multi-ply Dynamic Cascade: 応手は BoardDelta 最大の手と仮定しました。深さ・割引率の実測と時間の予算は未実施です（#359、#505）。
 - #323 の画面表示（BoardDelta の内訳、候補のランキング、接触グラフの前後比較、Dynamic Cascade の時系列）: 後続単位です（#323）。
 - 成分の簡略化（ContactGraph・Structure・ThreatMap・KingSafety）: 上の完了条件の表に理由と後続を書きました（#359）。
 - PromotionDelta の再利用: #357 の成分は作業場に無く未接続です（#357）。
@@ -153,8 +176,8 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 Issue #359 の本文に無く、推測で決めずに残した項目です。決めるまで、該当する完了条件は未達のままにします。
 
 - 潜在距離（latent-distance）の埋め込みモデル `z`: 構造、次元、学習データ、学習手順が Issue に無いため未定です。距離の式（`latent_distance`）だけを実装しました。
-- 多手先読み（Dynamic Cascade）の相手応手のモデル: 相手の best と likely reply の定義、探索の深さ k が未定です。割引率 `kDefaultCascadeGamma` = 0.5 は仮の値です。
-- 強さガードの評価関数 `Eval(a)`: 作業場に接続先が無く、材料差で代用しています。評価関数の指定が必要です。
+- 多手先読みの相手応手のモデル: v1 は BoardDelta 最大の応手と仮定しました。強い評価器による応手（#208・#210）との比較は未実施です。
+- 強さガードの評価関数 `Eval(a)`: 差し替え口 `guard_evaluator` を実装しました。接続する強い評価器は #208・#210 に依存し、未指定なら材料差で代用します。
 - データセットのタグ付け（dataset tags）: タグを書き出す先の形式と、生成処理への組み込み位置が未定です。
 - #323 の表示: 画面の項目と操作の仕様が Issue の一覧だけで未定です。
 - 成分の登録簿（Registry）: 接続先の仕様が #317 に依存するため未定です。
@@ -271,7 +294,7 @@ Issue #359 の本文に無く、推測で決めずに残した項目です。決
 ### Pure / Reference の扱い
 
 - 公式 Pure: `pure_dynamic_position_v1`。
-- 研究の識別名: `pure_board_state_delta_v1`、`pure_control_map_delta_v1`、`pure_contact_graph_delta_v1`、`pure_latent_state_delta_v1`、`pure_dynamic_cascade_v1`。現在は予約のみで、実装は #505 の後続です。
+- 研究の識別名: `pure_board_state_delta_v1`、`pure_control_map_delta_v1`、`pure_contact_graph_delta_v1`、`pure_latent_state_delta_v1`、`pure_dynamic_cascade_v1`。`pure_latent_state_delta_v1` 以外は v1 で実装しました（上の「Pure/Reference の識別名」）。完成形の定義は #505 の後続です。
 - 強さガード変種 `pure_dynamic_position_guard_v1` は、Issue の一覧にない別の識別子です。
 
 ### 既存仕様との差分（仕様変更の提案）

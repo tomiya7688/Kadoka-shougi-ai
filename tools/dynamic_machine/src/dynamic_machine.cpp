@@ -73,22 +73,120 @@ void validate_epsilon(const std::optional<double>& epsilon) {
         throw std::invalid_argument("strength guard epsilon must be finite and non-negative");
 }
 
+/*
+{
+  "責務": { "reply_deltas": "着手後の局面から、応手側も BoardDelta 最大の手を指すと仮定した変化量の列を作る" },
+  "処理": [
+    "合法手が無ければそこで打ち切る",
+    "各合法手の変化量を計算し、最大の手（同点は手の鍵が小さい方）を1手進める",
+    "指定の手数まで繰り返す"
+  ],
+  "引数": {
+    "position": "着手後の局面",
+    "features": "position の特徴量",
+    "plies": "読む応手の手数（0以上）",
+    "evaluator": "BoardDelta の評価器",
+    "evaluated": "計算した局面数を加算する先"
+  },
+  "戻り値": { "replies": "応手ごとの BoardDelta（先頭が最初の応手）" }
+}
+*/
+std::vector<double> reply_deltas(shogi::Position position, PositionFeatures features, int plies,
+                                 const BoardDeltaEvaluator& evaluator, std::size_t& evaluated) {
+    std::vector<double> replies;
+    for (int ply = 0; ply < plies; ++ply) {
+        const auto moves = shogi::generate_legal_moves(position);
+        if (moves.empty())
+            break;
+        std::optional<shogi::Move> best_move;
+        double best_total = 0.0;
+        shogi::Position best_position = position;
+        PositionFeatures best_features;
+        for (const auto& move : moves) {
+            shogi::Position next = position.after_move(move);
+            PositionFeatures next_features = extract_features(next);
+            const double total = evaluator.evaluate(features, next_features).total;
+            ++evaluated;
+            if (!best_move || total > best_total || (total == best_total && move_key(move) < move_key(*best_move))) {
+                best_move = move;
+                best_total = total;
+                best_position = std::move(next);
+                best_features = std::move(next_features);
+            }
+        }
+        replies.push_back(best_total);
+        position = std::move(best_position);
+        features = std::move(best_features);
+    }
+    return replies;
+}
+
 } // namespace
 
 /*
 {
+  "責務": { "reference_options": "Pure/Reference の識別名に対応する設定を作る" },
+  "処理": ["識別名ごとに有効にする成分と読み手数を決める"],
+  "引数": { "name": "kReferenceNames の識別名" },
+  "戻り値": { "options": "識別名に対応する設定" },
+  "エラー": { "std::invalid_argument": "未知の名前、または未実装の潜在距離のとき（#359）" }
+}
+*/
+DynamicMachineOptions reference_options(std::string_view name) {
+    std::array<double, kDeltaComponentCount> weights{};
+    const auto enable = [&weights](DeltaComponent component) { weights[static_cast<std::size_t>(component)] = 1.0; };
+    DynamicMachineOptions options;
+    if (name == kPureName || name == kPureDynamicCascadeName) {
+        weights = BoardDeltaEvaluator::default_weights();
+        options.identity = name == kPureName ? kPureName : kPureDynamicCascadeName;
+        options.cascade_depth = name == kPureName ? 1 : kDefaultCascadeDepth;
+    } else if (name == kPureBoardStateDeltaName) {
+        enable(DeltaComponent::PiecePlacement);
+        enable(DeltaComponent::Material);
+        enable(DeltaComponent::Promotion);
+        options.identity = kPureBoardStateDeltaName;
+    } else if (name == kPureControlMapDeltaName) {
+        enable(DeltaComponent::Control);
+        options.identity = kPureControlMapDeltaName;
+    } else if (name == kPureContactGraphDeltaName) {
+        enable(DeltaComponent::Contact);
+        options.identity = kPureContactGraphDeltaName;
+    } else {
+        throw std::invalid_argument("unsupported dynamic machine reference name: " + std::string(name));
+    }
+    options.evaluator = BoardDeltaEvaluator(weights);
+    return options;
+}
+
+/*
+{
   "責務": { "DynamicMachine": "設定を検証して公式AIを作る" },
-  "処理": ["強さガードの epsilon が有限で0以上かを確かめる", "設定を保存する"],
+  "処理": ["epsilon・識別名・読み手数・割引率の組み合わせを確かめる", "設定を保存する"],
   "引数": { "options": "設定（既定は公式Pure）" },
-  "エラー": { "std::invalid_argument": "epsilon が負または非有限のとき" }
+  "エラー": { "std::invalid_argument": "設定の値か組み合わせが不正なとき" }
 }
 */
 DynamicMachine::DynamicMachine(DynamicMachineOptions options) : options_(std::move(options)) {
     validate_epsilon(options_.strength_guard_epsilon);
+
+    // 識別名は別の挙動に流用しないよう、実装がある名前と手数の組だけを受け付ける。
+    const std::string_view identity = options_.identity;
+    const bool cascade = identity == kPureDynamicCascadeName;
+    if (identity != kPureName && !cascade && identity != kPureBoardStateDeltaName &&
+        identity != kPureControlMapDeltaName && identity != kPureContactGraphDeltaName)
+        throw std::invalid_argument("unsupported dynamic machine identity");
+    if (cascade ? options_.cascade_depth < 2 : options_.cascade_depth != 1)
+        throw std::invalid_argument("cascade depth does not match the dynamic machine identity");
+    if (!std::isfinite(options_.cascade_gamma) || options_.cascade_gamma < 0.0 || options_.cascade_gamma > 1.0)
+        throw std::invalid_argument("cascade gamma must be within [0, 1]");
+    if (options_.strength_guard_epsilon && identity != kPureName)
+        throw std::invalid_argument("strength guard is only defined for the official position identity");
+    if (options_.guard_evaluator && !options_.strength_guard_epsilon)
+        throw std::invalid_argument("guard evaluator requires strength guard epsilon");
 }
 
 std::string DynamicMachine::name() const {
-    return std::string(options_.strength_guard_epsilon ? kStrengthGuardName : kPureName);
+    return std::string(options_.strength_guard_epsilon ? kStrengthGuardName : options_.identity);
 }
 
 /*
@@ -112,15 +210,19 @@ DynamicChoice DynamicMachine::choose(const shogi::Position& position) const {
   "責務": { "choose_among": "渡された合法手の一覧から1手を選び、その根拠を返す（合法手の生成を呼び出し側が1回だけ行えるようにする）" },
   "処理": [
     "各手の着手後局面の BoardDelta と材料差を求める",
-    "強さガードがあれば最良材料差から epsilon 以内の手に絞る",
-    "BoardDelta 最大の手を選ぶ（同点は手の鍵が小さい方）"
+    "多手先読みでは応手の変化量の割引和を順位の値にする",
+    "強さガードがあれば最良の Eval（未指定なら材料差）から epsilon 以内の手に絞る",
+    "順位の値が最大の手を選ぶ（同点は手の鍵が小さい方）"
   ],
   "引数": {
     "position": "手を選ぶ局面",
     "moves": "position の合法手の一覧（空でないこと）"
   },
   "戻り値": { "choice": "選んだ手と根拠" },
-  "エラー": { "std::invalid_argument": "moves が空のとき" }
+  "エラー": {
+    "std::invalid_argument": "moves が空のとき",
+    "std::runtime_error": "ガードの評価器が非有限値を返したとき"
+  }
 }
 */
 DynamicChoice DynamicMachine::choose_among(const shogi::Position& position,
@@ -136,38 +238,56 @@ DynamicChoice DynamicMachine::choose_among(const shogi::Position& position,
         shogi::Move move{};
         DynamicSignature signature{};
         int material{0};
+        double score{0.0};
+        double guard{0.0};
     };
     std::vector<Candidate> scored;
     scored.reserve(moves.size());
+    std::size_t evaluated = 0;
     for (const auto& move : moves) {
         const shogi::Position after = position.after_move(move);
         // 着手後の特徴量は1回だけ作り、変化量と材料差の両方に使う。
         const PositionFeatures after_features = extract_features(after);
-        scored.push_back(Candidate{move, options_.evaluator.evaluate(before, after_features),
-                                   material_difference(after_features, mover)});
+        const DynamicSignature signature = options_.evaluator.evaluate(before, after_features);
+        ++evaluated;
+        const int material = material_difference(after_features, mover);
+
+        double score = signature.total;
+        if (options_.cascade_depth > 1) {
+            const auto replies =
+                reply_deltas(after, after_features, options_.cascade_depth - 1, options_.evaluator, evaluated);
+            score = dynamic_cascade(signature.total, replies, options_.cascade_gamma);
+        }
+
+        double guard = static_cast<double>(material);
+        if (options_.guard_evaluator) {
+            guard = options_.guard_evaluator(after, mover);
+            if (!std::isfinite(guard))
+                throw std::runtime_error("guard evaluator must return a finite score");
+        }
+        scored.push_back(Candidate{move, signature, material, score, guard});
     }
 
-    // 強さガード変種は、最良の材料差から epsilon 以内の手だけを候補にする。
-    int best_material = scored.front().material;
+    // 強さガード変種は、最良の Eval から epsilon 以内の手だけを候補にする。
+    double best_guard = scored.front().guard;
     for (const auto& candidate : scored) {
-        if (candidate.material > best_material)
-            best_material = candidate.material;
+        if (candidate.guard > best_guard)
+            best_guard = candidate.guard;
     }
     std::vector<const Candidate*> pool;
     pool.reserve(scored.size());
     for (const auto& candidate : scored) {
-        const bool passes = !options_.strength_guard_epsilon ||
-                            static_cast<double>(candidate.material) >=
-                                static_cast<double>(best_material) - *options_.strength_guard_epsilon;
+        const bool passes =
+            !options_.strength_guard_epsilon || candidate.guard >= best_guard - *options_.strength_guard_epsilon;
         if (passes)
             pool.push_back(&candidate);
     }
 
-    // BoardDelta 最大の手を選ぶ。同点は手の鍵が小さい方を選び、順序に依らず決まるようにする。
+    // 順位の値（BoardDelta か割引和）が最大の手を選ぶ。同点は手の鍵が小さい方を選び、順序に依らず決まるようにする。
     const Candidate* chosen = pool.front();
     for (const Candidate* candidate : pool) {
-        const bool better = candidate->signature.total > chosen->signature.total;
-        const bool tie = candidate->signature.total == chosen->signature.total;
+        const bool better = candidate->score > chosen->score;
+        const bool tie = candidate->score == chosen->score;
         if (better || (tie && move_key(candidate->move) < move_key(chosen->move)))
             chosen = candidate;
     }
@@ -176,6 +296,8 @@ DynamicChoice DynamicMachine::choose_among(const shogi::Position& position,
     choice.move = chosen->move;
     choice.signature = chosen->signature;
     choice.material_after = chosen->material;
+    choice.cascade_score = chosen->score;
+    choice.evaluated = evaluated;
     choice.candidates = moves.size();
     choice.guarded = pool.size();
     return choice;
@@ -191,7 +313,7 @@ DynamicChoice DynamicMachine::choose_among(const shogi::Position& position,
   ],
   "引数": {
     "position": "探索する局面",
-    "limits": "探索制限（1手先読みでは参照しない）"
+    "limits": "探索制限（参照しない）"
   },
   "戻り値": { "result": "選んだ手と内訳の要約" },
   "副作用": "なし",
@@ -215,11 +337,11 @@ shogi::SearchResult DynamicMachine::search(const shogi::Position& position, cons
     const DynamicChoice choice = choose_among(position, moves);
 
     // 盤面変化量は評価値ではないため、score_cp には着手後の材料差（1駒価値=100cp）を入れる。
-    // nodes は着手後の局面を評価した数（候補数と同じ）。根の特徴量は数えない。
+    // nodes は変化量を計算した着手後局面の数（1手先読みでは候補数と同じ）。根の特徴量は数えない。
     result.best_move = choice.move;
     result.score_cp = static_cast<std::int32_t>(choice.material_after * 100);
-    result.nodes = choice.candidates;
-    result.depth = 1;
+    result.nodes = choice.evaluated;
+    result.depth = options_.cascade_depth;
     result.info = name() + " total=" + std::to_string(choice.signature.total) +
                   " candidates=" + std::to_string(choice.candidates) + " guarded=" + std::to_string(choice.guarded);
     return result;
