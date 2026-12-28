@@ -417,6 +417,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
+# { 責務: [kadoka_human_policy: 人間棋譜を棋力帯別に分けて着手分布を数える], 依存: [kadoka_shogi_core] }
+add_library(kadoka_human_policy tools/human_policy/src/human_policy.cpp)
+
+target_include_directories(kadoka_human_policy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/human_policy/include)
+target_link_libraries(kadoka_human_policy PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_human_policy_test: 合成棋譜で帯分け・集計・分布・拒否・分割を検証する], 依存: [kadoka_human_policy] }
+  add_executable(kadoka_human_policy_test tests/kadoka_human_policy_test.cpp)
+  target_link_libraries(kadoka_human_policy_test PRIVATE kadoka_human_policy)
+  add_test(NAME kadoka_human_policy_test COMMAND kadoka_human_policy_test)
+endif()
+
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 
