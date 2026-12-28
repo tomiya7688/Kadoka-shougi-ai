@@ -1,7 +1,11 @@
+#include "kadoka/attack.hpp"
 #include "kadoka/finish_evaluator/finish_evaluator.hpp"
+#include "kadoka/finish_evaluator/heuristic_finish_evaluator.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/usi.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +24,7 @@ using kadoka::finish_evaluator::choose_finish_move;
 using kadoka::finish_evaluator::FinishCandidate;
 using kadoka::finish_evaluator::FinishEvaluator;
 using kadoka::finish_evaluator::FinishScore;
+using kadoka::finish_evaluator::HeuristicFinishEvaluator;
 using kadoka::finish_evaluator::order_finish_candidates;
 using kadoka::finish_evaluator::ProofStatus;
 using kadoka::finish_evaluator::select_finish_move;
@@ -208,6 +213,110 @@ void test_choose_rejects_size_mismatch() {
     require(thrown, "評価の件数が違えば invalid_argument で拒否すること");
 }
 
+/* {"責務": "usi_move: USI表記の合法手を取り出す", "引数": {"position": "局面", "text": "USIの指し手"}, "戻り値": {"move": "一致した合法手"}, "副作用": "なし", "エラー": "合法手に無ければ std::runtime_error"} */
+Move usi_move(const Position& position, const char* text) {
+    const auto move = kadoka::shogi::move_from_usi(position, text);
+    require(move.has_value(), std::string("合法手であること: ") + text);
+    return *move;
+}
+
+/* {"責務": "gives_check: 指し手が王手かを返す", "引数": {"position": "局面", "move": "合法手"}, "戻り値": {"check": "王手ならtrue"}, "副作用": "なし", "エラー": "なし"} */
+bool gives_check(const Position& position, const Move& move) {
+    const Position next = position.after_move(move);
+    return kadoka::shogi::is_in_check(next, next.side_to_move());
+}
+
+/* {"責務": "choose_heuristic: 局面依存の評価器で1手選ぶ", "引数": {"position": "局面", "evaluator": "評価器"}, "戻り値": {"move": "選んだ手"}, "副作用": "なし", "エラー": "手が無ければ std::runtime_error"} */
+Move choose_heuristic(const Position& position,
+                      const HeuristicFinishEvaluator& evaluator = HeuristicFinishEvaluator{}) {
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
+    const auto chosen = choose_finish_move(evaluator, position, legal);
+    require(chosen.has_value(), "手を選ぶこと");
+    return *chosen;
+}
+
+/* {"責務": "score_of: 1手だけの寄せ評価を求める", "引数": {"position": "局面", "move": "合法手"}, "戻り値": {"score": "寄せ評価"}, "副作用": "なし", "エラー": "なし"} */
+FinishScore score_of(const Position& position, const Move& move) {
+    const std::vector<Move> one{move};
+    return HeuristicFinishEvaluator{}.evaluate(position, one).front();
+}
+
+/* {"責務": "test_quiet_finish: 王手でない必至の手を証明済み勝ちとして選ぶ", "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば std::runtime_error"} */
+void test_quiet_finish() {
+    const Position position = Position::from_sfen("6k2/8G/7gg/9/9/9/9/9/2K6 b GS 1");
+    const Move chosen = choose_heuristic(position);
+    require(!gives_check(position, chosen), "非王手の寄せを選ぶこと");
+    require(same_move(chosen, usi_move(position, "S*4c")), "必至の S*4c を選ぶこと");
+    require(score_of(position, chosen).status == ProofStatus::ProvenWin, "非王手の必至は証明済み勝ちであること");
+}
+
+/* {"責務": "test_sacrifice: 取られる駒捨ての王手でも、勝ちが確定すれば選ぶ", "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば std::runtime_error"} */
+void test_sacrifice() {
+    const Position position = Position::from_sfen("2k6/3g5/1S1G5/2s6/9/9/9/9/4K4 b GN 1");
+    const Move chosen = choose_heuristic(position);
+    require(same_move(chosen, usi_move(position, "G*7b")), "駒捨ての G*7b を選ぶこと");
+    require(gives_check(position, chosen), "駒捨ては王手であること");
+    const std::vector<Move> replies = kadoka::shogi::generate_legal_moves(position.after_move(chosen));
+    require(std::any_of(replies.begin(), replies.end(), [&chosen](const Move& reply) { return reply.to == chosen.to; }),
+            "打った駒は取られること");
+}
+
+/* {"責務": "test_check_that_frees_king: 玉を逃がす王手より、逃げ道の少ない手を選ぶ", "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば std::runtime_error"} */
+void test_check_that_frees_king() {
+    const Position position = Position::from_sfen("9/4kS3/6G2/2s2n3/9/9/9/9/8K b GS 1");
+    const Move bad_check = usi_move(position, "4b4a");
+    require(gives_check(position, bad_check), "4b4a は王手であること");
+    const Move chosen = choose_heuristic(position);
+    require(!same_move(chosen, bad_check), "玉を逃がす王手は選ばないこと");
+    using kadoka::finish_evaluator::compute_finish_features;
+    require(compute_finish_features(position.after_move(chosen)).king_escapes <
+                compute_finish_features(position.after_move(bad_check)).king_escapes,
+            "選んだ手の逃げ道は、逃がす王手より少ないこと");
+}
+
+/* {"責務": "test_startpos_all_unknown: 初期局面は全候補が未証明で、評価値最大の手を決定的に選ぶ", "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば std::runtime_error"} */
+void test_startpos_all_unknown() {
+    const Position position = Position::startpos();
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
+    const HeuristicFinishEvaluator evaluator;
+    const std::vector<FinishScore> scores = evaluator.evaluate(position, legal);
+    require(std::all_of(scores.begin(), scores.end(),
+                        [](const FinishScore& s) { return s.status == ProofStatus::Unknown; }),
+            "初期局面は全候補が未証明であること");
+    const auto best = std::max_element(scores.begin(), scores.end(),
+                                       [](const FinishScore& a, const FinishScore& b) { return a.score < b.score; });
+    const Move expected = legal[static_cast<std::size_t>(best - scores.begin())];
+    require(same_move(choose_heuristic(position), expected), "評価値最大（同点は先頭）の手を選ぶこと");
+
+    /* 重みを全て0にすると全候補が同点になり、先頭の手を選ぶ。 */
+    const HeuristicFinishEvaluator flat({0, 0, 0, 0, 0, 0}, nullptr, false);
+    require(same_move(choose_heuristic(position, flat), legal.front()), "全同点は先頭の手を選ぶこと");
+}
+
+/* {"責務": "OneMoveProver: 指定の局面だけを証明済み勝ちにするテスト用の証明器", "フィールド": {"target_": "勝ちとする局面のSFEN"}} */
+class OneMoveProver final : public kadoka::finish_evaluator::FinishProver {
+  public:
+    /* {"責務": "OneMoveProver: 勝ちとする局面を受け取る", "引数": {"target": "SFEN"}, "副作用": "なし", "エラー": "なし"} */
+    explicit OneMoveProver(std::string target) : target_(std::move(target)) {}
+
+    /* {"責務": "prove: 指定の局面なら ProvenWin を返す", "引数": {"after_move": "候補手の後の局面"}, "戻り値": {"status": "証明状態"}, "副作用": "なし", "エラー": "なし"} */
+    [[nodiscard]] ProofStatus prove(const Position& after_move) const override {
+        return after_move.to_sfen() == target_ ? ProofStatus::ProvenWin : ProofStatus::Unknown;
+    }
+
+  private:
+    std::string target_;
+};
+
+/* {"責務": "test_prover_overrides_score: 接続した証明器の勝ちは、未証明の高得点より優先される", "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば std::runtime_error"} */
+void test_prover_overrides_score() {
+    const Position position = Position::startpos();
+    const Move target = usi_move(position, "9i9h");
+    const OneMoveProver prover(position.after_move(target).to_sfen());
+    const HeuristicFinishEvaluator evaluator({}, &prover);
+    require(same_move(choose_heuristic(position, evaluator), target), "証明器が勝ちとした手を選ぶこと");
+}
+
 } /* namespace */
 
 int main() {
@@ -222,6 +331,11 @@ int main() {
         test_non_finite_rejected();
         test_startpos_with_fixed_evaluator();
         test_choose_rejects_size_mismatch();
+        test_quiet_finish();
+        test_sacrifice();
+        test_check_that_frees_king();
+        test_startpos_all_unknown();
+        test_prover_overrides_score();
     } catch (const std::exception& error) {
         std::cerr << "finish_evaluator_test failed: " << error.what() << '\n';
         return 1;
