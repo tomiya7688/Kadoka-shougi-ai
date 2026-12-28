@@ -194,8 +194,8 @@ class PosixProcessSession final : public ProcessSession {
     }
 
     // {
-    //   責務: [read_available: pipe に溜まった分を読み、かたまりとして追加する],
-    //   処理: [1: 読めるだけ読む] [2: EOF か致命的な失敗なら pipe を閉じる],
+    //   責務: [read_available: pipe に溜まった分を上限まで読み、かたまりとして追加する],
+    //   処理: [1: 空になるか上限に達するまで読む（出力し続ける子でも呼び出し元へ戻る）] [2: EOF か致命的な失敗なら pipe を閉じる],
     //   引数: [fd: 読み側の記述子への参照] [stream: 出力の種類] [chunks: 追加先]
     //   副作用: [記述子を閉じることがある]
     // }
@@ -204,7 +204,9 @@ class PosixProcessSession final : public ProcessSession {
             return;
         }
         char buffer[4096];
-        for (;;) {
+        // 1回の呼び出しで読む上限は 1 MiB（Linux の pipe-max-size の既定値）。読み残しは次の呼び出しで読む。
+        constexpr std::size_t max_reads = (1024 * 1024) / sizeof(buffer);
+        for (std::size_t reads = 0; reads < max_reads; ++reads) {
             const ssize_t count = ::read(fd, buffer, sizeof(buffer));
             if (count > 0) {
                 OutputChunk chunk;

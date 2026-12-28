@@ -181,6 +181,28 @@ void test_timeout_kills_child() {
 /*
 {
   "責務": {
+    "test_timeout_kills_flooding_child": "出力し続ける子でも、出力の読み取りに留まらず timeout で強制終了することを確かめる"
+  },
+  "処理": [
+    "出力を止めない子を起動し、timeout を300msにする",
+    "timed_out・SIGKILL（9）と、捕捉が上限で打ち切られたことを確かめる"
+  ],
+  "引数": "なし",
+  "戻り値": "なし"
+}
+*/
+void test_timeout_kills_flooding_child() {
+    SandboxedRunnerOptions options = sample_options();
+    options.timeout = std::chrono::milliseconds(300);
+    const SandboxedRunnerExitReport report = run_real(make_launch("/usr/bin/yes", {}), options);
+    require(report.outcome == RunnerOutcome::timed_out, "flooding child must time out");
+    require(report.signal == std::optional<int>(9), "flooding child must be killed by SIGKILL");
+    require(report.standard_output.truncated, "flooding output must be truncated");
+}
+
+/*
+{
+  "責務": {
     "test_crash_is_isolated": "子がシグナルで落ちても runner が報告を返し、呼び出し側のプロセスが残ることを確かめる"
   },
   "処理": [
@@ -269,6 +291,7 @@ int main() {
         test_completed_with_output();
         test_nonzero_exit_is_reported();
         test_timeout_kills_child();
+        test_timeout_kills_flooding_child();
         test_crash_is_isolated();
         test_cancel_kills_child();
         test_launch_failure_is_reported();

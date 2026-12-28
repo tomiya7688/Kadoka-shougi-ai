@@ -81,6 +81,8 @@ stateDiagram-v2
 
 要約 JSON（`summarize_sandboxed_runner_report`）は本文を含めません。バイト数、保持したバイト数、打ち切りの有無だけを書きます。これにより、ログに AI の出力が漏れません。
 
+`PosixProcessLauncher` は、1回の読み取りで1本の pipe から取り出す量を 1 MiB（Linux の `pipe-max-size` の既定値）までにします。読み終える条件を「pipe が空」だけにすると、出力し続ける子では読み取りから戻れず、timeout とキャンセルを確認できないためです。読み残しは次の読み取りで取り出します。1回の待機（`poll_interval`）の間に届いた出力は一時的に保持するため、一時的なメモリ量は `poll_interval` の長さと出力の速さに応じて増えます。
+
 ## 拒否の経路
 
 隔離が必要な方針を隔離しない backend で起動しないよう、判定は二段になっています。
@@ -122,7 +124,7 @@ stateDiagram-v2
 - 出力の上限と打ち切り、run の二重呼び出しの拒否
 - 要約 JSON の形式と、本文を含まないこと
 
-`tests/ai_package_sandboxed_runner_posix_test.cpp` は `PosixProcessLauncher` と組み合わせ、実プロセスで検査します（POSIX のみ、CTest 名 `ai_package_sandboxed_runner_posix_test`）。完了と出力の捕捉、0以外の終了コード、timeout による SIGKILL、自分に SIGSEGV を送る子のクラッシュ報告と、その後の runner の再利用、キャンセル、相対パスの起動失敗を確かめます。クラッシュ隔離は、子が落ちても呼び出し側のプロセスが残ることで示します。
+`tests/ai_package_sandboxed_runner_posix_test.cpp` は `PosixProcessLauncher` と組み合わせ、実プロセスで検査します（POSIX のみ、CTest 名 `ai_package_sandboxed_runner_posix_test`）。完了と出力の捕捉、0以外の終了コード、timeout による SIGKILL、出力し続ける子（`yes`）の timeout と出力の打ち切り、自分に SIGSEGV を送る子のクラッシュ報告と、その後の runner の再利用、キャンセル、相対パスの起動失敗を確かめます。クラッシュ隔離は、子が落ちても呼び出し側のプロセスが残ることで示します。
 
 標準の検査は次のコマンドで行います。
 
@@ -140,6 +142,7 @@ g++ -std=c++20 -Wall -Wextra -Werror -Iai_package/include \
 - 隔離が必要な方針の拒否を backend と runner の二段にしました。backend の実装を誤っても、runner が未隔離の起動を止めます。
 - `run` は1回だけ呼べます。再実行は状態機械の観点で不正な遷移になるため、`std::logic_error` にしました。
 - 要約 JSON は本文を含めません。AI の出力をログへ流さないためです。
+- 出力し続ける子への対策は、1回の読み取り量の上限にしました（#63）。読み取りループ内で期限を確認する案は、期限を持たない `drain_output` を守れないため退けました。読み取り用のスレッドを足す案は、`fork` を使う起動口に同期処理を持ち込むため退けました。
 
 ## 仕様不足（#63）
 
