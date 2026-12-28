@@ -243,6 +243,30 @@ void test_disagreement_record_rules() {
             "empty position key must be rejected");
 }
 
+/*
+{
+  "責務": "DisagreementDatasetが不一致だけを追加順に保持し、一致や判定不能は追加しないことを検証する",
+  "エラー": "不一致ならruntime_error"
+}
+*/
+void test_disagreement_dataset_keeps_only_disagreements() {
+    using kadoka::yukina_fusion::DisagreementDataset;
+    DisagreementDataset dataset;
+    require(dataset.size() == 0, "new dataset must be empty");
+    require(dataset.add_if_disagree("sfen-a", "7g7f", "2g2f"), "different moves must be added");
+    require(!dataset.add_if_disagree("sfen-b", "7g7f", "7g7f"), "same moves must not be added");
+    require(!dataset.add_if_disagree("sfen-c", "", "2g2f"), "missing CNN candidate must not be added");
+    require(dataset.add_if_disagree("sfen-d", "3c3d", "8c8d"), "second disagreement must be added");
+    require(dataset.size() == 2, "dataset must hold exactly the two disagreements");
+    const auto& records = dataset.records();
+    require(records[0].position_key == "sfen-a" && records[0].gnn_move == "2g2f",
+            "first record must be the first added disagreement");
+    require(records[1].position_key == "sfen-d" && records[1].cnn_move == "3c3d", "records must keep insertion order");
+    require(throws_invalid([&dataset] { (void)dataset.add_if_disagree("", "7g7f", "2g2f"); }),
+            "empty position key must be rejected by the dataset");
+    require(dataset.size() == 2, "rejected input must not change the dataset");
+}
+
 } // namespace
 
 /*
@@ -264,6 +288,7 @@ int main(int /*argc*/, char** /*argv*/) {
         test_rejects_invalid_shapes_and_values();
         test_fusion_gain_uses_best_single_branch();
         test_disagreement_record_rules();
+        test_disagreement_dataset_keeps_only_disagreements();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_yukina_fusion_test failed: " << error.what() << '\n';
         return 1;

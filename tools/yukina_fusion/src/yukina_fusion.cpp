@@ -194,4 +194,47 @@ std::optional<DisagreementRecord> make_disagreement_record(const std::string& po
     return DisagreementRecord{position_key, cnn_move, gnn_move};
 }
 
+/*
+{
+  "責務": "CNN枝とGNN枝の最善手を比べ、不一致なら記録をデータセットへ追加する",
+  "処理": ["make_disagreement_recordで判定する", "不一致なら末尾に追加する"],
+  "引数": {
+    "position_key": "局面を識別する文字列",
+    "cnn_move": "CNN枝の最善手（空なら候補なし）",
+    "gnn_move": "GNN枝の最善手（空なら候補なし）"
+  },
+  "戻り値": { "added": "記録を追加したらtrue。一致または判定不能ならfalse" },
+  "副作用": { "内部状態": "不一致の時だけ記録を1件追加する" },
+  "エラー": { "std::invalid_argument": "局面キーが空" }
+}
+*/
+bool DisagreementDataset::add_if_disagree(const std::string& position_key, const std::string& cnn_move,
+                                          const std::string& gnn_move) {
+    auto record = make_disagreement_record(position_key, cnn_move, gnn_move);
+    if (!record)
+        return false;
+    records_.push_back(std::move(*record));
+    return true;
+}
+
+/*
+{
+  "責務": "追加済みの不一致記録の件数を返す",
+  "戻り値": { "count": "記録の件数" }
+}
+*/
+std::size_t DisagreementDataset::size() const noexcept {
+    return records_.size();
+}
+
+/*
+{
+  "責務": "追加済みの不一致記録を追加順に参照する",
+  "戻り値": { "records": "不一致記録の並び（追加順）。参照のみ" }
+}
+*/
+const std::vector<DisagreementRecord>& DisagreementDataset::records() const noexcept {
+    return records_;
+}
+
 } // namespace kadoka::yukina_fusion

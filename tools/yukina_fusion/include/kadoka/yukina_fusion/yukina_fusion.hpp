@@ -32,21 +32,21 @@ inline constexpr std::size_t kSquareCount = 81;
   "責務": { "kYukinaMCnnChannels": "初期設定Yukina-MのCNN枝のチャンネル数（128ch）。実測前の提案値（#404）" }
 }
 */
-inline constexpr std::size_t kYukinaMCnnChannels = 128;
+inline constexpr std::size_t kYukinaMCnnChannels = 128; // 実測前の提案値（#404）
 
 /*
 {
   "責務": { "kYukinaMGnnDim": "初期設定Yukina-MのGNN枝の埋め込み次元（D=128）。実測前の提案値（#404）" }
 }
 */
-inline constexpr std::size_t kYukinaMGnnDim = 128;
+inline constexpr std::size_t kYukinaMGnnDim = 128; // 実測前の提案値（#404）
 
 /*
 {
   "責務": { "kYukinaMFusedDim": "初期設定Yukina-Mの融合後の次元（D=192程度）。実測前の提案値（#404）" }
 }
 */
-inline constexpr std::size_t kYukinaMFusedDim = 192;
+inline constexpr std::size_t kYukinaMFusedDim = 192; // 実測前の提案値（#404）
 
 /*
 {
@@ -194,5 +194,64 @@ struct DisagreementRecord {
 */
 [[nodiscard]] std::optional<DisagreementRecord>
 make_disagreement_record(const std::string& position_key, const std::string& cnn_move, const std::string& gnn_move);
+
+/*
+{
+  "責務": "不一致の局面を、発生した順に保持するメモリ内のデータセット（保存先の永続化は含まない）",
+  "フィールド": {
+    "records_": "追加された不一致記録の並び（追加順）"
+  },
+  "処理": [
+    "add_if_disagreeで両枝の最善手を比べ、不一致なら記録を末尾へ追加する",
+    "同じ局面の重複排除は行わない（方針が未定のため、呼び出し側で決める）"
+  ],
+  "補足": ["保存形式と重複排除の方針は未決定（#404の後続作業）。ここでは追加と参照のみを提供する"]
+}
+*/
+class DisagreementDataset final {
+  public:
+    /*
+    {
+      "責務": "空のデータセットを作る",
+      "副作用": { "内部状態": "記録を持たない状態で始める" }
+    }
+    */
+    DisagreementDataset() = default;
+
+    /*
+    {
+      "責務": "CNN枝とGNN枝の最善手を比べ、不一致なら記録をデータセットへ追加する",
+      "処理": ["make_disagreement_recordで判定する", "不一致なら末尾に追加する"],
+      "引数": {
+        "position_key": "局面を識別する文字列",
+        "cnn_move": "CNN枝の最善手（空なら候補なし）",
+        "gnn_move": "GNN枝の最善手（空なら候補なし）"
+      },
+      "戻り値": { "added": "記録を追加したらtrue。一致または判定不能ならfalse" },
+      "副作用": { "内部状態": "不一致の時だけ記録を1件追加する" },
+      "エラー": { "std::invalid_argument": "局面キーが空" }
+    }
+    */
+    bool add_if_disagree(const std::string& position_key, const std::string& cnn_move, const std::string& gnn_move);
+
+    /*
+    {
+      "責務": "追加済みの不一致記録の件数を返す",
+      "戻り値": { "count": "記録の件数" }
+    }
+    */
+    [[nodiscard]] std::size_t size() const noexcept;
+
+    /*
+    {
+      "責務": "追加済みの不一致記録を追加順に参照する",
+      "戻り値": { "records": "不一致記録の並び（追加順）。参照のみで、呼び出し側は変更できない" }
+    }
+    */
+    [[nodiscard]] const std::vector<DisagreementRecord>& records() const noexcept;
+
+  private:
+    std::vector<DisagreementRecord> records_;
+};
 
 } // namespace kadoka::yukina_fusion
