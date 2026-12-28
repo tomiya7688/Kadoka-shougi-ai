@@ -1,7 +1,7 @@
 {
   "engines": {
-    "a": {"name": "yukimura_candidate", "command": "<KADOKA_YUKI_CLI>", "args": ["usi"], "options": {"Threads": 1, "USI_Hash": 256}},
-    "b": {"name": "yukimura_adopted", "command": "<KADOKA_YUKI_CLI>", "args": ["usi"], "options": {"Threads": 1, "USI_Hash": 256}}
+    "a": {"name": "yukimura_candidate", "command": "<KADOKA_YUKI_CLI>", "args": ["usi", "--weights", "<CANDIDATE_WEIGHTS_ABSOLUTE_PATH>"], "options": {"Threads": 1, "USI_Hash": 256}},
+    "b": {"name": "yukimura_adopted", "command": "<KADOKA_YUKI_CLI>", "args": ["usi", "--weights", "<ADOPTED_WEIGHTS_ABSOLUTE_PATH>"], "options": {"Threads": 1, "USI_Hash": 256}}
   },
   "match": {
     "games": 400,

@@ -26,6 +26,8 @@ MIN_GAMES = 400
 ADOPT_LOWER_BOUND = 0.5
 # 双方で一致させる USI オプション（計算資源を決めるもの）。
 COMPUTE_OPTIONS = ("Threads", "USI_Hash")
+# エンジンが読み込む重みを指定する引数（次の要素が重みファイルの絶対パス）。
+WEIGHT_OPTION = "--weights"
 # 終了コード。0 は採用、1 は入力の不備、3 は不採用（引数の形式の誤りは argparse により 2）。
 EXIT_ADOPTED = 0
 EXIT_INVALID = 1
@@ -50,6 +52,26 @@ def check_same_compute(cfg: dict) -> int:
     if options_a.get("Threads") != 1:
         raise ValueError("Threads must be 1 for both engines")
     return go["nodes"]
+
+
+# {
+#   "責務": {"check_engine_weights": "対局設定の各エンジンが読み込む重みが、申告された重み hash と一致するかを確かめる"},
+#   "処理": ["各エンジンの args に --weights がちょうど 1 つあり、次の要素が絶対パスかを確かめる", "そのファイルの sha256 を求め、a は候補、b は基準の hash と比べる"],
+#   "引数": {"cfg": "usi_match.load_config で検証済みの設定", "candidate": "候補版の重み hash", "baseline": "直前の採用版の重み hash"},
+#   "戻り値": [],
+#   "エラー": {"ValueError": "重みの指定が無い・複数・相対パス、または hash が一致しないとき", "OSError": "重みファイルを読めないとき"}
+# }
+def check_engine_weights(cfg: dict, candidate: str, baseline: str) -> None:
+    for side, expected in (("a", candidate), ("b", baseline)):
+        args = cfg["engines"][side]["args"]
+        positions = [index for index, value in enumerate(args) if value == WEIGHT_OPTION]
+        if len(positions) != 1 or positions[0] + 1 >= len(args):
+            raise ValueError(f"engine {side} args must contain {WEIGHT_OPTION} <path> exactly once")
+        path = Path(args[positions[0] + 1])
+        if not path.is_absolute():
+            raise ValueError(f"engine {side} weight path must be absolute")
+        if yuki_pool.sha256_of_file(path) != expected:
+            raise ValueError(f"engine {side} weight file does not match the declared weight hash")
 
 
 # {
@@ -83,7 +105,7 @@ def load_games(path: Path, expected: int) -> list[dict]:
 
 # {
 #   "責務": {"judge_same_compute": "同一 compute の対局記録から、候補版を採用するかを判定する"},
-#   "処理": ["設定が同一 compute か確かめる", "対局記録を読む", "得点と 95% Wilson 区間を求める", "局数が MIN_GAMES 以上で下限が 0.5 を超える時だけ採用にする"],
+#   "処理": ["設定が同一 compute か確かめる", "エンジンの重みファイルと申告 hash を照合する", "対局記録を読む", "得点と 95% Wilson 区間を求める", "局数が MIN_GAMES 以上で下限が 0.5 を超える時だけ採用にする"],
 #   "引数": {"cfg": "検証済みの対局設定", "games_path": "games.jsonl", "candidate": "候補版の重み hash", "baseline": "直前の採用版の重み hash"},
 #   "戻り値": {"verdict": "判定の辞書（adopted・局数・得点・区間・重み hash・対局記録の sha256）"},
 #   "エラー": {"ValueError": "重み hash や記録が不正なとき", "OSError": "ファイルを読めないとき"}
@@ -95,6 +117,7 @@ def judge_same_compute(cfg: dict, games_path: Path, candidate: str, baseline: st
     if candidate == baseline:
         raise ValueError("candidate and baseline weights must differ")
     nodes = check_same_compute(cfg)
+    check_engine_weights(cfg, candidate, baseline)
     games = load_games(games_path, cfg["match"]["games"])
     summary = usi_match.summarize(games, cfg["match"]["pass_threshold"])
     return {

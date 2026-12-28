@@ -75,11 +75,15 @@ class YukiLeagueE2eTest(unittest.TestCase):
             self.assertEqual(self.register(root, "v2")[0], 1)
 
             engine = {"command": sys.executable, "options": {"Threads": 1, "USI_Hash": 16}}
+            candidate_path = self.write(root / "v2.bin", b"v2")
+            candidate = yuki_pool.sha256_of_file(candidate_path)
+            a_args = [FAKE_ENGINE, "--weights", str(candidate_path)]
+            b_args = [FAKE_ENGINE, "--mode", "resign", "--weights", str(root / "v1.bin")]
             cfg = usi_match.validate_config(
                 {
                     "engines": {
-                        "a": dict(engine, name="candidate", args=[FAKE_ENGINE]),
-                        "b": dict(engine, name="adopted", args=[FAKE_ENGINE, "--mode", "resign"]),
+                        "a": dict(engine, name="candidate", args=a_args),
+                        "b": dict(engine, name="adopted", args=b_args),
                     },
                     "match": {"games": 400, "seed": 1, "go": {"nodes": 1}, "opening_plies": 0, "jobs": 1},
                 }
@@ -92,7 +96,6 @@ class YukiLeagueE2eTest(unittest.TestCase):
             games = [json.loads(line) for line in games_path.read_text(encoding="utf-8").splitlines()]
             self.assertEqual({game["result"] for game in games}, {"a_win"})
 
-            candidate = yuki_pool.sha256_of_file(self.write(root / "v2.bin", b"v2"))
             few = yuki_same_compute.judge_same_compute(small, games_path, candidate, baseline["weight_sha256"])
             self.assertFalse(few["adopted"])
             full_path = self.write(
@@ -101,6 +104,12 @@ class YukiLeagueE2eTest(unittest.TestCase):
             )
             verdict = yuki_same_compute.judge_same_compute(cfg, full_path, candidate, baseline["weight_sha256"])
             self.assertTrue(verdict["adopted"])
+            # 重みの指定が無い、別の版、相対パスの設定は、判定に使えない。
+            for bad_args in ([FAKE_ENGINE], b_args, [FAKE_ENGINE, "--weights", "v2.bin"], a_args + a_args[1:]):
+                bad = json.loads(json.dumps(cfg))
+                bad["engines"]["a"]["args"] = bad_args
+                with self.assertRaises(ValueError):
+                    yuki_same_compute.judge_same_compute(bad, full_path, candidate, baseline["weight_sha256"])
             verdict_path = self.write(root / "verdict.json", json.dumps(verdict).encode())
             code, adopted = self.register(root, "v2", ("--verdict", str(verdict_path)))
             self.assertEqual(code, 0)
