@@ -4,6 +4,8 @@
 #include "kadoka/usi.hpp"
 
 #include <cassert>
+#include <cstdint>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -89,7 +91,7 @@ bool contains(const SearchResult& result, const std::string& text) {
     main: Core 接続の蓄積・選択・打ち切り・登録を検証する
   ]
   処理: [
-    1: 空木の同点と予算・取消・時間
+    1: 空木と記録のある手の同点、予算・取消・時間
     2: 先後それぞれの蓄積統計による選択
     3: 同一局面の別経路、終局、拒否、Registry、固定条件の対局
   ]
@@ -138,6 +140,23 @@ int main() {
     limits.node_limit = 2;
     assert(move_to_usi(choose(engine, after, limits).best_move) == "3c3d");
 
+    // 値が同点なら訪問回数の多い手、訪問も同じなら seed で決まる順を使う
+    PureTree ties = PureTree::empty();
+    play(start, {"2g2f"}, moves);
+    record_game(ties, start, moves, std::nullopt, TreeSource::self);
+    play(start, {"7g7f"}, moves);
+    record_game(ties, start, moves, std::nullopt, TreeSource::self);
+    record_game(ties, start, moves, std::nullopt, TreeSource::self);
+    PureTreeEngine tie_engine(ties);
+    assert(move_to_usi(choose(tie_engine, {start}).best_move) == "7g7f");
+    std::set<std::string> tied_choices;
+    for (std::uint64_t seed = 0; seed < 8; ++seed) {
+        PureTreeEngineConfig config;
+        config.seed = seed;
+        PureTreeEngine seeded(PureTree::empty(), config);
+        tied_choices.insert(move_to_usi(seeded.search(start, {}).best_move));
+    }
+    assert(tied_choices.size() > 1);
     // 同一局面でも経路が違えば別ノード
     PureTree paths = PureTree::empty();
     const auto a = play(start, {"7g7f", "3c3d", "2g2f"}, moves);
