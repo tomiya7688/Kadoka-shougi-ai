@@ -932,3 +932,55 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 | [#291](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/291) | Pareto AI Selection: 強さ・速度・多様性・安定性を多目的最適化する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
 | [#292](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/292) | Cross-game Teacher Distillation: 別ゲーム教師から抽象headだけ蒸留する | X: 他ゲーム専用・不完全情報 | ai_catalog/ISSUES_301-252.md | 将棋は対象外（適用可否は要確認） |
 | [#293](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/293) | Research Registry / Evidence Graph: AI思想・論文・実験・採否理由を追跡する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+
+## 第1次棚卸し（続）：台帳 294〜353 の研究手法 Issue（#473）
+
+- 状態: 一次分類です（文書のみ）。区分は Issue の題名だけで行いました。個別設計ではないため、各 Issue 本文の精読、#317 の Reference 構成との照合、個別設計は未完了です。
+- 範囲: #473 本文の台帳の項目 294〜353（60 行）が参照する Issue のうち、研究手法として扱う 40 件（全件 open）。台帳の項目番号は Issue 番号ではないため、参照先の Issue 番号で一覧にしました。前節（#219〜#293）と重複しません。
+- 件数: 40 件。一次区分は、推論手法 A=32、学習専用 L=2、部品 P=4、基盤・研究枠・除外 G=2、他ゲーム専用・不完全情報 X=0 です。
+- 残数: この範囲の未分類は 0 件です。台帳の項目 1〜293 が参照する Issue のうち、#219〜#293 以外で未分類のものは本節の範囲外です。
+- 注: 題名の多くは「名前付き公式AI」（例: 『不気味な種』）です。名前は改名せず、区分は題名に基づく一次分類として扱います。#207・#317・#332・#352・#354 は #473 本文の「対象」に指定された Issue で、同じ表に含めています。
+- 未完了: A と L の 34 件は、個別設計と Issue 作成が必要です（本作業では GitHub に書き込まないため未作成）。P の親候補は未定で、仕様不足です。#333 と #332 は重複候補のため、統合の確認が必要です。
+
+| Issue | 題名 | 区分 | 扱い |
+| --- | --- | --- | --- |
+| [#207](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/207) | RandomAvoid: 悪手回避強度付きランダムAIを対戦データ生成エージェントとして設計・実装する | P: 部品（単独不可） | 部品（回避強度・評価器の設定違い。親は未定） |
+| [#317](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/317) | 単体TechniqueごとにPure / Reference AIを実装しAI Pool / Leagueへ常設投入する | G: 基盤・研究枠・除外 | 対局個体にしない（Reference/Pure 構築の基盤。除外理由を記録） |
+| [#319](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/319) | 不気味な種: 評価関数そのものを自己合成・進化させて勝ちに行くSymbolic Evaluation公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#322](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/322) | あなたはhejkrfikfですか？: 合法手を順番にYes/No判定して最初に受理した手を指すSequential Accept/Reject公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#327](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/327) | 新幹線トビウオ: 自分の将来探索を単純化し持ち時間を温存するSelf-Simplification公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#331](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/331) | 危ない筋肉: 潜在World Modelでルールを身体的に覚えながら未知ゲームで強くなる公式AI | L: 学習専用（checkpoint + 標準推論） | 学習専用比較個体の定義が必要（未作成） |
+| [#332](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/332) | Worker–Explainer–Critic: 着手の理由を敵対的に立証・反証する3層ゲームAI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。333 と重複候補 |
+| [#333](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/333) | 司法裁判所: Worker・Explainer・Criticの敵対的3層審理で着手を検証する公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。332 と重複候補 |
+| [#335](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/335) | 探索者: 思考・探索・行動のすべてを技能判定するTRPG型公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#338](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/338) | 地下鉄言霊線: 地下鉄飛車の路線・転線・攻撃出口を極端に専門化する公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#343](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/343) | 特急レモン号: 勝率を守りながら勝利までの時間を最短化する速度最適化公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#345](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/345) | リーグデータベースゴー: 全リーグ棋譜を集合記憶として直接参照する公式AI | P: 部品（単独不可） | 親候補の差分として記録（親は未定）。全棋譜参照の部品 |
+| [#347](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/347) | 今年は不作だなあ: 稲庭戦法を現代AIで本気で再研究するOddball公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#348](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/348) | ハイパーアルコール: 鬼殺しを対策済み現代AI相手に極限修復するOddball公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#349](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/349) | 空中庭園ロールランド: 角換わり腰掛け銀を局所最強まで研究する正統派公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#351](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/351) | リーグデータベースマイナー: リーグ最少頻度の合法手を掘り続けるCoverage探索公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#352](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/352) | Random Family: 乱数を入れる場所を分離した探索AI群とStrength × Diversity評価基盤 | G: 基盤・研究枠・除外 | 対局個体にしない（乱数分離の評価基盤。本文の対象に指定済み） |
+| [#354](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/354) | Median-Band Random AI: 強い探索器で評価中央値付近の5手を抽出しランダム着手する公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。本文の対象に指定済み |
+| [#356](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/356) | 一揆千日: 先手は正統派で勝ち、後手は千日手を徹底追求する先後非対称公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#358](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/358) | ノットマイナス: ランダム順に探索し最初の評価値0以上の手を即採用する公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#360](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/360) | スタティックマシン: 着手前後の盤面状態変化量を最小化する公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#362](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/362) | 音楽AI: 棋譜を音楽へ変換し「良い曲になる手」を選ぶ公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#369](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/369) | シーソー: 盤面の左右対称性を追求し崩れた均衡を修復する公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#370](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/370) | Gaka: 将棋盤をキャンバスとして「良い絵」になる盤面を描く公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#372](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/372) | 流砂の番人: 「試合の流れ」を信じてオカルト打ちするHistory/Momentum公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#375](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/375) | 諸葛亮二世: 一度立てた作戦を継続し計画変更にコストを課す一貫性公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#376](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/376) | 逃げるは恥だが役に立つ: 相手の最も怖い反撃を過大評価して逃げる「臆病者」公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#387](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/387) | 運命の案内人: 相手の望ましい未来の前提条件を逆算し因果鎖を破壊する公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#388](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/388) | 十字架のロザリオ: 事故後の復旧可能性を「保険」として評価する公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#390](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/390) | 震度レーダー: 仮想摂動で盤面の断層・脆弱点・連鎖崩壊を探す地質調査AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#391](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/391) | 命絆: 小さな方策生物が繁殖・淘汰・突然変異・共生する生態系AI | L: 学習専用（checkpoint + 標準推論） | 学習専用比較個体の定義が必要（未作成）。進化の学習部分 |
+| [#394](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/394) | ボウケンシャA: HP / MP / Skillで持ち時間を資源管理する公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#395](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/395) | メタルスライムのロム: 逃げて守り、殴り合いそのものを避けるDisengagement AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#404](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/404) | 案山子のユキナ: CNNの盤面形状とGNNの関係表現を融合する強豪Hybrid AI | P: 部品（単独不可） | 親候補の差分として記録（親は未定）。CNN+GNN 融合の部品 |
+| [#405](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/405) | ブザービーター: 勝敗とは独立に「ゲームを終わらせること」を評価するTermination AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#414](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/414) | ちょっといい頭脳: 現在局面だけを異常に深く考えるPresent-Only Static Reasoner公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#415](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/415) | トレンド-マシン: 対戦相手が同一局面で最後に指した手を記憶・模倣するPersistent Recency AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#416](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/416) | 地底探索機: Rust高速幅優先探索・Hash再利用・Persistent Search Cacheで時間予算を掘り尽くす公式AI | P: 部品（単独不可） | 親候補の差分として記録（親は未定）。探索キャッシュ・高速化の部品 |
+| [#418](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/418) | どこか物憂げな少女: 戦略仮説を立て自ら反証し続けるHypothesis–Falsification公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#419](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/419) | 松本陽菜生徒会長: 強い評価関数へ異議申立てし再評価で結論を覆すAdversarial Re-evaluation公式AI | A: 推論手法（対局個体候補） | 個別Issue要（未作成）。Reference 照合が必要 |
