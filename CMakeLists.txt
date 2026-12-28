@@ -1275,3 +1275,24 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_muzero: representation・dynamics・prediction を分けた Raw Model と、潜在探索・既知ルール探索の Engine を提供する（Issue #221）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_muzero tools/muzero/src/model.cpp tools/muzero/src/search.cpp)
+set_target_properties(kadoka_shogi_muzero PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_muzero kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_muzero PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/muzero/include)
+
+target_link_libraries(kadoka_shogi_muzero PUBLIC kadoka_shogi_core)
+
+# { 責務: [muzero_compare: 潜在探索と既知ルール探索の強さと計算効率を比較するCLI], 依存: [kadoka_shogi_muzero] }
+add_executable(muzero_compare tools/muzero/cli/muzero_compare.cpp)
+target_link_libraries(muzero_compare PRIVATE kadoka_shogi_muzero)
+
+if(BUILD_TESTING)
+  # { 責務: [muzero_test: 3部分の分離・学習・Engine接続・比較対局を検証する], 依存: [kadoka_shogi_muzero] }
+  add_executable(muzero_test tests/muzero_test.cpp)
+  target_link_libraries(muzero_test PRIVATE kadoka_shogi_muzero)
+  add_test(NAME muzero_test COMMAND muzero_test)
+endif()
