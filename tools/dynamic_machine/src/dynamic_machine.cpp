@@ -75,7 +75,7 @@ void validate_epsilon(const std::optional<double>& epsilon) {
 
 /*
 {
-  "責務": { "reply_deltas": "着手後の局面から、応手側も BoardDelta 最大の手を指すと仮定した変化量の列を作る" },
+  "責務": { "reply_deltas": "着手後の局面から、応手側も BoardDelta 最大の手を指すと仮定した変化量の列を作る（#359）" },
   "処理": [
     "合法手が無ければそこで打ち切る",
     "各合法手の変化量を計算し、最大の手（同点は手の鍵が小さい方）を1手進める",
