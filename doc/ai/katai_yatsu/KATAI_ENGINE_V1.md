@@ -1,7 +1,7 @@
 # かたいやつ Engine（1局対局の核）v1
 
 - 目的: 公式AI「かたいやつ」が、局面から合法手を選び、終局まで1局を通して進められる純粋ロジックを定めます。
-- 状態: 実装済み（テスト付き、CMake に登録済み）。Risk Search の危険度変換（adapter）は実装済みです。USI 統合・AI Package 化・league 登録・Katai 専用 Fusion・対局への Risk 接続は未完了です。
+- 状態: 実装済み（テスト付き、CMake に登録済み）。Risk Search の危険度変換（adapter）と、USI 向けの1手の返し方（`choose_katai_usi_move`）は実装済みです。usi_engine の bestmove への接続・AI Package 化・league 登録・Katai 専用 Fusion・対局への Risk 接続は未完了です。
 - 最終確認日: 2026-12-23
 - 親ページ: [かたいやつ用 Badness / Risk 評価I/F v1](BAD_MOVE_EVALUATOR_V1.md)
 
@@ -52,6 +52,14 @@
   - 結果は `[min, max]` に収める。対局数または判断数が 0 なら変えない。
 - 方針の値（ステップ幅、上下限、率の上限）は `KataiTuningPolicy` の既定値で、仮値です。Issue #201 の防御性能の基準で実測して定義します。リーグを繰り返すと、この関数で値が更新されます。
 
+## USI 向けの1手（v1）
+
+- 目的: 局面から、かたいやつの1手を USI の bestmove に続ける文字列として返す。
+- 処理: `choose_katai_usi_move` は合法手を生成し、合法手が無い時だけ `resign` を返す。合法手があれば `choose_katai_move` で安全手を選び（全危険時は least-bad）、`move_to_usi` で文字列にする。
+- 範囲: 返す手は必ず合法手の1つです。投了は指せる手が無い局面に限ります。全危険でも投了しません。
+- 未接続（後続）: `tools/usi_engine` の `go` への組み込み（評価器の切り替え設定）は後続です。現在の usi_engine は αβ 探索のままです。
+- 試験: `tests/katai_usi_test.cpp`（CTest 名 `katai_usi_test`）で、平手の合法手と再現性、詰みでの `resign`、全危険時の least-bad を検証します。
+
 ## I/F
 
 - `play_katai_game(start, evaluator, options)`: 開始局面から1局を終局まで進め、`KataiGameRecord`（手順、終局の結果と理由、判断数、least-bad 数、信頼度の再選択数、seed）を返す。
@@ -59,7 +67,7 @@
 
 ## 非対象
 
-- USI 統合、AI Package / manifest 化、Model Hub metadata、league participant 登録（後続。Issue #200 の未完了節）
+- usi_engine の bestmove への組み込み、AI Package / manifest 化、Model Hub metadata、league participant 登録（後続。Issue #200 の未完了節）
 - time-control / cancellation、Risk Search 接続、Katai 専用 Fusion、normal value の tie-break
 - 入玉宣言・500手インペース・持将棋の規則（runtime の対局規則は後続で統合）
 
