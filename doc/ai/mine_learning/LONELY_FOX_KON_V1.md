@@ -1,7 +1,7 @@
 # 一人ぼっちのキツネ コン v1
 
 - 状態: v1 仕様（Issue #504）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-28
 
 ## 目的
 
@@ -27,6 +27,7 @@
 | Checkpoint | `experience_store.hpp` | `serialize_checkpoint` と `deserialize_checkpoint` |
 | Player 統合 | `fox_engine.hpp` | `FoxEngine` は Core の `Engine` を実装する |
 | 自己対局 | `fox_engine.hpp` | `run_self_play` が対局し、終局から学習する |
+| AI Package・Player API | `package_adapter.hpp`、`tools/mine_fox/main.cpp` | 外部プロセス `kadoka_mine_fox_ai` と `decide_player_action` |
 | Registry・比較 | `fox_league.hpp` | `register_fox_participant` と `run_comparison` |
 | 学習 runner 受け口 | `training_runner.hpp` | `run_training_via_runner` が 1 コア指定で自己対局学習し checkpoint を返す |
 
@@ -70,14 +71,32 @@ ExperienceStore は局面ごとに V(s) を、着手ごとに Q(s,a) を、出�
 
 `run_training_via_runner` は、学習を runner 経由で依頼する受け口です。`TrainingRunnerRequest::cores` は 1 だけを受け付け、2 以上は `std::invalid_argument` で拒否します（#504。並列化は未対応のため、学習は 1 コアに限ります）。受理した依頼は `run_self_play` で学習し、学習後の store を checkpoint テキストにして `TrainingRunnerResult` で返します。学習の長時間実行や、runner の起動・資源管理はこの受け口の外側です。
 
+## AI Package と Player API の統合
+
+接続は2つです。
+
+- Player API: `decide_player_action` が `PlayerObservation` の SFEN から `PlayerAction`（着手か投了）を返します。
+- AI Package の外部プロセス: `kadoka_mine_fox_ai [--checkpoint PATH] [--seed N] [--trace]` が、標準入出力で `runtime::PersistentProcessAIBackend` の行プロトコルに応答します。backend が付ける `--kadoka-session` は受け付けて無視します。合法手が無い局面は `action resign`、相入玉の合意要求は `agreement decline` を返します。checkpoint が無ければ空の経験表で指し、読めなければ終了コード 1 で終わります。`--trace` を付けると `info` に固有 trace の JSON が入ります。
+
+権限 manifest は `tools/mine_fox/package/manifest_permissions.json` です。要求は CPU 1 コアだけです。
+
+次の案を比べて決めました（#504）。
+
+- 接続方式: プロセス内の `Engine` だけにする案は、AI Package（別プロセス）として動かせないため退けました。新しいプロトコルを作る案は、runtime に既にある行プロトコルと重複するため退けました。
+- 探索の設定: 対局用に greedy へ固定する案は、Registry の個体 ID（探索戦略を含む）と実際の指し方がずれるため退けました。`FoxEngineConfig` の既定値をそのまま使います。
+- checkpoint の権限: manifest の filesystem 権限は絶対パスが必須ですが、checkpoint の場所は起動する側が引数で決めるため、配布する manifest には固定しません。
+- 合意要求: 経験表に合意の価値が無いため、常に断ります。
+
 ## 未実装と暫定値
 
 - 湯のみコウモリ本体が未実装のため、履歴あり/なしの ablation と実機比較は未達です（#57、#58）。比較口の `run_comparison` と、同じ条件で動く `Engine` I/F までを用意しています（#504）。
-- AI Package のサンドボックス経由の実行（manifest・外部プロセス）への対応は未達です。`Engine` I/F と、1 コア指定の学習 runner 受け口（`run_training_via_runner`）までを行いました（#504）。
+- OS のサンドボックス（`SandboxedRunner`）内での実行確認は未実施です（#504）。外部プロセス backend からの起動は試験で確認します。
 - 棋力の世代推移・汎化性能の長時間評価は未実施です（#504）。
 - 外部棋譜を取り込む入口（`ExperienceSource::External` で `PositionExperience` を作る変換）は、型だけを用意し、棋譜の読み込みは未実装です（#504）。
 - 割引率・探索率・重み・確信度の半飽和回数・打ち切り手数などの既定値は暫定 preset です（#504）。
 
 ## 確認
+
+`mine_fox_package_test` は、Player API の合法手と投了、行プロトコルの着手・打ち駒・合意・投了・不正入力拒否、実行ファイルを起動して checkpoint を読む往復、権限 manifest の検査を確認します。
 
 `mine_fox_test` は、同一局面・異経路の統合、持ち駒・手番・成りの区別、出自の分離、3つの還元方式、各探索戦略、未知局面の探索、合法手のみの選択、固有 trace、checkpoint の往復と破損拒否、seed 固定の再現性、自己対局からの学習、Registry 登録と ID の変化、同条件の対局比較、1 コア指定の学習 runner 受け口（複数コア指定の拒否と checkpoint 出力）を確認します。

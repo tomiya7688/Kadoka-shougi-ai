@@ -1,0 +1,1 @@
+{"schema":"kadoka.ai_package_manifest_permissions","version":1,"permissions":[],"resources":[{"kind":"cpu_cores","amount":1,"reason":"単一スレッドで局面の経験表を引くため"}]}
