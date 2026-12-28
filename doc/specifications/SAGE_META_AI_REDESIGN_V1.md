@@ -226,7 +226,7 @@ flowchart LR
 | --- | --- |
 | `expert.hpp` | ExpertManifest、RootEvidence、CancelToken、Budget、AB、UCT の MCTS、王手詰み solver と別経路の checker |
 | `router.hpp` | 固定 rule、反実仮想から学ぶ contextual router、費用制約、regret、ablation |
-| `engine.hpp` | 診断、予算、expert 実行、統合、反論と再探索、着手確定、trace、WDL 校正 |
+| `engine.hpp` | 診断、予算、expert 実行、反実仮想の収集、統合、反論と再探索、着手確定、trace、WDL 校正 |
 | `lifecycle.hpp` | 受入 registry、データの使い方と recipe の重み、holdout、蒸留 sample、bundle の昇格と rollback、比較対局と計測、リーグ個体 |
 
 受入 registry は `tools/sage_meta/registry/sage_registry.tsv` です。`build_registry.py` が全公式AIカタログから生成し、`--check` で古さを検出します。preset（#302）は `add_preset_candidates` で保留として追加します。
@@ -251,6 +251,17 @@ flowchart LR
 | 外部の中断 | `analyze` に呼び出し側の中断フラグを渡します | engine が中断状態を持つ案は、次の手の開始との競合があるため退けました |
 | 比較の安全指標 | 違法手、時間超過率、p95 の所要を `side_metrics` で昇格ゲートの metrics にします | 勝敗だけの比較は、時間超過や違法手の悪化を見逃すため退けました |
 
+router の教師データは `collect_counterfactuals` で作ります（2026-12-28 追加）。
+
+| 論点 | 選んだ案 | 退けた案と理由 |
+| --- | --- | --- |
+| 実行する expert | 同じ局面で全 expert を1つずつ実行します | 選ばれた expert のログだけを使う案は、優劣を偏って判断するため退けました |
+| 改善量 | 主探索だけの1位と、expert を足した1位の教師勝率の差にします | expert 自身の評価値を使う案は、教師が独立しないため退けました |
+| expert の障害 | 改善なしとして扱い、所要を残します（他の expert の証拠は混ぜません） | 局面ごと除く案は、失敗しやすい expert が有利になるため退けました |
+| 予算の違い | 1回の呼び出しは1つの予算にします。予算別の比較は呼び出しを分けます | 予算を expert の ID に混ぜる案は、router の選択対象と一致しないため退けました |
+
+教師（`MoveTeacher`）は接続口です。独立した強い教師と対局結果の接続は未接続です（#316）。
+
 閾値（候補差、反論の幅、定跡の重み、校正の初期係数、校正の探索量の境界、recipe の自他比・系統上限・希少倍率）は仮の値で、#443 の実測で決めます。
 
 ### 9.4 未接続と未実施
@@ -259,7 +270,7 @@ flowchart LR
 - AB 内部の千日手の統合は #217 です。
 - `recipe_weights` の重みを使う学習器への接続は未接続です: #313（Expert Iteration）、#316（teacher 蒸留）。
 - `search` は外部の中断フラグを受け取りません。中断が必要な呼び出し側は `analyze` を使います。
-- 実戦条件の比較対局、部品の実測 ablation、router の教師データの収集、蒸留の学習、リーグへの実登録は未実施です。#443
+- 実戦条件の比較対局、部品の実測 ablation、実際の強い教師による router の教師データの収集、蒸留の学習、リーグへの実登録は未実施です。#443
 
 ## 関連
 

@@ -96,6 +96,35 @@ struct Config {
 {"責務": {"MerrySlimeEngine": "診断→予算→expert実行→証拠統合→反論・検証→着手確定を行う Meta-AI。既存 Engine に接続する"},
  "フィールド": {"primary_": "主探索（AB baseline）", "experts_": "追加 expert", "router_": "選択", "opening_": "定跡（任意）", "calibration_": "校正", "config_": "設定", "clock_": "時計", "cancel_": "外部中断"}}
 */
+/* {"責務": {"TeacherPosition": "router の教師にする局面"}, "フィールド": {"id": "局面の識別子（重複不可）", "history": "末尾が根局面の履歴", "limits": "探索の制限"}} */
+struct TeacherPosition {
+    std::string id;
+    std::vector<shogi::Position> history;
+    shogi::SearchLimits limits{};
+};
+
+/* {"責務": {"MoveTeacher": "独立した強い教師への接続口。根局面の手番から見た着手後の勝率を返す"}, "引数": {"position": "根局面", "move": "着手"}, "戻り値": "勝率 0〜1"} */
+using MoveTeacher = std::function<double(const shogi::Position&, const shogi::Move&)>;
+
+/* {"責務": {"CounterfactualSet": "router の学習と regret に使う教師データ"}, "フィールド": {"samples": "局面ごと・expert ごとの改善量と所要", "diagnoses": "局面 ID ごとの診断"}} */
+struct CounterfactualSet {
+    std::vector<Counterfactual> samples;
+    std::map<std::string, PositionDiagnosis> diagnoses;
+};
+
+/*
+{"責務": {"collect_counterfactuals": "同じ局面で全 expert を1つずつ足した時の改善量を集める（#443）"},
+"処理": ["主探索だけの1位を基準にする", "選択の有無にかかわらず全 expert を実行する", "改善量は、expert を足して統合した1位と基準の1位の教師勝率の差", "expert の例外は改善量0として所要を残す", "合法手か主探索の候補がない局面は除く"],
+"引数": {"positions": "教師局面", "primary": "主探索", "experts": "追加 expert", "primary_budget": "主探索の予算", "extra_budget": "追加 expert の予算", "teacher": "独立した教師", "calibration": "校正", "clock": "時計（空なら steady_clock）"},
+"戻り値": ["CounterfactualSet"],
+"エラー": "局面 ID の重複・空の履歴・0〜1 の外の教師値は invalid_argument。主探索の例外はそのまま送出"}
+*/
+[[nodiscard]] CounterfactualSet collect_counterfactuals(const std::vector<TeacherPosition>& positions, Expert& primary,
+                                                        const std::vector<Expert*>& experts,
+                                                        const Budget& primary_budget, const Budget& extra_budget,
+                                                        const MoveTeacher& teacher, const WdlCalibration& calibration,
+                                                        const Clock& clock = {});
+
 class MerrySlimeEngine final : public shogi::Engine {
   public:
     /* {"責務": {"MerrySlimeEngine": "構成を受け取る"}, "引数": {"primary": "主探索", "router": "router", "config": "設定", "clock": "時計（空なら steady_clock）"}, "エラー": {"std::invalid_argument": "null や不正な manifest"}} */

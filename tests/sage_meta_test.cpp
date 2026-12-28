@@ -309,6 +309,79 @@ void test_lifecycle(const char* registry_path) {
     check(league.participants().size() == 1, "league registration");
 }
 
+/* {"責務": {"PreferExpert": "指定した手だけを高く評価する fixture"}, "フィールド": {"move_": "推す手", "manifest_": "宣言"}} */
+class PreferExpert final : public Expert {
+  public:
+    /* {"責務": {"PreferExpert": "推す手を保持する"}, "引数": {"move": "推す手"}} */
+    explicit PreferExpert(const shogi::Move& move) : move_(move) {}
+    /* {"責務": {"manifest": "宣言"}, "戻り値": ["ExpertManifest"]} */
+    [[nodiscard]] const ExpertManifest& manifest() const override {
+        return manifest_;
+    }
+    /* {"責務": {"analyze": "指定した手の高評価を返す"}, "引数": {"request": "根局面"}, "戻り値": ["証拠1件"]} */
+    [[nodiscard]] std::vector<RootEvidence> analyze(const shogi::SearchRequest& request, const Budget&,
+                                                    const CancelToken&) override {
+        RootEvidence evidence;
+        evidence.move = move_;
+        evidence.score = 1e6;
+        evidence.perspective = request.position.side_to_move();
+        evidence.uncertainty = 0.0;
+        evidence.family = "prefer";
+        return {evidence};
+    }
+
+  private:
+    shogi::Move move_;
+    ExpertManifest manifest_{"prefer", "1",   "prefer", "search", ScoreType::centipawn, false, true, 1,
+                             1,        "cpu", "test",   "test"};
+};
+
+/* {"責務": {"test_counterfactuals": "反実仮想の収集から router の学習と regret までを検証する（#443）"}} */
+void test_counterfactuals() {
+    const alpha_beta::MaterialEvaluator evaluator;
+    AlphaBetaExpert primary(evaluator);
+    const auto start = shogi::Position::startpos();
+    const std::vector<shogi::Position> history{start};
+    const WdlCalibration calibration;
+    const Budget small{200, 1, {}};
+    const auto base = fuse_evidence(start, primary.analyze({start, {}, {history}}, small, CancelToken{}), calibration);
+    const auto moves = shogi::generate_legal_moves(start);
+    const auto other = *std::find_if(moves.begin(), moves.end(),
+                                     [&](const auto& move) { return !same_move(move, base.front().move); });
+    PreferExpert prefer(other);
+    FailingExpert broken;
+    const std::vector<Expert*> experts{&broken, &prefer};
+    const std::vector<TeacherPosition> positions{{"p1", history, {}}};
+    std::chrono::steady_clock::time_point time{};
+    const MoveTeacher teacher = [&](const shogi::Position&, const shogi::Move& move) {
+        return same_move(move, other) ? 0.75 : 0.25;
+    };
+    const auto set = collect_counterfactuals(positions, primary, experts, small, small, teacher, calibration,
+                                             [&] { return time += std::chrono::milliseconds(5); });
+    check(set.samples.size() == 2 && set.diagnoses.count("p1") == 1, "counterfactual covers every expert");
+    check(set.samples[0].expert_id == "broken" && set.samples[0].gain == 0.0 && set.samples[0].cost_ms >= 1.0 &&
+              set.samples[1].expert_id == "prefer" && set.samples[1].gain == 0.5,
+          "counterfactual gain");
+    check(set.samples[0].context == context_key(set.diagnoses.at("p1")), "counterfactual context");
+    const ContextualRouter router(set.samples, 0);
+    check(router.route(set.diagnoses.at("p1"), {{"broken", 1}, {"prefer", 1}}) == std::vector<std::string>{"prefer"} &&
+              router_regret(router, set.samples, set.diagnoses) == 0.0,
+          "collected samples train router");
+
+    const auto rejects = [&](const std::vector<TeacherPosition>& input, const MoveTeacher& judge) {
+        try {
+            static_cast<void>(collect_counterfactuals(input, primary, experts, small, small, judge, calibration));
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    const MoveTeacher even = [](const shogi::Position&, const shogi::Move&) { return 0.5; };
+    check(rejects({positions[0], positions[0]}, even), "duplicate position id");
+    check(rejects({{"empty", {}, {}}}, even), "empty history");
+    check(rejects(positions, [](const shogi::Position&, const shogi::Move&) { return 2.0; }), "teacher range");
+}
+
 } // namespace
 
 /* {"責務": {"main": "全試験を実行する"}, "引数": {"argv[1]": "registry TSV"}, "戻り値": ["失敗があれば1"]} */
@@ -318,6 +391,7 @@ int main(int argc, char** argv) {
     test_engine();
     test_router();
     test_contracts();
+    test_counterfactuals();
     test_lifecycle(argv[1]);
     return failures == 0 ? 0 : 1;
 }

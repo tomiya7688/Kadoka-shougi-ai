@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <stdexcept>
 
 namespace kadoka::sage_meta {
@@ -24,6 +25,28 @@ double default_scale(ScoreType type) {
 /* {"責務": {"logistic": "ロジスティック関数"}, "引数": {"x": "入力"}, "戻り値": ["(0,1)"]} */
 double logistic(double x) {
     return 1.0 / (1.0 + std::exp(-x));
+}
+
+/* {"責務": {"root_legal_moves": "根で探索する合法手を返す"}, "処理": ["連続王手の反則負けになる手を除く（全手が該当する時は残す）"], "引数": {"request": "局面と履歴"}, "戻り値": ["着手の一覧"]} */
+std::vector<Move> root_legal_moves(const shogi::SearchRequest& request) {
+    const auto& position = request.position;
+    auto legal = shogi::generate_legal_moves(position);
+    if (!request.history.positions.empty()) {
+        std::vector<shogi::Position> history(request.history.positions.begin(), request.history.positions.end());
+        const auto loses = position.side_to_move() == shogi::Color::Black
+                               ? shogi::RepetitionStatus::BlackLosesPerpetualCheck
+                               : shogi::RepetitionStatus::WhiteLosesPerpetualCheck;
+        std::vector<Move> safe;
+        for (const Move& move : legal) {
+            history.push_back(position.after_move(move));
+            if (shogi::adjudicate_repetition(history).status != loses)
+                safe.push_back(move);
+            history.pop_back();
+        }
+        if (!safe.empty())
+            legal = std::move(safe);
+    }
+    return legal;
 }
 
 } // namespace
@@ -112,6 +135,70 @@ std::vector<Candidate> fuse_evidence(const shogi::Position& position, const std:
     return result;
 }
 
+CounterfactualSet collect_counterfactuals(const std::vector<TeacherPosition>& positions, Expert& primary,
+                                          const std::vector<Expert*>& experts, const Budget& primary_budget,
+                                          const Budget& extra_budget, const MoveTeacher& teacher,
+                                          const WdlCalibration& calibration, const Clock& clock) {
+    const Clock now = clock ? clock : Clock([] { return std::chrono::steady_clock::now(); });
+    CounterfactualSet set;
+    std::set<std::string> ids;
+    for (const auto& item : positions) {
+        if (item.history.empty() || !ids.insert(item.id).second)
+            throw std::invalid_argument("counterfactual: empty history or duplicate id");
+        const auto& position = item.history.back();
+        const shogi::SearchRequest request{position, item.limits, {item.history}};
+        const auto legal = root_legal_moves(request);
+        if (legal.empty())
+            continue;
+        const auto limited = [&](Budget budget) {
+            budget.root_moves = legal;
+            if (item.limits.node_limit)
+                budget.nodes = std::min(budget.nodes, *item.limits.node_limit);
+            return budget;
+        };
+        const CancelToken cancel(now, item.limits.time_limit);
+        auto base_budget = limited(primary_budget);
+        if (item.limits.depth_limit)
+            base_budget.max_depth = std::min(base_budget.max_depth, *item.limits.depth_limit);
+        const auto base = primary.analyze(request, base_budget, cancel);
+        const auto base_candidates = fuse_evidence(position, base, calibration);
+        if (base_candidates.empty())
+            continue;
+        const auto judge = [&](const Move& move) {
+            const double value = teacher(position, move);
+            if (!(value >= 0.0 && value <= 1.0))
+                throw std::invalid_argument("counterfactual: teacher value out of range");
+            return value;
+        };
+        const double base_value = judge(base_candidates.front().move);
+        auto diagnosis = diagnose(position);
+        if (base_candidates.size() > 1)
+            diagnosis.candidate_gap = base_candidates[0].win_probability - base_candidates[1].win_probability;
+        if (const auto left = cancel.remaining())
+            diagnosis.remaining_ms = left->count();
+        const auto context = context_key(diagnosis);
+        set.diagnoses.emplace(item.id, diagnosis);
+        for (Expert* expert : experts) {
+            auto evidence = base;
+            // expert ごとに同じ持ち時間を与え、順番の影響を受けないようにする
+            const CancelToken own(now, item.limits.time_limit);
+            const auto before = now();
+            try {
+                const auto found = expert->analyze(request, limited(extra_budget), own);
+                evidence.insert(evidence.end(), found.begin(), found.end());
+            } catch (const std::exception&) {
+                // 障害は改善なしとして扱う
+                evidence = base;
+            }
+            const auto spent = std::chrono::duration_cast<std::chrono::milliseconds>(now() - before).count();
+            const auto fused = fuse_evidence(position, evidence, calibration);
+            set.samples.push_back({item.id, context, expert->manifest().id, judge(fused.front().move) - base_value,
+                                   std::max(1.0, static_cast<double>(spent))});
+        }
+    }
+    return set;
+}
+
 MerrySlimeEngine::MerrySlimeEngine(std::unique_ptr<Expert> primary, std::unique_ptr<Router> router, Config config,
                                    Clock clock)
     : primary_(std::move(primary)), router_(std::move(router)), config_(std::move(config)),
@@ -142,23 +229,7 @@ Report MerrySlimeEngine::analyze(const shogi::SearchRequest& request, const std:
     Report report;
     const auto start = clock_();
     const auto& position = request.position;
-    auto legal = shogi::generate_legal_moves(position);
-    // 連続王手の反則負けになる手は根で除く（全手が該当する時は残す）
-    if (!request.history.positions.empty()) {
-        std::vector<shogi::Position> history(request.history.positions.begin(), request.history.positions.end());
-        const auto loses = position.side_to_move() == shogi::Color::Black
-                               ? shogi::RepetitionStatus::BlackLosesPerpetualCheck
-                               : shogi::RepetitionStatus::WhiteLosesPerpetualCheck;
-        std::vector<Move> safe;
-        for (const Move& move : legal) {
-            history.push_back(position.after_move(move));
-            if (shogi::adjudicate_repetition(history).status != loses)
-                safe.push_back(move);
-            history.pop_back();
-        }
-        if (!safe.empty())
-            legal = std::move(safe);
-    }
+    const auto legal = root_legal_moves(request);
     if (legal.empty()) {
         report.stop_reason = "no_legal_move";
         return report;
