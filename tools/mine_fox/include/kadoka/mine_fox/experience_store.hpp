@@ -334,4 +334,26 @@ class ExperienceStore {
 */
 [[nodiscard]] ExperienceStore deserialize_checkpoint(std::string_view text);
 
+/*
+{
+  "責務": { "save_checkpoint_file": "store の checkpoint をファイルへ保存する" },
+  "処理": ["path に .tmp を付けた一時ファイルへ全文を書く", "書き込みに成功してから path へ改名し、途中失敗で既存ファイルを壊さない"],
+  "引数": { "store": "保存対象", "path": "保存先" },
+  "戻り値": "なし",
+  "副作用": { "ファイル": "path を置き換える" },
+  "エラー": { "std::runtime_error": "書き込みまたは改名に失敗" }
+}
+*/
+void save_checkpoint_file(const ExperienceStore& store, const std::string& path);
+
+/*
+{
+  "責務": { "load_checkpoint_file": "checkpoint ファイルから store を復元する" },
+  "引数": { "path": "save_checkpoint_file が作ったファイル" },
+  "戻り値": { "store": "復元した store" },
+  "エラー": { "std::runtime_error": "開けない・読めない", "std::invalid_argument": "内容が不正" }
+}
+*/
+[[nodiscard]] ExperienceStore load_checkpoint_file(const std::string& path);
+
 } // namespace kadoka::shogi::mine_fox

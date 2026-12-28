@@ -1,14 +1,18 @@
 #include "kadoka/mine_fox/experience_store.hpp"
+#include "kadoka/mine_fox/experiment.hpp"
 #include "kadoka/mine_fox/exploration_policy.hpp"
 #include "kadoka/mine_fox/fox_engine.hpp"
 #include "kadoka/mine_fox/fox_league.hpp"
+#include "kadoka/mine_fox/kifu_import.hpp"
 #include "kadoka/mine_fox/learner.hpp"
 #include "kadoka/mine_fox/training_runner.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/runtime/ai_backend.hpp"
+#include "kadoka/runtime/process_ai_backend.hpp"
 #include "kadoka/usi.hpp"
 
 #include <cmath>
+#include <filesystem>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -394,15 +398,122 @@ void test_player_api_backend() {
     check(legal, "backend returns a legal move");
 }
 
+/*
+{
+  "責務": { "test_official_registration": "公式AIが Technique と別の ID で登録され、二重登録を拒否することを確かめる" }
+}
+*/
+void test_official_registration() {
+    preset_catalog::PresetCatalog presets;
+    preset_catalog::OfficialAiCatalog officials;
+    register_fox_official(presets, officials);
+    const auto* official = officials.find(std::string(kFoxOfficialId));
+    check(official != nullptr && official->display_name == "一人ぼっちのキツネ コン", "official registered");
+    check(presets.find(std::string(kFoxTechniqueId)) != nullptr, "technique registered");
+    bool rejected = false;
+    try {
+        register_fox_official(presets, officials);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "duplicate official rejected");
+}
+
+/*
+{
+  "責務": { "test_kifu_import": "外部棋譜が出自 External で取り込まれ、不正な行は何も変えないことを確かめる" }
+}
+*/
+void test_kifu_import() {
+    ExperienceStore store;
+    TabularReturnLearner learner;
+    const ImportReport report =
+        import_external_games(store, learner, "# comment\n\nstartpos moves 7g7f 3c3d result black\n");
+    check(report.games == 1 && report.experiences == 2, "import counts");
+    const std::string key = make_position_key(Position::startpos());
+    const SourceWeights external_off{1.0, 0.0};
+    check(store.action_value(key, "7g7f", SourceWeights{}, 4.0).value > 0.5, "external value learned");
+    check(store.action_value(key, "7g7f", external_off, 4.0).effective_visits == 0.0, "external is separable");
+    for (const char* bad : {"startpos moves 7g7f result black\nstartpos moves 1a1a result draw\n",
+                            "startpos moves 7g7f\n", "startpos 7g7f result black\n", "hello result draw\n"}) {
+        ExperienceStore untouched;
+        bool rejected = false;
+        try {
+            (void)import_external_games(untouched, learner, bad);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        check(rejected && untouched.experiences() == 0, "bad kifu changes nothing");
+    }
+}
+
+/*
+{
+  "責務": { "test_experiment": "世代ごとの指標と履歴あり/なしの集約比較が seed 固定で再現することを確かめる" }
+}
+*/
+void test_experiment() {
+    ExperimentConfig config;
+    config.generations = 2;
+    config.self_play.games = 2;
+    config.self_play.max_plies = 12;
+    config.evaluation_games = 2;
+    config.evaluation_limits.max_plies = 12;
+    std::vector<std::size_t> previous;
+    for (int run = 0; run < 2; ++run) {
+        UniformLegalEngine opponent(7);
+        const auto store = std::make_shared<ExperienceStore>();
+        const std::vector<GenerationRow> rows = run_experiment(store, opponent, config, Position::startpos());
+        check(rows.size() == 2 && rows[1].generation == 2, "one row per generation");
+        check(rows[1].visited_path_keys >= rows[1].visited_position_keys, "path keys never aggregate more");
+        check(rows[1].visited_position_keys == rows[1].store.positions, "position keys match store");
+        check(rows[1].evaluation.games == 2 && rows[1].evaluation.fox_illegal == 0, "evaluation legal");
+        check(rows[1].unknown_position_rate >= 0.0 && rows[1].unknown_position_rate <= 1.0, "rate range");
+        const std::vector<std::size_t> current{rows[1].visited_position_keys, rows[1].visited_path_keys};
+        check(run == 0 || current == previous, "fixed seed reproduces");
+        previous = current;
+    }
+}
+
+/*
+{
+  "責務": { "test_process_package": "checkpoint ファイルを読んだ外部プロセスが、process backend 経由で合法手を返すことを確かめる" },
+  "引数": { "executable": "kadoka_mine_fox の絶対パス" }
+}
+*/
+void test_process_package(const std::string& executable) {
+    const std::filesystem::path file = std::filesystem::current_path() / "mine_fox_test.checkpoint";
+    ExperienceStore store;
+    TabularReturnLearner learner;
+    (void)import_external_games(store, learner, "startpos moves 7g7f result black\n");
+    save_checkpoint_file(store, file.string());
+    check(serialize_checkpoint(load_checkpoint_file(file.string())) == serialize_checkpoint(store), "file roundtrip");
+
+    runtime::PersistentProcessBackendConfig config;
+    config.executable = executable;
+    config.arguments = {"play", "--checkpoint", file.string()};
+    {
+        runtime::PersistentProcessAIBackend backend(config);
+        Position position = Position::startpos();
+        for (int ply = 0; ply < 4; ++ply) {
+            const SearchResult result = backend.decide(position, SearchLimits{});
+            check(move_from_usi(position, move_to_usi(result.best_move)).has_value(), "process move is legal");
+            position = position.after_move(result.best_move);
+        }
+    }
+    std::filesystem::remove(file);
+}
+
 } // namespace
 
 /*
 {
   "責務": { "main": "コンの全テストを実行する" },
+  "引数": { "argc": "2", "argv": "kadoka_mine_fox のパス" },
   "戻り値": { "exit_code": "成功なら 0、失敗なら 1" }
 }
 */
-int main() {
+int main(int argc, char** argv) {
     try {
         test_position_key();
         test_store_and_learning();
@@ -413,6 +524,11 @@ int main() {
         test_fox_manifest();
         test_training_runner();
         test_player_api_backend();
+        test_official_registration();
+        test_kifu_import();
+        test_experiment();
+        check(argc == 2, "executable path argument");
+        test_process_package(argv[1]);
     } catch (const std::exception& error) {
         std::fputs(error.what(), stderr);
         std::fputc('\n', stderr);

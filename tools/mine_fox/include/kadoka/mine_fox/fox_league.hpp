@@ -4,6 +4,7 @@
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/mine_fox/fox_engine.hpp"
+#include "kadoka/preset_catalog/preset_catalog.hpp"
 #include "kadoka/runtime/headless_match.hpp"
 
 #include <cstdint>
@@ -48,11 +49,30 @@ best::Participant register_fox_participant(best::ParticipantRegistry& registry, 
   "引数": { "config": "プレイ設定", "model_version": "checkpoint のモデル版名（空なら拒否）" },
   "戻り値": { "manifest": "検証済み manifest（config_hash は個体の search_config_hash と同じ）" },
   "エラー": { "std::invalid_argument": "manifest の検査に失敗" },
-  "補足": ["サンドボックス実行（外部プロセス）は未実装。依存先は manifest の実行仕様（#504）"]
+  "補足": ["外部プロセスの実行入口は kadoka_mine_fox の play。OS 固有の隔離 backend は runner 共通の未実装項目（#504）"]
 }
 */
 [[nodiscard]] best::KadokaBestManifest make_fox_manifest(const FoxEngineConfig& config = {},
                                                          const std::string& model_version = "v1");
+
+// 公式AI ID と、部品となる Technique ID。Technique と公式AIは別の名前空間にする（#504）。
+inline constexpr std::string_view kFoxOfficialId = "official-lonely-fox-kon";
+inline constexpr std::string_view kFoxTechniqueId = "position_mine_learning";
+
+/*
+{
+  "責務": { "register_fox_official": "局面単位 Mine Learning の Technique Preset と公式AI「一人ぼっちのキツネ コン」を登録する" },
+  "処理": [
+    "Technique position_mine_learning が未登録なら、学習可能な Preset として presets へ登録する",
+    "official-lonely-fox-kon を、その Technique だけを部品にして officials へ登録する"
+  ],
+  "引数": { "presets": "Preset カタログ", "officials": "公式AIカタログ" },
+  "戻り値": "なし",
+  "副作用": { "presets": "未登録なら Preset が増える", "officials": "公式AIが増える" },
+  "エラー": { "std::invalid_argument": "同じ公式AI ID が登録済み" }
+}
+*/
+void register_fox_official(preset_catalog::PresetCatalog& presets, preset_catalog::OfficialAiCatalog& officials);
 
 /*
 {

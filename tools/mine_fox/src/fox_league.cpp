@@ -115,7 +115,7 @@ best::Participant register_fox_participant(best::ParticipantRegistry& registry, 
   "戻り値": { "manifest": "検証済み manifest" },
   "副作用": "なし",
   "エラー": { "std::invalid_argument": "manifest の検査に失敗（model_version が空など）" },
-  "補足": ["サンドボックスでの外部プロセス実行は未実装（依存: manifest の実行仕様）。#504"]
+  "補足": ["外部プロセスの実行入口は kadoka_mine_fox の play。#504"]
 }
 */
 best::KadokaBestManifest make_fox_manifest(const FoxEngineConfig& config, const std::string& model_version) {
@@ -131,6 +131,31 @@ best::KadokaBestManifest make_fox_manifest(const FoxEngineConfig& config, const 
         throw std::invalid_argument("fox manifest is invalid: " + errors.front());
     }
     return manifest;
+}
+
+/*
+{
+  "責務": { "register_fox_official": "Technique Preset と公式AIを登録する" },
+  "引数": { "presets": "Preset カタログ", "officials": "公式AIカタログ" },
+  "戻り値": "なし",
+  "エラー": { "std::invalid_argument": "公式AI ID の重複" }
+}
+*/
+void register_fox_official(preset_catalog::PresetCatalog& presets, preset_catalog::OfficialAiCatalog& officials) {
+    const std::string technique(kFoxTechniqueId);
+    if (presets.find(technique) == nullptr) {
+        preset_catalog::PresetEntry entry;
+        entry.manifest.id = technique;
+        entry.manifest.version = "v1";
+        entry.manifest.kind = ai_package::PresetKind::technique;
+        entry.manifest.compatible_games = {"shogi"};
+        entry.manifest.required_capabilities = {"legal_moves"};
+        entry.manifest.learning = ai_package::LearningMode::trainable;
+        entry.manifest.config = "{\"input\":\"position_key_only\"}";
+        presets.register_preset(std::move(entry));
+    }
+    officials.register_official({std::string(kFoxOfficialId), "一人ぼっちのキツネ コン", "v1", {technique}, {}},
+                                presets);
 }
 
 /*

@@ -290,6 +290,11 @@ SelfPlayReport run_self_play(const std::shared_ptr<ExperienceStore>& store, cons
             trajectory.back().terminal = true;
         }
         learner.learn(*store, trajectory);
+        std::vector<std::string> moves_played;
+        for (const PositionExperience& experience : trajectory) {
+            moves_played.push_back(experience.selected_action);
+        }
+        report.game_moves.push_back(std::move(moves_played));
 
         ++report.games;
         report.plies += trajectory.size();

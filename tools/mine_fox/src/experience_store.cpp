@@ -3,7 +3,11 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -467,6 +471,48 @@ ExperienceStore deserialize_checkpoint(std::string_view text) {
     }
     store.restore(std::move(records), parse_u64(values[1]), parse_u64(values[2]), parse_u64(values[3]));
     return store;
+}
+
+/*
+{
+  "責務": { "save_checkpoint_file": "一時ファイル経由で checkpoint を保存する" },
+  "引数": { "store": "保存対象", "path": "保存先" },
+  "戻り値": "なし",
+  "エラー": { "std::runtime_error": "書き込みまたは改名に失敗" }
+}
+*/
+void save_checkpoint_file(const ExperienceStore& store, const std::string& path) {
+    const std::string temporary = path + ".tmp";
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        out << serialize_checkpoint(store);
+        out.flush();
+        if (!out) {
+            throw std::runtime_error("cannot write checkpoint: " + temporary);
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(temporary, path, error);
+    if (error) {
+        throw std::runtime_error("cannot replace checkpoint: " + path);
+    }
+}
+
+/*
+{
+  "責務": { "load_checkpoint_file": "ファイル全体を読んで復元する" },
+  "引数": { "path": "checkpoint ファイル" },
+  "戻り値": { "store": "復元した store" },
+  "エラー": { "std::runtime_error": "開けない", "std::invalid_argument": "内容が不正" }
+}
+*/
+ExperienceStore load_checkpoint_file(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("cannot open checkpoint: " + path);
+    }
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return deserialize_checkpoint(text);
 }
 
 } // namespace kadoka::shogi::mine_fox

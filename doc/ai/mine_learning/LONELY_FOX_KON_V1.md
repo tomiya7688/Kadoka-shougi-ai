@@ -1,7 +1,7 @@
 # 一人ぼっちのキツネ コン v1
 
 - 状態: v1 仕様（Issue #504）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 
 ## 目的
 
@@ -28,6 +28,9 @@
 | Player 統合           | `fox_engine.hpp`         | `FoxEngine` は Core の `Engine` を実装する                                                                                                          |
 | 自己対局                | `fox_engine.hpp`         | `run_self_play` が対局し、終局から学習する                                                                                                                |
 | Registry・比較         | `fox_league.hpp`         | `register_fox_participant` と `run_comparison`                                                                                                |
+| 外部棋譜の取り込み | `kifu_import.hpp` | 出自 External として学習する |
+| 比較実験 | `experiment.hpp` | 世代ごとの指標と履歴あり/なしの集約比較 |
+| コマンド | `app/main.cpp` | `kadoka_mine_fox` の train・import・play・experiment |
 | 学習 runner 受け口       | `training_runner.hpp`    | `run_training_via_runner` が 1 コア指定で自己対局学習し checkpoint を返す                                                                                    |
 | AI Package manifest | `fox_league.hpp`         | `make_fox_manifest` が `kadoka.best_manifest.v1` の raw 層 manifest を作る。model は `lonely_fox_kon`、config_hash は個体の search_config_hash と同じ値（#504） |
 
@@ -71,24 +74,64 @@ ExperienceStore は局面ごとに V(s) を、着手ごとに Q(s,a) を、出�
 
 `run_training_via_runner` は、学習を runner 経由で依頼する受け口です。`TrainingRunnerRequest::cores` は 1 だけを受け付け、2 以上は `std::invalid_argument` で拒否します（#504。並列化は未対応のため、学習は 1 コアに限ります）。受理した依頼は `run_self_play` で学習し、学習後の store を checkpoint テキストにして `TrainingRunnerResult` で返します。学習の長時間実行や、runner の起動・資源管理はこの受け口の外側です。
 
+## 公式AIとしての登録
+
+`register_fox_official` は、`PresetCatalog` へ Technique Preset `position_mine_learning`（学習可能、`legal_moves` が必要）を登録し、`OfficialAiCatalog` へ公式AI `official-lonely-fox-kon`（表示名「一人ぼっちのキツネ コン」）をその部品だけで登録します。競技個体は従来どおり `register_fox_participant` で ParticipantRegistry へ登録します（#504）。#205 の共有カタログは登録の条件にしません。現行の `OfficialAiCatalog` で登録でき、#205 ができた時は部品 ID を対応付けます。
+
+## 外部プロセスとしての実行
+
+`kadoka_mine_fox play --checkpoint <file> [--seed N] [--trace <file>]` は、`PersistentProcessAIBackend` の行プロトコル（`request`／`sfen`／`end` を読み、`result`／`move`／`end` を返す）で指します。対局中は学習せず、`--trace` があれば固有 trace を1手1行で追記します。
+
+| 案 | 判断 | 理由 |
+| --- | --- | --- |
+| 既存の process backend の行プロトコル | 採用 | Player API 側の変換口が実装済みで、新しい形式を増やさないためです |
+| USI | 不採用 | Player API 側の backend ではなく、外部ソフト向けの変換が別に必要です |
+| 独自の JSON 形式 | 不採用 | 読み手の backend を新しく作る必要があります |
+
+OS 固有の隔離 backend と資源上限の実強制は、[AI Package サンドボックス runner](../../specifications/AI_PACKAGE_SANDBOXED_RUNNER.md) 全体の未実装項目です。コン固有の作業ではないため、この設計では扱いません（#504）。
+
+## 学習と checkpoint のコマンド
+
+- `kadoka_mine_fox train --checkpoint <file> [--games N] [--seed S] [--max-plies P] [--cores 1]` は、checkpoint があれば復元して自己対局し、保存します。
+- `kadoka_mine_fox import --checkpoint <file> --kifu <file>` は、外部棋譜を取り込んで保存します。
+
+保存は一時ファイルへ書いてから改名するため、途中で失敗しても元のファイルは残ります。
+
+## 外部棋譜の取り込み
+
+1行を1局とし、`startpos [moves ...] result black|white|draw`、または `sfen <4項目> [moves ...] result ...` を読みます。全行の着手を Core の合法手で検証してから学習するため、不正な行があれば何も変わりません。出自は External で、重みは `SourceWeights::external`（仮の値 0.25、#504）です。CSA や KIF は、USI 形式へ変換してから渡す方針にします。理由は、棋譜形式の解析を局面学習から分離するためです。
+
+## 比較実験（湯のみコウモリとの ablation）
+
+`run_experiment` と `kadoka_mine_fox experiment [--generations N] [--games N] [--eval-games N] [--max-plies P] [--seed S]` は、世代ごとに次を出力します。
+
+- 局面数、経験の集約率、再利用率、概算バイト数
+- 同じ自己対局の着手列を「局面キー」と「経路+局面キー」で数えた種類数（履歴なし/ありの経験集約の比較）
+- 相手との勝敗と、評価対局で未学習だった局面の割合
+
+相手は `Engine` I/F なら何でも渡せます。コマンドの相手は学習しない一様ランダム（`uniform_legal`）です。評価中のコンは Greedy で指し、学習しません。経路キーの種類数は、履歴を持つ学習器が別々に覚える状態の数にあたります。湯のみコウモリ本体の棋力との比較は、本体（#57、#58）を相手に差し込む接続だけが残っています。
+
+### 実測（仮の条件、#504）
+
+条件は `--generations 5 --games 20 --eval-games 20 --max-plies 160 --seed 1`（2026-12-28、Release、1 コア）です。
+
+| 世代 | 局面数（履歴なし） | 経路+局面の種類数 | 再利用率 | 概算バイト数 | 勝-敗-分 | 未学習局面の割合 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2441 | 2561 | 0.056 | 427517 | 0-2-18 | 0.989 |
+| 2 | 5241 | 5399 | 0.038 | 918232 | 0-1-19 | 0.987 |
+| 3 | 6788 | 7161 | 0.064 | 1193522 | 0-1-19 | 0.986 |
+| 4 | 7795 | 8323 | 0.078 | 1375168 | 0-1-19 | 0.984 |
+| 5 | 9162 | 9817 | 0.083 | 1618878 | 0-2-18 | 0.981 |
+
+5 世代では、履歴なしの状態数は経路ありより約 7% 少なく、再利用率も上がります。一方で評価局面の 98% 以上が未学習で、基準相手に勝ち越せていません。この規模では棋力の向上は確認できていません。
+
 ## 未実装と暫定値
 
-- 湯のみコウモリ本体が未実装のため、履歴あり/なしの ablation と実機比較は未達です（#57、#58）。比較口の `run_comparison` と、同じ条件で動く `Engine` I/F までを用意しています（#504）。
-- AI Package の manifest は `make_fox_manifest` で作り、検証・JSON 化・復元まで対応しました（#504）。サンドボックス経由で外部プロセスとして実行する部分は未達です。runner の process core は [AI Package サンドボックス runner](../../specifications/AI_PACKAGE_SANDBOXED_RUNNER.md) にありますが、コン用の実行入口（コマンドと入出力の形式）と隔離 backend が未定のため、仕様不足として飛ばしました（#504）。`Engine` I/F は runtime の `NativeEngineBackend`（`AIBackend` への既存の変換口）で Player 側の `AIBackend` として呼べることまでを確かめ、1 コア指定の学習 runner 受け口（`run_training_via_runner`）を行いました（#504）。
-- 公式AIとしての掲載（`OfficialAiCatalog` への登録と Technique の部品指定）は未達です。依存先は #205（兄弟ゲーム間の共有 AI 手法カタログ）です。現状は ParticipantRegistry へ種別 experimental・層 raw で登録しています（#504）。
+- 湯のみコウモリ本体との実機比較は未実装（依存: #57、#58）です。相手の `Engine` を `run_experiment` か `run_comparison` へ渡す接続だけが残っています（#504）。
+- OS 固有の隔離 backend は、runner 共通の未実装項目です（#504）。
 - 棋力の世代推移・汎化性能の長時間評価は未実施です（#504）。
-- 外部棋譜を取り込む入口（`ExperienceSource::External` で `PositionExperience` を作る変換）は、型だけを用意し、棋譜の読み込みは未実装です（#504）。
-- 割引率・探索率・重み・確信度の半飽和回数・打ち切り手数などの既定値は暫定 preset です（#504）。
-
-## 仕様不足（#504）
-
-Issue #504 の本文と既存設計書だけでは決められず、推測で実装しなかった項目です。仕様が確定するまで、以下は未実装のままにします。
-
-- AI Package のサンドボックス実行: runner の process core は実装済みです。ただし、コン用の外部プロセス入口（コマンド・入出力の形式）、OS 固有の隔離 backend、時間・メモリなどの資源制限の値が未定です。隔離なしで起動するには明示の許可が必要なため、この判断もユーザーの確認事項として残します（#504）。
-- 外部棋譜の取り込み: 入力形式（棋譜の種類・読み込み単位）と、外部由来の重み既定値（`SourceWeights` の外部側）が未定です。現状は型だけがあります。
-- 公式AIの掲載: `OfficialAiCatalog` への登録と Technique の部品指定の仕様が、依存先 #205 に無いため未定です。
-- 湯のみコウモリとの履歴あり/なし ablation: 比較相手の湯のみコウモリ本体が未実装のため（#57、#58）、実機比較の条件（開始局面集合・対局数・打ち切り手数）を確定できません。
+- 割引率・探索率・重み・確信度の半飽和回数・打ち切り手数などの既定値は仮の値（#504）です。根拠となる実験結果がまだ無く、確定していません。
 
 ## 確認
 
-`mine_fox_test` は、同一局面・異経路の統合、持ち駒・手番・成りの区別、出自の分離、3つの還元方式、各探索戦略、未知局面の探索、合法手のみの選択、固有 trace、checkpoint の往復と破損拒否、seed 固定の再現性、自己対局からの学習、Registry 登録と ID の変化、AI Package manifest の検証と往復、同条件の対局比較、1 コア指定の学習 runner 受け口（複数コア指定の拒否と checkpoint 出力）、`NativeEngineBackend` 経由で合法手を返すこと（Player 側の AIBackend 呼び出し）を確認します。
+`mine_fox_test` は、同一局面・異経路の統合、持ち駒・手番・成りの区別、出自の分離、3つの還元方式、各探索戦略、未知局面の探索、合法手のみの選択、固有 trace、checkpoint の往復と破損拒否、seed 固定の再現性、自己対局からの学習、Registry 登録と ID の変化、AI Package manifest の検証と往復、同条件の対局比較、1 コア指定の学習 runner 受け口（複数コア指定の拒否と checkpoint 出力）、`NativeEngineBackend` 経由で合法手を返すこと（Player 側の AIBackend 呼び出し）、公式AI登録と二重登録の拒否、外部棋譜の取り込みと不正入力の拒否、比較実験の seed 固定の再現性、checkpoint ファイルの往復、`kadoka_mine_fox play` を process backend 経由で呼んで合法手が返ることを確認します。

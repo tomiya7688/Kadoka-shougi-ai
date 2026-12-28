@@ -191,7 +191,8 @@ struct SelfPlayConfig {
   "責務": { "SelfPlayReport": "自己対局の集計を保持する" },
   "フィールド": {
     "games": "対局数", "black_wins": "先手勝ち", "white_wins": "後手勝ち", "draws": "引分",
-    "plies": "指した手の総数", "positions_after": "終了後の局面数", "aggregation_ratio": "終了後の経験集約率"
+    "plies": "指した手の総数", "positions_after": "終了後の局面数", "aggregation_ratio": "終了後の経験集約率",
+    "game_moves": "対局ごとの開始局面からの USI 着手列。履歴あり/なしの ablation 集計に使い、学習入力にはしない"
   }
 }
 */
@@ -203,6 +204,7 @@ struct SelfPlayReport {
     std::uint64_t plies{0};
     std::size_t positions_after{0};
     double aggregation_ratio{0.0};
+    std::vector<std::vector<std::string>> game_moves{};
 };
 
 /*
