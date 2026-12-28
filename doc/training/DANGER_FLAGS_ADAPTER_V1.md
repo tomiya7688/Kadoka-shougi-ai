@@ -2,7 +2,7 @@
 
 - 目的: 局ごとの解析記録から危険手の判定ファイルを作るアダプタの仕様を定めます。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 - 関連: [League Learning Adoption Gate v1](LEAGUE_LEARNING_ADOPTION_V1.md)、[悪手ラベル生成器 v1](BAD_MOVE_LABEL_GENERATOR_V1.md)
 
 ## 要約
@@ -23,7 +23,7 @@
 {"game": 0, "ply": 1, "eval_before_cp": 120, "eval_after_cp": -40, "material_loss": 0, "king_safety_drop_cp": 0}
 ```
 
-- `game` は整数、`ply` は 1 以上の整数（手の順、1 始まり）です。
+- `game` は整数、`ply` は 1 以上の整数（手の順、1 始まり）です。GameHistory の `ply` との対応は [解析記録](ANALYSIS_RECORD_V1.md) を参照してください。
 - `eval_before_cp`・`eval_after_cp`・`material_loss`・`king_safety_drop_cp` は有限な数です。nan・inf はエラーです。
 - 同じ局の `ply` は 1 から欠けなく連番である必要があります。欠けや重複はエラーです。
 - `--games-file`（必須）: 対応する `games.jsonl` です。`game` と `plies` を読みます。

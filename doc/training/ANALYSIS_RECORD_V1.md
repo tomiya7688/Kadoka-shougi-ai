@@ -2,7 +2,7 @@
 
 - 目的: 対局記録から、危険手の判定に使う解析記録（JSON Lines）を作るツールの仕様を定めます。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-28
 - 関連: [Danger Flags Adapter v1](DANGER_FLAGS_ADAPTER_V1.md)、[悪手ラベル生成器 v1](BAD_MOVE_LABEL_GENERATOR_V1.md)
 
 ## 要約
@@ -25,6 +25,7 @@
 
 - 局面 ply（0 から plies）は `position startpos moves <opening_moves> <moves の先頭 ply 手>` です。手が無ければ `position startpos` です。
 - ply 1 は `moves` の1手目で、開始手（`opening_moves`）は ply に数えません。
+- この `ply` は1始まりの手番号で、[GameHistory 記録仕様](../specifications/GAME_HISTORY_RECORD.md) の `ply`（初期局面が0の合法手数）とは異なります。初期局面から開始手を含めて記録した履歴では、`moves` の手を表す GameAux の `ply` は「開始手の数 + 本記録の `ply` - 1」です。本記録の `ply` をそのまま `game_id + ply` の join に使いません。
 - `--eval-cmd` は局面の手番側から見た cp を返します（USI の `score cp` と同じ向き）。
 - `eval_before_cp` は ply-1 の局面の評価をそのまま使います。この局面の手番は、ply で指す側だからです。
 - `eval_after_cp` は ply の局面の評価の符号を反転した値です。この局面では手番が相手に替わっているため、指した側から見た値に揃えます。

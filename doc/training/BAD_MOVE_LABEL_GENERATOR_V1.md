@@ -2,7 +2,7 @@
 
 - 目的: 評価の急落・駒損・玉の安全度低下から、悪手の教師候補を生成する仕様を定めます。
 - 状態: 現行（v1、draft-1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-28
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
 
@@ -10,7 +10,7 @@
 
 悪手ラベル生成器は、1つの局面と次の手の結果から、悪手の教師候補を作ります。生成するのは候補だけで、学習本体や n-step の責任追跡は行いません（それぞれ #53 と学習側の担当です）。
 
-- 入力は、局面の識別子（game_id と ply）、評価値の前後、駒損、玉の安全度の低下量、信頼度、由来（provenance）です。
+- 入力は、局面の識別子（game_id と ply）、評価値の前後、駒損、玉の安全度の低下量、信頼度、出所（provenance）です。
 - 候補になるのは、次のいずれかの条件を満たす局面です。
   - 評価の急落が閾値以上（`eval_drop_threshold_cp`）
   - 駒損が閾値以上（`material_loss_threshold`）
@@ -21,7 +21,7 @@
 ## 入力と出力
 
 - 入力: `BadMoveCandidateInput`（game_id、ply、eval_before_cp、eval_after_cp、material_loss、king_safety_drop_cp、confidence、provenance）
-- 出力: `BadMoveLabel`（入力の識別子、どの条件で候補になったかの理由の集合、深刻度、信頼度、由来）
+- 出力: `BadMoveLabel`（入力の識別子、どの条件で候補になったかの理由の集合、深刻度、信頼度、出所）
 - 深刻度（`severity`）は、0以上1未満の有限な値です。候補になった局面ごとに、まず比率 `r` を求めます。
   - `r` は、次の3つの比率の最大です（打ち切りはしません）。
     - 評価の急落量（`eval_before_cp - eval_after_cp`、0未満は0）÷ `eval_drop_threshold_cp`
