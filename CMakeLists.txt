@@ -336,7 +336,8 @@ target_include_directories(kadoka_shogi_priority_sampler
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
 # { 責務: [kadoka_reevaluation: ゲーム非依存の再評価依頼・結果・優先度の型と境界を提供する], 依存: [kadoka_rule_check] }
-add_library(kadoka_reevaluation tools/reevaluation/src/reevaluation.cpp)
+add_library(kadoka_reevaluation tools/reevaluation/src/reevaluation.cpp
+                                tools/reevaluation/src/game_confidence_adapters.cpp)
 
 add_dependencies(kadoka_reevaluation kadoka_rule_check)
 

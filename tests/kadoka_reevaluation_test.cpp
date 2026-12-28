@@ -1,3 +1,4 @@
+#include "kadoka/reevaluation/game_confidence_adapters.hpp"
 #include "kadoka/reevaluation/reevaluation.hpp"
 #include "kadoka/reevaluation/shogi_confidence_adapter.hpp"
 
@@ -196,6 +197,74 @@ void test_shogi_adapter() {
     expect_invalid([&] { (void)adapter.adapt(rating_only); }, "rating-only input must be rejected");
 }
 
+/* {
+  "責務": "chess・othello・Tetris・Mahjongのadapterの変換と拒否条件を確かめる",
+  "処理": [
+    "1: 各adapterの平均値と根拠数を確かめる",
+    "2: 証明済み・合法手1つなどの境界を確かめる",
+    "3: 根拠なし・範囲外が拒否されることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と異なればstd::runtime_error"
+} */
+void test_game_adapters() {
+    using namespace kadoka::reevaluation;
+
+    const ChessConfidenceAdapter chess;
+    PerfectInformationInputs search;
+    search.top_move_margin = 0.2;
+    search.search = DepthEvidence{5, 10};
+    search.engine_disagreement = 0.1;
+    const ReevaluationEvidence chess_evidence = chess.adapt(search);
+    require(std::abs(chess_evidence.confidence - 1.6 / 3.0) < 1e-12, "chess evidences must be averaged");
+    require(chess_evidence.evidence_count == 3, "chess evidence count");
+    search.proven = true;
+    const ReevaluationEvidence proven = OthelloConfidenceAdapter{}.adapt(search);
+    require(proven.confidence == 1.0 && proven.evidence_count == 1, "proven result must be certain");
+    require(proven.engine_disagreement && *proven.engine_disagreement == 0.1, "disagreement must be kept");
+    expect_invalid([&] { (void)chess.adapt(PerfectInformationInputs{}); }, "no chess evidence must be rejected");
+    PerfectInformationInputs no_reference;
+    no_reference.search = DepthEvidence{3, 0};
+    expect_invalid([&] { (void)chess.adapt(no_reference); }, "zero reference depth must be rejected");
+
+    const TetrisConfidenceAdapter tetris;
+    TetrisConfidenceInputs scores;
+    scores.rollout_scores = {100.0, 300.0};
+    scores.placement_margin = 50.0;
+    scores.score_scale = 200.0;
+    const ReevaluationEvidence tetris_evidence = tetris.adapt(scores);
+    require(std::abs(tetris_evidence.confidence - 0.375) < 1e-12, "tetris spread and margin must be averaged");
+    require(tetris_evidence.evidence_count == 2, "tetris evidence count");
+    auto no_scale = scores;
+    no_scale.score_scale = 0.0;
+    expect_invalid([&] { (void)tetris.adapt(no_scale); }, "zero score_scale must be rejected");
+    auto one_sample = scores;
+    one_sample.rollout_scores = {100.0};
+    expect_invalid([&] { (void)tetris.adapt(one_sample); }, "single rollout must be rejected");
+    auto nan_score = scores;
+    nan_score.rollout_scores = {100.0, std::nan("")};
+    expect_invalid([&] { (void)tetris.adapt(nan_score); }, "NaN score must be rejected");
+
+    const MahjongConfidenceAdapter mahjong;
+    MahjongConfidenceInputs hidden;
+    hidden.action_probabilities = {0.5, 0.5};
+    hidden.belief_stability = BeliefStability{3, 4};
+    const ReevaluationEvidence mahjong_evidence = mahjong.adapt(hidden);
+    require(std::abs(mahjong_evidence.confidence - 0.375) < 1e-12, "mahjong entropy and stability must be averaged");
+    MahjongConfidenceInputs forced;
+    forced.action_probabilities = {1.0};
+    require(mahjong.adapt(forced).confidence == 1.0, "single legal action must be certain");
+    auto bad_sum = hidden;
+    bad_sum.action_probabilities = {0.5, 0.4};
+    expect_invalid([&] { (void)mahjong.adapt(bad_sum); }, "probabilities not summing to 1 must be rejected");
+    auto bad_stability = hidden;
+    bad_stability.belief_stability = BeliefStability{5, 4};
+    expect_invalid([&] { (void)mahjong.adapt(bad_stability); }, "agreeing above total must be rejected");
+    expect_invalid([&] { (void)mahjong.adapt(MahjongConfidenceInputs{}); }, "no mahjong evidence must be rejected");
+}
+
 } /* namespace */
 
 int main() {
@@ -203,6 +272,7 @@ int main() {
         test_request_validation();
         test_weighted_priority();
         test_shogi_adapter();
+        test_game_adapters();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_reevaluation_test failed: " << error.what() << '\n';
         return 1;
