@@ -78,6 +78,89 @@ bool is_holdout(const DataRecord& record, unsigned percent) {
     return hash % 100 < percent;
 }
 
+namespace {
+
+/* {"責務": {"cap_shares": "合計1の系統の占有を上限へ抑え、超過分を他の系統へ比例配分する"}, "引数": {"shares": "系統→占有", "cap": "上限"}, "副作用": ["shares を置き換える"]} */
+void cap_shares(std::map<std::string, double>& shares, double cap) {
+    if (cap * static_cast<double>(shares.size()) <= 1.0) {
+        for (auto& [family, share] : shares)
+            share = 1.0 / static_cast<double>(shares.size());
+        return;
+    }
+    std::set<std::string> fixed;
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        double free = 0.0;
+        for (const auto& [family, share] : shares)
+            if (!fixed.count(family))
+                free += share;
+        const double scale = (1.0 - cap * static_cast<double>(fixed.size())) / free;
+        for (auto& [family, share] : shares)
+            if (!fixed.count(family))
+                share *= scale;
+        for (auto& [family, share] : shares)
+            if (!fixed.count(family) && share > cap + 1e-12) {
+                share = cap;
+                fixed.insert(family);
+                changed = true;
+            }
+    }
+}
+
+} // namespace
+
+std::vector<double> recipe_weights(const std::vector<DataRecord>& records, const DataRecipe& recipe,
+                                   unsigned holdout_percent) {
+    if (!(recipe.own_share >= 0.0 && recipe.own_share <= 1.0) ||
+        !(recipe.max_family_share > 0.0 && recipe.max_family_share <= 1.0) || !(recipe.rare_boost >= 1.0))
+        throw std::invalid_argument("data recipe: out of range");
+    const auto cell = [](const DataRecord& r) { return r.rating_band + '\n' + r.strategy + '\n' + r.difficulty; };
+    const auto usable = [&](const DataRecord& r) {
+        return data_use(r) != DataUse::sidecar && !is_holdout(r, holdout_percent);
+    };
+    std::map<std::string, std::size_t> cells;
+    for (const auto& record : records)
+        if (usable(record))
+            ++cells[cell(record)];
+    std::vector<double> weights(records.size(), 0.0);
+    double totals[2] = {0.0, 0.0};
+    std::map<std::string, double> families[2];
+    for (std::size_t i = 0; i < records.size(); ++i) {
+        const auto& record = records[i];
+        if (!usable(record))
+            continue;
+        weights[i] = (record.rare ? recipe.rare_boost : 1.0) / static_cast<double>(cells[cell(record)]);
+        totals[record.own] += weights[i];
+        families[record.own][record.family] += weights[i];
+    }
+    std::map<std::string, double> capped[2];
+    for (const int side : {0, 1}) {
+        for (const auto& [family, mass] : families[side])
+            capped[side][family] = mass / totals[side];
+        if (!capped[side].empty())
+            cap_shares(capped[side], recipe.max_family_share);
+    }
+    const double own = totals[0] == 0.0 ? 1.0 : totals[1] == 0.0 ? 0.0 : recipe.own_share;
+    for (std::size_t i = 0; i < records.size(); ++i) {
+        const auto& record = records[i];
+        if (weights[i] == 0.0)
+            continue;
+        const int side = record.own;
+        weights[i] *= (side ? own : 1.0 - own) * capped[side][record.family] / families[side][record.family];
+    }
+    return weights;
+}
+
+std::map<std::string, double> side_metrics(const SideStats& stats) {
+    auto sorted = stats.latencies_ms;
+    std::sort(sorted.begin(), sorted.end());
+    const std::size_t count = sorted.size();
+    return {{"illegal_moves", static_cast<double>(stats.illegal_moves)},
+            {"time_overrun_rate", count ? static_cast<double>(stats.time_overruns) / static_cast<double>(count) : 0.0},
+            {"p95_latency_ms", count ? static_cast<double>(sorted[(count * 95 + 99) / 100 - 1]) : 0.0}};
+}
+
 training_sample::TrainingSample distill_sample(const shogi::Position& position, const Report& report,
                                                const std::string& bundle_id, const std::string& version) {
     if (!report.move)
@@ -158,7 +241,9 @@ bool BundleStore::rollback() {
 
 std::vector<best::MatchOutcome> play_comparison(shogi::Engine& candidate, shogi::Engine& baseline, unsigned games,
                                                 unsigned max_plies, const shogi::SearchLimits& limits,
-                                                const std::vector<std::string>& start_sfens) {
+                                                const std::vector<std::string>& start_sfens, ComparisonStats* stats,
+                                                const Clock& clock) {
+    const Clock now = clock ? clock : Clock([] { return std::chrono::steady_clock::now(); });
     std::vector<best::MatchOutcome> outcomes;
     for (unsigned game = 0; game < games; ++game) {
         const bool candidate_black = game % 2 == 0;
@@ -177,7 +262,19 @@ std::vector<best::MatchOutcome> play_comparison(shogi::Engine& candidate, shogi:
                 break;
             }
             auto& engine = black == candidate_black ? candidate : baseline;
+            SideStats* side = !stats ? nullptr : black == candidate_black ? &stats->candidate : &stats->baseline;
+            const auto before = now();
             const auto found = engine.search(shogi::SearchRequest{position, limits, {history}});
+            if (side) {
+                const auto spent = std::chrono::duration_cast<std::chrono::milliseconds>(now() - before);
+                side->latencies_ms.push_back(static_cast<std::uint64_t>(spent.count()));
+                if (limits.time_limit && spent > *limits.time_limit)
+                    ++side->time_overruns;
+                if (found.action == shogi::EngineAction::Move &&
+                    std::none_of(legal.begin(), legal.end(),
+                                 [&](const auto& move) { return same_move(move, found.best_move); }))
+                    ++side->illegal_moves;
+            }
             if (found.action != shogi::EngineAction::Move ||
                 std::none_of(legal.begin(), legal.end(),
                              [&](const auto& move) { return same_move(move, found.best_move); })) {

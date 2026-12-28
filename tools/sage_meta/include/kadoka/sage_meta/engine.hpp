@@ -7,26 +7,32 @@
 
 #include <map>
 #include <memory>
+#include <tuple>
 
 namespace kadoka::sage_meta {
 
 /*
-{"責務": {"WdlCalibration": "尺度と手番ごとのロジスティック係数で、評価値を勝率 [0,1] へ写す"},
- "フィールド": {"scales_": "(尺度, 手番)→傾きの逆数"}}
+{"責務": {"WdlCalibration": "尺度・手番・区分（局面群と探索予算）ごとのロジスティック係数で、評価値を勝率 [0,1] へ写す"},
+ "フィールド": {"scales_": "(尺度, 手番, 区分)→傾きの逆数。区分が空の係数は区分未学習時に使う"}}
 */
 class WdlCalibration {
   public:
-    /* {"責務": {"probability": "勝率へ変換する"}, "引数": {"score": "評価値", "type": "尺度", "color": "根の手番"}, "戻り値": ["0以上1以下"]} */
-    [[nodiscard]] double probability(double score, ScoreType type, shogi::Color color) const;
+    /* {"責務": {"probability": "勝率へ変換する"}, "引数": {"score": "評価値", "type": "尺度", "color": "根の手番", "group": "calibration_group の区分"}, "戻り値": ["0以上1以下"]} */
+    [[nodiscard]] double probability(double score, ScoreType type, shogi::Color color,
+                                     const std::string& group = {}) const;
     /*
     {"責務": {"fit": "(評価値, 実結果) の組から対数損失が最小の係数を候補から選ぶ"},
-     "引数": {"samples": "評価値と結果（勝1・分0.5・負0）", "type": "尺度", "color": "手番"}, "副作用": ["該当区分の係数を置き換える。空なら変えない"]}
+     "引数": {"samples": "評価値と結果（勝1・分0.5・負0）", "type": "尺度", "color": "手番", "group": "区分。空は共通"}, "副作用": ["該当区分の係数を置き換える。空なら変えない"]}
     */
-    void fit(const std::vector<std::pair<double, double>>& samples, ScoreType type, shogi::Color color);
+    void fit(const std::vector<std::pair<double, double>>& samples, ScoreType type, shogi::Color color,
+             const std::string& group = {});
 
   private:
-    std::map<std::pair<ScoreType, shogi::Color>, double> scales_;
+    std::map<std::tuple<ScoreType, shogi::Color, std::string>, double> scales_;
 };
+
+/* {"責務": {"calibration_group": "校正の区分（局面群と探索予算）を作る"}, "引数": {"position": "根局面", "nodes": "証拠の探索量"}, "戻り値": ["check・tactical・quiet と low・high の組"]} */
+[[nodiscard]] std::string calibration_group(const shogi::Position& position, std::uint64_t nodes);
 
 /* {"責務": {"Candidate": "統合後の根の候補"}, "フィールド": {"move": "手", "win_probability": "統合勝率", "families": "票の数（系統数）", "proven": "検証済みの証明"}} */
 struct Candidate {
@@ -101,8 +107,8 @@ class MerrySlimeEngine final : public shogi::Engine {
     void set_opening(std::shared_ptr<const opening::OpeningProvider> opening);
     /* {"責務": {"calibration": "校正を更新する口"}, "戻り値": ["校正"]} */
     [[nodiscard]] WdlCalibration& calibration() noexcept;
-    /* {"責務": {"analyze": "1手を決めて全記録を返す"}, "引数": {"request": "局面・制限・履歴"}, "戻り値": ["Report"]} */
-    [[nodiscard]] Report analyze(const shogi::SearchRequest& request);
+    /* {"責務": {"analyze": "1手を決めて全記録を返す"}, "引数": {"request": "局面・制限・履歴", "stop": "外部の中断フラグ（任意）。true なら最後の完了結果を返す"}, "戻り値": ["Report"]} */
+    [[nodiscard]] Report analyze(const shogi::SearchRequest& request, const std::atomic<bool>* stop = nullptr);
     /* {"責務": {"name": "名前"}, "戻り値": ["merry_slime_meta.v1"]} */
     [[nodiscard]] std::string name() const override;
     /* {"責務": {"history_aware": "履歴を使う"}, "戻り値": ["true"]} */

@@ -25,7 +25,8 @@ enum class EvidenceKind { proof, lower_bound, upper_bound, estimate };
 /*
 {"責務": {"ExpertManifest": "expert の能力・版・費用・中断契約・出所の宣言"},
  "フィールド": {"family": "相関する expert を1票にまとめる系統名", "typical_ms": "標準の費用（ミリ秒）",
-   "cooperative_cancel": "CancelToken を見て中断するか", "supports_history": "対局履歴を使うか"}}
+   "cooperative_cancel": "CancelToken を見て中断するか", "supports_history": "対局履歴を使うか",
+   "supported_rules": "対応ルール", "input_scale": "入力の形式"}}
 */
 struct ExpertManifest {
     std::string id;
@@ -40,6 +41,8 @@ struct ExpertManifest {
     std::string device = "cpu";
     std::string provenance;
     std::string license;
+    std::string supported_rules = "standard_shogi";
+    std::string input_scale = "position";
 };
 
 /* {"責務": {"validate_manifest": "必須項目の欠落と範囲外を検査する"}, "引数": {"manifest": "検査対象"}, "戻り値": ["問題の一覧。空なら有効"]} */
@@ -70,12 +73,13 @@ struct RootEvidence {
 
 /*
 {"責務": {"CancelToken": "共通の時計で hard deadline と外部 cancel を管理する"},
- "フィールド": {"clock_": "単調時計", "deadline_": "期限（空なら無制限）", "cancelled_": "外部からの中断要求"}}
+ "フィールド": {"clock_": "単調時計", "deadline_": "期限（空なら無制限）", "cancelled_": "cancel() の中断要求", "external_": "呼び出し側が持つ中断フラグ（任意）"}}
 */
 class CancelToken {
   public:
-    /* {"責務": {"CancelToken": "時計と期限を受け取る"}, "引数": {"clock": "空なら steady_clock", "budget": "開始からの持ち時間。空なら無制限"}} */
-    explicit CancelToken(Clock clock = {}, std::optional<std::chrono::milliseconds> budget = {});
+    /* {"責務": {"CancelToken": "時計・期限・外部の中断フラグを受け取る"}, "引数": {"clock": "空なら steady_clock", "budget": "開始からの持ち時間。空なら無制限", "external": "true で中断するフラグ。呼び出し中は生存させる"}} */
+    explicit CancelToken(Clock clock = {}, std::optional<std::chrono::milliseconds> budget = {},
+                         const std::atomic<bool>* external = nullptr);
     /* {"責務": {"cancel": "中断を要求する"}, "副作用": ["以後 expired が true になる"]} */
     void cancel() noexcept;
     /* {"責務": {"expired": "中断要求か期限切れかを返す"}, "戻り値": ["中断すべきなら true"]} */
@@ -87,6 +91,7 @@ class CancelToken {
     Clock clock_;
     std::optional<std::chrono::steady_clock::time_point> deadline_{};
     std::atomic<bool> cancelled_{false};
+    const std::atomic<bool>* external_ = nullptr;
 };
 
 /* {"責務": {"Budget": "1回の expert 実行の上限"}, "フィールド": {"nodes": "ノードまたは試行の上限", "max_depth": "深さ上限", "root_moves": "調べる根の手（空なら全合法手）"}} */

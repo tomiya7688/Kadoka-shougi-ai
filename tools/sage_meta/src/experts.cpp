@@ -112,7 +112,8 @@ std::vector<std::string> validate_manifest(const ExpertManifest& manifest) {
     for (const auto& [name, value] :
          {std::pair{"id", &manifest.id}, std::pair{"version", &manifest.version}, std::pair{"family", &manifest.family},
           std::pair{"capability", &manifest.capability}, std::pair{"provenance", &manifest.provenance},
-          std::pair{"license", &manifest.license}, std::pair{"device", &manifest.device}}) {
+          std::pair{"license", &manifest.license}, std::pair{"device", &manifest.device},
+          std::pair{"supported_rules", &manifest.supported_rules}, std::pair{"input_scale", &manifest.input_scale}}) {
         if (value->empty())
             issues.push_back(std::string(name) + " is empty");
     }
@@ -121,8 +122,9 @@ std::vector<std::string> validate_manifest(const ExpertManifest& manifest) {
     return issues;
 }
 
-CancelToken::CancelToken(Clock clock, std::optional<std::chrono::milliseconds> budget)
-    : clock_(clock ? std::move(clock) : Clock([] { return std::chrono::steady_clock::now(); })) {
+CancelToken::CancelToken(Clock clock, std::optional<std::chrono::milliseconds> budget,
+                         const std::atomic<bool>* external)
+    : clock_(clock ? std::move(clock) : Clock([] { return std::chrono::steady_clock::now(); })), external_(external) {
     if (budget)
         deadline_ = clock_() + *budget;
 }
@@ -132,11 +134,11 @@ void CancelToken::cancel() noexcept {
 }
 
 bool CancelToken::expired() const {
-    return cancelled_ || (deadline_ && clock_() >= *deadline_);
+    return cancelled_ || (external_ && *external_) || (deadline_ && clock_() >= *deadline_);
 }
 
 std::optional<std::chrono::milliseconds> CancelToken::remaining() const {
-    if (cancelled_)
+    if (cancelled_ || (external_ && *external_))
         return std::chrono::milliseconds(0);
     if (!deadline_)
         return std::nullopt;

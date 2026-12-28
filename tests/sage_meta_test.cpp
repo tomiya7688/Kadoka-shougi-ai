@@ -3,6 +3,7 @@
 #include "kadoka/usi.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -109,6 +110,125 @@ void test_engine() {
     check(engine->search(mated, {}).action == shogi::EngineAction::Resign, "no legal move resigns");
 }
 
+/* {"責務": {"IllegalEngine": "違法手を返し時間を超える fixture"}, "フィールド": {"now": "試験用の時刻"}} */
+class IllegalEngine final : public shogi::Engine {
+  public:
+    /* {"責務": {"IllegalEngine": "時刻の参照を受け取る"}, "引数": {"time": "時刻"}} */
+    explicit IllegalEngine(std::chrono::steady_clock::time_point& time) : now(time) {}
+    /* {"責務": {"name": "名前"}, "戻り値": ["illegal"]} */
+    [[nodiscard]] std::string name() const override {
+        return "illegal";
+    }
+    /* {"責務": {"search": "時刻を30ms進め、動けない手を返す"}, "戻り値": ["違法手"]} */
+    [[nodiscard]] shogi::SearchResult search(const shogi::Position&, const shogi::SearchLimits&) override {
+        now += std::chrono::milliseconds(30);
+        shogi::SearchResult result;
+        result.best_move = shogi::Move{};
+        return result;
+    }
+
+  private:
+    std::chrono::steady_clock::time_point& now;
+};
+
+/* {"責務": {"test_contracts": "#55・#56・#74 の接続、外部中断、全 expert 失敗、区分別校正、データ recipe、比較の計測を検証する"}} */
+void test_contracts() {
+    const alpha_beta::MaterialEvaluator evaluator;
+    Config config;
+    config.primary = {500, 1, {}};
+    config.extra = {10, 1, {}};
+    config.strict_deterministic = true;
+    const auto start = shogi::Position::startpos();
+    const std::vector<shogi::Position> history{start};
+    const shogi::SearchRequest request{start, {}, {history}};
+    const auto moves = shogi::generate_legal_moves(start);
+
+    auto plain = make_engine(evaluator, config);
+    const auto base = plain->analyze(request);
+    auto opening = std::make_shared<opening::InMemoryOpeningProvider>();
+    const auto known = base.candidates.back().move;
+    opening->add(start.to_sfen(), {{known, 1.0, 1.0}});
+    Config prior = config;
+    prior.opening_weight = 10.0;
+    auto booked = make_engine(evaluator, prior);
+    booked->set_opening(opening);
+    const auto with_book = booked->analyze(request);
+    check(with_book.move && same_move(*with_book.move, known), "opening prior");
+
+    Config random = config;
+    random.randomizer_rate = 1.0;
+    random.randomizer_threshold = 1.0;
+    bool differs = false;
+    for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+        random.seed = seed;
+        const auto picked = make_engine(evaluator, random)->analyze(request);
+        differs = differs || (picked.move && !same_move(*picked.move, *base.move));
+    }
+    check(differs, "randomizer chooses among near moves");
+
+    Config limited = config;
+    limited.stop.emplace();
+    limited.stop->inference = shogi::ai_package::InferenceCountStopConfig{1};
+    const auto stopped = make_engine(evaluator, limited)->analyze(request);
+    check(std::count_if(stopped.trace.begin(), stopped.trace.end(),
+                        [](const auto& e) { return e.stage == "expert"; }) == 0 &&
+              stopped.move,
+          "stop policy limits inferences");
+
+    const std::atomic<bool> stop{true};
+    const auto cancelled = plain->analyze(request, &stop);
+    check(cancelled.stop_reason == "fallback" && cancelled.move && cancelled.evidence.empty(), "external cancel");
+
+    MerrySlimeEngine broken(std::make_unique<FailingExpert>(), std::make_unique<FixedRuleRouter>(), config);
+    const auto failed = broken.analyze(request);
+    check(failed.stop_reason == "fallback" && failed.move && same_move(*failed.move, moves.front()),
+          "all experts fail");
+
+    WdlCalibration calibration;
+    const auto group = calibration_group(start, 100);
+    check(group != calibration_group(start, 100000), "budget groups differ");
+    const double common = calibration.probability(300, ScoreType::centipawn, shogi::Color::Black, group);
+    calibration.fit({{300, 1.0}, {-300, 0.0}}, ScoreType::centipawn, shogi::Color::Black, group);
+    check(calibration.probability(300, ScoreType::centipawn, shogi::Color::Black, group) > common, "group fit");
+    check(calibration.probability(300, ScoreType::centipawn, shogi::Color::Black, "other") == common,
+          "other group unchanged");
+
+    std::vector<DataRecord> records(6);
+    for (std::size_t i = 0; i < records.size(); ++i) {
+        records[i].source = "s";
+        records[i].label = LabelKind::teacher_search;
+        records[i].game_id = std::to_string(i);
+        records[i].family = i < 3 ? "a" : i == 3 ? "b" : "c";
+        records[i].own = i == 5;
+    }
+    records[4].legal = false;
+    DataRecipe recipe;
+    recipe.own_share = 0.25;
+    recipe.max_family_share = 0.5;
+    const auto weights = recipe_weights(records, recipe, 0);
+    check(weights[4] == 0.0 && std::abs(weights[5] - 0.25) < 1e-9, "own share and sidecar");
+    check(std::abs(weights[0] + weights[1] + weights[2] - 0.375) < 1e-9 && std::abs(weights[3] - 0.375) < 1e-9,
+          "teacher family cap");
+    std::vector<DataRecord> cells(records.begin(), records.begin() + 3);
+    cells[2].strategy = "rare";
+    cells[2].rare = true;
+    recipe.max_family_share = 1.0;
+    const auto rare = recipe_weights(cells, recipe, 0);
+    check(std::abs(rare[2] - 2.0 / 3.0) < 1e-9 && std::abs(rare[0] - 1.0 / 6.0) < 1e-9, "cell balance and rarity");
+    check(recipe_weights(records, recipe, 100) == std::vector<double>(6, 0.0), "holdout excluded");
+
+    std::chrono::steady_clock::time_point time{};
+    IllegalEngine illegal(time);
+    ComparisonStats stats;
+    const shogi::SearchLimits limits{std::chrono::milliseconds(10), {}, {}};
+    const auto outcomes = play_comparison(illegal, illegal, 2, 4, limits, {}, &stats, [&] { return time; });
+    const auto metrics = side_metrics(stats.candidate);
+    check(outcomes.size() == 2 && metrics.at("illegal_moves") == 1.0 && metrics.at("time_overrun_rate") == 1.0 &&
+              metrics.at("p95_latency_ms") == 30.0,
+          "comparison metrics");
+    check(side_metrics({}).at("p95_latency_ms") == 0.0, "empty metrics");
+}
+
 /* {"責務": {"test_router": "反実仮想の学習（#443）・費用制約・regret・ablation・校正を検証する"}} */
 void test_router() {
     const std::vector<Counterfactual> samples{{"p1", "quiet.calm.close", "mcts", 0.2, 80},
@@ -197,6 +317,7 @@ int main(int argc, char** argv) {
         return 2;
     test_engine();
     test_router();
+    test_contracts();
     test_lifecycle(argv[1]);
     return failures == 0 ? 0 : 1;
 }

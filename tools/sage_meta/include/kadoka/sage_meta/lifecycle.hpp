@@ -42,7 +42,7 @@ enum class LabelKind { observed_move, teacher_search, game_result, proof };
 /* {"責務": {"DataUse": "データの使い方"}} */
 enum class DataUse { positive, hard_negative, relabel, sidecar };
 
-/* {"責務": {"DataRecord": "受入判定に使うデータの出所"}, "フィールド": {"source": "出所", "label": "ラベル種", "legal": "合法な着手か", "win_objective": "勝利を目的とする教師か", "weak": "弱い AI か", "game_id・family・teacher_generation": "holdout 隔離の鍵"}} */
+/* {"責務": {"DataRecord": "受入判定に使うデータの出所"}, "フィールド": {"source": "出所", "label": "ラベル種", "legal": "合法な着手か", "win_objective": "勝利を目的とする教師か", "weak": "弱い AI か", "game_id・family・teacher_generation": "holdout 隔離の鍵", "own": "自己対局か", "rating_band・strategy・difficulty": "棋力帯・戦型・局面難度", "rare": "希少局面か"}} */
 struct DataRecord {
     std::string source;
     LabelKind label = LabelKind::observed_move;
@@ -52,6 +52,11 @@ struct DataRecord {
     std::string game_id;
     std::string family;
     std::uint32_t teacher_generation = 0;
+    bool own = false;
+    std::string rating_band;
+    std::string strategy;
+    std::string difficulty;
+    bool rare = false;
 };
 
 /* {"責務": {"data_use": "違法は sidecar、勝利目的でない・弱い AI は hard negative か再ラベル、証明と教師探索は正例にする"}, "引数": {"record": "データ"}, "戻り値": ["使い方"]} */
@@ -59,6 +64,26 @@ struct DataRecord {
 
 /* {"責務": {"is_holdout": "系列・対局・教師世代の単位で holdout を決定的に隔離する"}, "引数": {"record": "データ", "percent": "holdout の割合 0〜100"}, "戻り値": ["holdout なら true"]} */
 [[nodiscard]] bool is_holdout(const DataRecord& record, unsigned percent);
+
+/*
+{"責務": {"DataRecipe": "学習データの混ぜ方（数値は仮の値、#443）"},
+ "フィールド": {"own_share": "自己対局の重みの割合", "max_family_share": "自己・他者それぞれの中で1系統の教師が占める上限", "rare_boost": "希少局面の倍率"}}
+*/
+struct DataRecipe {
+    double own_share = 0.5;        // 仮の値（#443）
+    double max_family_share = 0.4; // 仮の値（#443）
+    double rare_boost = 2.0;       // 仮の値（#443）
+};
+
+/*
+{"責務": {"recipe_weights": "自他比・棋力帯・戦型・局面難度・教師相関・希少性を管理して学習の重みを決める"},
+ "処理": ["sidecar と holdout は重み0にする", "棋力帯・戦型・難度の区画ごとに総量を揃え、希少局面を倍率で増やす",
+   "自己と他者のそれぞれで系統の占有を上限に抑える（系統が少なく上限を守れない時は系統を均等にする）", "自己と他者を own_share で配分する（片方が空なら他方が全量）"],
+ "引数": {"records": "データ", "recipe": "混ぜ方", "holdout_percent": "隔離する割合"},
+ "戻り値": ["records と同じ順の重み。使えるデータがあれば合計1"], "エラー": {"std::invalid_argument": "割合や倍率が範囲外"}}
+*/
+[[nodiscard]] std::vector<double> recipe_weights(const std::vector<DataRecord>& records, const DataRecipe& recipe,
+                                                 unsigned holdout_percent);
 
 /*
 {"責務": {"distill_sample": "統合結果を教師蒸留用の学習 sample にする（実戦で全 expert を起動しない能力の教師）"},
@@ -106,16 +131,35 @@ class BundleStore {
     std::filesystem::path directory_;
 };
 
+/* {"責務": {"SideStats": "比較対局の片側の安全と費用の計測"}, "フィールド": {"latencies_ms": "1手ごとの所要", "time_overruns": "持ち時間を超えた手数", "illegal_moves": "違法手の数"}} */
+struct SideStats {
+    std::vector<std::uint64_t> latencies_ms;
+    std::uint64_t time_overruns = 0;
+    std::uint64_t illegal_moves = 0;
+};
+
+/* {"責務": {"ComparisonStats": "候補と比較相手の計測"}, "フィールド": {"candidate": "候補", "baseline": "比較相手"}} */
+struct ComparisonStats {
+    SideStats candidate;
+    SideStats baseline;
+};
+
+/*
+{"責務": {"side_metrics": "計測を昇格ゲートの安全指標にする"}, "引数": {"stats": "片側の計測"},
+ "戻り値": ["illegal_moves・time_overrun_rate・p95_latency_ms（nearest-rank）。手が無ければ 0"]}
+*/
+[[nodiscard]] std::map<std::string, double> side_metrics(const SideStats& stats);
+
 /*
 {"責務": {"play_comparison": "Core の合法手・終局・千日手で先後を交換して対局し、候補視点の結果を返す"},
  "引数": {"candidate": "候補", "baseline": "比較相手（最強単一 expert など）", "games": "局数", "max_plies": "手数上限（超過は引分け）",
-   "limits": "両者共通の制限", "start_sfens": "開始局面（空なら平手）"},
+   "limits": "両者共通の制限", "start_sfens": "開始局面（空なら平手）", "stats": "計測の追記先（任意）", "clock": "計測の時計。空なら steady_clock"},
  "戻り値": ["tally_match_results に渡す結果。違法手は指した側の負け"]}
 */
-[[nodiscard]] std::vector<best::MatchOutcome> play_comparison(shogi::Engine& candidate, shogi::Engine& baseline,
-                                                              unsigned games, unsigned max_plies,
-                                                              const shogi::SearchLimits& limits,
-                                                              const std::vector<std::string>& start_sfens = {});
+[[nodiscard]] std::vector<best::MatchOutcome>
+play_comparison(shogi::Engine& candidate, shogi::Engine& baseline, unsigned games, unsigned max_plies,
+                const shogi::SearchLimits& limits, const std::vector<std::string>& start_sfens = {},
+                ComparisonStats* stats = nullptr, const Clock& clock = {});
 
 /* {"責務": {"league_participant": "Champion bundle をリーグの競技個体にする"}, "引数": {"bundle": "bundle"}, "戻り値": ["ID 付きの Participant"]} */
 [[nodiscard]] best::Participant league_participant(const Bundle& bundle);

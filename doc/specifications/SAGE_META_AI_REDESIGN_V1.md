@@ -227,7 +227,7 @@ flowchart LR
 | `expert.hpp` | ExpertManifest、RootEvidence、CancelToken、Budget、AB、UCT の MCTS、王手詰み solver と別経路の checker |
 | `router.hpp` | 固定 rule、反実仮想から学ぶ contextual router、費用制約、regret、ablation |
 | `engine.hpp` | 診断、予算、expert 実行、統合、反論と再探索、着手確定、trace、WDL 校正 |
-| `lifecycle.hpp` | 受入 registry、データの使い方、holdout、蒸留 sample、bundle の昇格と rollback、比較対局、リーグ個体 |
+| `lifecycle.hpp` | 受入 registry、データの使い方と recipe の重み、holdout、蒸留 sample、bundle の昇格と rollback、比較対局と計測、リーグ個体 |
 
 受入 registry は `tools/sage_meta/registry/sage_registry.tsv` です。`build_registry.py` が全公式AIカタログから生成し、`--check` で古さを検出します。preset（#302）は `add_preset_candidates` で保留として追加します。
 
@@ -246,12 +246,19 @@ flowchart LR
 | registry の採用 | portfolio に接続した部品だけを採用にします | 実装済みというだけで採用する案は、評価がないため退けました |
 | Champion の保存 | 履歴ファイル1つを rename で置き換えます | 2つのファイルの更新は、途中で不整合になるため退けました |
 
-閾値（候補差、反論の幅、定跡の重み、校正の初期係数）は仮の値で、#443 の実測で決めます。
+| 学習 recipe の重み | 区画（棋力帯・戦型・難度）を揃えて希少を増やし、自己と他者のそれぞれで系統の占有を抑え、最後に自他比で配分します | 件数比例は多い区画と教師に偏るため退けました。系統の上限を自他の配分後に掛ける案は、自他比が崩れるため退けました |
+| 校正の区分 | 手番に加えて、局面群（王手・王手筋あり・静か）と探索量の大小で係数を分け、未学習の区分は共通の係数を使います | 細かい区分は、区分ごとの標本が足りないため退けました |
+| 外部の中断 | `analyze` に呼び出し側の中断フラグを渡します | engine が中断状態を持つ案は、次の手の開始との競合があるため退けました |
+| 比較の安全指標 | 違法手、時間超過率、p95 の所要を `side_metrics` で昇格ゲートの metrics にします | 勝敗だけの比較は、時間超過や違法手の悪化を見逃すため退けました |
+
+閾値（候補差、反論の幅、定跡の重み、校正の初期係数、校正の探索量の境界、recipe の自他比・系統上限・希少倍率）は仮の値で、#443 の実測で決めます。
 
 ### 9.4 未接続と未実施
 
 - 接続口（`Expert`）の先は未接続です: #305（NNUE/AB）、#436（証明探索）、#435（router と専門家）。#312、#308、#307 も同じ口を使います。
 - AB 内部の千日手の統合は #217 です。
+- `recipe_weights` の重みを使う学習器への接続は未接続です: #313（Expert Iteration）、#316（teacher 蒸留）。
+- `search` は外部の中断フラグを受け取りません。中断が必要な呼び出し側は `analyze` を使います。
 - 実戦条件の比較対局、部品の実測 ablation、router の教師データの収集、蒸留の学習、リーグへの実登録は未実施です。#443
 
 ## 関連

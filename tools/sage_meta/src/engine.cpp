@@ -28,14 +28,23 @@ double logistic(double x) {
 
 } // namespace
 
-double WdlCalibration::probability(double score, ScoreType type, shogi::Color color) const {
+std::string calibration_group(const shogi::Position& position, std::uint64_t nodes) {
+    const auto diagnosis = diagnose(position);
+    const std::string phase = diagnosis.in_check ? "check" : diagnosis.checking_moves > 0 ? "tactical" : "quiet";
+    return phase + (nodes < 10000 ? ".low" : ".high"); // 仮の値（#443）
+}
+
+double WdlCalibration::probability(double score, ScoreType type, shogi::Color color, const std::string& group) const {
     if (type == ScoreType::proven_win)
         return score > 0 ? 1.0 : 0.0;
-    const auto found = scales_.find({type, color});
+    auto found = scales_.find({type, color, group});
+    if (found == scales_.end())
+        found = scales_.find({type, color, std::string{}});
     return logistic(score / (found == scales_.end() ? default_scale(type) : found->second));
 }
 
-void WdlCalibration::fit(const std::vector<std::pair<double, double>>& samples, ScoreType type, shogi::Color color) {
+void WdlCalibration::fit(const std::vector<std::pair<double, double>>& samples, ScoreType type, shogi::Color color,
+                         const std::string& group) {
     if (samples.empty())
         return;
     double best_scale = default_scale(type);
@@ -52,7 +61,7 @@ void WdlCalibration::fit(const std::vector<std::pair<double, double>>& samples, 
             best_scale = scale;
         }
     }
-    scales_[{type, color}] = best_scale;
+    scales_[{type, color, group}] = best_scale;
 }
 
 std::vector<Candidate> fuse_evidence(const shogi::Position& position, const std::vector<RootEvidence>& evidence,
@@ -76,7 +85,8 @@ std::vector<Candidate> fuse_evidence(const shogi::Position& position, const std:
             !std::isfinite(item.score))
             continue;
         auto& family = families[item.family];
-        family.sum += calibration.probability(item.score, item.score_type, item.perspective);
+        family.sum += calibration.probability(item.score, item.score_type, item.perspective,
+                                              calibration_group(position, item.nodes));
         family.uncertainty += item.uncertainty;
         ++family.count;
     }
@@ -128,7 +138,7 @@ WdlCalibration& MerrySlimeEngine::calibration() noexcept {
     return calibration_;
 }
 
-Report MerrySlimeEngine::analyze(const shogi::SearchRequest& request) {
+Report MerrySlimeEngine::analyze(const shogi::SearchRequest& request, const std::atomic<bool>* external_stop) {
     Report report;
     const auto start = clock_();
     const auto& position = request.position;
@@ -157,7 +167,7 @@ Report MerrySlimeEngine::analyze(const shogi::SearchRequest& request) {
     std::optional<std::chrono::milliseconds> budget;
     if (request.limits.time_limit && !config_.strict_deterministic)
         budget = std::max(std::chrono::milliseconds(0), *request.limits.time_limit - config_.reserve_ms);
-    const CancelToken cancel(clock_, budget);
+    const CancelToken cancel(clock_, budget, external_stop);
     std::optional<shogi::ai_package::InferenceStopPolicy> stop;
     if (config_.stop)
         stop.emplace(*config_.stop, shogi::ai_package::steady_millisecond_clock());
@@ -166,7 +176,7 @@ Report MerrySlimeEngine::analyze(const shogi::SearchRequest& request) {
 
     const auto run = [&](Expert& expert, Budget limit, const std::string& stage) {
         if (cancel.expired() || nodes_left == 0) {
-            report.stop_reason = "deadline";
+            report.stop_reason = external_stop && *external_stop ? "cancelled" : "deadline";
             return false;
         }
         if (stop) {
@@ -235,7 +245,8 @@ Report MerrySlimeEngine::analyze(const shogi::SearchRequest& request) {
             const auto best = std::max_element(replies.begin(), replies.end(),
                                                [](const auto& a, const auto& b) { return a.score < b.score; });
             if (best != replies.end()) {
-                const double after = 1.0 - calibration_.probability(best->score, best->score_type, best->perspective);
+                const double after = 1.0 - calibration_.probability(best->score, best->score_type, best->perspective,
+                                                                    calibration_group(child, best->nodes));
                 if (top.win_probability - after > config_.challenge_margin) {
                     report.refutation = {top.move, best->move};
                     Budget verify = config_.primary;
