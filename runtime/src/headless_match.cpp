@@ -231,7 +231,7 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
 
             if (turn.status == TurnStatus::MutualImpasseOffered) {
                 // 合意持将棋の申し出は、局面が合意の条件を満たす時だけ相手に確かめる。
-                if (is_mutual_impasse_agreement_position(result.final_position)) {
+                if (limits.mutual_impasse_enabled && is_mutual_impasse_agreement_position(result.final_position)) {
                     Engine& opponent = engine_for(opposite(side), black_engine, white_engine);
                     const MutualImpasseResponse response =
                         opponent.respond_to_mutual_impasse_offer(result.final_position);
@@ -394,6 +394,8 @@ std::string describe_match_limits(const MatchLimits& limits) {
     text += ",\"max_plies\":" + limit_text(limits.max_plies);
     text += ",\"admin_time_limit_ms\":" + admin_time_limit_text(limits.admin_time_limit);
     text += ",\"automatic_impasse_rule\":\"" + rule_name(limits.automatic_impasse_rule) + "\"";
+    text += ",\"mutual_impasse_enabled\":";
+    text += limits.mutual_impasse_enabled ? "true" : "false";
     text += ",\"mutual_impasse_policy\":\"" + policy_name(limits.mutual_impasse_policy) + "\"}";
     return text;
 }

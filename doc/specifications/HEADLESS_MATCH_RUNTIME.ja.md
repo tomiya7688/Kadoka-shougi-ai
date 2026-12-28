@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-28
 - 関連: [英語版（補助翻訳）](HEADLESS_MATCH_RUNTIME.md)、[1手API（ENGINE_RUNTIME）](ENGINE_RUNTIME.ja.md)、[対局結果契約](GAME_OUTCOME.md)、[対局時計と時間切れ負け](MATCH_CLOCK.md)
 
 > 要約: この文書は、GUI なしで 2つの `Engine` 実装を対戦させる headless match runner の仕様を定めます。すべての AI の決定は `run_engine_turn()` を通り、単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。不正な出力の retry、対局時計、時間切れ、安全停止の扱いを規定し、結果は `MatchResult::outcome` に集約します。
@@ -181,7 +181,7 @@ stopped_side = 停止時に手番だった側
 
 公式リーグの手数上限と再試行上限は原則無制限です。データ生成リーグと benchmark は、有限値または無制限を明示して選びます。上限は `MatchLimits` として各 runner から渡し、個別の AI が上書きしてはいけません（#548）。
 
-接続の仮定（#548）: 共通の `LeagueConfig`（#543〜#547 の依存先）は main にまだありません。接続時は、その設定から `MatchLimits` を作り、`MatchConfig` へ写す段階で `describe_match_limits()` と `match_limits_hash()` を保存します。現時点で受け口は `MatchLimits` と記録関数までです。
+リーグでは [リーグ対局規則の設定](LEAGUE_CONFIG_V1.md) の `to_match_limits` が `MatchLimits` を作ります。合意持将棋は `mutual_impasse_enabled` で独立して無効にでき、false の時は申し出を相手に問い合わせません。
 
 これにより、詰み、千日手の再試行、持将棋の再試行、runtime の失敗、時間切れ、投了、トーナメント固有の最大手数の規則を区別できる状態を保ちます。
 

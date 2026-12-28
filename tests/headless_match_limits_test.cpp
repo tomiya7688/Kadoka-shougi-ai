@@ -442,7 +442,7 @@ int main() {
         assert(default_text == "{\"schema\":\"match_limits.v1\",\"max_engine_attempts_per_turn\":3,"
                                "\"max_plies\":512,\"admin_time_limit_ms\":\"unlimited\","
                                "\"automatic_impasse_rule\":\"jsa_500_moves\","
-                               "\"mutual_impasse_policy\":\"jsa_24_point\"}");
+                               "\"mutual_impasse_enabled\":true,\"mutual_impasse_policy\":\"jsa_24_point\"}");
 
         MatchLimits zero;
         zero.max_plies = 0;

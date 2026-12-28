@@ -151,6 +151,29 @@ class ExportGamesTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual((self.out_dir / "sample_set-1.manifest.json").read_bytes(), before)
 
+    # {
+    #   "責務": {"test_records_league_config": "対局規則が manifest に入り、識別子の不一致は拒否することを確かめる（#548）"},
+    #   "処理": ["規則付きの行を書き出して manifest を確かめる", "識別子を壊した行がエラーになることを確かめる"]
+    # }
+    def test_records_league_config(self) -> None:
+        text = '{"schema":"league_config.v1"}'
+        value = 14695981039346656037
+        for byte in text.encode("utf-8"):
+            value = ((value ^ byte) * 1099511628211) % (1 << 64)
+        row = {"moves": [], "result": "draw", "reason": "repetition", "plies": 0,
+               "league_config": text, "league_config_hash": f"fnv1a64:{value:016x}"}
+        path = self.root / "league.jsonl"
+        path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        code, _ = run_cli([str(path), "--out-dir", str(self.out_dir), *BASE_ARGS])
+        self.assertEqual(code, 0)
+        manifest = json.loads((self.out_dir / "sample_set-1.manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["league_configs"], [{"hash": row["league_config_hash"], "config": text}])
+
+        row["league_config_hash"] = "fnv1a64:0000000000000000"
+        path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        code, _ = run_cli([str(path), "--out-dir", str(self.root / "broken"), *BASE_ARGS])
+        self.assertEqual(code, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,7 +25,8 @@ enum class AutomaticImpasseRule : std::uint8_t {
     "max_engine_attempts_per_turn": "1手番で Engine::search を呼ぶ上限。std::nullopt は無制限、0 は直ちに停止",
     "max_plies": "管理上の手数上限。std::nullopt は無制限、0 は対局を開始せず PlyLimit",
     "automatic_impasse_rule": "JSA 500手規則の有効・無効。手数上限の有無とは独立",
-    "mutual_impasse_policy": "合意持将棋が受理された時に使う点数方針",
+    "mutual_impasse_enabled": "合意持将棋の有効・無効。false は申し出を相手に問い合わせない（#548）",
+      "mutual_impasse_policy": "合意持将棋が受理された時に使う点数方針",
     "cancel_requested": "管理上の停止要求。true を返すと Unresolved（Cancelled）で止まる。空なら要求なし",
     "admin_time_limit": "管理上の実行時間（壁時計）。空は無制限、0 は手番を始めず Cancelled。公式時計とは独立（#548）"
   },
@@ -56,6 +57,8 @@ struct MatchLimits {
     // engine-specific environments may disable this and apply their own
     // maximum-move / impasse policy above the runtime.
     AutomaticImpasseRule automatic_impasse_rule{AutomaticImpasseRule::Jsa500Moves};
+    // Agreement-based impasse can be switched off independently of the other rules (#548).
+    bool mutual_impasse_enabled{true};
     // Used only after an explicit offer is accepted by the opponent.
     MutualImpassePolicy mutual_impasse_policy{MutualImpassePolicy::Jsa24Point};
     std::function<bool()> cancel_requested{};

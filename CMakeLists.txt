@@ -140,7 +140,7 @@ add_library(kadoka_shogi_pure_thompson_league tools/pure_thompson/src/thompson_l
 set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
-                                                               kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+                                                               kadoka_shogi_best_manifest kadoka_shogi_league_config)
 
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
@@ -159,7 +159,7 @@ set_target_properties(kadoka_shogi_pure_flat_monte_carlo_league PROPERTIES WINDO
 
 target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
-                                                   kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+                                                   kadoka_shogi_best_manifest kadoka_shogi_league_config)
 
 add_library(
   kadoka_shogi_training_recipe
@@ -305,6 +305,20 @@ add_dependencies(kadoka_shogi_rating_store kadoka_rule_check)
 target_include_directories(kadoka_shogi_rating_store PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
 
 target_link_libraries(kadoka_shogi_rating_store PUBLIC kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_league_config: 共通のリーグ対局規則の読込・実効値の記録・共通runnerを提供する（Issue #548）], 依存: [kadoka_shogi_league_scheduler] [kadoka_shogi_rating_store] [kadoka_shogi_runtime] [kadoka_shogi_json] }
+add_library(kadoka_shogi_league_config tools/ai_league/src/league_config.cpp)
+
+add_dependencies(kadoka_shogi_league_config kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_league_config PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
+
+target_link_libraries(kadoka_shogi_league_config PUBLIC kadoka_shogi_league_scheduler kadoka_shogi_rating_store
+                                                        kadoka_shogi_runtime kadoka_shogi_json)
+
+# { 責務: [kadoka_league_config: 規則の実効値の表示と打切り率の比較を行うCLI（Issue #548）], 依存: [kadoka_shogi_league_config] }
+add_executable(kadoka_league_config tools/ai_league/league_config_cli/main.cpp)
+target_link_libraries(kadoka_league_config PRIVATE kadoka_shogi_league_config)
 
 # { 責務: [kadoka_shogi_confidence_scorer: 探索根拠から信頼度を計算する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_confidence_scorer tools/confidence_scorer/src/confidence_scorer.cpp)
@@ -511,7 +525,7 @@ target_include_directories(kadoka_shogi_pure_cma_es_training
 target_link_libraries(
   kadoka_shogi_pure_cma_es_training
   PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
-         kadoka_shogi_league_scheduler)
+         kadoka_shogi_league_config)
 
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
@@ -728,6 +742,12 @@ if(BUILD_TESTING)
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
   target_link_libraries(kadoka_match_scheduler_test PRIVATE kadoka_shogi_league_scheduler)
   add_test(NAME kadoka_match_scheduler_test COMMAND kadoka_match_scheduler_test)
+
+  # { 責務: [kadoka_league_config_test: 規則の読込・保存・伝搬・境界値をCTestで検証する], 依存: [kadoka_shogi_league_config] }
+  add_executable(kadoka_league_config_test tests/kadoka_league_config_test.cpp)
+  target_link_libraries(kadoka_league_config_test PRIVATE kadoka_shogi_league_config)
+  add_test(NAME kadoka_league_config_test COMMAND kadoka_league_config_test
+                                                  ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/configs)
 
   # { 責務: [kadoka_rating_store_test: rating更新と保存復元を検証する], 依存: [kadoka_shogi_rating_store] }
   add_executable(kadoka_rating_store_test tests/kadoka_rating_store_test.cpp)

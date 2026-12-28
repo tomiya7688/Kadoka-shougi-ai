@@ -84,7 +84,7 @@ python3 tools/league_dataset/export_games.py <games.jsonl>... \
 - 対局ごとの実効値は `describe_match_limits()` の正規化文字列（`schema` は `match_limits.v1`）で、識別子は `match_limits_hash()`（`fnv1a64:` と16桁の16進数）で表します。
 - 管理上の実行時間（`admin_time_limit_ms`）の超過も `Cancelled` で記録します。実効値は同じ正規化文字列に含まれます（#548）。
 - 手数上限で止まった局は `PlyLimit`、再試行上限で止まった局は `EngineAttemptLimit`、管理上の停止は `Cancelled` で、どれも未解決です。引き分けや負けとして数えません。
-- 上の記録を `manifest.json` へ入れる作業は、リーグ設定（共通の `LeagueConfig`）が main に入った後の後続です（#548）。現在の `games.jsonl` の4キーと `manifest.json` の表は変えていません。
+- [共通の `LeagueConfig`](../specifications/LEAGUE_CONFIG_V1.md) の runner が出す行は `league_config` と `league_config_hash` を持ちます。書き出しは一致を検査し、`manifest.json` の `league_configs` に規則ごとに1件入れます。不一致はエラーです。この記録が無い入力の出力は変わりません。`games.jsonl` の4キーも変えていません。
 
 ## エラー条件
 

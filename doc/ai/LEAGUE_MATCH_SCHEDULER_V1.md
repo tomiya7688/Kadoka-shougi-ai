@@ -39,7 +39,7 @@ randomモードは残数を `n` とするFisher-Yates手順を降順で適用し
 
 `MatchConfig` の `limit_policy_text`（`describe_match_limit_policy()` の正規化文字列、schema `league_match_limit_policy.v1`）と `limit_policy_hash`（`match_limit_policy_hash()`、`fnv1a64:` 接頭辞付き）に、実効値を記録します。
 
-未接続の範囲（#548）: この scheduler の方針は、runtime の `MatchLimits` へ変換する処理をまだ持ちません。`run_headless_match` を呼ぶ各 runner（pure_thompson、pure_flat_monte_carlo、pure_cma_es）と CLI・設定ファイル・GUI への伝搬、各対局ログ・棋譜・データセット・rating pool への保存は、共通の `LeagueConfig` と #543・#544（正式終局の優先、探索中の中断の独立監視）の完了後に行います。runner の学習実行も、runner（tools/heavy_job/run_heavy_slot.sh）が main に入るまでは行いません。
+共通の設定と runner は [リーグ対局規則の設定](../specifications/LEAGUE_CONFIG_V1.md) の `LeagueConfig` です。未接続の範囲（#548）もそこに書きます。
 
 ## C++ API
 

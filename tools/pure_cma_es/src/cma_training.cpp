@@ -2,6 +2,7 @@
 
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/best/manifest.hpp"
+#include "kadoka/league/league_config.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/pure_cma_es/cma_engine.hpp"
 #include "kadoka/pure_cma_es/cma_es.hpp"
@@ -841,8 +842,11 @@ LeagueRun run_league(const std::vector<LeagueEntrant>& entrants, const league::S
         registry.register_participant(entrant.participant);
         engines[entrant.participant.id.value] = entrant.engine;
     }
-    const std::vector<league::MatchConfig> schedule = league::create_schedule(registry, options);
     const shogi::runtime::MatchLimits limits = make_match_limits(budget);
+    // 記録する上限は、実際の対局で使う値にそろえる（#548）。
+    league::SchedulerOptions effective = options;
+    effective.limits = league::match_limit_policy_from(limits);
+    const std::vector<league::MatchConfig> schedule = league::create_schedule(registry, effective);
 
     LeagueRun run;
     run.registry_text = best::serialize_registry(registry);

@@ -112,14 +112,45 @@ def to_game_record(row: dict) -> dict:
 
 
 # {
+#   "責務": {"fnv1a64": "文字列の FNV-1a 64bit を league_config の識別子の形式で返す（#548）"},
+#   "処理": ["UTF-8 の各バイトを畳み込む", "fnv1a64: と16桁の16進数にする"],
+#   "引数": {"text": "識別子を作る文字列"},
+#   "戻り値": {"hash": "fnv1a64:<16桁の16進数>"}
+# }
+def fnv1a64(text: str) -> str:
+    value = 14695981039346656037
+    for byte in text.encode("utf-8"):
+        value = ((value ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return f"fnv1a64:{value:016x}"
+
+
+# {
+#   "責務": {"collect_league_config": "対局行のリーグ対局規則を検査して集める（#548）"},
+#   "処理": ["両方のキーが無い行は何もしない", "規則の文字列と識別子の一致を確かめる", "識別子ごとに1件記録する"],
+#   "引数": {"row": "書き出す対局の行", "configs": "識別子から規則の文字列への対応"},
+#   "戻り値": {},
+#   "副作用": {"configs": "規則を追加する"},
+#   "エラー": {"ExportError": "片方のキーだけがある、または識別子が一致しないとき"}
+# }
+def collect_league_config(row: dict, configs: dict[str, str]) -> None:
+    config_hash = row.get("league_config_hash")
+    config_text = row.get("league_config")
+    if config_hash is None and config_text is None:
+        return
+    if not isinstance(config_hash, str) or not isinstance(config_text, str) or fnv1a64(config_text) != config_hash:
+        raise ExportError("league_config と league_config_hash が一致しません")
+    configs[config_hash] = config_text
+
+
+# {
 #   "責務": {"load_games": "games.jsonl を読み、書き出す対局と除外数を集める"},
 #   "処理": ["各ファイルを行ごとに読む", "空行は無視する", "JSON として読めない行はエラーにする", "書き出し対象は収集し、対象外は数える"],
-#   "引数": {"paths": "games.jsonl のパスの列"},
+#   "引数": {"paths": "games.jsonl のパスの列", "configs": "指定した時、書き出す行のリーグ対局規則を集める辞書"},
 #   "戻り値": {"games": "書き出す対局データの配列", "skipped_count": "対象外の行数"},
 #   "エラー": {"ExportError": "ファイルが読めない、または JSON として不正な行があるとき"},
 #   "補足": ["不正な行を黙って飛ばすと、データを失ったことに気づけないためエラーにする"]
 # }
-def load_games(paths: list[Path]) -> tuple[list[dict], int]:
+def load_games(paths: list[Path], configs: dict[str, str] | None = None) -> tuple[list[dict], int]:
     games: list[dict] = []
     skipped_count = 0
     for path in paths:
@@ -137,6 +168,8 @@ def load_games(paths: list[Path]) -> tuple[list[dict], int]:
             if not isinstance(row, dict):
                 raise ExportError(f"オブジェクトではない行です: {path}:{line_no}")
             if is_exportable(row):
+                if configs is not None:
+                    collect_league_config(row, configs)
                 games.append(to_game_record(row))
             else:
                 skipped_count += 1
@@ -197,7 +230,8 @@ def build_manifest(
 #   "エラー": {"ExportError": "全行が対象外のとき、出力が既に存在するとき、読み込みに失敗したとき"}
 # }
 def export(args: argparse.Namespace) -> dict:
-    games, skipped_count = load_games([Path(p) for p in args.games_files])
+    configs: dict[str, str] = {}
+    games, skipped_count = load_games([Path(p) for p in args.games_files], configs)
     if not games:
         raise ExportError("書き出せる対局が1件もありません（全行がスキップされました）")
 
@@ -213,6 +247,9 @@ def export(args: argparse.Namespace) -> dict:
     games_sha256 = hashlib.sha256(data).hexdigest()
     created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest = build_manifest(args, games_sha256, len(games), skipped_count, created_at)
+    # 規則の記録がある時だけ追加し、従来の入力の出力は変えない（#548）。
+    if configs:
+        manifest["league_configs"] = [{"hash": key, "config": configs[key]} for key in sorted(configs)]
 
     out_dir.mkdir(parents=True, exist_ok=True)
     games_path.write_bytes(data)

@@ -76,6 +76,31 @@ class RatingStore {
     [[nodiscard]] const std::vector<RatingHistoryEntry>& history() const noexcept;
 
     // {
+    //   責務: [bind_league_config: rating poolを1つのリーグ対局規則に結び付ける（#548）]
+    //   処理: [1: 未設定かつ対局履歴が無ければ記録する] [2: 同じ値の再指定は何もしない]
+    //   引数: [config_hash: 規則の識別子] [config_text: 規則の実効値の正規化文字列]
+    //   戻り値: []
+    //   エラー: [std::invalid_argument: 空や制御文字を含む値、別の規則、規則の無い履歴への後付け]
+    // }
+    void bind_league_config(std::string_view config_hash, std::string_view config_text);
+
+    // {
+    //   責務: [league_config_hash: poolに結び付けた規則の識別子を返す]
+    //   戻り値: [識別子。未設定は空文字列]
+    // }
+    [[nodiscard]] const std::string& league_config_hash() const noexcept {
+        return league_config_hash_;
+    }
+
+    // {
+    //   責務: [league_config_text: poolに結び付けた規則の実効値を返す]
+    //   戻り値: [正規化文字列。未設定は空文字列]
+    // }
+    [[nodiscard]] const std::string& league_config_text() const noexcept {
+        return league_config_text_;
+    }
+
+    // {
     //   責務: [record_result: 1局の結果を反映して両者のGlicko rating/RDを更新する]
     //   引数: [black: 先手参加者ID] [white: 後手参加者ID] [result: 対局結果]
     // }
@@ -84,6 +109,8 @@ class RatingStore {
   private:
     std::map<std::string, RatingSnapshot> participants_;
     std::vector<RatingHistoryEntry> history_;
+    std::string league_config_hash_;
+    std::string league_config_text_;
 };
 
 // {

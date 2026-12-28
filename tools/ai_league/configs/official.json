@@ -1,0 +1,5 @@
+{
+  "schema": "league_config.v1",
+  "profile": "official",
+  "schedule": {"mode": "round_robin", "seed": 0}
+}

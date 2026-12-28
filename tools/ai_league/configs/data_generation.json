@@ -1,0 +1,9 @@
+{
+  "schema": "league_config.v1",
+  "profile": "official",
+  "max_plies": "unlimited",
+  "max_engine_attempts_per_turn": "unlimited",
+  "admin_time_limit_ms": "unlimited",
+  "time_control": "none",
+  "schedule": {"mode": "random", "seed": 0}
+}

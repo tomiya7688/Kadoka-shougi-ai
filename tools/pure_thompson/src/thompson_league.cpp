@@ -1,5 +1,7 @@
 #include "kadoka/thompson/thompson_league.hpp"
 
+#include "kadoka/league/league_config.hpp"
+
 #include <map>
 #include <stdexcept>
 #include <utility>
@@ -101,7 +103,10 @@ LeagueRun run_thompson_league(const std::vector<LeagueEntrant>& entrants, const 
         registry.register_participant(entrant.participant);
         engines[entrant.participant.id.value] = entrant.engine;
     }
-    const std::vector<league::MatchConfig> schedule = league::create_schedule(registry, options);
+    // 記録する上限は、実際の対局で使う値にそろえる（#548）。
+    league::SchedulerOptions effective = options;
+    effective.limits = league::match_limit_policy_from(limits);
+    const std::vector<league::MatchConfig> schedule = league::create_schedule(registry, effective);
 
     LeagueRun run;
     run.registry_text = best::serialize_registry(registry);

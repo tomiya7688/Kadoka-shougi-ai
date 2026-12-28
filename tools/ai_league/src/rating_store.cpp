@@ -281,12 +281,37 @@ void RatingStore::record_result(const best::ParticipantId& black, const best::Pa
 }
 
 // {
+//   責務: [bind_league_config: rating poolを1つのリーグ対局規則に結び付ける（#548）]
+//   引数: [config_hash: 規則の識別子] [config_text: 規則の実効値の正規化文字列]
+//   戻り値: []
+//   エラー: [std::invalid_argument: 空や制御文字を含む値、別の規則、規則の無い履歴への後付け]
+// }
+void RatingStore::bind_league_config(std::string_view config_hash, std::string_view config_text) {
+    constexpr std::string_view separators = "\t\r\n";
+    if (config_hash.empty() || config_text.empty() || config_hash.find_first_of(separators) != std::string_view::npos ||
+        config_text.find_first_of(separators) != std::string_view::npos)
+        throw std::invalid_argument("league config hash and text must be single-line values");
+    if (!league_config_hash_.empty()) {
+        if (league_config_hash_ != config_hash || league_config_text_ != config_text)
+            throw std::invalid_argument("rating pool is bound to a different league config");
+        return;
+    }
+    if (!history_.empty())
+        throw std::invalid_argument("cannot bind a league config to a pool with unrecorded rules");
+    league_config_hash_ = config_hash;
+    league_config_text_ = config_text;
+}
+
+// {
 //   責務: [serialize_rating_store: snapshotと再生可能な対局履歴をversion付き形式へ変換する]
 //   引数: [store: 保存するRatingStore]
 //   戻り値: [UTF-8のkadoka.rating_store.v1文書]
 // }
 std::string serialize_rating_store(const RatingStore& store) {
     std::string output = "kadoka.rating_store.v1\n";
+    // 規則の無い poolは従来と同じ形式のままにする（#548）。
+    if (!store.league_config_hash().empty())
+        output += "C\t" + store.league_config_hash() + "\t" + store.league_config_text() + "\n";
     for (const auto& [id, snapshot] : store.participants()) {
         (void)snapshot;
         output += "P\t" + id + "\n";
@@ -317,6 +342,8 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
         throw std::runtime_error("unsupported rating store format");
     std::vector<best::ParticipantId> ids;
     bool reading_games = false;
+    std::string_view config_hash;
+    std::string_view config_text;
     std::size_t games_offset = serialized.size();
     std::string_view remaining = serialized.substr(header.size());
     while (!remaining.empty()) {
@@ -330,7 +357,13 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
         if (line.empty())
             throw std::runtime_error("rating record must not be empty");
         const auto fields = split_fields(line);
-        if (fields[0] == "P") {
+        if (fields[0] == "C") {
+            if (!ids.empty() || reading_games || !config_hash.empty() || fields.size() != 3 || fields[1].empty() ||
+                fields[2].empty())
+                throw std::runtime_error("invalid league config rating record");
+            config_hash = fields[1];
+            config_text = fields[2];
+        } else if (fields[0] == "P") {
             if (reading_games || fields.size() != 2 || !is_participant_id(fields[1]))
                 throw std::runtime_error("invalid participant rating record");
             ids.push_back({std::string(fields[1])});
@@ -352,6 +385,13 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
             throw std::runtime_error(std::string("invalid rating participants: ") + error.what());
         }
     }();
+    if (!config_hash.empty()) {
+        try {
+            result.bind_league_config(config_hash, config_text);
+        } catch (const std::invalid_argument& error) {
+            throw std::runtime_error(std::string("invalid league config rating record: ") + error.what());
+        }
+    }
     remaining = serialized.substr(games_offset);
     while (!remaining.empty()) {
         const std::size_t newline = remaining.find('\n');
