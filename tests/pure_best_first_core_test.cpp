@@ -415,6 +415,60 @@ void test_incremental_repetition_reduces_full_checks() {
               << " time_ms_incremental=" << elapsed_ms[0] << " time_ms_legacy=" << elapsed_ms[1] << '\n';
 }
 
+/*
+{
+  "責務": { "test_incremental_equivalence_over_histories": "差分判定と履歴全体の判定が、複数の履歴で最善手・評価値・展開回数・完全探索深度を一致させることを確かめる" },
+  "処理": [
+    "初手から作った60手の履歴を、長さ1・11・21・41・61手の接頭辞に切って、それぞれ差分判定と履歴全体の判定で探索する",
+    "連続王手の2つの循環履歴（先手・後手の反則側）も同じ方法で探索する",
+    "全ての履歴で最善手・評価値・展開回数・完全探索深度が一致することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_incremental_equivalence_over_histories() {
+    std::vector<Position> long_history{Position::startpos()};
+    PureBestFirstSearchEngine builder;
+    SearchLimits small;
+    small.node_limit = 20;
+    for (int ply = 0; ply < 60; ++ply) {
+        const SearchRequest request{long_history.back(), small,
+                                    SearchHistoryView{std::span<const Position>(long_history)}};
+        long_history.push_back(long_history.back().after_move(builder.search(request).best_move));
+    }
+
+    std::vector<std::vector<Position>> histories;
+    for (const std::size_t length :
+         {std::size_t{1}, std::size_t{11}, std::size_t{21}, std::size_t{41}, std::size_t{61}})
+        histories.emplace_back(long_history.begin(), long_history.begin() + static_cast<std::ptrdiff_t>(length));
+    histories.push_back(cycle_history("8k/9/9/9/8R/9/9/9/K8 w - 1", {"1a2a", "1e2e", "2a1a", "2e1e"}));
+    histories.push_back(cycle_history("8k/9/9/9/r8/9/9/9/K8 b - 1", {"9i8i", "9e8e", "8i9i", "8e9e"}));
+
+    SearchLimits limits;
+    limits.node_limit = 300;
+    limits.depth_limit = 2;
+    for (const auto& history : histories) {
+        SearchResult results[2];
+        for (int mode = 0; mode < 2; ++mode) {
+            PureBestFirstConfig config;
+            config.incremental_repetition = mode == 0;
+            PureBestFirstSearchEngine engine(config);
+            const SearchRequest request{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}};
+            results[mode] = engine.search(request);
+        }
+        require(kadoka::shogi::move_to_usi(results[0].best_move) == kadoka::shogi::move_to_usi(results[1].best_move),
+                "incremental and full repetition must choose the same move on every history");
+        require(results[0].score_cp == results[1].score_cp,
+                "incremental and full repetition must score the same on every history");
+        require(results[0].nodes == results[1].nodes,
+                "incremental and full repetition must expand the same nodes on every history");
+        require(results[0].depth == results[1].depth,
+                "incremental and full repetition must report the same complete depth on every history");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -427,6 +481,7 @@ int main() {
         test_invalid_config_and_registry();
         test_perpetual_check_loser_is_avoided();
         test_incremental_repetition_reduces_full_checks();
+        test_incremental_equivalence_over_histories();
     } catch (const std::exception& error) {
         std::cerr << "pure best first core test failed: " << error.what() << '\n';
         return 1;
