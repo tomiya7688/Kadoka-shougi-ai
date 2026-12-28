@@ -1,20 +1,81 @@
 # Game Discovery AI群 Cross-Game研究基盤 v1（#328）
 
-- 目的: ルールを事前に完全には与えず、環境との相互作用からルールを発見しながら強くなるAI群の、純粋な共通部品（知識段階・ルール信念・競合する規則規則候補・能動発見の式・費用計上・失敗分類）を定義します。
-- 状態: v1 仕様（純粋部分を実装済み。ゲーム側・学習・Core への接続は未実装で、依存先を明記）
-- 最終確認日: 2026-12-25
+- 目的: ルールを事前に完全には与えず、環境との相互作用からルールを発見しながら強くなるAI群の、純粋な共通部品（知識段階・ルール信念・競合する規則候補・能動発見の式・費用計上・失敗分類）を定義します。
+- 状態: v1 仕様（純粋部分と最小の実行・比較の枠を実装済み。実ゲーム・学習・Core への接続は未実装で、依存先を明記）
+- 最終確認日: 2026-12-28
 - 関連: [Issue #328](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/328)、[タダシサノウタ #318](../ai_catalog/ISSUES_356-302.md)、[Pure / Reference #317](../ai_catalog/ISSUES_356-302.md)、[#323 可視化](../ai_catalog/ISSUES_356-302.md)、[Cross-game 親 #205](../ai_catalog/ISSUES_251-203.md)
 
 ## 要約
 
-Game Discovery は、ルールを学ぶことを手段とし、未知のゲームで勝つことを目的とする研究家系です。この文書は、どのゲームにも依存しない共通の部品を定義します。環境が隠すルールの段階（R0からR5）、ルールを確率と件数の分布として持つ Rule Belief（Beta 事後分布）、競合する規則規則候補の比較、反例を捨てない保存、行動の価値とルールを調べる価値の式、Rule Discovery Cost の計上、失敗分類の識別名です。実装は `tools/game_discovery/` の `kadoka_shogi_game_discovery` ライブラリで、テストは `kadoka_game_discovery_test` です。ゲームの状態生成・合法手生成・学習器・Core への接続は、この段階では含めません。
+Game Discovery は、ルールを学ぶことを手段とし、未知のゲームで勝つことを目的とする研究家系です。この文書は、どのゲームにも依存しない共通の部品を定義します。環境が隠すルールの段階（R0からR5）、ルールを確率と件数の分布として持つ Rule Belief（Beta 事後分布）、競合する規則候補の比較、反例を捨てない保存、行動の価値とルールを調べる価値の式、Rule Discovery Cost の計上、失敗分類の識別名です。実装は `tools/game_discovery/` の `kadoka_shogi_game_discovery` ライブラリで、テストは `kadoka_game_discovery_test` です。ゲームの状態生成・合法手生成・学習器・Core への接続は、この段階では含めません。規則モデルと戦略を分けた実行の枠と比較の行は、小さな試験用の環境で確かめます。
 
 ## 対象と対象外
 
 | 区分       | 内容                                                                  |
 | -------- | ------------------------------------------------------------------- |
-| 対象（実装済み） | 知識段階の項目、Rule Belief、反例の保存、評価段階、行動スコア、ルール価値、回復までの相互作用数、Cost の計上、失敗分類、Discovery dataset の1件の検査と食い違い判定 |
+| 対象（実装済み） | 環境・規則モデル・戦略の入出力契約、実行の枠、比較の行、適合率と再現率、知識段階の項目、Rule Belief、反例の保存、評価段階、行動スコア、ルール価値、回復までの相互作用数、Cost の計上、失敗分類、Discovery dataset の1件の検査と食い違い判定 |
 | 対象外（未実装） | 下の「未実装と依存先」に列挙した項目。ゲームの Adapter・学習・Core の接続を要する                     |
+
+## 入出力契約と実行の枠
+
+```mermaid
+flowchart LR
+  E[環境 IDiscoveryEnvironment] -->|観測| L[run_episode]
+  R[規則モデル IRuleModel] -->|合法確率と情報利得| L
+  S[戦略 IStrategy] -->|勝率寄与| L
+  L -->|行動| E
+  E -->|合法性と報酬と終局| L
+  L -->|合法性| R
+  L -->|合法な行動の報酬| S
+```
+
+- 観測は局面の識別子と行動語彙です。合法手は R0 だけが持ちます。R1 以上の観測に合法手があれば、情報漏れとして拒否します。
+- 戦略は規則モデルを参照せず、合法に実行できた行動からだけ学びます。同じ局面で違法だった行動は、局面が進むまで候補から外します。
+- Frozen では規則モデルも戦略も更新しません。online は対局中の更新、between-game は利用側が dataset の記録を規則モデルへ再投入する段階です。
+- R0 では規則モデルを呼ばず、違法危険と情報利得を 0 にします（全ルールを与える対照）。
+- 費用の単位は呼び出し回数です。時計の消費の計測は未実装です（依存: #323 と対局実行）。
+- `TabularRuleModel` は局面と行動の組ごとの信念を持つ基準の実装です。情報利得は `1/(1+観測件数)` の仮の式です（#328）。
+- 環境の契約は #208 の Game Adapter が取り込まれるまでの最小形です。取り込み後は Adapter を包んで実装し、型を二重に持ち続けません。
+- 退けた案: #208 の型を先に推測して作る案は、後で二重の契約になるため退けました。規則モデルと戦略を1つの interface にする案は、Rule / Strategy 分離を検査できないため退けました。
+
+## 比較の枠
+
+`BenchmarkRow` は AI、ゲーム（変種を含む識別子）、知識段階、学習器の出発点ごとの1行です。`missing_full_rules_controls` は R0 の対照が無い組を列挙します。空でない比較は成立しません。Issue の6条件は次のように表します。
+
+| Issue の条件 | 知識段階 | 学習器の出発点 |
+| --- | --- | --- |
+| full rules supplied | R0 | Scratch |
+| legality only supplied | R1（合法・違法の応答だけを与える） | Scratch |
+| transition unknown | R2 | Scratch |
+| almost no rules | R5 | Scratch |
+| pretrained rule learner | 対象の段階 | Pretrained |
+| cross-game transferred rule learner | 対象の段階 | Transferred |
+
+- 「legality only supplied」は R0（合法手の一覧を渡す）とも読めます。R0 は full rules の対照と区別できなくなるため、合法性の応答だけを与える R1 と解釈しました（#328）。
+- 条件ごとの列挙型を別に持つ案は、知識段階と重複して食い違うため退けました。
+- 現在の試験環境が隠すのは合法性だけです。R2 以上で遷移や報酬を実際に隠すことは、環境側（#208 の Adapter）の実装に依存します。
+- 適合率と再現率は、試した行動だけから求めると偏ります。比較には固定した探査集合の記録を使います。探査集合の作成は未実装です（依存: #208）。
+- Rating と time to X Rating はリーグの実行が必要です（依存: #323）。
+- cross-game の実ゲーム（Shogi、Othello、Chess、Mahjong、Tetris）は #205 と #208 に依存します。Mahjong の隠れた情報と chance は、観測の拡張が #208 で決まるまで扱いません。
+- 回復の測り方: 変更後の記録から相互作用ごとの正誤（食い違いなしを 1）を作り、`interactions_to_recover` へ渡します。1件ごとの値は粗いため、探査集合の正解率が使えるようになれば置き換えます（#328）。
+
+## 最初の公式 AI の設計（未実装）
+
+最初の「ルールを覚えつつ勝つ」AI は、Family A の Rule-Belief Planner とします。公式名は未定です（#328）。machine 名の候補は `pure_rule_belief_planner_v1` です。
+
+| 案 | 判定 | 理由 |
+| --- | --- | --- |
+| A. Rule-Belief Planner | 採用 | 信念と反例を読めるため失敗分類を確かめやすい。この基盤の部品をそのまま使える |
+| B. Latent Game Scientist | 後続 | World Model の学習が必要で、規則の誤りを直接確かめにくい |
+| C. Active Experimenter | A の設定で表す | 情報利得の重み β を上げた形に当たる |
+| D. Bayesian Rule Hunter | A に含める | 複数の規則候補は `RuleHypothesisSet` で持てる |
+| E. Program-Synthesis Player | 後続 | 規則を書く DSL の設計が別に必要 |
+| F. Meta-Rule Learner | 後続 | 複数ゲームの Adapter が前提（#205、#208） |
+
+- 最初の対象: 将棋の R1。このリポジトリに合法手の判定器があり、環境の審判に使えます。Othello から始める案は、判定器と Adapter がこのリポジトリに無いため退けました。
+- 構成: 規則モデルは局面の特徴から合法確率を出す学習器（#318 の legality head を再利用）、戦略は #210 の探索を予測合法手の上で使います。`TabularRuleModel` は汎化しないため、公式 AI には使いません。
+- 合格の目安: Frozen で、ランダム合法手に対する勝率の 95% 下限が 0.5 を超え、違法な提案の割合を併記する（仮の値、#328）。
+- 依存: #208、#210、#318、評価実行は #323。大規模な学習はこれらの取り込みまで始めません。
 
 ## Rule Knowledge Level
 
@@ -53,7 +114,7 @@ Game Discovery は、ルールを学ぶことを手段とし、未知のゲー�
 | BetweenGameConsolidation | 対局後に規則を整理・圧縮・検証する        | 許可    |
 | Frozen                   | 学習済みの規則を固定し、純粋な棋力を評価する   | 禁止    |
 
-## 競合する規則規則候補（Rule Hypothesis）
+## 競合する規則候補（Rule Hypothesis）
 
 同じ対象の合法性について、競合する規則の規則候補を複数並べて持ちます。`RuleHypothesisSet` は規則候補を名前付きで登録し、1回の観測を各規則候補の予測と照らして、それぞれの `RuleBelief` へ加えます。規則候補の予測値は利用側（ゲームの Adapter）が与え、この型は予測を生成しません。
 
@@ -99,7 +160,7 @@ TotalCompute = RuleDiscovery + ActionProposal + LegalityInference + TransitionIn
 
 ## Discovery dataset（1件の記録）
 
-Rule Discovery dataset の1件を `DiscoveryRecord` で表します。observation、提案行動、予測の合法性と遷移、規則規則候補、確信度、実際の feedback、食い違い、情報利得、戦略価値、モデル版を持ちます。失敗した行動も捨てず、このレコードとして残す対象です。
+Rule Discovery dataset の1件を `DiscoveryRecord` で表します。observation、提案行動、予測の合法性と遷移、規則候補、確信度、実際の feedback、食い違い、情報利得、戦略価値、モデル版を持ちます。失敗した行動も捨てず、このレコードとして残す対象です。
 
 - `validate_record` は、提案行動とモデル版が空でないこと、確信度が 0 以上 1 以下であること、情報利得が有限かつ 0 以上であること、戦略価値が有限であることを検査し、違反は `std::invalid_argument` で拒否します。
 - `is_contradiction` は、予測と feedback の両方があり値が異なる時だけ真にします。どちらか欠ければ偽です。
@@ -144,18 +205,18 @@ Rule Discovery dataset の1件を `DiscoveryRecord` で表します。observatio
 | 完了条件                          | 状態                                                                |
 | ----------------------------- | ----------------------------------------------------------------- |
 | Rule Knowledge Level 仕様       | 実装済み（段階と隠す項目）                                                     |
-| Rule Belief 共通 contract       | 実装済み（Beta 事後分布、状態、反例の保存、競合する規則規則候補 `RuleHypothesisSet`）。規則候補の予測の生成は未実装（依存: ゲームの Adapter） |
+| Rule Belief 共通 contract       | 実装済み（Beta 事後分布、状態、反例の保存、競合する規則候補 `RuleHypothesisSet`）。規則候補の予測の生成は未実装（依存: ゲームの Adapter） |
 | Active Rule Discovery         | 実装済み（行動スコア、ルール価値、対局目的の β、調べる候補の選択 `select_rule_to_query`）。候補の列挙は未実装（依存: ゲームの状態と行動の列挙）    |
-| Rule / Strategy 分離            | 未実装（依存: Core の探索・評価との接続）                                          |
+| Rule / Strategy 分離            | 実装済み（`IRuleModel`・`IStrategy`・`run_episode`）。Core の探索・評価との接続は未実装（依存: #208、#210） |
 | Discovery dataset の1件         | 実装済み（レコードの型、検査、食い違い判定）。保存は未実装（依存: dataset_registry）                  |
-| online / offline / frozen 評価  | 実装済み（評価段階と更新の可否）。実際の運用は未実装（依存: リーグの対局実行）                          |
+| online / offline / frozen 評価  | 実装済み（評価段階と更新の可否、Frozen の実行）。対局での運用と時計は未実装（依存: リーグの対局実行 #323） |
 | Rule Discovery Cost telemetry | 実装済み（相互作用、計算種別、節目）。実測値の収集は未実装（依存: 学習・対局の計測）                       |
-| variant adaptation benchmark  | 指標のみ実装済み（回復までの相互作用数）。変種の定義は未実装（依存: ゲーム側の変種定義）                     |
-| cross-game benchmark          | 未実装（依存: Game Adapter と #205 の共通 I/F）                              |
+| variant adaptation benchmark  | 指標と試験環境の変種で実装済み。実ゲームの変種定義は未実装（依存: #208）                          |
+| cross-game benchmark          | 比較の行と R0 対照の検査を実装済み（試験環境2種）。実ゲームは未実装（依存: #205、#208）           |
 | failure taxonomy              | 実装済み（14 件と識別名）                                                    |
-| Pure / Reference 登録           | 未実装（依存: Pure 参照実装の学習・評価）                                          |
-| #323 統合                       | 未実装（依存: #323 の可視化）                                                |
-| 最初の「ルールを覚えつつ勝つ」公式 AI の設計      | 未実装（依存: 上記の学習・Adapter・Core の接続）                                   |
+| Pure / Reference 登録           | 未実装（依存: #317 の参照実装、#209 の manifest）                                 |
+| #323 統合                       | 渡す値（`BenchmarkRow`）のみ実装済み。表示は未実装（依存: #323）                          |
+| 最初の「ルールを覚えつつ勝つ」公式 AI の設計      | 設計済み（上の節）。実装と学習は未実装（依存: #208、#210、#318）                                |
 
 ## Pure / Reference 候補（未登録）
 
@@ -163,13 +224,14 @@ Issue の候補名は、登録の条件（学習と評価の実装）が揃う�
 
 ## 未実装と依存先
 
-- ゲームの状態生成・合法手の列挙・近傍状態の生成: ゲーム側の Adapter（依存: #205 の共通 I/F）
-- Rule Hypothesis（競合する規則候補）の表現と選択: 依存: 規則候補の定義
-- Rule / Strategy 分離の接続: 依存: Core の探索・評価
+- 実ゲームの状態生成・合法手の列挙・近傍状態の生成、遷移と終局の隠蔽: 依存: #205、#208
+- 予測合法手の上の探索: 依存: #210
+- manifest と Pure / Reference 登録: 依存: #209、#317
+- 合法性の学習器の再利用: 依存: #318
 - Dataset の保存（レコードの型と検査は実装済み）: 依存: dataset_registry への登録
 - observation の直列化形式: 仕様不足（利用側の表現が決まってから定める）
-- cross-game と variant のベンチマーク、#323 の表示: 依存: #205、#323
-- 学習と公式 AI の設計: 依存: 上記すべて
+- 表示、Rating、時計: 依存: #323
+- Cross-Game Transfer の利得の定義と測定: 依存: #205、#208（定義は #328）
 
 ## 仕様不足（#328）
 
@@ -186,4 +248,4 @@ Issue #328 の本文に次の定義がなく、推測で決めずに未定とし
 | 段階の累積 | Issue は R0 から R5 の一覧だけを示す | 累積と解釈する（本書の解釈、#328） |
 | 既定値の根拠 | β、回復閾値、確定の件数下限・両端 | 一般的な値を採る（#328。類似実装に同種の定数がない） |
 | 変種（variant）の定義 | 運動規則・得点・盤の大きさなどの変更の表し方 | 未定（依存: ゲーム側の変種定義） |
-| 最初の公式 AI | 対象ゲーム、勝率の閾値、評価の打ち切り条件 | 未定（依存: 学習と評価の実装） |
+| 最初の公式 AI | 公式名、評価の打ち切り条件 | 未定（#328。対象と勝率の目安は上の設計節） |
