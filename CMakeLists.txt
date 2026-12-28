@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_memo_archive: 粗い鍵の cell と代表の Pareto 保持を、容量上限つきで管理する（誰かのメモ帳の内部契約）], 依存: [] }
+add_library(kadoka_memo_archive tools/memo_notebook/src/memo_archive.cpp)
+
+target_include_directories(kadoka_memo_archive PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/memo_notebook/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_memo_archive_test: 鍵の衝突・回数の合算・版とソースの分離・Pareto 保持・容量・不正入力を検証する], 依存: [kadoka_memo_archive] }
+  add_executable(kadoka_memo_archive_test tests/kadoka_memo_archive_test.cpp)
+  target_link_libraries(kadoka_memo_archive_test PRIVATE kadoka_memo_archive)
+  add_test(NAME kadoka_memo_archive_test COMMAND kadoka_memo_archive_test)
+endif()
