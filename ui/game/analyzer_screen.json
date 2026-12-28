@@ -1,0 +1,122 @@
+{
+  "id": "game",
+  "path": "/game/index.html",
+  "tab_max": 100,
+  "testids_visible": [
+    "turn",
+    "clock-black",
+    "clock-white",
+    "hand-black",
+    "hand-white",
+    "cell-5a",
+    "cell-7g",
+    "cell-5i",
+    "new-game",
+    "resign"
+  ],
+  "testids_present": [
+    "game-screen",
+    "message",
+    "result",
+    "move-list",
+    "promotion-dialog",
+    "promote-yes",
+    "promote-no",
+    "promote-cancel"
+  ],
+  "labelled": [
+    "cell-7g",
+    "hand-black",
+    "hand-white",
+    "new-game",
+    "resign"
+  ],
+  "controls": [
+    "cell-7g",
+    "cell-7f",
+    "new-game",
+    "resign"
+  ],
+  "error_region": "message",
+  "must_reach": [
+    "cell-7g",
+    "new-game",
+    "resign"
+  ],
+  "operations": [
+    {
+      "id": "first_move",
+      "kind": "operation",
+      "steps": [
+        {
+          "action": "click",
+          "testid": "new-game"
+        },
+        {
+          "action": "expect_text",
+          "testid": "turn",
+          "contains": "手番: 先手"
+        },
+        {
+          "action": "click",
+          "testid": "cell-7g"
+        },
+        {
+          "action": "click",
+          "testid": "cell-7f"
+        },
+        {
+          "action": "expect_text",
+          "testid": "turn",
+          "contains": "手番: 後手"
+        },
+        {
+          "action": "expect_text",
+          "testid": "move-list",
+          "contains": "7g7f"
+        }
+      ]
+    },
+    {
+      "id": "illegal_move_recovers",
+      "kind": "failure",
+      "steps": [
+        {
+          "action": "click",
+          "testid": "new-game"
+        },
+        {
+          "action": "expect_text",
+          "testid": "turn",
+          "contains": "手番: 先手"
+        },
+        {
+          "action": "click",
+          "testid": "cell-7g"
+        },
+        {
+          "action": "click",
+          "testid": "cell-5a"
+        },
+        {
+          "action": "expect_text",
+          "testid": "message",
+          "contains": "違法手"
+        },
+        {
+          "action": "click",
+          "testid": "cell-7g"
+        },
+        {
+          "action": "click",
+          "testid": "cell-7f"
+        },
+        {
+          "action": "expect_text",
+          "testid": "turn",
+          "contains": "手番: 後手"
+        }
+      ]
+    }
+  ]
+}

@@ -1301,4 +1301,12 @@ if(BUILD_TESTING)
     list(APPEND kadoka_game_ui_env "KADOKA_GAME_UI_CHROME=${KADOKA_CHROME_EXECUTABLE}")
   endif()
   set_tests_properties(kadoka_game_ui_test PROPERTIES ENVIRONMENT "${kadoka_game_ui_env}")
+  # { 責務: [kadoka_game_ui_browser_test: 対局画面を実際の Chrome でマウスとキーから操作する（Issue #97）], 依存: [node chrome kadoka_game_ui_bridge] }
+  # パイプ接続を使うため UNIX だけで登録する。Node か Chrome が無い環境では登録しない
+  if(UNIX AND KADOKA_NODE_EXECUTABLE AND KADOKA_CHROME_EXECUTABLE)
+    add_test(NAME kadoka_game_ui_browser_test
+             COMMAND ${KADOKA_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_game_browser_test.js
+                     ${KADOKA_CHROME_EXECUTABLE} $<TARGET_FILE:kadoka_game_ui_bridge>)
+    set_tests_properties(kadoka_game_ui_browser_test PROPERTIES TIMEOUT 300)
+  endif()
 endif()

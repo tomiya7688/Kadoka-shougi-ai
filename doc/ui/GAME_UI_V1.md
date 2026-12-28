@@ -1,8 +1,8 @@
 # 対局画面 v1（人間が将棋を1局完了する画面）
 
 - 目的: 人間が、通常の将棋ソフトと同じように、開始・駒の操作・投了・終局までを1局通して行える対局画面の設計と実装状況を示します。
-- 状態: 実装済み（v1の基本部分）。AI の対局、UI Analyzer による検査、手動確認は未了です（後述）。
-- 最終確認日: 2026-12-26
+- 状態: 実装済み（v1の基本部分）。AI の対局、UI Analyzer への接続、人手の確認は未了です（後述）。
+- 最終確認日: 2026-12-28
 - 関連: [GUI 技術の決定（ADR-0003）](../adr/0003-gui-technology.md)、[UI Analyzer 設計](UI_ANALYZER_V1.md)、[αβ探索プリセット画面 v1](ALPHA_BETA_PRESET_UI_V1.md)、[1.0.0 リリース範囲](../release/1.0.0.md)、Issue #97
 
 ## 要約
@@ -83,23 +83,44 @@ cmake --build build --target kadoka_game_ui_bridge kadoka_game_ui_bridge_test
 ctest --test-dir build -R game_ui --output-on-failure
 ```
 
+## ブラウザでの操作検査
+
+`tests/ui_game_browser_test.js`（ctest の `kadoka_game_ui_browser_test`）は、headless の Chrome を DevTools のパイプ接続で動かし、実際のマウスとキーの入力で画面を操作します。Node と Chrome がある UNIX 環境でだけ登録します。
+
+- 開始、成り、不成り、持ち駒打ち、違法手、投了、再対局をマウスで通します。
+- 詰みの 1 手前の局面を対局プロセスに作り、持ち駒を打って詰みの結果が出ることを確かめます。
+- Tab・Shift+Tab・Enter・Space だけで指せることと、盤面の描き直しの後も焦点が同じ升に残ることを確かめます。
+- 1280×800・768×1024・375×667 で、主要な要素が横にはみ出さず、升が重ならないことを確かめます。
+- ページの例外とコンソールのエラーが無いことを確かめます。
+
+方式は次の案を比べて決めました。
+
+| 案 | 判断 | 理由 |
+| --- | --- | --- |
+| Node だけで DevTools のパイプ接続を使う | 採用 | 追加のパッケージが不要で、通常の CI の ctest で動く |
+| Playwright を使う | 不採用 | この画面の検査だけのために、依存の取得が必要になる |
+| #103 の UI Analyzer の完成を待つ | 不採用 | クリックとキー操作の検査は、Analyzer が無くても確かめられる |
+
+盤面の描き直しでボタンを作り直すと焦点が失われ、キーボードだけでは毎回先頭から移動することになるため、描き直しの前後で `data-testid` が同じ要素へ焦点を戻します。
+
+## UI Analyzer の対象定義
+
+`ui/game/analyzer_screen.json` は、対局画面を UI Analyzer の対象にするための定義です。形は #103 の作業枝にある `tools/ui_analyzer/screens.json` の `screens` の 1 要素に合わせました。ブラウザの検査も同じ定義を読むため、画面と定義がずれると失敗します。
+
+Analyzer 側の接続は未実装です（依存: [#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)）。接続する時は、次の 3 点が必要です。
+
+1. `screens.json` の `screens` にこの定義を加え、`planned_screens` の対局画面を外します。
+2. 検査用の画面サーバーに、対局プロセス（`--bridge`）を渡します。無いと対局 API が 503 になります。
+3. 対局画面の表示は対局プロセスの応答の後に変わるため、`expect_text` は文字が現れるまで待つようにします。
+
 ## Issue #97 の完了条件の状況
 
-| 完了条件                 | 状況                                                                                 |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| 人間が1局完了可能            | API とユニットテストで、開始→複数手→投了・詰み・時間切れまで確かめた。ブラウザでの手動の 1 局は未実装（依存: [#105](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/105)） |
-| 主要状態が視認可能            | 盤面・持ち駒・手番・時計・指し手・結果を画面に出した。見た目の確認は未実装（依存: [#105](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/105)） |
-| UI tests             | 上の検査（C++・Python・Node）を追加した。クリックや Tab の操作を自動で行う検査は未実装（依存: [#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)） |
-| UI Analyzer 対象化      | 対局画面は UI Analyzer の対象画面（v1 の 1 番目）。Analyzer 自体が未実装のため、判定は未実装（依存: [#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)） |
-
-## 仕様不足（#97）
-
-未完了の完了条件は、依存先の作業が終わるまで、この枝だけでは満たせません。
-
-- 人間が1局完了可能（ブラウザでの手動の1局）: 依存: [#105](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/105)（手動の確認手順）。
-- 主要状態が視認可能（見た目の確認）: 依存: [#105](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/105)（手動の確認手順）。
-- UI tests（クリック・Tab の自動検査）: 依存: [#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)（UI Analyzer の操作検査の枠組み）。
-- UI Analyzer 対象化: 依存: [#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)（UI Analyzer 本体が未実装）。
+| 完了条件 | 状況 |
+| --- | --- |
+| 人間が1局完了可能 | 達成。ブラウザのマウスとキー操作で、開始から投了と詰みまでを自動検査する。人手の確認手順は [#105](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/105) で扱う |
+| 主要状態が視認可能 | 達成。代表の 3 サイズで表示・はみ出し・重なりを自動検査する |
+| UI tests | 達成。C++・Python・Node と、ブラウザの操作検査がある |
+| UI Analyzer 対象化 | 対象定義は達成。Analyzer への登録と判定は未接続（依存: [#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)） |
 
 ## 対象外（v1）
 

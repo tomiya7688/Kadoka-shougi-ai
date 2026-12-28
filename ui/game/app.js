@@ -300,7 +300,7 @@
   /*
 {
   "責務": { "newGame": "新しい平手の対局を始め、画面を初期化する" },
-  "処理": ["new_game を送る", "応答の状態で画面を置き換える"],
+  "処理": ["定期更新を止め、手番の表示を読み込み中にする（前局の手番と区別するため）", "new_game を送る", "応答の状態で画面を置き換える"],
   "引数": {},
   "戻り値": {},
   "副作用": ["対局プロセスの対局を作り直す"],
@@ -309,6 +309,8 @@
   */
   function newGame() {
     clearSelection();
+    schedulePoll(true);
+    els.turn.textContent = "手番: 読み込み中";
     send({ op: "new_game" }).then(applyResponse, function () {
       applyResponse(null);
     });
@@ -340,7 +342,7 @@
   /*
 {
   "責務": { "render": "view の状態を盤面・持ち駒・時計・指し手・結果へ描き直す" },
-  "処理": ["盤面の升を作り直し、選択と行き先の印を付ける", "持ち駒を両者分描く", "時計・手番・指し手・結果を描く", "終局ならボタンを無効にする"],
+  "処理": ["盤面の升を作り直し、選択と行き先の印を付ける", "持ち駒を両者分描く", "時計・手番・指し手・結果を描く", "終局ならボタンを無効にする", "作り直す前に焦点があった升や持ち駒へ、焦点を戻す"],
   "引数": {},
   "戻り値": {},
   "副作用": ["DOM を書き換える"],
@@ -354,6 +356,8 @@
     var state = view.state;
     var over = isOver();
     var legal = state.legal_moves;
+    // 作り直すと焦点が失われるので、キーボード操作のために覚えておく
+    var focusedId = document.activeElement && document.activeElement.getAttribute("data-testid");
 
     // 行き先の升。打ちの選択中は打てる升、移動の選択中は行ける升
     var targets = {};
@@ -414,6 +418,12 @@
     els.result.hidden = !resultText;
 
     els.resign.disabled = over;
+    if (focusedId) {
+      var next = document.querySelector('[data-testid="' + focusedId + '"]');
+      if (next && next !== document.activeElement) {
+        next.focus();
+      }
+    }
     schedulePoll(over);
   }
 
