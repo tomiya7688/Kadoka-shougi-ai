@@ -37,7 +37,7 @@ tools/training_parser/
     sfen_lines_parser.cpp
 ```
 
-CMake target:
+CMake ターゲット:
 
 ```text
 kadoka_shogi_training_parser
@@ -89,7 +89,7 @@ struct ParserSource {
 4. registry から Parser を選択する
 5. parse する
 
-## ParsedRecord
+## ParsedRecord（解析済み Record）
 
 v1 中間 Record:
 
@@ -146,7 +146,7 @@ Core history の 1 つの ParsedRecord には、次をすべて記録します�
 
 これにより、後から元データへ追跡できます。
 
-## ParsedEvent
+## ParsedEvent（解析済みイベント）
 
 ```cpp
 struct ParsedEvent {
@@ -186,7 +186,7 @@ enum class ParseErrorCode {
 
 streaming parser は data error を例外だけで外へ投げず、可能なものは sink へ構造化して報告します。
 
-## ParsedRecordSink
+## ParsedRecordSink（出力先インターフェース）
 
 ```cpp
 class ParsedRecordSink {
@@ -220,7 +220,7 @@ ID の重複は拒否します。registry により format の実装を差し替
 
 ## Core履歴Parser
 
-Parser ID:
+Parser ID（識別子）:
 
 ```text
 kadoka.core_history.v1
@@ -262,7 +262,7 @@ GameAux ply 1 #3  ┘
 
 ## SFEN行の参照Parser
 
-Parser ID:
+Parser ID（識別子）:
 
 ```text
 reference.sfen_lines.v1

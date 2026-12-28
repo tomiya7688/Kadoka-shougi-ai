@@ -91,7 +91,7 @@ good-a がvalid、brokenがmalformed、good-bがvalidなら、good-aをimportし
 
 CoreHistoryParserへ渡すsource名はroot相対pathとする。ParsedRecordのprovenanceには元ファイル名と行番号が残る。絶対pathを中間Recordへ固定しない。
 
-## ImportSummary
+## ImportSummary（取り込み結果の要約）
 
 ImportSummaryは detected_files / imported_games / imported_records / skipped_files / warnings / errors / diagnostics を保持する。
 

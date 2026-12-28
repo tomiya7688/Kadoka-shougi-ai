@@ -7,7 +7,7 @@
 
 `CheckpointManager` は checkpoint core が保存する immutable snapshotを使ってlatest、periodic、bestの参照を管理します。モデルやoptimizer stateの解釈は行いません。
 
-## API
+## API（公開インターフェース）
 
 - `save_latest(state)` は新しいcheckpointを保存し、latest pointerを更新します。
 - `save_periodic(state)` はperiodic checkpointを保存してlatestを更新します。新しく保存したcheckpointを必ず残し、残りは最終更新時刻の新しい順に選んで合計 `periodic_keep` 件を保持します。`periodic_keep` は1以上です。

@@ -13,7 +13,7 @@
 
 対象は分割の割り当てとマニフェストの作成です。レコードの前処理、ファイルの読み書き、マニフェストの保存先の決定は対象外です。
 
-## API
+## API（公開インターフェース）
 
 `tools/dataset_split/include/kadoka/dataset/dataset_splitter.hpp` が次を提供します。
 

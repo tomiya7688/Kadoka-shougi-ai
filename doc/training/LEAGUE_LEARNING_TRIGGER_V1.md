@@ -59,7 +59,7 @@
 
 入力エラーの理由は、標準エラーに書きます。このとき標準出力には何も出しません。
 
-## CLI
+## CLI（コマンドライン）
 
 ```text
 python3 tools/league_learning/learning_trigger.py \

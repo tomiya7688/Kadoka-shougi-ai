@@ -22,7 +22,7 @@ Training Sampleは、現在局面・初期局面からの着手列・候補手�
 - CMake: `kadoka_shogi_training_sample`（依存: `kadoka_shogi_ai_package`、`kadoka_shogi_json`）
 - テスト: `tests/training_sample_test.cpp`（ctest 名 `training_sample_test`）
 
-## schema
+## スキーマ（schema）
 
 | 項目                       | 型         | 必須  | 内容                                        |
 | ------------------------ | --------- | --- | ----------------------------------------- |
