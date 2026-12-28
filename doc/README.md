@@ -217,6 +217,9 @@
 | [欠落リストの一覧（先頭10体）](development/GAP_LISTS.md)                                 | AI 構築キューの先頭10体の欠落リスト（未承認）          |
 | [全公式AIの実装接続仕様と設計欠落レビュー](development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md) | 全公式AIの接続の共通仕様と設計欠落一覧（未承認）          |
 | [手法単体AI（Tomiya pure）の構築キュー](development/PURE_TECHNIQUE_AI_QUEUE.md)         | 名前なしの手法単体AI 59件の一覧と判断保留 8件         |
+| [AI全件再監査の台帳](development/AI_AUDIT_LEDGER.md)                                | #505の対象と監査済み・未監査の記録                |
+| [データ生成60参加者の個別監査](development/AI_AUDIT_500_DATA_LEAGUE.md)                  | #500の60参加者の目的・失敗・比較・採用条件           |
+| [Presetと個体の照合](development/AI_AUDIT_302_PRESET_OVERLAP.md)                  | #302の技術PresetとPure個体の重複と差分         |
 | [名前なしReference AIの個別設計（#474〜#489）](development/PURE_REFERENCE_AI_DESIGN.md) | 16件の目的・設計・完了条件の転記と欠落リスト            |
 | [第1次 Tomiya AI リーグ 参加者名簿](development/FIRST_LEAGUE_ROSTER.md)               | 名前付き103体と名前なし手法単体59体（未実装）の名簿       |
 | [Codex ワークフロー](development/CODEX_WORKFLOW.md)                               | Codex に実装を任せる場面とタスクの形              |
