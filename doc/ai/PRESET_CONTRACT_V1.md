@@ -112,13 +112,13 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 
 判断理由（設計が未定の箇所）:
 
-| 箇所 | 決めたこと | 理由 |
-| --- | --- | --- |
-| 学習テンプレートの登録 | 登録器は作らず、Preset から Trainer v1 を直接呼ぶ | 登録の設計は #66（Training Template Registry）で決まっていないため、仮の登録器を作らない |
-| Preset と学習器の対応 | 学習器の種類（KeyMode）は呼び出し側が指定する | manifest に項目を増やすと schema v1 の変更になるため |
-| 続きからの学習 | 前回の checkpoint を Trainer v1 の照合（config_hash・dataset_version）つきで復元する | 既存の照合規則を変えないため。dataset_version を変えると拒否される |
-| 不正な sample | add_json_lines が全件を検査してから取り込むため、不正行があれば学習器は変わらない | 途中までの取り込みを防ぐため |
-| 学習器の範囲 | Trainer v1 は経路つき sample の件数・結果の集計で、手法固有の学習（ネットワークの学習など）は含まない | 手法ごとの学習は手法の Issue で接続する（下記の未実装を参照） |
+| 箇所             | 決めたこと                                                               | 理由                                                          |
+| -------------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
+| 学習テンプレートの登録    | 登録器は作らず、Preset から Trainer v1 を直接呼ぶ                                  | 登録の設計は #66（Training Template Registry）で決まっていないため、仮の登録器を作らない |
+| Preset と学習器の対応 | 学習器の種類（KeyMode）は呼び出し側が指定する                                          | manifest に項目を増やすと schema v1 の変更になるため                        |
+| 続きからの学習        | 前回の checkpoint を Trainer v1 の照合（config_hash・dataset_version）つきで復元する | 既存の照合規則を変えないため。dataset_version を変えると拒否される                   |
+| 不正な sample     | add_json_lines が全件を検査してから取り込むため、不正行があれば学習器は変わらない                    | 途中までの取り込みを防ぐため                                              |
+| 学習器の範囲         | Trainer v1 は経路つき sample の件数・結果の集計で、手法固有の学習（ネットワークの学習など）は含まない        | 手法ごとの学習は手法の Issue で接続する（下記の未実装を参照）                          |
 
 ## 未実装（#302）
 
