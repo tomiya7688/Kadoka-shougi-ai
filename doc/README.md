@@ -97,7 +97,7 @@
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                            | 探索の経路履歴の形式                                           |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                              | 探索木の保存と再読込の形式                                        |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                                | 交換可能な評価関数を使う、反復深化つきαβ探索                              |
-| [探索ファミリの共通Strategy（Searcher v1）](ai/tree/SEARCH_FAMILY_STRATEGY_V1.md) | 探索方式ごとの共通設定・停止理由・完了率・信頼度の契約と、αβ探索の実装（一部実装） |
+| [探索ファミリの共通Strategy（Searcher v1）](ai/tree/SEARCH_FAMILY_STRATEGY_V1.md)    | 探索方式ごとの共通設定・停止理由・完了率・信頼度の契約と、αβ探索の実装（一部実装）           |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [番犬ヌーヌー Opening Territory v1](ai/banken_nunu/BANKEN_NUNU_TERRITORY_V1.md) | 縄張り（OpeningTerritory）と状態遷移（TerritoryTracker）の仕様      |
