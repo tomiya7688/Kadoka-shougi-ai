@@ -21,9 +21,11 @@ namespace {
 // 事後平均 0.5 を評価値 0 として扱うための基準値
 constexpr double kNeutralMean = 0.5;
 
+} // namespace
+
 /*
 {
-  "責務": { "repetition_outcome": "千日手の判定結果を、根の手番から見た rollout の結果に変換する（#541）" },
+  "責務": { "repetition_outcome":"千日手の判定結果を、根の手番から見た rollout の結果に変換する（#541）" },
   "処理": [
     "千日手でなければ空",
     "Core の引分判定は TrueDraw（真の引分）",
@@ -50,9 +52,11 @@ std::optional<RolloutOutcome> repetition_outcome(RepetitionStatus status, Color 
     return std::nullopt;
 }
 
+namespace {
+
 /*
 {
-  "責務": { "terminal_outcome": "Core の終端判定を、根の手番から見た rollout の結果に変換する（#541）" },
+  "責務": { "terminal_outcome":"Core の終端判定を、根の手番から見た rollout の結果に変換する（#541）" },
   "処理": [
     "勝者があれば、勝者が根の手番なら Win、そうでなければ Loss",
     "敗者があれば、敗者が根の手番なら Loss、そうでなければ Win",

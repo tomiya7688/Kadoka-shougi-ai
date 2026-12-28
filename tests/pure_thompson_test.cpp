@@ -672,6 +672,37 @@ void test_sensitivity_mean() {
     assert(rejected_high && rejected_nan);
 }
 
+// {
+//   責務: [test_perpetual_check_outcome: 千日手の写像を全件確かめ、Core の連続王手の判定と結び付ける（#541）],
+//   処理: [1: 写像の 6 通りを確かめる 2: 黒の連続王手を 3 回（12 手）指し、Core の判定と写像の結果を確かめる]
+// }
+void test_perpetual_check_outcome() {
+    assert(!repetition_outcome(RepetitionStatus::None, Color::Black).has_value());
+    assert(repetition_outcome(RepetitionStatus::Draw, Color::White) == RolloutOutcome::TrueDraw);
+    assert(repetition_outcome(RepetitionStatus::BlackLosesPerpetualCheck, Color::Black) == RolloutOutcome::Loss);
+    assert(repetition_outcome(RepetitionStatus::BlackLosesPerpetualCheck, Color::White) == RolloutOutcome::Win);
+    assert(repetition_outcome(RepetitionStatus::WhiteLosesPerpetualCheck, Color::White) == RolloutOutcome::Loss);
+    assert(repetition_outcome(RepetitionStatus::WhiteLosesPerpetualCheck, Color::Black) == RolloutOutcome::Win);
+
+    // 黒の連続王手（4 手の循環を 3 回）。4 回目の同一局面で黒が反則負けになる（tests/repetition_test.cpp と同じ局面と手順）
+    std::vector<Position> history{Position::from_sfen("4k4/5R3/9/9/9/9/9/9/K8 b - 1")};
+    const Move cycle[4] = {
+        Move{Square{4, 2}, Square{5, 2}, PieceType::None, false},
+        Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        Move{Square{5, 2}, Square{4, 2}, PieceType::None, false},
+        Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+    };
+    for (int round = 0; round < 3; ++round) {
+        for (const Move& move : cycle) {
+            history.push_back(history.back().after_move(move));
+        }
+    }
+    const RepetitionResult result = adjudicate_repetition(history);
+    assert(result.status == RepetitionStatus::BlackLosesPerpetualCheck);
+    assert(repetition_outcome(result.status, Color::Black) == RolloutOutcome::Loss);
+    assert(repetition_outcome(result.status, Color::White) == RolloutOutcome::Win);
+}
+
 } // namespace
 
 int main() {
@@ -696,6 +727,7 @@ int main() {
     test_cancel_leaves_no_record();
     test_report_is_reproducible();
     test_sensitivity_mean();
+    test_perpetual_check_outcome();
     test_registry_registration();
     test_league_harness();
     return 0;

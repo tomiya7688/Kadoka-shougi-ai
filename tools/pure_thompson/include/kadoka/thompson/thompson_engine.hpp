@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kadoka/engine.hpp"
+#include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
 #include "kadoka/thompson/thompson_sampling.hpp"
 
@@ -97,6 +98,25 @@ struct ThompsonSearchReport {
 }
 */
 [[nodiscard]] double root_reward(const TerminalPositionResult& terminal, Color root);
+
+/*
+{
+  "責務": { "repetition_outcome": "千日手の判定結果を、根の手番から見た rollout の結果に変換する（#541）" },
+  "処理": [
+    "千日手でなければ空を返す",
+    "Core の引分判定は TrueDraw（真の引分）",
+    "連続王手の千日手は、反則側が根の手番なら Loss、相手なら Win"
+  ],
+  "引数": {
+    "status": "Core の千日手判定結果",
+    "root": "根局面の手番"
+  },
+  "戻り値": { "outcome": "根の手番から見た結果。千日手でなければ空" },
+  "副作用": { "状態": "なし" },
+  "補足": ["rollout の千日手判定の写像を、試験から直接確かめるために公開している（#541）"]
+}
+*/
+[[nodiscard]] std::optional<RolloutOutcome> repetition_outcome(RepetitionStatus status, Color root);
 
 /*
 {
