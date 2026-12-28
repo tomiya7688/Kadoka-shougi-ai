@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -39,24 +40,6 @@ struct RelabelSource {
 enum class RelabelEvaluationStatus : std::uint8_t { completed, failed };
 
 // {
-//   責務: [RelabelEvaluator: 評価を依頼する個体と実行backend、再現情報を結び付ける],
-//   フィールド: [
-//     participant: evaluatorの安定個体ID,
-//     model_version: 評価時のmodel version,
-//     config_hash: 評価設定のhash,
-//     backend: 評価要求を実行するruntime backend,
-//     rating: 評価時点の任意のrating snapshot（未評価個体はnullopt）
-//   ]
-// }
-struct RelabelEvaluator {
-    best::ParticipantId participant;
-    std::string model_version;
-    std::string config_hash;
-    shogi::runtime::AIBackend* backend = nullptr;
-    std::optional<league::RatingSnapshot> rating;
-};
-
-// {
 //   責務: [RelabelPolicyEntry: 1手分の方策確率を保持する],
 //   フィールド: [
 //     move_usi: 方策の対象着手（USI形式）,
@@ -70,7 +53,7 @@ struct RelabelPolicyEntry {
 
 // {
 //   責務: [RelabelAuxiliaryOutput: 方策・価値・行動価値を任意の追加情報として保持する],
-//   補足: [engine側のSearchResult拡張が未実装のため、現行の評価経路では記録されない（依存先、#8）],
+//   補足: [SearchResultは方策・価値・Qを持たないため、RelabelAuxiliaryProviderを渡した個体だけに記録する],
 //   フィールド: [
 //     policy: 合法手ごとの方策確率（部分的な一覧も可）,
 //     value: 局面の価値（有限値）,
@@ -81,6 +64,35 @@ struct RelabelAuxiliaryOutput {
     std::vector<RelabelPolicyEntry> policy;
     std::optional<double> value;
     std::optional<double> q;
+};
+
+// {
+//   責務: [RelabelAuxiliaryProvider: backendから取得できる方策・価値・Qを受け取る接続口],
+//   引数: [position: 評価した局面] [result: 合法性を確認済みの探索結果],
+//   戻り値: [output: 追加情報、取得できない場合はnullopt],
+//   エラー: [例外と契約違反はauxiliary_errorへ記録し、着手と評価値は保持する]
+// }
+using RelabelAuxiliaryProvider = std::function<std::optional<RelabelAuxiliaryOutput>(
+    const shogi::Position& position, const shogi::SearchResult& result)>;
+
+// {
+//   責務: [RelabelEvaluator: 評価を依頼する個体と実行backend、再現情報を結び付ける],
+//   フィールド: [
+//     participant: evaluatorの安定個体ID,
+//     model_version: 評価時のmodel version,
+//     config_hash: 評価設定のhash,
+//     backend: 評価要求を実行するruntime backend,
+//     rating: 評価時点の任意のrating snapshot（未評価個体はnullopt）,
+//     auxiliary_provider: 方策・価値・Qの任意の取得口
+//   ]
+// }
+struct RelabelEvaluator {
+    best::ParticipantId participant;
+    std::string model_version;
+    std::string config_hash;
+    shogi::runtime::AIBackend* backend = nullptr;
+    std::optional<league::RatingSnapshot> rating;
+    RelabelAuxiliaryProvider auxiliary_provider;
 };
 
 // {
@@ -95,7 +107,8 @@ struct RelabelAuxiliaryOutput {
 //     decision_time: backendの意思決定時間,
 //     error: backend失敗または違法手の説明,
 //     rating: 入力evaluatorが渡した評価時点のrating snapshot（任意）,
-//     auxiliary: 方策・価値・Qの追加情報（未記録はnullopt）
+//     auxiliary: 方策・価値・Qの追加情報（未記録はnullopt）,
+//     auxiliary_error: 追加情報の取得・検査の失敗理由（statusは変えない）
 //   ]
 // }
 struct RelabelEvaluation {
@@ -109,6 +122,7 @@ struct RelabelEvaluation {
     std::optional<std::string> error;
     std::optional<league::RatingSnapshot> rating;
     std::optional<RelabelAuxiliaryOutput> auxiliary;
+    std::optional<std::string> auxiliary_error;
 };
 
 // {

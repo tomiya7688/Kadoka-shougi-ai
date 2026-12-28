@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -320,11 +321,65 @@ void test_failure_and_corruption() {
     check(corruption_rejected, "malformed record must fail recovery");
 }
 
+// {
+//   責務: [test_provenance_persistence: rating・方策・価値・Qが再起動後も残ることを確認する],
+//   処理: [1: 追加情報を持つrecordを保存する] [2: 開き直して照合する] [3: 不正値の保存を拒否する]
+//     [4: KRB2形式の読み取りを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_provenance_persistence() {
+    using namespace kadoka;
+    TestDirectory directory;
+    relabel::RelabelRecord record;
+    record.source = make_queue().sources[0];
+    relabel::RelabelEvaluation evaluation;
+    evaluation.participant.value = "first";
+    evaluation.model_version = "v1";
+    evaluation.config_hash = "cfg";
+    evaluation.rating = league::RatingSnapshot{{"first"}, 1620.125, 80.5, 12};
+    evaluation.auxiliary = relabel::RelabelAuxiliaryOutput{{{"7g7f", 0.1}, {"2g2f", 0.2}}, -0.3, std::nullopt};
+    evaluation.auxiliary_error = "partial\noutput";
+    record.evaluations = {evaluation, {}};
+    relabel::RelabelBatchFileStore store(directory.path / "provenance", "revision");
+    check(store.save(record, {"revision", 1}), "record with provenance must be saved");
+    const auto loaded = relabel::RelabelBatchFileStore(directory.path / "provenance", "revision").load(0);
+    const auto& first = loaded.evaluations.at(0);
+    check(first.rating && first.rating->participant.value == "first" && first.rating->rating == 1620.125 &&
+              first.rating->uncertainty == 80.5 && first.rating->games == 12,
+          "rating snapshot must survive reopening");
+    check(first.auxiliary && first.auxiliary->policy.size() == 2 && first.auxiliary->policy[1].move_usi == "2g2f" &&
+              first.auxiliary->policy[0].probability == 0.1 && first.auxiliary->value == -0.3 && !first.auxiliary->q &&
+              first.auxiliary_error == "partial\noutput",
+          "auxiliary output must survive reopening exactly");
+    check(!loaded.evaluations.at(1).rating && !loaded.evaluations.at(1).auxiliary,
+          "unrecorded values must remain empty");
+
+    record.evaluations[0].auxiliary->value = std::numeric_limits<double>::quiet_NaN();
+    bool rejected = false;
+    try {
+        (void)store.save(record, {"revision", 2});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected && store.cursor().next_index == 1, "non-finite values must not be committed");
+
+    std::filesystem::create_directory(directory.path / "krb2");
+    {
+        std::ofstream previous(directory.path / "krb2" / "0000000000000000.batch", std::ios::binary);
+        previous << "KRB2 \"revision\" 1\n\"dataset\" \"source-revision\" \"sample-0\" \"position\" 0 0 "
+                    "0 1 99 0 1\n\"participant\" \"model\" \"config\" 0 0 0 0 0\n";
+    }
+    const auto previous = relabel::RelabelBatchFileStore(directory.path / "krb2", "revision").load(0);
+    check(previous.limits.node_limit == 99 && previous.evaluations.size() == 1 && !previous.evaluations[0].rating,
+          "KRB2 records must remain readable");
+}
+
 } // namespace
 
 // {
 //   責務: [main: バッチ予算・再開・部分保存の公開契約を検査する],
-//   処理: [1: 正常な保存と再開を確認する] [2: 予算と保存障害を確認する],
+//   処理: [1: 正常な保存と再開を確認する] [2: 予算と保存障害を確認する] [3: provenanceの保存を確認する],
 //   引数: [],
 //   戻り値: [0: 成功] [1: 検証失敗]
 // }
@@ -332,6 +387,7 @@ int main() {
     try {
         test_resume_and_budgets();
         test_failure_and_corruption();
+        test_provenance_persistence();
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

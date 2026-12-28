@@ -252,6 +252,39 @@ int main() {
         auto over_one_probability = valid;
         over_one_probability.policy[0].probability = 1.5;
         expect_invalid_output(over_one_probability, "probability above one should be rejected");
+        // providerで取得した追加情報を記録し、不正な値や例外でも着手と評価値を保持する（#8）。
+        auto provided = evaluators;
+        provided[0].auxiliary_provider = [](const shogi::Position&, const shogi::SearchResult&) {
+            relabel::RelabelAuxiliaryOutput output;
+            output.policy = {{"7g7f", 0.75}, {"2g2f", 0.25}};
+            output.value = 0.5;
+            return std::optional{output};
+        };
+        provided[1].auxiliary_provider = [](const shogi::Position&, const shogi::SearchResult&) {
+            relabel::RelabelAuxiliaryOutput output;
+            output.policy = {{"1a1b", 1.0}};
+            return std::optional{output};
+        };
+        const auto with_auxiliary = relabel::evaluate_relabel_sample(source, provided);
+        const auto& recorded = with_auxiliary.evaluations[0];
+        check(recorded.auxiliary && recorded.auxiliary->policy.size() == 2 && recorded.auxiliary->value == 0.5 &&
+                  !recorded.auxiliary->q && !recorded.auxiliary_error,
+              "provided policy and value should be recorded");
+        const auto& illegal = with_auxiliary.evaluations[1];
+        check(!illegal.auxiliary && illegal.auxiliary_error &&
+                  illegal.status == relabel::RelabelEvaluationStatus::completed && illegal.search_result,
+              "illegal policy move should be rejected without discarding the search result");
+        provided[0].auxiliary_provider =
+            [](const shogi::Position&, const shogi::SearchResult&) -> std::optional<relabel::RelabelAuxiliaryOutput> {
+            throw std::runtime_error("policy unavailable");
+        };
+        const auto provider_failed = relabel::evaluate_relabel_sample(source, provided);
+        check(provider_failed.evaluations[0].auxiliary_error == "policy unavailable" &&
+                  provider_failed.evaluations[0].status == relabel::RelabelEvaluationStatus::completed,
+              "provider failure should be retained per evaluator");
+        auto non_finite_rating = evaluators;
+        non_finite_rating[0].rating->rating = std::numeric_limits<double>::infinity();
+        expect_invalid(source, non_finite_rating);
         auto over_sum = valid;
         over_sum.policy[1].probability = 0.5;
         expect_invalid_output(over_sum, "probability sum above one should be rejected");

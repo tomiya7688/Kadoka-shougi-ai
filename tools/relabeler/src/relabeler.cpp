@@ -1,5 +1,8 @@
 #include "kadoka/relabel/relabeler.hpp"
 
+#include "kadoka/movegen.hpp"
+#include "kadoka/runtime/player_api.hpp"
+
 #include <cmath>
 #include <set>
 #include <stdexcept>
@@ -35,6 +38,42 @@ void validate_relabel_inputs(const RelabelSource& source, std::span<const Relabe
         }
         if (!participant_ids.insert(evaluator.participant.value).second)
             throw std::invalid_argument("relabel evaluator participant IDs must be unique");
+        if (evaluator.rating &&
+            (!std::isfinite(evaluator.rating->rating) || !std::isfinite(evaluator.rating->uncertainty))) {
+            throw std::invalid_argument("relabel evaluator rating must be finite");
+        }
+    }
+}
+
+// {
+//   責務: [collect_auxiliary_output: 追加情報を取得し、検査を通ったものだけを記録する],
+//   処理: [
+//     1: providerから追加情報を受け取る,
+//     2: 数値と方策着手の合法性を検査する,
+//     3: 失敗はauxiliary_errorへ記録する
+//   ],
+//   引数: [provider: 追加情報の取得口] [position: 評価した局面] [evaluation: 探索結果を持つ記録先],
+//   戻り値: []
+// }
+void collect_auxiliary_output(const RelabelAuxiliaryProvider& provider, const shogi::Position& position,
+                              RelabelEvaluation& evaluation) {
+    try {
+        std::optional<RelabelAuxiliaryOutput> output = provider(position, *evaluation.search_result);
+        if (!output)
+            return;
+        validate_auxiliary_output(*output);
+        std::set<std::string> legal_moves;
+        for (const shogi::Move& move : shogi::generate_legal_moves(position))
+            legal_moves.insert(shogi::runtime::move_to_usi(move));
+        for (const RelabelPolicyEntry& entry : output->policy) {
+            if (!legal_moves.contains(entry.move_usi))
+                throw std::invalid_argument("policy move is not legal in the position");
+        }
+        evaluation.auxiliary = std::move(output);
+    } catch (const std::exception& error) {
+        evaluation.auxiliary_error = error.what();
+    } catch (...) {
+        evaluation.auxiliary_error = "auxiliary provider failed with a non-standard exception";
     }
 }
 
@@ -42,7 +81,7 @@ void validate_relabel_inputs(const RelabelSource& source, std::span<const Relabe
 
 // {
 //   責務: [evaluate_relabel_sample: 各AIの再評価を独立して記録する],
-//   処理: [1: 入力を検証する] [2: 同じ局面を各AIへ渡す] [3: 成否を記録する],
+//   処理: [1: 入力を検証する] [2: 同じ局面を各AIへ渡す] [3: 成否と取得できた追加情報を記録する],
 //   引数: [source: 元サンプル] [evaluators: 評価個体] [limits: 探索制限],
 //   戻り値: [元サンプルと各個体の評価結果],
 //   エラー: [入力不正時は例外を送出する]
@@ -81,6 +120,11 @@ RelabelRecord evaluate_relabel_sample(const RelabelSource& source, std::span<con
         } catch (...) {
             evaluation.status = RelabelEvaluationStatus::failed;
             evaluation.error = "backend failed with a non-standard exception";
+        }
+
+        if (evaluator.auxiliary_provider && evaluation.status == RelabelEvaluationStatus::completed &&
+            evaluation.search_result) {
+            collect_auxiliary_output(evaluator.auxiliary_provider, position, evaluation);
         }
 
         // 1個体ごとの失敗をrecordへ残し、後続evaluatorの結果を失わない。

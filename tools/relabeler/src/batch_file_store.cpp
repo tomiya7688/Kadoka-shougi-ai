@@ -1,6 +1,8 @@
 #include "kadoka/relabel/batch_file_store.hpp"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -16,6 +18,8 @@ namespace {
 
 constexpr std::uintmax_t max_record_bytes = std::uintmax_t{16} * 1024U * 1024U;
 constexpr std::size_t max_evaluations = 1024;
+// 1局面の合法手の最大593手を上回る、読み取り時の確保上限。
+constexpr std::size_t max_policy_entries = 1024;
 
 // {
 //   責務: [RecordReadExpectation: 読取対象のrevisionとcursorを束ねる],
@@ -103,6 +107,99 @@ std::optional<std::string> read_optional_string(std::istream& input) {
 }
 
 // {
+//   責務: [write_double: 実数を丸めずにビット列の整数として書く],
+//   処理: [1: 64bit整数へ変換して書く],
+//   引数: [output: 出力先] [value: 実数],
+//   戻り値: []
+// }
+void write_double(std::ostream& output, const double value) {
+    output << std::bit_cast<std::uint64_t>(value) << ' ';
+}
+
+// {
+//   責務: [read_double: ビット列の整数から有限の実数を復元する],
+//   処理: [1: 64bit整数を読む] [2: 非有限値を拒否する],
+//   引数: [input: recordストリーム],
+//   戻り値: [value: 復元した実数]
+// }
+double read_double(std::istream& input) {
+    const double value = std::bit_cast<double>(read_value<std::uint64_t>(input));
+    if (!std::isfinite(value))
+        throw std::runtime_error("invalid relabel batch number");
+    return value;
+}
+
+// {
+//   責務: [write_provenance: 評価個体のratingと方策・価値・Qを書く],
+//   処理: [1: ratingを書く] [2: 追加情報を書く] [3: 追加情報の失敗理由を書く],
+//   引数: [output: 出力先] [evaluation: 個体の評価結果],
+//   戻り値: []
+// }
+void write_provenance(std::ostream& output, const RelabelEvaluation& evaluation) {
+    output << evaluation.rating.has_value() << ' ';
+    if (evaluation.rating) {
+        output << std::quoted(evaluation.rating->participant.value) << ' ';
+        write_double(output, evaluation.rating->rating);
+        write_double(output, evaluation.rating->uncertainty);
+        output << evaluation.rating->games << ' ';
+    }
+    output << evaluation.auxiliary.has_value() << ' ';
+    if (evaluation.auxiliary) {
+        const auto& auxiliary = *evaluation.auxiliary;
+        output << auxiliary.policy.size() << ' ';
+        for (const auto& entry : auxiliary.policy) {
+            output << std::quoted(entry.move_usi) << ' ';
+            write_double(output, entry.probability);
+        }
+        for (const auto& number : {auxiliary.value, auxiliary.q}) {
+            output << number.has_value() << ' ';
+            if (number)
+                write_double(output, *number);
+        }
+    }
+    write_optional_string(output, evaluation.auxiliary_error);
+}
+
+// {
+//   責務: [read_provenance: KRB3のratingと方策・価値・Qを検査して復元する],
+//   処理: [1: ratingを読む] [2: 追加情報を読んで検査する] [3: 失敗理由を読む],
+//   引数: [input: recordストリーム] [evaluation: 復元先],
+//   戻り値: []
+// }
+void read_provenance(std::istream& input, RelabelEvaluation& evaluation) {
+    if (read_flag(input)) {
+        league::RatingSnapshot rating;
+        rating.participant.value = read_string(input);
+        rating.rating = read_double(input);
+        rating.uncertainty = read_double(input);
+        rating.games = read_value<std::uint64_t>(input);
+        evaluation.rating = std::move(rating);
+    }
+    if (read_flag(input)) {
+        RelabelAuxiliaryOutput auxiliary;
+        const auto count = read_value<std::size_t>(input);
+        if (count > max_policy_entries)
+            throw std::runtime_error("too many relabel policy entries");
+        auxiliary.policy.resize(count);
+        for (auto& entry : auxiliary.policy) {
+            entry.move_usi = read_string(input);
+            entry.probability = read_double(input);
+        }
+        if (read_flag(input))
+            auxiliary.value = read_double(input);
+        if (read_flag(input))
+            auxiliary.q = read_double(input);
+        try {
+            validate_auxiliary_output(auxiliary);
+        } catch (const std::invalid_argument&) {
+            throw std::runtime_error("invalid relabel auxiliary output");
+        }
+        evaluation.auxiliary = std::move(auxiliary);
+    }
+    evaluation.auxiliary_error = read_optional_string(input);
+}
+
+// {
 //   責務: [serialize: revision・cursor・record全体を同じバイト列へ格納する],
 //   処理: [1: versionと識別子を書く] [2: sourceと探索制限を書く] [3: AIごとの結果を書く],
 //   引数: [revision: queue識別子] [next_index: 保存後cursor] [record: 評価結果],
@@ -111,7 +208,7 @@ std::optional<std::string> read_optional_string(std::istream& input) {
 std::string serialize(const std::string& revision, const std::size_t next_index, const RelabelRecord& record) {
     std::ostringstream output;
     output.imbue(std::locale::classic());
-    output << "KRB2 " << std::quoted(revision) << ' ' << next_index << '\n';
+    output << "KRB3 " << std::quoted(revision) << ' ' << next_index << '\n';
     const auto& source = record.source;
     output << std::quoted(source.dataset_id) << ' ' << std::quoted(source.dataset_revision) << ' '
            << std::quoted(source.sample_id) << ' ' << std::quoted(source.position_sfen) << ' ';
@@ -150,6 +247,7 @@ std::string serialize(const std::string& revision, const std::size_t next_index,
         }
         output << evaluation.decision_time.count() << ' ';
         write_optional_string(output, evaluation.error);
+        write_provenance(output, evaluation);
         output << '\n';
     }
     return output.str();
@@ -166,8 +264,8 @@ RelabelRecord deserialize(const std::string& payload, const RecordReadExpectatio
     std::istringstream input(payload);
     input.imbue(std::locale::classic());
     std::string magic;
-    if (!(input >> magic) || (magic != "KRB1" && magic != "KRB2") || read_string(input) != expected.revision ||
-        read_value<std::uint64_t>(input) != expected.next_index)
+    if (!(input >> magic) || (magic != "KRB1" && magic != "KRB2" && magic != "KRB3") ||
+        read_string(input) != expected.revision || read_value<std::uint64_t>(input) != expected.next_index)
         throw std::runtime_error("relabel batch revision or index mismatch");
     RelabelRecord record;
     auto& source = record.source;
@@ -178,7 +276,7 @@ RelabelRecord deserialize(const std::string& payload, const RecordReadExpectatio
     source.observed_move_usi = read_optional_string(input);
     if (read_flag(input))
         source.observed_score_cp = read_value<std::int32_t>(input);
-    if (magic == "KRB2") {
+    if (magic != "KRB1") {
         if (read_flag(input))
             record.limits.time_limit = std::chrono::milliseconds{read_value<std::int64_t>(input)};
         if (read_flag(input))
@@ -240,6 +338,8 @@ RelabelRecord deserialize(const std::string& payload, const RecordReadExpectatio
         }
         evaluation.decision_time = std::chrono::nanoseconds{read_value<std::int64_t>(input)};
         evaluation.error = read_optional_string(input);
+        if (magic == "KRB3")
+            read_provenance(input, evaluation);
         record.evaluations.push_back(std::move(evaluation));
     }
     input >> std::ws;
@@ -324,6 +424,17 @@ bool RelabelBatchFileStore::save(const RelabelRecord& record, const RelabelBatch
         throw std::invalid_argument("relabel batch cursor is out of order");
     if (record.evaluations.size() > max_evaluations)
         throw std::invalid_argument("too many relabel evaluations");
+    for (const auto& evaluation : record.evaluations) {
+        // 読み直せないrecordを確定しないよう、保存前に検査する。
+        if (evaluation.rating &&
+            (!std::isfinite(evaluation.rating->rating) || !std::isfinite(evaluation.rating->uncertainty)))
+            throw std::invalid_argument("relabel rating must be finite");
+        if (evaluation.auxiliary) {
+            if (evaluation.auxiliary->policy.size() > max_policy_entries)
+                throw std::invalid_argument("too many relabel policy entries");
+            validate_auxiliary_output(*evaluation.auxiliary);
+        }
+    }
     const auto final_path = record_path(directory_, next_index_);
     const auto temporary_path = final_path.string() + ".tmp";
     if (std::filesystem::exists(final_path))
