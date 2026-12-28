@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -17,6 +18,8 @@ import torch  # noqa: E402
 from torch import nn  # noqa: E402
 
 from learning_core.models import (  # noqa: E402
+    EXPANSION_CONFIGS,
+    KERNEL_CONFIGS,
     MBConvPV,
     ModelSpec,
     PROPELLER_PRESETS,
@@ -24,6 +27,7 @@ from learning_core.models import (  # noqa: E402
     _SqueezeExcite,
     build_model,
     count_parameters,
+    match_width_to_params,
     propeller_spec,
 )
 
@@ -163,10 +167,46 @@ class MBConvModelTest(unittest.TestCase):
     def test_parameter_count_grows_with_size(self) -> None:
         sizes = [count_parameters(propeller_spec(s, IN_SHAPE, POLICY_DIM)) for s in ("S", "M", "L", "XL")]
         self.assertEqual(sizes, sorted(set(sizes)))
-        ratios = [
-            count_parameters(propeller_spec("S", IN_SHAPE, POLICY_DIM, expansion=r)) for r in (2, 4, 6)
-        ]
+        ratios = [count_parameters(propeller_spec("S", IN_SHAPE, POLICY_DIM, expansion=r)) for r in (2, 4, 6)]
         self.assertEqual(ratios, sorted(set(ratios)))
+
+    # {"責務": {"test_comparison_configs_build_and_run": "拡張率 2/4/6 とカーネル 3/5/7 の全設定が作れて流せることを確かめる"}, "処理": ["各設定で ModelSpec を作り、形を見る"], "引数": {}, "戻り値": []}
+    def test_comparison_configs_build_and_run(self) -> None:
+        self.assertEqual(EXPANSION_CONFIGS, (2, 4, 6))
+        self.assertEqual(KERNEL_CONFIGS, (3, 5, 7))
+        x = torch.randn(2, 4 * 9 * 9)
+        for r in EXPANSION_CONFIGS:
+            for k in KERNEL_CONFIGS:
+                model = build_model(self._spec(expansion=r, kernel=k))
+                logits, value = model(x)
+                self.assertEqual(tuple(logits.shape), (2, POLICY_DIM))
+                self.assertEqual(tuple(value.shape), (2,))
+
+    # {"責務": {"test_match_width_hits_exact_count": "目標がある幅の重み総数と一致する時、その幅を返すことを確かめる"}, "処理": ["幅 32 の重み総数を目標にして探す"], "引数": {}, "戻り値": []}
+    def test_match_width_hits_exact_count(self) -> None:
+        template = self._spec(width=8)
+        target = count_parameters(replace(template, width=32))
+        self.assertEqual(match_width_to_params(template, target, low=8, high=64), 32)
+
+    # {"責務": {"test_match_width_picks_nearest": "目標に最も近い幅を返すことを確かめる"}, "処理": ["幅 16 と 24 の間の目標で、近い方を返すことを見る"], "引数": {}, "戻り値": []}
+    def test_match_width_picks_nearest(self) -> None:
+        template = self._spec(width=8)
+        lo = count_parameters(replace(template, width=16))
+        hi = count_parameters(replace(template, width=24))
+        near_lo = lo + (hi - lo) // 4
+        self.assertEqual(match_width_to_params(template, near_lo, low=16, high=24), 16)
+        near_hi = hi - (hi - lo) // 4
+        self.assertEqual(match_width_to_params(template, near_hi, low=16, high=24), 24)
+
+    # {"責務": {"test_match_width_rejects_bad_range": "不正な目標や範囲が ValueError になることを確かめる"}, "処理": ["0 以下の目標、8 の倍数でない幅、逆順の範囲を渡す"], "引数": {}, "戻り値": []}
+    def test_match_width_rejects_bad_range(self) -> None:
+        template = self._spec()
+        with self.assertRaises(ValueError):
+            match_width_to_params(template, 0)
+        with self.assertRaises(ValueError):
+            match_width_to_params(template, 100, low=10, high=64)
+        with self.assertRaises(ValueError):
+            match_width_to_params(template, 100, low=64, high=32)
 
     # {"責務": {"test_existing_kinds_unchanged": "既存の種類の振り分けが変わらないことを確かめる"}, "処理": ["resnet の振り分けを見る"], "引数": {}, "戻り値": []}
     def test_existing_kinds_unchanged(self) -> None:

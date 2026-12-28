@@ -8,7 +8,7 @@ NNUE 系は疎な特徴の入力が要るため、この版では未実装（Iss
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any, Tuple
 
 import torch
@@ -18,6 +18,10 @@ KINDS = ("resnet", "transformer", "residual_mlp", "mbconv")
 
 # MBConv 系で選べるブロック種類。mbconv は 1x1 拡張 + depthwise、fused は kxk の通常畳み込み 1 層で拡張する。
 MBCONV_BLOCKS = ("mbconv", "fused_mbconv")
+
+# MBConv の拡張率・カーネルの比較対象（Issue #399）。既定値は別に決め、r=6 を自動の既定にしない。
+EXPANSION_CONFIGS = (2, 4, 6)
+KERNEL_CONFIGS = (3, 5, 7)
 
 # 山の上のプロペラスライムの大きさ別の初期構成（Issue #399）。幅と深さは microbenchmark と parameter matching 後に固定する。
 PROPELLER_PRESETS = {
@@ -100,13 +104,21 @@ class ResNetPV(nn.Module):
         super().__init__()
         c, h, w = spec.in_shape
         self.in_shape = spec.in_shape
-        self.stem = nn.Sequential(nn.Conv2d(c, spec.width, 3, padding=1, bias=False), nn.BatchNorm2d(spec.width), nn.ReLU())
+        self.stem = nn.Sequential(
+            nn.Conv2d(c, spec.width, 3, padding=1, bias=False), nn.BatchNorm2d(spec.width), nn.ReLU()
+        )
         self.blocks = nn.Sequential(*[_ResBlock(spec.width) for _ in range(spec.depth)])
         self.policy = nn.Sequential(
             nn.Conv2d(spec.width, 8, 1), nn.ReLU(), nn.Flatten(), nn.Linear(8 * h * w, spec.policy_dim)
         )
         self.value = nn.Sequential(
-            nn.Conv2d(spec.width, 4, 1), nn.ReLU(), nn.Flatten(), nn.Linear(4 * h * w, 64), nn.ReLU(), nn.Linear(64, 1), nn.Tanh()
+            nn.Conv2d(spec.width, 4, 1),
+            nn.ReLU(),
+            nn.Flatten(),
+            nn.Linear(4 * h * w, 64),
+            nn.ReLU(),
+            nn.Linear(64, 1),
+            nn.Tanh(),
         )
 
     # {"責務": {"forward": "方策ロジットと価値を返す"}, "処理": ["平坦な入力を面へ戻す", "胴体とヘッドを通す"], "引数": {"x": "(N, C*H*W)"}, "戻り値": {"logits": "(N, policy_dim)", "value": "(N,)"}}
@@ -158,7 +170,10 @@ class ResidualMLPPV(nn.Module):
         width = spec.width * 4
         self.inp = nn.Linear(c * h * w, width)
         self.blocks = nn.ModuleList(
-            [nn.Sequential(nn.LayerNorm(width), nn.Linear(width, width), nn.GELU(), nn.Linear(width, width)) for _ in range(spec.depth)]
+            [
+                nn.Sequential(nn.LayerNorm(width), nn.Linear(width, width), nn.GELU(), nn.Linear(width, width))
+                for _ in range(spec.depth)
+            ]
         )
         self.policy = nn.Linear(width, spec.policy_dim)
         self.value = nn.Sequential(nn.Linear(width, 1), nn.Tanh())
@@ -209,13 +224,21 @@ class _MBConvBlock(nn.Module):
             if expansion > 1:
                 layers += [nn.Conv2d(width, mid, kernel, padding=kernel // 2, bias=False), _group_norm(mid), nn.SiLU()]
             else:
-                layers += [nn.Conv2d(width, width, kernel, padding=kernel // 2, bias=False), _group_norm(width), nn.SiLU()]
+                layers += [
+                    nn.Conv2d(width, width, kernel, padding=kernel // 2, bias=False),
+                    _group_norm(width),
+                    nn.SiLU(),
+                ]
         else:
             if expansion > 1:
                 layers += [nn.Conv2d(width, mid, 1, bias=False), _group_norm(mid), nn.SiLU()]
             else:
                 mid = width
-            layers += [nn.Conv2d(mid, mid, kernel, padding=kernel // 2, groups=mid, bias=False), _group_norm(mid), nn.SiLU()]
+            layers += [
+                nn.Conv2d(mid, mid, kernel, padding=kernel // 2, groups=mid, bias=False),
+                _group_norm(mid),
+                nn.SiLU(),
+            ]
         if se_ratio > 0.0:
             layers.append(_SqueezeExcite(mid, max(1, int(width * se_ratio))))
         layers += [nn.Conv2d(mid, width, 1, bias=False), _group_norm(width)]
@@ -257,15 +280,26 @@ class MBConvPV(nn.Module):
         super().__init__()
         c, h, w = spec.in_shape
         self.in_shape = spec.in_shape
-        self.stem = nn.Sequential(nn.Conv2d(c, spec.width, 3, padding=1, bias=False), _group_norm(spec.width), nn.SiLU())
+        self.stem = nn.Sequential(
+            nn.Conv2d(c, spec.width, 3, padding=1, bias=False), _group_norm(spec.width), nn.SiLU()
+        )
         self.blocks = nn.Sequential(
-            *[_MBConvBlock(spec.width, spec.expansion, spec.kernel, spec.se_ratio, spec.block) for _ in range(spec.depth)]
+            *[
+                _MBConvBlock(spec.width, spec.expansion, spec.kernel, spec.se_ratio, spec.block)
+                for _ in range(spec.depth)
+            ]
         )
         self.policy = nn.Sequential(
             nn.Conv2d(spec.width, 8, 1), nn.SiLU(), nn.Flatten(), nn.Linear(8 * h * w, spec.policy_dim)
         )
         self.value = nn.Sequential(
-            nn.Conv2d(spec.width, 4, 1), nn.SiLU(), nn.Flatten(), nn.Linear(4 * h * w, 64), nn.SiLU(), nn.Linear(64, 1), nn.Tanh()
+            nn.Conv2d(spec.width, 4, 1),
+            nn.SiLU(),
+            nn.Flatten(),
+            nn.Linear(4 * h * w, 64),
+            nn.SiLU(),
+            nn.Linear(64, 1),
+            nn.Tanh(),
         )
 
     # {"責務": {"forward": "方策ロジットと価値を返す"}, "処理": ["平坦な入力を面へ戻す", "胴体とヘッドを通す（解像度は 9x9 のまま）"], "引数": {"x": "(N, C*H*W)"}, "戻り値": {"logits": "(N, policy_dim)", "value": "(N,)"}}
@@ -316,6 +350,29 @@ def propeller_spec(
 def count_parameters(spec: ModelSpec) -> int:
     model = build_model(spec)
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+# {
+#   "責務": {"match_width_to_params": "幅以外を固定した構成で、重み総数が目標に最も近くなる幅を探す。matched-param 比較の前提（Issue #399）"},
+#   "処理": ["幅の候補を 8 の倍数で low から high まで作る", "各候補の重み総数を count_parameters で数える", "目標との差が最小の幅を返す（同点は小さい幅）"],
+#   "引数": {"template": "幅以外を決めた ModelSpec", "target": "目標の重み総数（正の整数）", "low": "探索する最小幅（8 の倍数）", "high": "探索する最大幅（8 の倍数）"},
+#   "戻り値": {"width": "目標に最も近い幅"},
+#   "エラー": {"ValueError": "target が正でない、low/high が 8 の倍数でない、low が high より大きい"},
+#   "補足": ["low と high の既定値は試験用の初期値。本番の範囲は Issue #399 の microbenchmark 後に決める"]
+# }
+def match_width_to_params(template: ModelSpec, target: int, low: int = 8, high: int = 256) -> int:
+    if target <= 0:
+        raise ValueError("target は正の整数である必要があります")
+    if low <= 0 or low % 8 != 0 or high % 8 != 0 or low > high:
+        raise ValueError("low と high は 8 の倍数で、low は high 以下である必要があります")
+    best_diff = None
+    best_width = low
+    for width in range(low, high + 1, 8):
+        diff = abs(count_parameters(replace(template, width=width)) - target)
+        if best_diff is None or diff < best_diff:
+            best_diff = diff
+            best_width = width
+    return best_width
 
 
 # {
