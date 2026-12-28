@@ -137,7 +137,7 @@ void test_impulse_and_force() {
     check(near(pushed.snapshot().bodies[0].linear_velocity.y, 10.0 * dt, 1e-12), "force: 次の step では効かない");
 }
 
-/* { "責務": "実行条件・剛体の検査と予算の拒否を確認する", "処理": ["不正な実行条件、未対応の backend、未対応の形状と mode、id の重複、剛体数超過、step 予算超過を拒否することを確認する"], "引数": {}, "戻り値": {}, "副作用": {}, "エラー": {}, "補足": [] } */
+/* { "責務": "実行条件・剛体の検査と予算の拒否を確認する", "処理": ["不正な実行条件、未対応の backend、速度を持つ static、id の重複、剛体数超過、step 予算超過を拒否することを確認する"], "引数": {}, "戻り値": {}, "副作用": {}, "エラー": {}, "補足": [] } */
 void test_rejections() {
     PhysicsWorldConfig jolt = make_config(-9.8, 10);
     jolt.backend = PhysicsBackend::kJolt;
@@ -145,14 +145,10 @@ void test_rejections() {
     check(throws_invalid([] { ReferencePhysicsWorld w(make_config(-9.8, 0)); }), "拒否: steps が 0 の条件");
 
     ReferencePhysicsWorld world(make_config(-9.8, 5));
-    PhysicsBodyDesc box = make_sphere(1, Vec3{0.0, 1.0, 0.0}, 0.5, 1.0, 0.0, 0.0);
-    box.shape.kind = ShapeKind::kBox;
-    box.shape.half_extents = Vec3{0.5, 0.5, 0.5};
-    check(throws_invalid([&] { world.add_body(box); }), "拒否: box は参照実装で扱わない");
-
-    PhysicsBodyDesc fixed = make_sphere(2, Vec3{0.0, 1.0, 0.0}, 0.5, 0.0, 0.0, 0.0);
-    fixed.mode = BodyMode::kStatic;
-    check(throws_invalid([&] { world.add_body(fixed); }), "拒否: static は参照実装で扱わない");
+    PhysicsBodyDesc moving = make_sphere(2, Vec3{0.0, 1.0, 0.0}, 0.5, 0.0, 0.0, 0.0);
+    moving.mode = BodyMode::kStatic;
+    moving.linear_velocity = Vec3{1.0, 0.0, 0.0};
+    check(throws_invalid([&] { world.add_body(moving); }), "拒否: 速度を持つ static");
 
     world.add_body(make_sphere(3, Vec3{0.0, 1.0, 0.0}, 0.5, 1.0, 0.0, 0.0));
     check(throws_invalid([&] { world.add_body(make_sphere(3, Vec3{1.0, 1.0, 0.0}, 0.5, 1.0, 0.0, 0.0)); }),

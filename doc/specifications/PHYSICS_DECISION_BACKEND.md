@@ -1,32 +1,32 @@
 # 3D Physics Decision Backend の契約（Issue #384）
 
 - 目的: 複数の公式AIが共有する3D物理 backend の engine 非依存な契約（型、入力検査、決定論的ハッシュ）を定めます。
-- 状態: 一部実装（契約・検査・床と球だけの参照実装と軌跡まで。Jolt adapter と公式AIへの接続は未実装）
-- 最終確認日: 2026-12-24
+- 状態: 一部実装（契約・検査・primitive 形状と距離拘束の参照実装・衝突型 Physics AI まで。Jolt adapter と公式AI登録は未実装）
+- 最終確認日: 2026-12-28
 - 関連: [Physics Decision Backend 基盤（#383）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/383)、[#384 本文](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/384)、[指し手生成の仕様](MOVE_GENERATION.md)
 
 この文書が日本語の正本です。
 
 ## 要約
 
-- 物理 backend の AI 側の契約（`IPhysicsWorld`）、剛体・実行条件の型、入力検査、決定論的ハッシュを `tools/physics_backend` に置きます。
-- 床（y = 0 の平面）と dynamic な球だけを固定 timestep で進める参照実装（`ReferencePhysicsWorld`）を置きます。力・impulse の適用、snapshot、状態ハッシュを持ちます。step ごとの snapshot の列は `record_trajectory` が返します。
-- 依存ライブラリはありません。標準ライブラリだけで動き、描画・window・GPU を使いません（headless）。
-- 物理エンジン（Jolt など）の adapter は未実装です（依存: #383 の物理エンジン基盤）。参照実装は外部 engine を使いません。
-- 公式AIへの接続（#324 アリの巣の移行、第二の Physics AI による汎用性の確認）は未実装です（依存: #324、#382）。
+- 物理 backend の AI 側の契約（`IPhysicsWorld`）、剛体・拘束・実行条件の型、入力検査、決定論的ハッシュを `tools/physics_backend` に置きます。
+- 参照実装（`ReferencePhysicsWorld`）は sphere・box・capsule の剛体、床、距離拘束を固定 timestep で進めます。回転は積分しません。
+- 合法手ごとに simulation して選ぶ共通部分と、衝突型の Physics AI を置きます。合法手は Core が生成します。
+- 標準ライブラリと Core だけで動き、描画・window・GPU を使いません（headless）。試験は CI の `ctest` で動きます。
+- Jolt adapter は未実装です（#384）。Jolt の入手と依存の追加が必要で、作成環境では入手できませんでした。
+- 公式AIの登録（#382）と telemetry の記録（#323）は未接続です。#324 は移行設計だけを定めます。
 
 ## 範囲
 
-| 区分     | 内容                                                                                                             | 状態                                   |
-| ------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| 契約     | `PhysicsBackend`、`BodyMode`、`ShapeKind`、`Vec3`、`Quaternion`、`ShapeDesc`、`PhysicsBodyDesc`、`PhysicsWorldConfig` | 実装済み                                 |
-| 契約     | `IPhysicsWorld`（`add_body`、`step`、`state_hash`）                                                                | 純粋な virtual 関数の定義。参照実装が実装する |
-| 参照実装 | `ReferencePhysicsWorld`（床と dynamic な球、semi-implicit Euler、反発と Coulomb 摩擦、`apply_force`、`apply_impulse`、`snapshot`、`completed_steps`） | 実装済み（Jolt の代わりではなく、契約の検証用） |
-| 検査     | `validate_config`、`validate_body`、`validate_scene`、`validate_step_input`                                       | 実装済み                                 |
-| ハッシュ   | `config_hash`、`scene_hash`（FNV-1a 64 bit）                                                                      | 実装済み                                 |
-| 物理本体   | 球と床の接触、力と impulse の適用、剛体どうしの衝突、拘束（constraint）                                                                | 球と床と力・impulse は参照実装で実装済み。剛体どうしの衝突と拘束は未実装（依存: #383）。拘束は仕様不足（ConstraintDesc の定義が #384 本文に無い） |
-| 公式AI接続 | Position から PhysicsScene への写像、評価関数、#324 の移行                                                                    | 未実装（依存: #324、#382）                   |
-| 計測     | microbenchmark、60/120/240 step の遅延測定                                                                           | 参照実装の計測（`kadoka_physics_reference_bench`）を実装済み。Jolt との比較は未実装（依存: #383） |
+| 区分 | 内容 | 状態 |
+| --- | --- | --- |
+| 契約 | 型と `IPhysicsWorld`（登録、拘束、力と impulse、step、snapshot、状態ハッシュ）、`record_trajectory` | 実装済み |
+| 参照実装 | `ReferencePhysicsWorld` | 実装済み |
+| 検査とハッシュ | `validate_*`、`config_hash`、`scene_hash`（FNV-1a 64 bit） | 実装済み |
+| Physics AI | `select_physics_move`、`CollisionSceneEncoder`、`NearestApproachEvaluator` | 実装済み |
+| 計測 | `kadoka_physics_reference_bench`（60/120/240 step、32/64/128 剛体） | 実装済み。Jolt との比較は未実装（#384） |
+| engine adapter | Jolt | 未実装（#384） |
+| 公式AI接続 | manifest 登録（#382）、telemetry（#323） | 未接続 |
 
 ## 決めた値と根拠
 
@@ -73,15 +73,75 @@
 
 ## 参照実装（`ReferencePhysicsWorld`）
 
-- 床は y = 0 の無限平面、法線は +y です。球の中心が床より半径だけ上に来るよう押し戻します。
-- 1 step は semi-implicit Euler です。速度に重力と力による加速度を積んでから、新しい速度で位置を進めます。
-- 接触では、法線方向の速さを反発係数で反転します。水平速度は摩擦係数 × (1 + 反発係数) × 法線方向の速さ まで減らします。回転は積分しません。
-- `apply_force` の力は次の 1 step だけ効き、その後 0 に戻ります。`apply_impulse` は速度を impulse / 質量 だけ変えます。
-- 受け付けるのは backend が `kAuto`、mode が `dynamic`、shape が `sphere` の剛体だけです。box・capsule・static・kinematic は #383 まで拒否します。
-- 剛体どうしの衝突は扱いません。乱数を使わないため seed は結果に影響しません。
-- 軌跡（`PhysicsTrajectory`）は `record_trajectory` で得ます。初期状態を含め step 数 + 1 個の snapshot を持ち、`step(1)` と `snapshot()` の繰り返しで作るため、1 回の `step(N)` と最終状態が一致します。step 数 0 は拒否します。
-- 浮動小数点の演算は同じバイナリ・同じ環境での再現を対象とします。環境をまたぐ保証は、#383 で範囲を決めるまで行いません。
-- 試験は `tests/physics_reference_world_test.cpp` です。自由落下の閉形式、床との接触、反発と摩擦、impulse と force、予算と拒否、登録順を変えた replay、状態ハッシュの感度を確かめます。
+- 床は y = 0 の無限平面、法線は +y です。形状の最下点が床より下なら押し戻します。
+- 1 step は semi-implicit Euler で並進を進め、拘束、剛体の組、床の順の解決を 8 回反復します（#384）。
+- 剛体の組は id 順の総当たりです。登録順は結果に影響しません。
+- 反発は大きい方、摩擦は積の平方根で合成します。第一候補の Jolt の既定に合わせ、adapter 追加時の差を減らします。床との接触は剛体側の値だけを使います。
+- static は動かず、速度の指定を拒否します。kinematic は指定速度で進み、重力・力・接触の影響を受けません。
+- `apply_force` の力は次の 1 step だけ効きます。`apply_impulse` は速度を impulse / 質量 だけ変えます。どちらも dynamic だけに使えます。
+- backend は `kAuto` だけを受け付けます。乱数を使わないため seed は結果に影響しません。
+- `record_trajectory` は初期状態を含め step 数 + 1 個の snapshot を返します。1 回の `step(N)` と最終状態が一致します。
+- 浮動小数点の再現は、同じバイナリ・同じ環境を対象とします。
+
+### 回転を積分しない理由
+
+| 案 | 内容 | 判断 |
+| --- | --- | --- |
+| 並進だけ | 向きは初期値のまま。box と capsule は傾けて置けます | 採用。v0 の判断装置には足り、慣性と接触点群の実装が不要です |
+| 回転も積分 | 慣性テンソルと接触点群を解きます | 不採用。engine の作り直しになり、Jolt adapter の役割と重なります |
+
+倒れ方を使う AI（ドミノ型、積み木型）は、Jolt adapter の追加後に作ります（#384）。
+
+## 接触判定
+
+| 組 | 方法 |
+| --- | --- |
+| sphere・capsule どうし | 2 線分の最近点と半径の和 |
+| sphere・capsule と box | 線分上の最近点を三分探索し、中心線が箱の内側なら分離軸定理 |
+| box どうし | 分離軸定理（15 軸） |
+
+## 拘束
+
+#384 本文は `ConstraintDesc` の中身を定めていないため、次の案から選びました。
+
+| 案 | 内容 | 判断 |
+| --- | --- | --- |
+| 距離の範囲 | 剛体の中心と、別の剛体または固定点の距離を下限と上限に保ちます | 採用。棒、ロープ、点の固定、振り子を 1 つの型で表せます |
+| 点と hinge | 取り付け点と回転軸を持ちます | 不採用。回転を積分しないため意味がありません |
+| 6 自由度 | 軸ごとの制限 | 不採用。v0 には過大です |
+
+拘束の上限は 256 本です（#384）。少なくとも一方は dynamic の剛体が必要です。位置を直接戻す方法のため、振り子の運動エネルギーは少しずつ減ります。
+
+## Physics AI
+
+`PhysicsSceneEncoder` と `PhysicsEvaluator` を差し替えると別の AI になります。`select_physics_move` は Core の合法手を順に試し、得点が最大の手を選びます。同点は列挙順で先の手です。候補ごとに得点、状態ハッシュ、剛体数、step 数を返します。
+
+衝突型（`pure_physics_collision_scene_encoder_v1` と `pure_physics_nearest_approach_evaluator_v1`）は次の規則です。
+
+1. 着手後の駒を半径 0.35 m の静的な球にします。1 升は 1 m です（#384）。
+2. 移動先の升から、相手玉の升へ半径 0.2 m の球を 6 m/s で打ち出します（#384）。相手玉が無ければ盤の中央を目標にします。
+3. 120 step の間に球が目標へ最も近づいた水平距離の符号反転を得点にします。
+
+この AI は汎用性を確かめる試作です。強さは評価していません。時間制限と中断には対応していないため、対局基盤へ組み込む時（#382）に追加します。
+
+## #324 アリの巣の移行設計
+
+#324 の独自の 2 次元世界を、次の対応でこの backend へ移します。移行の実装は #324 の実装が main に入った後に行います。
+
+| アリの巣 | backend での表現 |
+| --- | --- |
+| 盤の平面 \[0,1\]×\[0,1\] | x-z 平面。重力 0 にし、高さを固定します |
+| 壁の反射 | 4 枚の static box。反発係数 1 |
+| アリ | dynamic の球。`step(1)` の前に遺伝子から求めた impulse を与えます |
+| 餌（合法手） | 剛体にせず、AI 側の座標として持ちます。合法手は 128 を超えるためです |
+| フェロモン | AI 側の格子として持ちます。backend には入れません |
+| 判定 | 最終 snapshot で、餌の半径内のアリ数を数えます |
+
+アリの数は 128 以下（壁を引くと 124）にします。step 予算は 240 です。#324 の既定の 1200 tick は超えるため、移行時に tick 数と速度を調整して再評価し、identity の版を上げます。アリどうしの接触は素通りと結果が変わるため、この差も再評価の対象です。
+
+## 試験
+
+`tests/physics_backend_test.cpp`、`tests/physics_reference_world_test.cpp`、`tests/physics_collision_test.cpp` です。
 
 ## 決定論的ハッシュ
 
@@ -90,19 +150,10 @@
 - `config_hash` は backend、gravity、fixed_dt、steps、seed の順に入れます。
 - `scene_hash` は `config_hash` と同じ順序で実行条件を入れ、剛体数の後に剛体を `id` の昇順で入れます。入力の順序は結果に影響しません。
 - 入れる順序を変えると既存の値が変わります。順序を変える時は、テストの既知の値（`tests/physics_backend_test.cpp`）と本文を同じ作業で更新します。
-- 参照実装の `state_hash` は、`scene_hash` の値（config.steps の位置に完了 step 数を入れたもの）に続けて、剛体を id 昇順に並べた未適用の力を入れます。
-
-## 仕様不足（#384）
-
-- 拘束（`ConstraintDesc`）の型・フィールドが #384 本文に定義されていないため、未実装です。定義が決まるまで推測で作りません。
-- 剛体どうしの衝突は、#384 本文に衝突の範囲（broadphase の順序、接触点の扱い）の記載が無いため未実装です。
-- Jolt と ReactPhysics3D の浮動小数点の再現範囲は、#384 本文に保証範囲の定義が無いため、#383 で決めるまで未決定です。
-- box・capsule・static・kinematic の剛体は、参照実装では拒否します。受け入れは #383 の物理エンジン基盤に依存します。
+- 参照実装の `state_hash` は、`scene_hash` の値（config.steps の位置に完了 step 数を入れたもの）に続けて、剛体 id 順の未適用の力と、拘束 id 順の拘束を入れます。
 
 ## 未解決事項
 
-- Jolt adapter は #383 の物理エンジン基盤に依存します。参照実装の replay 試験は実装済みです。
-- 剛体どうしの衝突、拘束（constraint）の型は仕様不足です。#384 本文に ConstraintDesc の定義が無いため、定義を決めてから作ります。
-- 浮動小数点の差で結果が変わる範囲は、backend が保証する範囲を実装時に明記します。参照実装と検査は同じ実行環境での同一性だけを対象にします。
-- 公式AIへの接続（#324 の移行、第二の Physics AI）は未実装です。
-- 実行結果のログへの記録（#323 の physics telemetry）は未実装です。snapshot と trajectory（`record_trajectory`）は参照実装で実装済みです。
+- Jolt adapter と、Jolt・ReactPhysics3D との比較は未実装です（#384）。環境をまたぐ再現の保証範囲は、この時に決めます。
+- 参照実装の剛体の組は総当たりです。128 剛体・240 step では秒単位かかる場合があります。
+- 公式AIの manifest 登録（#382）、telemetry の記録（#323）、#324 の移行実装は未接続です。

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -144,7 +145,7 @@ ValidationResult validate_body(const PhysicsBodyDesc& body) {
 
 /* { "責務": "シーン全体（実行条件と剛体の集まり）を検査する", "処理": ["validate_config で実行条件を確認する", "剛体数が kV0MaxBodies 以下であることを確認する", "id が重複しないことを確認する", "各剛体を validate_body で確認する"], "引数": { "config": "実行条件", "bodies": "剛体の一覧" }, "戻り値": { "result": "検査結果" }, "副作用": {}, "エラー": { "予算超過": "剛体数が kV0MaxBodies を超える", "重複": "同じ id の剛体がある" }, "補足": ["剛体が0個のシーンは有効とする"] } */
 ValidationResult validate_scene(const PhysicsWorldConfig& config, const std::vector<PhysicsBodyDesc>& bodies) {
-    const ValidationResult config_result = validate_config(config);
+    ValidationResult config_result = validate_config(config);
     if (!config_result.ok) {
         return config_result;
     }
@@ -201,6 +202,36 @@ std::uint64_t scene_hash(const PhysicsWorldConfig& config, const std::vector<Phy
         add_body(hasher, body);
     }
     return hasher.value();
+}
+
+/* { "責務": "world を step(1) で進め、初期状態を含む 1 step ごとの軌跡を返す", "処理": ["step_count が 0 なら拒否する", "初期状態を記録してから step(1) と snapshot を繰り返す"], "引数": { "world": "進める物理世界", "step_count": "進める step 数（1 以上）" }, "戻り値": { "trajectory": "初期状態を含む軌跡" }, "副作用": { "world": "状態が進む" }, "エラー": { "step_count が 0": "std::invalid_argument を投げる", "予算超過": "world の step が例外を投げる" }, "補足": ["1 回の step(N) と結果が一致する"] } */
+PhysicsTrajectory record_trajectory(IPhysicsWorld& world, std::uint32_t step_count) {
+    if (step_count == 0) {
+        throw std::invalid_argument("軌跡の step 数は 1 以上が必要");
+    }
+    PhysicsTrajectory trajectory;
+    trajectory.frames.push_back(world.snapshot());
+    for (std::uint32_t i = 0; i < step_count; ++i) {
+        world.step(1);
+        trajectory.frames.push_back(world.snapshot());
+    }
+    return trajectory;
+}
+
+/* { "責務": "拘束の値を検査する", "処理": ["固定点と長さの有限性を確認する", "0 <= 下限 <= 上限を確認する", "両端が同じ剛体でないことを確認する"], "引数": { "constraint": "検査する拘束" }, "戻り値": { "result": "検査結果" }, "副作用": {}, "エラー": { "不正な値": "失敗の結果を返す" }, "補足": [] } */
+ValidationResult validate_constraint(const ConstraintDesc& constraint) {
+    const Vec3& p = constraint.anchor;
+    if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || !std::isfinite(constraint.min_length) ||
+        !std::isfinite(constraint.max_length)) {
+        return failure("拘束の値は有限でなければならない");
+    }
+    if (constraint.min_length < 0.0 || constraint.min_length > constraint.max_length) {
+        return failure("拘束の長さは 0 <= min_length <= max_length でなければならない");
+    }
+    if (constraint.body_b && *constraint.body_b == constraint.body_a) {
+        return failure("拘束の両端に同じ剛体は指定できない");
+    }
+    return ValidationResult{};
 }
 
 } // namespace kadoka::physics

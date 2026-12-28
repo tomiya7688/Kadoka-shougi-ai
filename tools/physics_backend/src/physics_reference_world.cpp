@@ -1,5 +1,6 @@
 #include "kadoka/physics/physics_reference_world.hpp"
 
+#include "kadoka/physics/physics_collision.hpp"
 #include "kadoka/physics/physics_hash.hpp"
 
 #include <algorithm>
@@ -14,6 +15,9 @@ namespace {
 
 // 床の高さ（m）。床は y = kFloorHeight の無限平面とする（#384 v0 の参照実装は床だけを扱う）
 constexpr double kFloorHeight = 0.0;
+
+// 1 step の拘束と接触の反復回数（#384 本文に記載なし。積み重ねが沈まない最小限の回数にする）
+constexpr int kSolverIterations = 8; // (#384)
 
 /* { "責務": "2つのベクトルを足す", "処理": ["成分ごとに加算する"], "引数": { "a": "左辺", "b": "右辺" }, "戻り値": { "sum": "和" }, "副作用": {}, "エラー": {}, "補足": [] } */
 Vec3 add(const Vec3& a, const Vec3& b) {
@@ -30,13 +34,60 @@ bool is_finite_vec(const Vec3& v) {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
-/* { "責務": "床との接触を解決する（位置の押し戻し、反発、Coulomb 摩擦）", "処理": ["球の最下点が床より下なら、中心を床の上へ戻す", "接近している時は法線方向の速度を反発係数で反転する", "水平速度を摩擦の上限（摩擦係数 × 法線方向の速さ × (1 + 反発係数)）まで減速する"], "引数": { "body": "接触を解決する剛体（位置と速度を書き換える）" }, "戻り値": {}, "副作用": { "body": "位置と速度を更新する" }, "エラー": {}, "補足": ["床の法線は +y 固定とする", "反発と摩擦は速度変化の上限として書き、質量は速度変化に影響しない（impulse / 質量 = 速度変化のため）"] } */
+/* { "責務": "2つのベクトルの差を返す", "処理": ["成分ごとに引く"], "引数": { "a": "左辺", "b": "右辺" }, "戻り値": { "difference": "a - b" }, "副作用": {}, "エラー": {}, "補足": [] } */
+Vec3 subtract(const Vec3& a, const Vec3& b) {
+    return Vec3{a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+/* { "責務": "内積を返す", "処理": ["成分の積を足す"], "引数": { "a": "左辺", "b": "右辺" }, "戻り値": { "dot": "内積" }, "副作用": {}, "エラー": {}, "補足": [] } */
+double dot(const Vec3& a, const Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+/* { "責務": "解決に使う逆質量を返す", "処理": ["dynamic は 1/mass、static と kinematic は 0 を返す"], "引数": { "body": "剛体" }, "戻り値": { "inverse_mass": "逆質量" }, "副作用": {}, "エラー": {}, "補足": [] } */
+double inverse_mass_of(const PhysicsBodyDesc& body) {
+    return body.mode == BodyMode::kDynamic ? 1.0 / body.mass : 0.0;
+}
+
+/* { "責務": "2つの剛体の接触を解決する（位置の分離、反発、Coulomb 摩擦）", "処理": ["接触があれば逆質量の比で離す", "接近中なら法線と接線の impulse を与える"], "引数": { "a": "id の小さい剛体", "b": "id の大きい剛体" }, "戻り値": {}, "副作用": { "a と b": "位置と速度を更新する" }, "エラー": {}, "補足": ["反発は大きい方、摩擦は積の平方根で合成する（第一候補 Jolt の既定に合わせる）"] } */
+void resolve_body_contact(PhysicsBodyDesc& a, PhysicsBodyDesc& b) {
+    const double wa = inverse_mass_of(a);
+    const double wb = inverse_mass_of(b);
+    const double total = wa + wb;
+    if (total == 0.0) {
+        return;
+    }
+    const std::optional<Contact> contact = find_contact(a, b);
+    if (!contact) {
+        return;
+    }
+    const Vec3 n = contact->normal;
+    a.position = subtract(a.position, scale(n, contact->depth * wa / total));
+    b.position = add(b.position, scale(n, contact->depth * wb / total));
+    const Vec3 relative = subtract(b.linear_velocity, a.linear_velocity);
+    const double normal_velocity = dot(relative, n);
+    if (normal_velocity >= 0.0) {
+        return;
+    }
+    const double impulse = -(1.0 + std::max(a.restitution, b.restitution)) * normal_velocity / total;
+    Vec3 change = scale(n, impulse);
+    const Vec3 tangent = subtract(relative, scale(n, normal_velocity));
+    const double tangent_speed = std::sqrt(dot(tangent, tangent));
+    if (tangent_speed > 0.0) {
+        const double friction = std::min(tangent_speed / total, std::sqrt(a.friction * b.friction) * impulse);
+        change = subtract(change, scale(tangent, friction / tangent_speed));
+    }
+    a.linear_velocity = subtract(a.linear_velocity, scale(change, wa));
+    b.linear_velocity = add(b.linear_velocity, scale(change, wb));
+}
+
+/* { "責務": "床との接触を解決する（位置の押し戻し、反発、Coulomb 摩擦）", "処理": ["形状の最下点が床より下なら、中心を床の上へ戻す", "接近している時は法線方向の速度を反発係数で反転する", "水平速度を摩擦の上限（摩擦係数 × 法線方向の速さ × (1 + 反発係数)）まで減速する"], "引数": { "body": "接触を解決する剛体（位置と速度を書き換える）" }, "戻り値": {}, "副作用": { "body": "位置と速度を更新する" }, "エラー": {}, "補足": ["床の法線は +y 固定とする", "反発と摩擦は速度変化の上限として書き、質量は速度変化に影響しない（impulse / 質量 = 速度変化のため）"] } */
 void resolve_floor_contact(PhysicsBodyDesc& body) {
-    const double radius = body.shape.radius;
-    if (body.position.y >= kFloorHeight + radius) {
+    const double extent = vertical_extent(body);
+    if (body.position.y >= kFloorHeight + extent) {
         return; // 床に触れていない
     }
-    body.position.y = kFloorHeight + radius;
+    body.position.y = kFloorHeight + extent;
     if (body.linear_velocity.y >= 0.0) {
         return; // 床から離れる向きなので反発しない
     }
@@ -57,7 +108,7 @@ void resolve_floor_contact(PhysicsBodyDesc& body) {
 } // namespace
 
 /* { "責務": "実行条件を検査して参照実装を作る", "処理": ["validate_config で実行条件を検査する", "backend が kAuto か確認する", "検査に通った条件を保持する"], "引数": { "config": "実行条件" }, "戻り値": {}, "副作用": {}, "エラー": { "不正な実行条件": "std::invalid_argument を投げる", "未対応の backend": "std::invalid_argument を投げる" }, "補足": [] } */
-ReferencePhysicsWorld::ReferencePhysicsWorld(PhysicsWorldConfig config) : config_(std::move(config)) {
+ReferencePhysicsWorld::ReferencePhysicsWorld(PhysicsWorldConfig config) : config_(config) {
     const ValidationResult result = validate_config(config_);
     if (!result.ok) {
         throw std::invalid_argument(result.message);
@@ -68,27 +119,49 @@ ReferencePhysicsWorld::ReferencePhysicsWorld(PhysicsWorldConfig config) : config
     }
 }
 
-/* { "責務": "床と球だけの条件を満たす剛体を登録する", "処理": ["validate_body で剛体を検査する", "mode が dynamic で shape が sphere か確認する", "剛体数の上限と id の重複を確認する", "登録順に末尾へ追加する"], "引数": { "body": "登録する剛体の初期状態" }, "戻り値": {}, "副作用": { "bodies_": "剛体を1つ追加する" }, "エラー": { "不正な剛体": "std::invalid_argument を投げる", "未対応の形状や mode": "std::invalid_argument を投げる", "剛体数の超過": "std::invalid_argument を投げる", "id の重複": "std::invalid_argument を投げる" }, "補足": [] } */
+/* { "責務": "剛体を検査して id 昇順の位置へ登録する", "処理": ["値・予算・id の重複・static の速度を確認して挿入する"], "引数": { "body": "登録する剛体の初期状態" }, "戻り値": {}, "副作用": { "bodies_": "剛体を1つ追加する" }, "エラー": { "不正な剛体": "std::invalid_argument を投げる" }, "補足": ["id 順に保つことで、登録順に依らず同じ順で接触を解く"] } */
 void ReferencePhysicsWorld::add_body(const PhysicsBodyDesc& body) {
     const ValidationResult result = validate_body(body);
     if (!result.ok) {
         throw std::invalid_argument(result.message);
     }
-    if (body.mode != BodyMode::kDynamic) {
-        throw std::invalid_argument("参照実装は dynamic の剛体だけを扱う（#383）");
-    }
-    if (body.shape.kind != ShapeKind::kSphere) {
-        throw std::invalid_argument("参照実装は sphere だけを扱う（#383）");
+    const Vec3& v = body.linear_velocity;
+    if (body.mode == BodyMode::kStatic && (v.x != 0.0 || v.y != 0.0 || v.z != 0.0)) {
+        throw std::invalid_argument("static の剛体に速度は指定できない");
     }
     if (bodies_.size() >= kV0MaxBodies) {
         throw std::invalid_argument("剛体数が kV0MaxBodies を超える（#384 予算）");
     }
-    for (const BodyState& state : bodies_) {
-        if (state.desc.id == body.id) {
-            throw std::invalid_argument("剛体の id が重複している");
-        }
+    const auto position = std::lower_bound(bodies_.begin(), bodies_.end(), body.id,
+                                           [](const BodyState& s, std::uint32_t id) { return s.desc.id < id; });
+    if (position != bodies_.end() && position->desc.id == body.id) {
+        throw std::invalid_argument("剛体の id が重複している");
     }
-    bodies_.push_back(BodyState{body, Vec3{}});
+    bodies_.insert(position, BodyState{body, Vec3{}});
+}
+
+/* { "責務": "拘束を検査して id 昇順の位置へ登録する", "処理": ["値・予算・id の重複・剛体の存在・dynamic を含むことを確認する"], "引数": { "constraint": "登録する拘束" }, "戻り値": {}, "副作用": { "constraints_": "拘束を1つ追加する" }, "エラー": { "不正な拘束": "std::invalid_argument を投げる" }, "補足": [] } */
+void ReferencePhysicsWorld::add_constraint(const ConstraintDesc& constraint) {
+    const ValidationResult result = validate_constraint(constraint);
+    if (!result.ok) {
+        throw std::invalid_argument(result.message);
+    }
+    if (constraints_.size() >= kV0MaxConstraints) {
+        throw std::invalid_argument("拘束数が kV0MaxConstraints を超える（#384 予算）");
+    }
+    double total = inverse_mass_of(body_by_id(constraint.body_a).desc);
+    if (constraint.body_b) {
+        total += inverse_mass_of(body_by_id(*constraint.body_b).desc);
+    }
+    if (total == 0.0) {
+        throw std::invalid_argument("拘束には dynamic の剛体が必要");
+    }
+    const auto position = std::lower_bound(constraints_.begin(), constraints_.end(), constraint.id,
+                                           [](const ConstraintDesc& c, std::uint32_t id) { return c.id < id; });
+    if (position != constraints_.end() && position->id == constraint.id) {
+        throw std::invalid_argument("拘束の id が重複している");
+    }
+    constraints_.insert(position, constraint);
 }
 
 /* { "責務": "固定 timestep の step を進める", "処理": ["validate_step_input で予算を確認する", "1 step ずつ advance_one_step を呼ぶ"], "引数": { "step_count": "進める step 数（1 以上）" }, "戻り値": {}, "副作用": { "bodies_": "位置と速度が進む", "completed_steps_": "step 数が増える", "pending_force": "力は直後の1 step だけ有効で、その後 0 に戻る" }, "エラー": { "予算超過": "std::invalid_argument を投げる" }, "補足": [] } */
@@ -102,7 +175,7 @@ void ReferencePhysicsWorld::step(std::uint32_t step_count) {
     }
 }
 
-/* { "責務": "決定論的な状態ハッシュを返す", "処理": ["現在の剛体の状態を集め、config の steps の位置へ completed_steps_ を入れて scene_hash で集約する", "剛体を id の昇順に並べ、次の1 step に効く力を続けて取り込む"], "引数": {}, "戻り値": { "state_hash": "現在状態のハッシュ値" }, "副作用": {}, "エラー": {}, "補足": ["同じ実行条件と同じ剛体の初期状態なら、登録順に依らず同じ値になる", "config.steps の位置に進んだ step 数を入れるのは、同じ状態でも step 数が違えば値を変えるため", "pending_force を入れるのは、同じ位置・速度でも次の step の結果が変わるため"] } */
+/* { "責務": "決定論的な状態ハッシュを返す", "処理": ["config の steps の位置へ completed_steps_ を入れて scene_hash で集約する", "未適用の力と拘束を id 順に続けて取り込む"], "引数": {}, "戻り値": { "state_hash": "現在状態のハッシュ値" }, "副作用": {}, "エラー": {}, "補足": ["同じ実行条件と同じ剛体の初期状態なら、登録順に依らず同じ値になる", "config.steps の位置に進んだ step 数を入れるのは、同じ状態でも step 数が違えば値を変えるため", "pending_force を入れるのは、同じ位置・速度でも次の step の結果が変わるため"] } */
 std::uint64_t ReferencePhysicsWorld::state_hash() const {
     std::vector<PhysicsBodyDesc> current;
     current.reserve(bodies_.size());
@@ -112,38 +185,44 @@ std::uint64_t ReferencePhysicsWorld::state_hash() const {
     PhysicsWorldConfig config = config_;
     config.steps = completed_steps_;
 
-    std::vector<const BodyState*> ordered;
-    ordered.reserve(bodies_.size());
-    for (const BodyState& state : bodies_) {
-        ordered.push_back(&state);
-    }
-    std::sort(ordered.begin(), ordered.end(),
-              [](const BodyState* a, const BodyState* b) { return a->desc.id < b->desc.id; });
-
     Fnv1a64 hasher;
     hasher.add_u64(scene_hash(config, current));
-    for (const BodyState* state : ordered) {
-        hasher.add_u64(state->desc.id);
-        hasher.add_vec3(state->pending_force);
+    for (const BodyState& state : bodies_) {
+        hasher.add_u64(state.desc.id);
+        hasher.add_vec3(state.pending_force);
+    }
+    for (const ConstraintDesc& constraint : constraints_) {
+        hasher.add_u64(constraint.id);
+        hasher.add_u64(constraint.body_a);
+        hasher.add_u64(constraint.body_b ? 1U + std::uint64_t{*constraint.body_b} : 0U);
+        hasher.add_vec3(constraint.anchor);
+        hasher.add_double(constraint.min_length);
+        hasher.add_double(constraint.max_length);
     }
     return hasher.value();
 }
 
-/* { "責務": "次の1 step だけ有効な力を球へ加える", "処理": ["id の剛体を探す", "力が有限か確認する", "pending_force へ加算する"], "引数": { "id": "対象の剛体の識別子", "force": "力（N）" }, "戻り値": {}, "副作用": { "pending_force": "力を加算する" }, "エラー": { "未登録の id": "std::invalid_argument を投げる", "有限でない力": "std::invalid_argument を投げる" }, "補足": [] } */
+/* { "責務": "次の1 step だけ有効な力を加える", "処理": ["id の剛体を探す", "力が有限か確認する", "pending_force へ加算する"], "引数": { "id": "対象の剛体の識別子", "force": "力（N）" }, "戻り値": {}, "副作用": { "pending_force": "力を加算する" }, "エラー": { "未登録の id": "std::invalid_argument を投げる", "有限でない力": "std::invalid_argument を投げる" }, "補足": [] } */
 void ReferencePhysicsWorld::apply_force(std::uint32_t id, const Vec3& force) {
     if (!is_finite_vec(force)) {
         throw std::invalid_argument("力は有限な値でなければならない");
     }
     BodyState& state = body_by_id(id);
+    if (state.desc.mode != BodyMode::kDynamic) {
+        throw std::invalid_argument("力は dynamic の剛体だけに加えられる");
+    }
     state.pending_force = add(state.pending_force, force);
 }
 
-/* { "責務": "球へ impulse を与え、速度を即座に変える", "処理": ["id の剛体を探す", "impulse が有限か確認する", "impulse を質量で割って速度へ加える"], "引数": { "id": "対象の剛体の識別子", "impulse": "力積（N・s）" }, "戻り値": {}, "副作用": { "linear_velocity": "速度を変える" }, "エラー": { "未登録の id": "std::invalid_argument を投げる", "有限でない impulse": "std::invalid_argument を投げる" }, "補足": [] } */
+/* { "責務": "剛体へ impulse を与え、速度を即座に変える", "処理": ["id の剛体を探す", "impulse が有限か確認する", "impulse を質量で割って速度へ加える"], "引数": { "id": "対象の剛体の識別子", "impulse": "力積（N・s）" }, "戻り値": {}, "副作用": { "linear_velocity": "速度を変える" }, "エラー": { "未登録の id": "std::invalid_argument を投げる", "有限でない impulse": "std::invalid_argument を投げる" }, "補足": [] } */
 void ReferencePhysicsWorld::apply_impulse(std::uint32_t id, const Vec3& impulse) {
     if (!is_finite_vec(impulse)) {
         throw std::invalid_argument("impulse は有限な値でなければならない");
     }
     BodyState& state = body_by_id(id);
+    if (state.desc.mode != BodyMode::kDynamic) {
+        throw std::invalid_argument("impulse は dynamic の剛体だけに加えられる");
+    }
     state.desc.linear_velocity = add(state.desc.linear_velocity, scale(impulse, 1.0 / state.desc.mass));
 }
 
@@ -155,8 +234,6 @@ PhysicsSnapshot ReferencePhysicsWorld::snapshot() const {
     for (const BodyState& state : bodies_) {
         result.bodies.push_back(BodySnapshot{state.desc.id, state.desc.position, state.desc.linear_velocity});
     }
-    std::sort(result.bodies.begin(), result.bodies.end(),
-              [](const BodySnapshot& a, const BodySnapshot& b) { return a.id < b.id; });
     return result;
 }
 
@@ -175,35 +252,69 @@ ReferencePhysicsWorld::BodyState& ReferencePhysicsWorld::body_by_id(std::uint32_
     throw std::invalid_argument("未登録の剛体の id");
 }
 
-/* { "責務": "1 step の重力・力・接触を適用して進める", "処理": ["各剛体の速度に重力と力による加速度を積む", "位置を新しい速度で進める（semi-implicit Euler）", "床との接触を解決する", "pending_force を 0 に戻す"], "引数": {}, "戻り値": {}, "副作用": { "bodies_": "状態が進む", "completed_steps_": "1 増える" }, "エラー": {}, "補足": ["登録順に処理するが、剛体どうしは相互作用しないので結果は順序に依らない"] } */
+/* { "責務": "距離拘束を1回解く", "処理": ["範囲外の距離を逆質量の比で戻し、範囲を外れる向きの相対速度を消す"], "引数": { "constraint": "解く拘束" }, "戻り値": {}, "副作用": { "bodies_": "位置と速度を更新する" }, "エラー": {}, "補足": ["固定点は質量無限大の相手として扱う", "中心が重なる時は +y 方向へ分ける"] } */
+void ReferencePhysicsWorld::solve_constraint(const ConstraintDesc& constraint) {
+    PhysicsBodyDesc& a = body_by_id(constraint.body_a).desc;
+    PhysicsBodyDesc* b = constraint.body_b ? &body_by_id(*constraint.body_b).desc : nullptr;
+    const double wa = inverse_mass_of(a);
+    const double wb = b != nullptr ? inverse_mass_of(*b) : 0.0;
+    const Vec3 delta = subtract(b != nullptr ? b->position : constraint.anchor, a.position);
+    const double distance = std::sqrt(dot(delta, delta));
+    const double target = std::clamp(distance, constraint.min_length, constraint.max_length);
+    if (distance == target) {
+        return;
+    }
+    const Vec3 n = distance > 0.0 ? scale(delta, 1.0 / distance) : Vec3{0.0, 1.0, 0.0};
+    const double error = distance - target;
+    a.position = add(a.position, scale(n, error * wa / (wa + wb)));
+    if (b != nullptr) {
+        b->position = subtract(b->position, scale(n, error * wb / (wa + wb)));
+    }
+    const Vec3 velocity_b = b != nullptr ? b->linear_velocity : Vec3{};
+    const double normal_velocity = dot(subtract(velocity_b, a.linear_velocity), n);
+    if (normal_velocity * error <= 0.0) {
+        return; // 範囲へ戻る向きの速度は残す
+    }
+    const double impulse = normal_velocity / (wa + wb);
+    a.linear_velocity = add(a.linear_velocity, scale(n, impulse * wa));
+    if (b != nullptr) {
+        b->linear_velocity = subtract(b->linear_velocity, scale(n, impulse * wb));
+    }
+}
+
+/* { "責務": "1 step の重力・力・拘束・接触を適用して進める", "処理": ["dynamic は重力と力を積み、dynamic と kinematic の位置を進める", "拘束、剛体の組、床の順に id 順で反復して解く", "pending_force を 0 に戻す"], "引数": {}, "戻り値": {}, "副作用": { "bodies_": "状態が進む", "completed_steps_": "1 増える" }, "エラー": {}, "補足": ["semi-implicit Euler を使う", "剛体の組は総当たりで順序を固定する（剛体数は 128 以下）"] } */
 void ReferencePhysicsWorld::advance_one_step() {
     const double dt = config_.fixed_dt;
     for (BodyState& state : bodies_) {
         PhysicsBodyDesc& body = state.desc;
-        const double inverse_mass = 1.0 / body.mass;
-        body.linear_velocity.x += (config_.gravity.x + state.pending_force.x * inverse_mass) * dt;
-        body.linear_velocity.y += (config_.gravity.y + state.pending_force.y * inverse_mass) * dt;
-        body.linear_velocity.z += (config_.gravity.z + state.pending_force.z * inverse_mass) * dt;
+        if (body.mode == BodyMode::kStatic) {
+            continue;
+        }
+        if (body.mode == BodyMode::kDynamic) {
+            const double inverse_mass = 1.0 / body.mass;
+            body.linear_velocity.x += (config_.gravity.x + state.pending_force.x * inverse_mass) * dt;
+            body.linear_velocity.y += (config_.gravity.y + state.pending_force.y * inverse_mass) * dt;
+            body.linear_velocity.z += (config_.gravity.z + state.pending_force.z * inverse_mass) * dt;
+        }
         body.position = add(body.position, scale(body.linear_velocity, dt));
-        resolve_floor_contact(body);
         state.pending_force = Vec3{};
     }
+    for (int iteration = 0; iteration < kSolverIterations; ++iteration) {
+        for (const ConstraintDesc& constraint : constraints_) {
+            solve_constraint(constraint);
+        }
+        for (std::size_t i = 0; i < bodies_.size(); ++i) {
+            for (std::size_t j = i + 1; j < bodies_.size(); ++j) {
+                resolve_body_contact(bodies_[i].desc, bodies_[j].desc);
+            }
+        }
+        for (BodyState& state : bodies_) {
+            if (state.desc.mode == BodyMode::kDynamic) {
+                resolve_floor_contact(state.desc);
+            }
+        }
+    }
     ++completed_steps_;
-}
-
-/* { "責務": "参照実装を step_count 回 step(1) で進め、初期状態を含む 1 step ごとの軌跡を返す", "処理": ["step_count が 0 なら拒否する", "初期状態の snapshot を記録する", "step(1) と snapshot を step_count 回繰り返す"], "引数": { "world": "進める参照実装（呼び出し後は進んだ状態になる）", "step_count": "進める step 数（1 以上）" }, "戻り値": { "trajectory": "初期状態を含む軌跡" }, "副作用": { "world": "step_count 分だけ状態が進む" }, "エラー": { "step_count が 0": "std::invalid_argument を投げる", "予算超過": "World の step が std::invalid_argument を投げる" }, "補足": ["軌跡は step(1) の繰り返しで得るため、1 回の step(N) と結果が一致する"] } */
-PhysicsTrajectory record_trajectory(ReferencePhysicsWorld& world, std::uint32_t step_count) {
-    if (step_count == 0) {
-        throw std::invalid_argument("軌跡の step 数は 1 以上が必要");
-    }
-    PhysicsTrajectory trajectory;
-    trajectory.frames.reserve(static_cast<std::size_t>(step_count) + 1);
-    trajectory.frames.push_back(world.snapshot());
-    for (std::uint32_t i = 0; i < step_count; ++i) {
-        world.step(1);
-        trajectory.frames.push_back(world.snapshot());
-    }
-    return trajectory;
 }
 
 } // namespace kadoka::physics

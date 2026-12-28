@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,9 @@ namespace kadoka::physics {
 
 // v0 の剛体数の上限（#384 本文 Performance budget: max_bodies <= 128）
 inline constexpr std::uint32_t kV0MaxBodies = 128; // (#384)
+
+// v0 の拘束数の上限（#384 本文に数値の記載なし。剛体 1 つに 2 本まで張れる数にする）
+inline constexpr std::uint32_t kV0MaxConstraints = 256; // (#384)
 
 // v0 の step 数の上限（#384 本文 Performance budget: steps <= 240）
 inline constexpr std::uint32_t kV0MaxSteps = 240; // (#384)
@@ -92,7 +96,35 @@ struct ValidationResult {
     std::string message;
 };
 
-/* { "責務": { "IPhysicsWorld": "物理世界の engine 非依存な最小契約を定める。実装（Jolt adapter など）は #383 の物理エンジン基盤に依存する" }, "処理": ["add_body で剛体を登録し、step で固定 timestep の step を進め、state_hash で現在状態の決定論的ハッシュを返す"], "補足": ["AI 側はこの契約だけを使い、engine の API を直接触らない（#384 本文 Engine abstraction）", "step の入力検査は validate_step_input を使う"] } */
+/* { "責務": { "ConstraintDesc": "剛体の中心と、別の剛体の中心または世界の固定点との距離を範囲内に保つ拘束を表す" }, "フィールド": { "id": "世界内で一意な拘束の識別子", "body_a": "拘束する剛体の識別子", "body_b": "相手の剛体の識別子。無ければ anchor が相手", "anchor": "body_b が無い時の世界座標の固定点（m）", "min_length": "距離の下限（m）", "max_length": "距離の上限（m）" }, "補足": ["下限と上限が同じなら棒、下限 0 ならロープ、両方 0 なら点の固定になる（#384）"] } */
+struct ConstraintDesc {
+    std::uint32_t id = 0;
+    std::uint32_t body_a = 0;
+    std::optional<std::uint32_t> body_b;
+    Vec3 anchor;
+    double min_length = 0.0;
+    double max_length = 0.0;
+};
+
+/* { "責務": { "BodySnapshot": "ある時点の1つの剛体の位置と並進速度を保持する" }, "フィールド": { "id": "剛体の識別子", "position": "位置（m）", "linear_velocity": "並進速度（m/s）" }, "補足": ["角速度は v0 の参照実装では積分しないため含めない"] } */
+struct BodySnapshot {
+    std::uint32_t id = 0;
+    Vec3 position;
+    Vec3 linear_velocity;
+};
+
+/* { "責務": { "PhysicsSnapshot": "ある時点の世界全体の状態を保持する。軌跡は step(1) と snapshot の繰り返しで得る" }, "フィールド": { "completed_steps": "その時点までに進んだ step 数", "bodies": "剛体の状態。id の昇順に並ぶ" } } */
+struct PhysicsSnapshot {
+    std::uint32_t completed_steps = 0;
+    std::vector<BodySnapshot> bodies;
+};
+
+/* { "責務": { "PhysicsTrajectory": "step ごとの snapshot の列を保持する。frames[k] は k step 進んだ時点の状態を表す" }, "フィールド": { "frames": "初期状態（0 step）から最終 step まで、1 step ずつの snapshot の列" }, "補足": ["frames の要素数は step 数 + 1 になる"] } */
+struct PhysicsTrajectory {
+    std::vector<PhysicsSnapshot> frames;
+};
+
+/* { "責務": { "IPhysicsWorld": "物理世界の engine 非依存な最小契約を定める。実装は参照実装と、将来の engine adapter が持つ" }, "処理": ["剛体と拘束を登録し、力と impulse を与え、固定 timestep で進め、snapshot と状態ハッシュを返す"], "補足": ["AI 側はこの契約だけを使い、engine の API を直接触らない（#384 本文 Engine abstraction）", "step の入力検査は validate_step_input を使う"] } */
 class IPhysicsWorld {
   public:
     /* { "責務": "派生クラスの解放を正しく行う", "処理": ["何もしない"], "引数": {}, "戻り値": {}, "副作用": {}, "エラー": {}, "補足": [] } */
@@ -103,6 +135,21 @@ class IPhysicsWorld {
 
     /* { "責務": "固定 timestep の step を進める", "処理": ["実装で step_count 回のシミュレーションを行う"], "引数": { "step_count": "進める step 数" }, "戻り値": {}, "副作用": { "世界の状態": "剛体の位置・速度が進む" }, "エラー": {}, "補足": ["呼び出し前に validate_step_input を使う"] } */
     virtual void step(std::uint32_t step_count) = 0;
+
+    /* { "責務": "距離の拘束を登録する", "処理": ["実装で拘束を追加する"], "引数": { "constraint": "登録する拘束" }, "戻り値": {}, "副作用": { "世界の状態": "拘束を1つ追加する" }, "エラー": { "不正な拘束": "実装が std::invalid_argument を投げる" }, "補足": ["対象の剛体は先に add_body する"] } */
+    virtual void add_constraint(const ConstraintDesc& constraint) = 0;
+
+    /* { "責務": "次の1 step だけ有効な力を dynamic の剛体へ加える", "処理": ["実装で力を積む"], "引数": { "id": "剛体の識別子", "force": "力（N）" }, "戻り値": {}, "副作用": { "世界の状態": "次の step の加速度が変わる" }, "エラー": { "不正な入力": "実装が std::invalid_argument を投げる" }, "補足": [] } */
+    virtual void apply_force(std::uint32_t id, const Vec3& force) = 0;
+
+    /* { "責務": "dynamic の剛体へ impulse を与える", "処理": ["実装で速度を即座に変える"], "引数": { "id": "剛体の識別子", "impulse": "力積（N・s）" }, "戻り値": {}, "副作用": { "世界の状態": "速度が変わる" }, "エラー": { "不正な入力": "実装が std::invalid_argument を投げる" }, "補足": [] } */
+    virtual void apply_impulse(std::uint32_t id, const Vec3& impulse) = 0;
+
+    /* { "責務": "現在の状態を id 昇順の snapshot として返す", "処理": ["実装で剛体の状態を複写する"], "引数": {}, "戻り値": { "snapshot": "現在の状態" }, "副作用": {}, "エラー": {}, "補足": [] } */
+    virtual PhysicsSnapshot snapshot() const = 0;
+
+    /* { "責務": "進んだ step 数を返す", "処理": ["実装が保持する step 数を返す"], "引数": {}, "戻り値": { "completed_steps": "進んだ step 数" }, "副作用": {}, "エラー": {}, "補足": [] } */
+    virtual std::uint32_t completed_steps() const = 0;
 
     /* { "責務": "現在の状態の決定論的ハッシュを返す", "処理": ["実装で剛体の状態を順序に依らず集約する"], "引数": {}, "戻り値": { "state_hash": "現在状態のハッシュ値" }, "副作用": {}, "エラー": {}, "補足": ["同じ入力と同じ seed なら同じ値を返すことを目標とする"] } */
     virtual std::uint64_t state_hash() const = 0;
@@ -126,5 +173,11 @@ std::uint64_t config_hash(const PhysicsWorldConfig& config);
 
 /* { "責務": "実行条件と剛体の初期状態から、シーンの決定論的ハッシュを返す", "処理": ["実行条件を config_hash と同じ規則で入れる", "剛体を id の昇順に並べ替え、形状・位置・向き・速度・物性を固定の順序で入れる"], "引数": { "config": "実行条件", "bodies": "剛体の一覧。入力の順序は結果に影響しない" }, "戻り値": { "hash": "シーンのハッシュ値" }, "副作用": {}, "エラー": {}, "補足": ["呼び出し前に validate_scene を使う。重複 id がある場合の結果は保証しない"] } */
 std::uint64_t scene_hash(const PhysicsWorldConfig& config, const std::vector<PhysicsBodyDesc>& bodies);
+
+/* { "責務": "world を step(1) で進め、初期状態を含む 1 step ごとの軌跡を返す", "処理": ["step_count が 0 なら拒否する", "snapshot と step(1) を step_count 回繰り返す"], "引数": { "world": "進める物理世界", "step_count": "進める step 数（1 以上）" }, "戻り値": { "trajectory": "初期状態を含む軌跡" }, "副作用": { "world": "step_count 分だけ状態が進む" }, "エラー": { "step_count が 0": "std::invalid_argument を投げる", "予算超過": "world の step が例外を投げる" }, "補足": ["engine に依存しない"] } */
+PhysicsTrajectory record_trajectory(IPhysicsWorld& world, std::uint32_t step_count);
+
+/* { "責務": "拘束の値を検査する", "処理": ["固定点と長さが有限で、0 <= 下限 <= 上限であることを確認する", "両端が同じ剛体でないことを確認する"], "引数": { "constraint": "検査する拘束" }, "戻り値": { "result": "検査結果" }, "副作用": {}, "エラー": { "不正な値": "範囲外、有限でない、両端が同じ" }, "補足": ["剛体の存在は world の add_constraint が確認する"] } */
+ValidationResult validate_constraint(const ConstraintDesc& constraint);
 
 } // namespace kadoka::physics

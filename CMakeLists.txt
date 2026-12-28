@@ -597,9 +597,11 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
 
-# { 責務: [kadoka_shogi_physics_backend: 3D Physics Decision Backend の engine 非依存な契約（型・入力検査・決定論的ハッシュ）と、床と球だけの固定 timestep 参照実装を提供する。Jolt adapter は依存先（#383）], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_physics_backend tools/physics_backend/src/physics_contract.cpp
-                                         tools/physics_backend/src/physics_reference_world.cpp)
+# { 責務: [kadoka_shogi_physics_backend: 3D Physics Decision Backend の engine 非依存な契約（型・入力検査・決定論的ハッシュ）と、primitive 形状と距離拘束の固定 timestep 参照実装を提供する。Jolt adapter は未実装（#384）], 依存: [標準ライブラリのみ] }
+add_library(
+  kadoka_shogi_physics_backend
+  tools/physics_backend/src/physics_contract.cpp tools/physics_backend/src/physics_reference_world.cpp
+  tools/physics_backend/src/physics_collision.cpp)
 target_include_directories(kadoka_shogi_physics_backend
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/physics_backend/include)
 
@@ -613,6 +615,17 @@ if(BUILD_TESTING)
   add_executable(kadoka_physics_reference_world_test tests/physics_reference_world_test.cpp)
   target_link_libraries(kadoka_physics_reference_world_test PRIVATE kadoka_shogi_physics_backend)
   add_test(NAME kadoka_physics_reference_world_test COMMAND kadoka_physics_reference_world_test)
+endif()
+
+# { 責務: [kadoka_shogi_physics_selector: 合法手を物理世界で試して選ぶ Physics AI の共通部分と衝突型を提供する], 依存: [kadoka_shogi_physics_backend] [kadoka_shogi_core] }
+add_library(kadoka_shogi_physics_selector tools/physics_backend/src/physics_selector.cpp)
+target_link_libraries(kadoka_shogi_physics_selector PUBLIC kadoka_shogi_physics_backend kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_physics_collision_test: 接触判定・拘束・Physics AI の選択の再現を検証する], 依存: [kadoka_shogi_physics_selector] }
+  add_executable(kadoka_physics_collision_test tests/physics_collision_test.cpp)
+  target_link_libraries(kadoka_physics_collision_test PRIVATE kadoka_shogi_physics_selector)
+  add_test(NAME kadoka_physics_collision_test COMMAND kadoka_physics_collision_test)
 endif()
 
 # { 責務: [kadoka_physics_reference_bench: 参照実装の step 時間を 60/120/240 step と 32/64/128 剛体で計測する。結果の値は検査しない], 依存: [kadoka_shogi_physics_backend] }
