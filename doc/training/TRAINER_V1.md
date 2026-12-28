@@ -2,7 +2,7 @@
 
 - 目的: path-aware の学習sample（[Training Sample v1](TRAINING_SAMPLE_V1.md)）を読み、keyごとの最小の統計へ集計し、checkpoint へ保存・復元する手順を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-15
+- 最終確認日: 2026-12-20
 - 関連: [Training Sample v1](TRAINING_SAMPLE_V1.md)、[経路履歴 v1](../ai/mine_learning/PATH_HISTORY_V1.md)、[学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)、[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)、[Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)
 
 ## 要約
@@ -77,6 +77,7 @@ keyごとに次を持ちます。
 
 - `save_trainer_checkpoint(manager, trainer, dataset_version)` は `CheckpointManager::save_latest` で保存し、作成したパスを返します。
 - `load_trainer_checkpoint(path, mode, dataset_version)` は `load_checkpoint` で `training_config_hash` と `dataset_version` を照合し、統計を復元します。`step` と統計の総数が一致しない場合も拒否します。
+- `build_trainer_checkpoint_state(trainer, dataset_version)` は、`save_trainer_checkpoint` と同じ学習状態を作ります（保存先を決めない）。Preset の checkpoint（[Preset 契約](../ai/PRESET_CONTRACT_V1.md)）から再利用するために公開しています（#302）。`training_config_hash(mode)` は、keyの作り方に対応する設定の識別子を返し、Preset checkpoint の config_hash にも使います。
 
 ### 統計の直列化
 
