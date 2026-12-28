@@ -772,6 +772,8 @@ if(BUILD_TESTING)
   # 泉のクリスタルスライム v0（特徴量・行動符号化・学習・系譜・Raw 着手）の検査（#397）。CPU の小さな設定だけを使う
   add_test(NAME crystal_slime_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/crystal_slime_test.py)
+  add_test(NAME crystal_slime_engine_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/crystal_slime_engine_test.py)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
