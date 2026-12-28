@@ -1,7 +1,7 @@
 # 全AI再監査（#505）の台帳
 
 - 状態: 現行
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -36,7 +36,12 @@
 
 ### 対象4: 技術 preset と個体の照合（#302）
 
-- 状態: 未照合です（#505）。#302 の preset と、個体の重複と差分を照合します。#302 の完了条件は checkpoint の保存・読込と reset の 2 件だけで、preset の照合は含みません（#302）。
+- 状態: 要件の照合は完了、個体との重複・差分の照合は未完了です（#505）。
+- #302 の要件 9 件の判定（[PRESET_CONTRACT_V1.md](../ai/PRESET_CONTRACT_V1.md) と、実装の所在の確認に基づく）:
+  - 達成: Technique ID と Official AI ID の分離（`official-` 接頭辞と ID 衝突の拒否）、Preset が公式 AI の実装に依存しないこと（依存は公式 AI から Preset への一方向）、GUI・CLI・config からの利用（`ui/preset_select`、`preset_cli`、config 読込）、checkpoint の save・load・reset（`tools/preset_checkpoint`、テスト `tests/preset_checkpoint_test.cpp`）、軽量の既定値と任意の heavy config（`resolve_config`）、対応ゲームと必要機能の manifest 化、Preset の組み合わせによる custom AI の AI Pool 登録（`make_custom_participant`）、公式 AI の設定の参考 Preset への書き出しと公式 checkpoint との区別（`export_official_reference`）。
+  - 依存待ち: learning が trainable の Preset の学習は、基盤（Trainer v1）までは達成ですが、手法固有の学習器は未接続です（#210、#66）。
+  - 未達: 内蔵カタログは alpha-beta と mcts-puct の 2 件だけです。残りの手法の登録は #221、#232、#229、#230、#244、#245、#241、#211 で行います（#302 の契約文書の「未実装」節）。
+- 未照合: 公式個体（#205 配下）と Preset の重複・差分の照合は、この台帳では行っていません（#505 の未完了 1 と合わせて残します）。
 
 ### 対象5: 個別 Issue への設計差分の反映
 
@@ -61,5 +66,5 @@
 1. #205 配下の公式個体の全数照合（名前あり・なし、過去・閉鎖 Issue を含む）。
 2. PURE_TECHNIQUE_AI_QUEUE の 59 件の個別監査（#317、#473、#493、#498）。
 3. #500 の 60 参加者の個別監査。
-4. #302 の preset と個体の重複・差分の照合。
+4. #302 の preset と個体の重複・差分の照合（要件 9 件の照合は完了）。
 5. 監査済みの対象ごとに、個別 Issue へ設計差分を記録する（#505 の完了条件）。
