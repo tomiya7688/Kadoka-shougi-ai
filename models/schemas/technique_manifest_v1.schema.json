@@ -89,7 +89,7 @@
             "additionalProperties": false,
             "required": ["name", "device", "size_class"],
             "properties": {
-              "name": {"type": "string", "minLength": 1},
+              "name": {"enum": ["cpu_heavy", "cpu_light", "gpu_heavy", "gpu_light"]},
               "device": {"enum": ["cpu", "gpu"]},
               "size_class": {"enum": ["light", "heavy"]}
             }

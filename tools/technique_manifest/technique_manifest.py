@@ -21,6 +21,23 @@ INFERENCE_COSTS = frozenset({"low", "medium", "high"})
 TRAINING_COSTS = frozenset({"none", "low", "medium", "high"})
 DEVICES = frozenset({"cpu", "gpu"})
 SIZE_CLASSES = frozenset({"light", "heavy"})
+# {
+#   "責務": {"VARIANT_NAMES": "hardware.variants の name として許す値（device_size_class の4通り）"},
+#   "処理": ["DEVICES と SIZE_CLASSES の直積を『device_size_class』の文字列にする（例: cpu_light）"],
+#   "補足": ["同じ device と size_class の組は1つの manifest に1回だけ書ける（TM114）"]
+# }
+VARIANT_NAMES = frozenset(f"{device}_{size}" for device in DEVICES for size in SIZE_CLASSES)
+
+# {
+#   "責務": {"COST_TIER_LIMITS": "inference_cost と training_cost の段階の上限（初期値、#209）"},
+#   "処理": ["low の上限と medium の上限を (low_max, medium_max) で持つ。値を超えたら次の段階（high は medium_max 超え）"],
+#   "補足": [
+#     "inference_cost は1手の局面評価回数（既定設定）。training_cost は学習の局面評価回数（学習データ生成を含む、既定設定）",
+#     "manifest は回数を持たないため検査はせず、cost_tier と設計書の表の正本にする（#209）",
+#     "上限の値は初期値で、実測に基づく見直しは #209 で行う"
+#   ]
+# }
+COST_TIER_LIMITS = {"inference_cost": (10, 10_000), "training_cost": (1_000_000, 1_000_000_000)}
 STOCHASTICITY = frozenset({"deterministic", "seeded", "stochastic"})
 REVIEW_STATUSES = frozenset({"not_reviewed", "in_review", "reviewed"})
 TOP_LEVEL_KEYS = frozenset(
@@ -85,6 +102,29 @@ def _is_nonempty_str(value: object) -> bool:
 # }
 def _is_member(value: object, allowed: frozenset) -> bool:
     return isinstance(value, str) and value in allowed
+
+
+# {
+#   "責務": {"cost_tier": "回数から inference_cost または training_cost の段階（low/medium/high）を決める"},
+#   "処理": [
+#     "kind が COST_TIER_LIMITS にない、または count が0以上の整数でない場合は ValueError",
+#     "count が low の上限以下なら low、medium の上限以下なら medium、それを超えたら high"
+#   ],
+#   "引数": {"kind": "inference_cost または training_cost", "count": "局面評価の回数（0以上の整数）"},
+#   "戻り値": "段階の文字列（low、medium、high）",
+#   "補足": ["training_cost の none は学習が不要な手法の値で、回数からは決めない（TM111 で扱う）"]
+# }
+def cost_tier(kind: str, count: int) -> str:
+    if kind not in COST_TIER_LIMITS:
+        raise ValueError(f"未知の段階の種類です: {kind}")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        raise ValueError("回数は0以上の整数である必要があります")
+    low_max, medium_max = COST_TIER_LIMITS[kind]
+    if count <= low_max:
+        return "low"
+    if count <= medium_max:
+        return "medium"
+    return "high"
 
 
 # {
@@ -257,17 +297,25 @@ def _check_hardware(hardware: object, add) -> None:
     if not isinstance(variants, list) or len(variants) == 0:
         add("TM114", "hardware.variants", "1件以上の variant が必要です")
         return
+    seen_pairs: set = set()
     for index, variant in enumerate(variants):
         field = f"hardware.variants[{index}]"
         if (
             not isinstance(variant, dict)
             or set(variant) != {"name", "device", "size_class"}
-            or not _is_nonempty_str(variant.get("name"))
             or not _is_member(variant.get("device"), DEVICES)
             or not _is_member(variant.get("size_class"), SIZE_CLASSES)
         ):
-            add("TM114", field, "name（文字列）、device（cpu/gpu）、size_class（light/heavy）が必要です")
+            add("TM114", field, "name、device（cpu/gpu）、size_class（light/heavy）が必要です")
             continue
+        if variant["name"] != f"{variant['device']}_{variant['size_class']}":
+            add("TM114", field, "name は device_size_class の形（cpu_light など）である必要があります")
+            continue
+        pair = (variant["device"], variant["size_class"])
+        if pair in seen_pairs:
+            add("TM114", field, "同じ device と size_class の variant が重複しています")
+            continue
+        seen_pairs.add(pair)
         supported = cpu if variant["device"] == "cpu" else gpu
         if supported is not True:
             add("TM114", field, "device が hardware の対応（cpu_supported / gpu_supported）と一致しません")

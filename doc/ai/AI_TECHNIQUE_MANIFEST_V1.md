@@ -58,8 +58,8 @@
 | `role`                            | 手法の役割                          | `evaluation`、`value`、`q`、`policy`、`search`、`training_method`、`router`、`orchestrator`、`hybrid` |
 | `layer`                           | 適用する層                          | `raw`、`integrated`、`full`、`any`                                                               |
 | `training_required`               | 学習が必要か                         | 真偽値                                                                                           |
-| `inference_cost`                  | 推論の計算量の目安                      | `low`、`medium`、`high`                                                                         |
-| `training_cost`                   | 学習の計算量の目安                      | `none`、`low`、`medium`、`high`。学習不要なら `none`                                                    |
+| `inference_cost`                  | 推論の計算量の目安                      | `low`、`medium`、`high`（境界は「計算量の段階」）                                                              |
+| `training_cost`                   | 学習の計算量の目安                      | `none`、`low`、`medium`、`high`。学習不要なら `none`（境界は「計算量の段階」）                                         |
 | `hardware`                        | CPU/GPU の対応と variant           | 下記                                                                                            |
 | `stochasticity`                   | 乱数の扱い                          | `deterministic`、`seeded`、`stochastic`                                                         |
 | `confidence_support`              | 確信度を出せるか                       | 真偽値                                                                                           |
@@ -76,11 +76,25 @@
 
 - `cpu_supported`、`gpu_supported`、`gpu_required` は真偽値です。CPU も GPU も対応しない手法は書けません。`gpu_required` が true のときは `gpu_supported` も true にします。
 - `variants` は1件以上の配列です。各 variant は `name`、`device`（`cpu` または `gpu`）、`size_class`（`light` または `heavy`）を持ちます。`device` は、対応する `cpu_supported` または `gpu_supported` が true の種類だけを書けます。
+- `name` は `device_size_class` の形で、`cpu_light`、`cpu_heavy`、`gpu_light`、`gpu_heavy` の4通りだけです。同じ `device` と `size_class` の組は1つの manifest に1回だけ書きます（TM114）。
 
 ### cross_game_review
 
 - `reviewed` のときは、`reviewed_games` に `applicable_games` の範囲で1件以上を書きます。
 - `reviewed` 以外では `reviewed_games` を空にします。
+
+### 計算量の段階
+
+`inference_cost` と `training_cost` は、既定の設定で数えた回数から次の段階で決めます。回数は環境（CPU・GPU の速さ）に依らない数です。
+
+| 項目 | 回数の数え方 | low | medium | high |
+| --- | --- | --- | --- | --- |
+| `inference_cost` | 1手に行う局面評価の回数 | 10 以下 | 10 超〜10,000 以下 | 10,000 超 |
+| `training_cost` | 学習で行う局面評価の回数（学習データ生成を含む） | 1,000,000 以下 | 1,000,000 超〜1,000,000,000 以下 | 1,000,000,000 超 |
+
+- 上限の値は初期値です（#209）。見直す時は `tools/technique_manifest/technique_manifest.py` の `COST_TIER_LIMITS` と、この表と、試験の期待値を同じ作業で直します。
+- manifest は回数を持たないため、検査器は段階の値の範囲だけを確かめます。段階そのものは `cost_tier(kind, count)` が回数から決めます（試験で境界を確かめます）。
+- `training_cost` が `none` なのは学習が不要な手法だけです（TM111）。
 
 ## 検査
 
@@ -143,7 +157,10 @@ AI Pool の登録情報は、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.
 
 - 未知の項目を許す案は退けました。`checkpoint_id` などが手法の manifest に混ざるのを防ぐためです（入れ子の `hardware` と `variants` も同じです）。
 - 手法の manifest に checkpoint の ID や保存場所を持つ案は退けました。checkpoint は Preset 側と checkpoint 側で扱います。
-- 数値のコスト（FLOPs、実行時間）を持つ案は退けました。環境に依存するため、段階の目安にします。段階の境界値は定めていません。#209
+- `information_type` に組み合わせの値（例: `imperfect_stochastic`）を足す案は退けました。組み合わせが増えるうえ、確率的な乱数は `stochasticity` の項目で既に表すためです。#205 の3値を変えません。
+- `variant` の `name` を自由な文字列にする案は退けました。`device` と `size_class` と食い違うと AI Pool への照合が曖昧になるためです。名前は `device_size_class` に固定します。
+- 数値のコスト（FLOPs、実行時間）を持つ案は退けました。環境に依存するため、環境に依らない回数（局面評価の回数）を段階の基準にします。段階の上限は初期値です（#209）。
+- 段階を回数ではなく「軽い・重い」の言葉で定める案は退けました。ゲームや手法ごとに基準が変わり、比較できないためです。
 - 対象ゲームを実装済みの3ゲームに限る案は退けました。#205 が Chess と Mahjong を対象にしているためです。
 - `role` を5種類に限る案は退けました。#205 の一覧（value、q、router、orchestrator）を表せないためです。名前は既存の `ComponentRole` に合わせて `evaluator` を `evaluation`、`trainer` を `training_method` と書きます。
 - manifest 全体を個体の hash にする案は退けました。説明文の修正で ID が変わるためです。
@@ -153,10 +170,9 @@ AI Pool の登録情報は、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.
 
 ## 制限
 
-- `information_type` は1つだけ指定します。不完全情報と確率の両方を持つ手法は、主な性質を選びます。#209
+- `information_type` は1つだけ指定します。不完全情報と確率の両方を持つ手法は、主な性質を選びます。
 - schema では `reviewed_games` が `applicable_games` の範囲にあることを写せません。検査器だけが確かめます。
 - JSON Schema の検証器による自動検証は、依存の追加を伴うため導入していません。試験は必須項目、列挙値、条件規則の存在を比べます。
-- `hardware.variants` の名前の命名規則は定めていません。#209
 - 例の manifest はゲーム横断の確認が済んでいません（`not_reviewed`）。
 
 ## 関連

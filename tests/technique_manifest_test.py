@@ -168,6 +168,70 @@ class TechniqueManifestTest(unittest.TestCase):
         self.assertEqual(self._codes(tm.validate(data)), {"TM113"})
 
     # {
+    #   "責務": {"test_variant_name_rule": "variant 名が device_size_class の形で、device と size_class の組が重複しないことを確かめる"},
+    #   "処理": [
+    #     "名前が規則外（cpu_heavy を cpu・light に付ける、gpu だけ）なら TM114",
+    #     "同じ cpu・light の組を2件書くと TM114",
+    #     "規則どおりの cpu_light と gpu_heavy の2件は有効"
+    #   ],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_variant_name_rule(self) -> None:
+        data = self._valid()
+        data["hardware"]["variants"][0]["name"] = "cpu_heavy"
+        self.assertEqual(self._codes(tm.validate(data)), {"TM114"})
+
+        data = self._valid()
+        data["hardware"]["variants"][0]["name"] = "gpu"
+        self.assertEqual(self._codes(tm.validate(data)), {"TM114"})
+
+        data = self._valid()
+        data["hardware"]["variants"].append({"name": "cpu_light", "device": "cpu", "size_class": "light"})
+        self.assertEqual(self._codes(tm.validate(data)), {"TM114"})
+
+        data = self._valid()
+        data["hardware"]["gpu_supported"] = True
+        data["hardware"]["variants"].append({"name": "gpu_heavy", "device": "gpu", "size_class": "heavy"})
+        self.assertEqual(tm.validate(data), [])
+
+    # {
+    #   "責務": {"test_information_type_is_closed": "information_type が #205 の3値だけであり、組み合わせの値を許さないことを確かめる"},
+    #   "処理": ["imperfect_stochastic のような組み合わせは TM105 で拒否する", "主な性質の1つ（imperfect）は有効"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_information_type_is_closed(self) -> None:
+        data = self._valid()
+        data["information_type"] = "imperfect_stochastic"
+        self.assertEqual(self._codes(tm.validate(data)), {"TM105"})
+
+        data = self._valid()
+        data["information_type"] = "imperfect"
+        self.assertEqual(tm.validate(data), [])
+
+    # {
+    #   "責務": {"test_cost_tier_boundaries": "段階の境界（cost_tier）が上限を含み、次の値から次の段階になることを確かめる"},
+    #   "処理": [
+    #     "inference は 10 が low、11 と 10000 が medium、10001 が high",
+    #     "training は 10^6 が low、10^6+1 と 10^9 が medium、10^9+1 が high",
+    #     "負の数、真偽値、未知の種類は ValueError"
+    #   ],
+    #   "戻り値": "なし（unittest の検査）",
+    #   "補足": ["境界の値は初期値（#209）。見直したら本試験の期待値も合わせて直す"]
+    # }
+    def test_cost_tier_boundaries(self) -> None:
+        self.assertEqual(tm.cost_tier("inference_cost", 10), "low")
+        self.assertEqual(tm.cost_tier("inference_cost", 11), "medium")
+        self.assertEqual(tm.cost_tier("inference_cost", 10_000), "medium")
+        self.assertEqual(tm.cost_tier("inference_cost", 10_001), "high")
+        self.assertEqual(tm.cost_tier("training_cost", 1_000_000), "low")
+        self.assertEqual(tm.cost_tier("training_cost", 1_000_001), "medium")
+        self.assertEqual(tm.cost_tier("training_cost", 1_000_000_000), "medium")
+        self.assertEqual(tm.cost_tier("training_cost", 1_000_000_001), "high")
+        for bad_kind, bad_count in (("inference_cost", -1), ("inference_cost", True), ("unknown", 1)):
+            with self.assertRaises(ValueError):
+                tm.cost_tier(bad_kind, bad_count)
+
+    # {
     #   "責務": {"test_checkpoint_is_separate": "手法の manifest に具体的な checkpoint を入れられないことを確かめる"},
     #   "処理": ["checkpoint_id の項目は未知の項目（TM126）として拒否する", "supported が true なのに format が null なら TM117"],
     #   "戻り値": "なし（unittest の検査）"
@@ -319,6 +383,7 @@ class TechniqueManifestSchemaTest(unittest.TestCase):
         self.assertEqual(set(props["inference_cost"]["enum"]), set(tm.INFERENCE_COSTS))
         self.assertEqual(set(props["training_cost"]["enum"]), set(tm.TRAINING_COSTS))
         variant = props["hardware"]["properties"]["variants"]["items"]["properties"]
+        self.assertEqual(set(variant["name"]["enum"]), set(tm.VARIANT_NAMES))
         self.assertEqual(set(variant["device"]["enum"]), set(tm.DEVICES))
         self.assertEqual(set(variant["size_class"]["enum"]), set(tm.SIZE_CLASSES))
         self.assertEqual(set(props["stochasticity"]["enum"]), set(tm.STOCHASTICITY))
