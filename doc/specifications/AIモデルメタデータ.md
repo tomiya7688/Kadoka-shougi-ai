@@ -83,11 +83,11 @@ metadataはモデルの識別、由来、要求環境、再現性、license、be
 
 将棋側のほかのmanifestも確認しました。metadataと意味が重なる項目は次のとおりです。自動検査は、モデル1件を表す`kadoka.model_manifest.v1`だけを対象にします。
 
-| manifest | metadataと重なる項目 | 扱い |
-| --- | --- | --- |
+| manifest                                                                       | metadataと重なる項目                                  | 扱い                                                                                                                                                        |
+| ------------------------------------------------------------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`kadoka.ai_package_manifest_permissions`](AI_PACKAGE_MANIFEST_PERMISSIONS.md) | `resources`の`runtime`が`runtime_requirements`に近い | 実行時に要求する権限と資源はpermissions側を正とします。`runtime`は推論の実行環境名（例: `onnxruntime-1.18`）で、`runtime_requirements.runtime`（model manifestの`runtime_id`）とは意味が違うため、一致を求めません |
-| [`kadoka.best_manifest.v1`](../ai/KADOKA_BEST_MANIFEST_V1.md) | `model`の`id`、`version` | `model`を指定する構成では、参照先のmetadataの`model_id`、`model_version`と同じ値を書きます。構成は複数の参照を持つため、`--manifest`の対象外です |
-| [`kadoka.preset_manifest`](../ai/PRESET_CONTRACT_V1.md) | `id`、`version` | Preset自体の識別と版であり、モデルの識別ではないため、一致を求めません |
+| [`kadoka.best_manifest.v1`](../ai/KADOKA_BEST_MANIFEST_V1.md)                  | `model`の`id`、`version`                          | `model`を指定する構成では、参照先のmetadataの`model_id`、`model_version`と同じ値を書きます。構成は複数の参照を持つため、`--manifest`の対象外です                                                        |
+| [`kadoka.preset_manifest`](../ai/PRESET_CONTRACT_V1.md)                        | `id`、`version`                                  | Preset自体の識別と版であり、モデルの識別ではないため、一致を求めません                                                                                                                    |
 
 すべてのmanifestを`--manifest`で受け付ける案は、1対1に対応しない項目を比べて誤検出するため退けました。
 
