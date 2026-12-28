@@ -128,6 +128,72 @@ bool elapsed_over(std::chrono::steady_clock::time_point started,
     return limit && std::chrono::steady_clock::now() - started >= *limit;
 }
 
+/*
+{
+  "責務": { "build_legal_plan": "現在手を起点に、モデルの分布で合法な着手を順に選んで Core で再生した未来系列を作る" },
+  "処理": [
+    "2 手目以降は、再生した局面の合法手のうち 3 トークンの確率の積が最大の手を選ぶ（同点は先頭）",
+    "盤面スロットは再生盤面を符号化する。終局したら次の着手の先頭を TERM、以降を PAD にする",
+    "価値スロットは制約しないため MASK のまま返す"
+  ],
+  "引数": { "model": "モデル", "cache": "順伝播の結果", "position": "根局面", "root_move": "起点の現在手" },
+  "戻り値": { "plan": "未来系列と同じ長さのトークン列。MASK の位置は制約なし" }
+}
+*/
+std::vector<Token> build_legal_plan(const DiffusionModel& model, const ForwardCache& cache, const Position& position,
+                                    const Move& root_move) {
+    const FutureLayout layout = model.config().layout;
+    std::vector<Token> plan(layout.slot_count(), kPadToken);
+    if (layout.has_value_slot()) {
+        plan.back() = kMaskToken;
+    }
+    const std::size_t body = plan.size() - (layout.has_value_slot() ? 1U : 0U);
+    const std::array<Token, kMoveTokens> first = encode_move(root_move);
+    std::copy(first.begin(), first.end(), plan.begin());
+    Position current = position.after_move(root_move);
+    std::array<std::vector<float>, kMoveTokens> probs;
+    for (std::size_t ply = 1; ply < layout.horizon; ++ply) {
+        if (layout.variant != SequenceVariant::ActionOnly) {
+            const std::array<Token, kStateTokens> state = encode_state(current);
+            std::copy(state.begin(), state.end(), plan.begin() + static_cast<std::ptrdiff_t>(layout.state_offset(ply)));
+        }
+        const std::size_t offset = layout.action_offset(ply);
+        std::vector<Move> legal;
+        if (adjudicate_terminal_position(current).status == TerminalPositionStatus::Ongoing) {
+            legal = generate_legal_moves(current);
+        }
+        if (legal.empty()) {
+            if (offset < body) {
+                plan[offset] = kTermToken;
+            }
+            break;
+        }
+        std::vector<std::array<Token, kMoveTokens>> tokens;
+        for (const Move& move : legal) {
+            tokens.push_back(encode_move(move));
+        }
+        for (std::size_t part = 0; part < kMoveTokens; ++part) {
+            model.slot_probabilities(cache, offset + part, probs[part]);
+        }
+        std::size_t best = 0;
+        double best_value = -1.0;
+        for (std::size_t index = 0; index < legal.size(); ++index) {
+            double value = 1.0;
+            for (std::size_t part = 0; part < kMoveTokens; ++part) {
+                const std::span<const Token> allowed = allowed_tokens(layout.slot_kind(offset + part));
+                value *= static_cast<double>(probs[part][index_of_token(allowed, tokens[index][part])]);
+            }
+            if (value > best_value) {
+                best_value = value;
+                best = index;
+            }
+        }
+        std::copy(tokens[best].begin(), tokens[best].end(), plan.begin() + static_cast<std::ptrdiff_t>(offset));
+        current = current.after_move(legal[best]);
+    }
+    return plan;
+}
+
 } // namespace
 
 /*
@@ -173,6 +239,7 @@ DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position
     const std::uint64_t pass_budget = limits.node_limit.value_or(std::numeric_limits<std::uint64_t>::max());
     std::vector<double> accumulated(outcome.legal_moves.size(), 0.0);
     std::uint32_t finished_samples = 0;
+    double total_weight = 0.0;
     bool have_current = false;
     std::vector<double> current;
     ForwardCache cache;
@@ -241,6 +308,10 @@ DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position
                     float confidence;
                 };
                 std::vector<Candidate> candidates;
+                std::vector<Token> plan;
+                if (config.consistency == FutureConsistency::ReplayConstrained) {
+                    plan = build_legal_plan(model, cache, position, outcome.legal_moves[argmax_first(current)]);
+                }
                 for (std::size_t slot = root_slots; slot < slots; ++slot) {
                     if (committed[slot] != 0) {
                         continue;
@@ -260,10 +331,16 @@ DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position
                             }
                         }
                     }
+                    if (!plan.empty() && plan[slot] != kMaskToken) {
+                        pick = index_of_token(allowed, plan[slot]);
+                    }
                     candidates.push_back({slot, allowed[pick], probs[pick]});
                 }
-                std::stable_sort(candidates.begin(), candidates.end(),
-                                 [](const Candidate& a, const Candidate& b) { return a.confidence > b.confidence; });
+                if (config.decode_order == DecodeOrder::Confidence) {
+                    std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+                        return a.confidence > b.confidence;
+                    });
+                }
                 for (const Candidate& candidate : candidates) {
                     if (committed_count >= target) {
                         break;
@@ -276,16 +353,33 @@ DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position
         }
         if (sample_complete) {
             ++finished_samples;
+            // 復元した未来を Core で再生する。現在手スロットは選んだ手で埋める
+            const std::size_t chosen = argmax_first(current);
+            std::copy(move_tokens[chosen].begin(), move_tokens[chosen].end(), tokens.begin());
+            if (config.consistency == FutureConsistency::ReplayConstrained) {
+                // 途中の現在手が変わって食い違った分は、最後の現在手を起点に置き直す
+                const std::vector<Token> plan = build_legal_plan(model, cache, position, outcome.legal_moves[chosen]);
+                for (std::size_t slot = 0; slot < slots; ++slot) {
+                    if (plan[slot] != kMaskToken) {
+                        tokens[slot] = plan[slot];
+                    }
+                }
+            }
+            double weight = 1.0;
+            FutureReplay replay;
+            if (sample == 0 || config.sample_selection == SampleSelection::ReplayRerank) {
+                replay = replay_future(position, history, tokens, layout);
+            }
+            if (config.sample_selection == SampleSelection::ReplayRerank) {
+                weight = static_cast<double>(replay.legal_prefix + 1) / static_cast<double>(layout.horizon + 1);
+            }
+            total_weight += weight;
             for (std::size_t index = 0; index < current.size(); ++index) {
-                accumulated[index] += current[index];
+                accumulated[index] += weight * current[index];
             }
             if (sample == 0) {
-                // sample 0 の復元した未来を Core で再生して診断する。現在手スロットは選んだ手で埋める
-                const std::vector<double> first_dist = current;
-                const std::size_t chosen = argmax_first(first_dist);
-                std::copy(move_tokens[chosen].begin(), move_tokens[chosen].end(), tokens.begin());
                 outcome.future = tokens;
-                outcome.replay = replay_future(position, history, outcome.future, layout);
+                outcome.replay = replay;
                 outcome.replay_valid = true;
                 if (layout.has_value_slot()) {
                     outcome.value_cp = dequantize_value(tokens.back());
@@ -297,7 +391,7 @@ DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position
     // 完了した sample があればその平均、無ければ最新の順伝播の分布を使う
     if (finished_samples > 0) {
         for (std::size_t index = 0; index < accumulated.size(); ++index) {
-            outcome.root_probs[index] = accumulated[index] / static_cast<double>(finished_samples);
+            outcome.root_probs[index] = accumulated[index] / total_weight;
         }
         outcome.best_index = argmax_first(outcome.root_probs);
     } else if (have_current) {

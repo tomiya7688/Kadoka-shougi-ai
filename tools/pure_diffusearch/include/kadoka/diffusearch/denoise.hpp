@@ -24,11 +24,35 @@ enum class FutureAblation : std::uint8_t { None, BlockFuture, ShuffleFuture };
 
 /*
 {
+  "責務": { "DecodeOrder": "未来トークンを確定する順を表す" },
+  "フィールド": { "Confidence": "確信度の高い順（拡散の双方向復元。基準）", "LeftToRight": "手前のスロットから順（同じ計算量の autoregressive 対照）" }
+}
+*/
+enum class DecodeOrder : std::uint8_t { Confidence, LeftToRight };
+
+/*
+{
+  "責務": { "FutureConsistency": "未来の復元に Core の整合性を使うかを表す" },
+  "フィールド": { "None": "使わない（純粋版）", "ReplayConstrained": "現在手の最有力から Core で再生し、合法な着手と再生盤面だけを確定する（別拡張）" }
+}
+*/
+enum class FutureConsistency : std::uint8_t { None, ReplayConstrained };
+
+/*
+{
+  "責務": { "SampleSelection": "複数 sample の現在手分布のまとめ方を表す" },
+  "フィールド": { "Mean": "単純平均（基準）", "ReplayRerank": "各 sample の未来の合法接頭辞の長さで重み付けする（最良 sample だけを採らない）" }
+}
+*/
+enum class SampleSelection : std::uint8_t { Mean, ReplayRerank };
+
+/*
+{
   "責務": { "InferenceConfig": "推論（反復 denoise）の設定を保持する" },
   "フィールド": {
     "passes": "順伝播の回数（1 以上）。1 は未来を一切復元しない 1 手方策。2 以上で未来を段階的に復元して現在手を修正する",
     "samples": "独立に生成する未来の数（1 以上）。2 番目以降はトークンを確率分布からサンプルする",
-    "seed": "サンプルとシャッフルの seed", "ablation": "未来情報の遮断"
+    "seed": "サンプルとシャッフルの seed", "ablation": "未来情報の遮断", "decode_order": "確定順", "consistency": "整合性の拡張", "sample_selection": "sample のまとめ方"
   },
   "補足": ["既定値は暫定（#444）。追加計算は passes・samples・horizon に配分する"]
 }
@@ -38,6 +62,9 @@ struct InferenceConfig {
     std::uint32_t samples{1};
     std::uint64_t seed{1};
     FutureAblation ablation{FutureAblation::None};
+    DecodeOrder decode_order{DecodeOrder::Confidence};
+    FutureConsistency consistency{FutureConsistency::None};
+    SampleSelection sample_selection{SampleSelection::Mean};
 };
 
 /*

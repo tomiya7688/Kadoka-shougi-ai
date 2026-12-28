@@ -184,7 +184,8 @@ DiffusionModel::DiffusionModel(DiffusionModelConfig config) : config_(config) {
     off_token_ = off_turn_ + 2 * d;
     off_pos_ = off_token_ + kVocabSize * d;
     off_mix_ = off_pos_ + slots * d;
-    off_out_ = off_mix_ + d * d;
+    // attention は query・key・value の 3 行列、平均混合は 1 行列
+    off_out_ = off_mix_ + (config_.mixing == MixingKind::Attention ? 3U : 1U) * d * d;
     off_bias_ = off_out_ + kVocabSize * d;
     params_.assign(off_bias_ + kVocabSize, 0.0F);
     std::uint64_t state = config_.seed * 0x2545F4914F6CDD1DULL + 12345ULL;
@@ -281,6 +282,58 @@ void DiffusionModel::forward(std::span<const Token> root, std::span<const Token>
     }
     cache.pre.assign(n * d, 0.0F);
     cache.hidden.assign(n * d, 0.0F);
+    if (config_.mixing == MixingKind::Attention) {
+        cache.input.assign(n * d, 0.0F);
+        cache.query.assign(n * d, 0.0F);
+        cache.key.assign(n * d, 0.0F);
+        cache.value.assign(n * d, 0.0F);
+        cache.attention.assign(n * n, 0.0F);
+        for (std::size_t slot = 0; slot < n; ++slot) {
+            float* x = &cache.input[slot * d];
+            const float* embedding = &params_[off_token_ + static_cast<std::size_t>(tokens[slot]) * d];
+            for (std::size_t a = 0; a < d; ++a) {
+                x[a] = cache.context[a] + params_[off_pos_ + slot * d + a] + embedding[a];
+            }
+            for (std::size_t a = 0; a < d; ++a) {
+                for (std::size_t b = 0; b < d; ++b) {
+                    cache.query[slot * d + a] += params_[off_mix_ + a * d + b] * x[b];
+                    cache.key[slot * d + a] += params_[off_mix_ + d * d + a * d + b] * x[b];
+                    cache.value[slot * d + a] += params_[off_mix_ + 2 * d * d + a * d + b] * x[b];
+                }
+            }
+        }
+        const float scale = 1.0F / std::sqrt(static_cast<float>(d));
+        for (std::size_t i = 0; i < n; ++i) {
+            float* weights = &cache.attention[i * n];
+            float peak = -1e30F;
+            for (std::size_t j = 0; j < n; ++j) {
+                float score = 0.0F;
+                for (std::size_t a = 0; a < d; ++a) {
+                    score += cache.query[i * d + a] * cache.key[j * d + a];
+                }
+                weights[j] = score * scale;
+                peak = std::max(peak, weights[j]);
+            }
+            float total = 0.0F;
+            for (std::size_t j = 0; j < n; ++j) {
+                weights[j] = std::exp(weights[j] - peak);
+                total += weights[j];
+            }
+            for (std::size_t a = 0; a < d; ++a) {
+                cache.pre[i * d + a] = cache.input[i * d + a];
+            }
+            for (std::size_t j = 0; j < n; ++j) {
+                weights[j] /= total;
+                for (std::size_t a = 0; a < d; ++a) {
+                    cache.pre[i * d + a] += weights[j] * cache.value[j * d + a];
+                }
+            }
+            for (std::size_t a = 0; a < d; ++a) {
+                cache.hidden[i * d + a] = cache.pre[i * d + a] > 0.0F ? cache.pre[i * d + a] : 0.0F;
+            }
+        }
+        return;
+    }
     const float inverse = 1.0F / static_cast<float>(n - 1);
     std::vector<float> mixed(d);
     for (std::size_t slot = 0; slot < n; ++slot) {
@@ -392,8 +445,63 @@ double DiffusionModel::accumulate_gradient(std::span<const Token> root, std::spa
     std::vector<float> mixed(d);
     std::vector<float> dmixed(d);
     const float inverse = 1.0F / static_cast<float>(n - 1);
+    if (config_.mixing == MixingKind::Attention) {
+        std::vector<float> dx(n * d, 0.0F);
+        std::vector<float> dq(n * d, 0.0F);
+        std::vector<float> dk(n * d, 0.0F);
+        std::vector<float> dv(n * d, 0.0F);
+        std::vector<float> along(n);
+        const float scale = 1.0F / std::sqrt(static_cast<float>(d));
+        for (std::size_t i = 0; i < n; ++i) {
+            if (active[i] == 0) {
+                continue;
+            }
+            const float* dzi = &dz[i * d];
+            const float* weights = &cache.attention[i * n];
+            float mean = 0.0F;
+            for (std::size_t j = 0; j < n; ++j) {
+                along[j] = 0.0F;
+                for (std::size_t a = 0; a < d; ++a) {
+                    along[j] += dzi[a] * cache.value[j * d + a];
+                    dv[j * d + a] += weights[j] * dzi[a];
+                }
+                mean += weights[j] * along[j];
+            }
+            for (std::size_t a = 0; a < d; ++a) {
+                dx[i * d + a] += dzi[a];
+            }
+            // softmax の手前の score への勾配を query と key へ配る
+            for (std::size_t j = 0; j < n; ++j) {
+                const float dscore = weights[j] * (along[j] - mean) * scale;
+                for (std::size_t a = 0; a < d; ++a) {
+                    dq[i * d + a] += dscore * cache.key[j * d + a];
+                    dk[j * d + a] += dscore * cache.query[i * d + a];
+                }
+            }
+        }
+        const float* projected[3] = {dq.data(), dk.data(), dv.data()};
+        for (std::size_t slot = 0; slot < n; ++slot) {
+            const float* x = &cache.input[slot * d];
+            for (std::size_t matrix = 0; matrix < 3; ++matrix) {
+                for (std::size_t a = 0; a < d; ++a) {
+                    const float out = projected[matrix][slot * d + a];
+                    const std::size_t row = off_mix_ + matrix * d * d + a * d;
+                    for (std::size_t b = 0; b < d; ++b) {
+                        grad[row + b] += out * x[b];
+                        dx[slot * d + b] += params_[row + b] * out;
+                    }
+                }
+            }
+            const std::size_t token = noisy[slot];
+            for (std::size_t a = 0; a < d; ++a) {
+                dcontext[a] += dx[slot * d + a];
+                grad[off_pos_ + slot * d + a] += dx[slot * d + a];
+                grad[off_token_ + token * d + a] += dx[slot * d + a];
+            }
+        }
+    }
     for (std::size_t slot = 0; slot < n; ++slot) {
-        if (active[slot] == 0) {
+        if (config_.mixing == MixingKind::Attention || active[slot] == 0) {
             continue;
         }
         const std::size_t token = noisy[slot];
@@ -450,7 +558,8 @@ double DiffusionModel::accumulate_gradient(std::span<const Token> root, std::spa
 */
 std::string DiffusionModel::serialize() const {
     std::string out = "KDSM";
-    write_u64(out, 1);
+    // 版 1 は平均混合（従来の形式のまま）、版 2 は attention
+    write_u64(out, config_.mixing == MixingKind::Attention ? 2 : 1);
     write_u64(out, static_cast<std::uint64_t>(config_.layout.variant));
     write_u64(out, config_.layout.horizon);
     write_u64(out, config_.hidden);
@@ -479,10 +588,12 @@ DiffusionModel DiffusionModel::deserialize(std::string_view bytes) {
         throw std::invalid_argument("diffusearch model bytes have a bad header");
     }
     std::size_t offset = 4;
-    if (read_u64(bytes, offset) != 1) {
+    const std::uint64_t version = read_u64(bytes, offset);
+    if (version != 1 && version != 2) {
         throw std::invalid_argument("diffusearch model bytes have an unknown version");
     }
     DiffusionModelConfig config;
+    config.mixing = version == 2 ? MixingKind::Attention : MixingKind::Mean;
     const std::uint64_t variant = read_u64(bytes, offset);
     if (variant > 2) {
         throw std::invalid_argument("diffusearch model bytes have an unknown variant");

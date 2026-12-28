@@ -81,8 +81,17 @@ struct DeviceSelection {
 
 /*
 {
+  "責務": { "MixingKind": "スロット間の情報の混ぜ方を表す" },
+  "フィールド": { "Mean": "他の全スロットの埋め込みの一様平均を線形変換する（既定・軽量）", "Attention": "全スロットに対する単一ヘッドの双方向 self-attention" },
+  "補足": ["Attention は計算量がスロット数の 2 乗になる。既定は CPU で軽い Mean（#444）"]
+}
+*/
+enum class MixingKind : std::uint8_t { Mean, Attention };
+
+/*
+{
   "責務": { "DiffusionModelConfig": "拡散モデルの構成（未来系列の配置と幅）を保持する" },
-  "フィールド": { "layout": "未来系列の配置", "hidden": "隠れ幅 d（4 以上）", "seed": "重み初期化の seed" },
+  "フィールド": { "layout": "未来系列の配置", "hidden": "隠れ幅 d（4 以上）", "seed": "重み初期化の seed", "mixing": "スロット間の混ぜ方" },
   "補足": ["幅・horizon は同予算比較のために設定化している（既定値は暫定、#444）"]
 }
 */
@@ -90,12 +99,13 @@ struct DiffusionModelConfig {
     FutureLayout layout{};
     std::uint32_t hidden{16};
     std::uint64_t seed{1};
+    MixingKind mixing{MixingKind::Mean};
 };
 
 /*
 {
   "責務": { "ForwardCache": "1 回の順伝播の中間値（逆伝播と分布計算で使う）を保持する" },
-  "フィールド": { "slots": "スロット数", "context": "現在局面の文脈ベクトル c", "sum_embedding": "未来トークンの埋め込みの総和 S", "pre": "活性化前の値 z（slots x d）", "hidden": "活性化後の値 h（slots x d）" }
+  "フィールド": { "slots": "スロット数", "context": "現在局面の文脈ベクトル c", "sum_embedding": "未来トークンの埋め込みの総和 S", "pre": "活性化前の値 z（slots x d）", "hidden": "活性化後の値 h（slots x d）", "input": "attention の入力 x（slots x d）", "query・key・value": "attention の射影（slots x d）", "attention": "attention の重み（slots x slots）" }
 }
 */
 struct ForwardCache {
@@ -104,6 +114,11 @@ struct ForwardCache {
     std::vector<float> sum_embedding;
     std::vector<float> pre;
     std::vector<float> hidden;
+    std::vector<float> input;
+    std::vector<float> query;
+    std::vector<float> key;
+    std::vector<float> value;
+    std::vector<float> attention;
 };
 
 /*
@@ -116,7 +131,7 @@ struct ForwardCache {
   ],
   "フィールド": { "config_": "構成", "params_": "全パラメータの一続きの配列（埋め込み・位置・混合・出力）" },
   "補足": [
-    "双方向 attention の代わりに一様重みの平均混合を使う簡易版。self-attention は未実装（#444）",
+    "混ぜ方は MixingKind で選ぶ。Mean は簡易版、Attention は単層・単一ヘッドで、原実装の Transformer とは規模が違う（#444）",
     "パラメータの並びは serialize で保存できる"
   ]
 }

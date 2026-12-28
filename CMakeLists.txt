@@ -164,7 +164,8 @@ target_link_libraries(
 add_library(
   kadoka_shogi_diffusearch
   tools/pure_diffusearch/src/tokenizer.cpp tools/pure_diffusearch/src/sequence.cpp tools/pure_diffusearch/src/model.cpp
-  tools/pure_diffusearch/src/denoise.cpp tools/pure_diffusearch/src/diffusearch_engine.cpp)
+  tools/pure_diffusearch/src/denoise.cpp tools/pure_diffusearch/src/diffusearch_engine.cpp
+  tools/pure_diffusearch/src/lifecycle.cpp tools/pure_diffusearch/src/usi_session.cpp)
 set_target_properties(kadoka_shogi_diffusearch PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_diffusearch kadoka_rule_check)
@@ -174,7 +175,14 @@ target_include_directories(kadoka_shogi_diffusearch PUBLIC ${CMAKE_CURRENT_SOURC
 find_package(Threads REQUIRED)
 target_link_libraries(
   kadoka_shogi_diffusearch PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_runtime
-                                  kadoka_shogi_best_manifest kadoka_shogi_league_scheduler Threads::Threads)
+                                  kadoka_shogi_best_manifest kadoka_shogi_league_scheduler Threads::Threads
+                                  kadoka_shogi_champion_gate kadoka_shogi_ai_package)
+# usi_session は go の時間計算を usi_engine と共有する
+target_include_directories(kadoka_shogi_diffusearch PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
+
+# { 責務: [kadoka_diffusearch_usi: 誰も知らないせかいの USI エンジンと ablation の表の出力（Issue #444）], 依存: [kadoka_shogi_diffusearch] }
+add_executable(kadoka_diffusearch_usi tools/pure_diffusearch/src/usi_main.cpp)
+target_link_libraries(kadoka_diffusearch_usi PRIVATE kadoka_shogi_diffusearch)
 
 add_library(
   kadoka_shogi_training_recipe
@@ -848,6 +856,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_diffusearch_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_diffusearch_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_diffusearch_lifecycle_test: 誰も知らないせかいの attention の勾配、整合性の拡張、自己対局と昇格判定、AI Package、USI、ablation を検証する], 依存: [kadoka_shogi_diffusearch] }
+  add_executable(pure_diffusearch_lifecycle_test tests/pure_diffusearch_lifecycle_test.cpp)
+  target_link_libraries(pure_diffusearch_lifecycle_test PRIVATE kadoka_shogi_diffusearch)
+  add_test(NAME pure_diffusearch_lifecycle_test COMMAND pure_diffusearch_lifecycle_test)
+  if(MSVC)
+    target_compile_options(pure_diffusearch_lifecycle_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_diffusearch_lifecycle_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [pure_diffusearch_match_test: 誰も知らないせかいの Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_diffusearch] [kadoka_shogi_alpha_beta] }
