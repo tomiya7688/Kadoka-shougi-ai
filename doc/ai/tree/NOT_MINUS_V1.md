@@ -2,7 +2,7 @@
 
 - 目的: 合法手をseed付きランダム順に並べ、根の手番側の評価値が0以上になった最初の手を即採用する公式AIの選択器の仕様を定めます。
 - 状態: v1 実装（Issue #358）。完了条件は一部が達成、一部が部分、残りが未実装です（後述の状態表）。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -19,6 +19,8 @@ AIの方式を比べる開発者と、対局の記録を再現したい開発者
 - `stability`: 1手について、深さ `child_depth` と `child_depth + 1` の評価の安定性を得ます。
 - `benchmark`: 複数局面の指標を集計します。
 - `trace_to_json`: 記録を可視化（#323）用の JSON 文字列にします。
+- `NotMinusEngine`（`not_minus_engine.hpp`）: 選択器を Core の `Engine` として動かします。`depth_limit`（1以上64以下）と `node_limit`（1以上）を、範囲内の時だけ使います。範囲外は構築時の既定値に置き換えます。`time_limit` は使いません（時間制限は未接続。#358 の時間管理の依存）。履歴は使いません（#217 の完了後に接続）。
+- `make_not_minus_participant`: Registry に登録する競技個体（ID `not_minus`、設定 hash は既定の `child_depth`・`node_limit`・`seed` から作る）を返します。
 
 ## 境界
 
@@ -112,7 +114,7 @@ AIの方式を比べる開発者と、対局の記録を再現したい開発者
 | Random Family benchmark     | 部分  | `benchmark` でノットマイナス方式だけを集計する。Uniform・RandomAvoid・Top-K・猫の手・Median-Band との比較は未実装                                                                       |
 | Pure/Reference              | 部分  | 参照版の名前 `kPureReferenceName` と既定設定 `pure_reference_options()` を置く。別名の3つは同じ方式の別名ではなく未実装。`pure_threshold_proving_search_v1` は threshold-proving 未実装のため未実装 |
 | #323 visualization          | 部分  | `trace_to_json` で記録を JSON にする。画面（GUI）は未実装（`ui/` は変更していない）                                                                                              |
-| AI creation component       | 未実装 | 作成部品としての登録（AI の登録簿への追加）は未着手。登録先の仕様を確かめていない                                                                                                             |
+| AI creation component       | 部分  | `NotMinusEngine`（Core adapter）と `make_not_minus_participant`（Registry の個体）を置き、試験で登録と検証を確かめる。公式の登録簿への追加と、固定条件の対局は未実装（対局は時間制限の接続後）                                                                 |
 
 ## 未解決事項
 
