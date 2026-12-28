@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <map>
 #include <stdexcept>
 #include <string>
 
@@ -87,6 +88,23 @@ void require_valid_candidate(const ViewScores& view_scores, std::size_t candidat
 */
 void require_masked_view(const ViewScores& view_scores, std::size_t view) {
     require(view >= 1 && view < view_scores.scores.size(), "忘却 view の番号が範囲外です");
+}
+
+/*
+{
+  "責務": { "mask_hides": "view の mask が区分を隠すかを、severity の範囲を検査して判定する" },
+  "引数": { "view": "判定する view", "field": "忘却可能な区分" },
+  "戻り値": { "hidden": "mask の区分が一致し severity が 0 より大きければ true（仮の値 #392）" },
+  "エラー": { "std::invalid_argument": "severity が [0, 1] の外・非有限のとき" }
+}
+*/
+bool mask_hides(const MaskedView& view, StateField field) {
+    if (!view.mask.has_value())
+        return false;
+    const double severity = view.mask->severity;
+    require(std::isfinite(severity) && severity >= 0.0 && severity <= 1.0,
+            "severity は [0, 1] の有限値である必要があります");
+    return severity > 0.0 && !field_visible(view, field);
 }
 
 } // namespace
@@ -446,6 +464,125 @@ ForgetTelemetry forget_telemetry(const MaskSet& mask_set, const ForgetConfig& co
     telemetry.hidden_field_count = masked.hidden_field_count;
     telemetry.within_budget = within_budget(mask_set, config);
     return telemetry;
+}
+
+std::uint32_t board_region_of(std::size_t cell) {
+    require(cell < kBoardCellCount, "マスの添字が範囲外です");
+    return static_cast<std::uint32_t>((cell / 9 / 3) * 3 + (cell % 9) / 3);
+}
+
+MaskedBoard apply_region_forgetting(const MaskedView& view, const BoardCells& cells) {
+    const bool hidden = mask_hides(view, StateField::BoardRegion);
+    if (hidden)
+        require(view.mask->target < kBoardRegionCount, "Region の target が範囲外です");
+    MaskedBoard result{};
+    for (std::size_t cell = 0; cell < kBoardCellCount; ++cell) {
+        if (!hidden || board_region_of(cell) != view.mask->target)
+            result[cell] = cells[cell];
+    }
+    return result;
+}
+
+MaskedFeatures apply_feature_forgetting(const MaskedView& view, const EvaluatorFeatures& features) {
+    /*
+    {
+      "責務": { "observe": "1 群の値を検査し、隠す場合は欠損にする" },
+      "引数": { "field": "群の区分", "value": "観測値" },
+      "戻り値": { "observation": "値または欠損" }
+    }
+    */
+    const auto observe = [&view](StateField field, double value) -> std::optional<double> {
+        require(std::isfinite(value), "観測値は有限値である必要があります");
+        if (mask_hides(view, field))
+            return std::nullopt;
+        return value;
+    };
+    MaskedFeatures result;
+    result.material = observe(StateField::MaterialFeature, features.material);
+    result.control = observe(StateField::ControlFeature, features.control);
+    result.mobility = observe(StateField::MobilityFeature, features.mobility);
+    result.king_safety = observe(StateField::KingSafetyFeature, features.king_safety);
+    return result;
+}
+
+std::vector<std::uint64_t> apply_history_forgetting(const MaskedView& view, const std::vector<std::uint64_t>& history) {
+    if (!mask_hides(view, StateField::HistoryContext) || history.size() <= view.mask->target)
+        return history;
+    return {history.end() - static_cast<std::ptrdiff_t>(view.mask->target), history.end()};
+}
+
+SearchEvidence apply_search_detail_forgetting(const MaskedView& view, const SearchEvidence& evidence) {
+    require(std::isfinite(evidence.shallow_score) &&
+                (!evidence.deep_score.has_value() || std::isfinite(*evidence.deep_score)),
+            "探索の評価値は有限値である必要があります");
+    SearchEvidence result = evidence;
+    if (mask_hides(view, StateField::SearchEvidenceDetail)) {
+        result.deep_score.reset();
+        result.deep_line.clear();
+    }
+    return result;
+}
+
+ViewScores score_with_shared_masks(const MaskSet& mask_set, std::size_t candidate_count,
+                                   const CandidateEvaluator& evaluator) {
+    require(!mask_set.views.empty() && candidate_count >= 1, "view と候補は 1 つ以上必要です");
+    require(static_cast<bool>(evaluator), "評価の呼び出し口が空です");
+    ViewScores result;
+    result.scores.reserve(mask_set.views.size());
+    for (const MaskedView& view : mask_set.views) {
+        std::vector<double> row;
+        row.reserve(candidate_count);
+        for (std::size_t candidate = 0; candidate < candidate_count; ++candidate)
+            row.push_back(evaluator(view, candidate));
+        result.scores.push_back(std::move(row));
+    }
+    validate_view_scores(result);
+    return result;
+}
+
+DiagnosticReport diagnose_forgetting(const MaskSet& mask_set, const ViewScores& view_scores,
+                                     const std::vector<StateField>& unnecessary_fields, double value_tolerance) {
+    validate_view_scores(view_scores);
+    require(view_scores.scores.size() == mask_set.views.size(), "評価値の行数が view 数と一致しません");
+    require(std::isfinite(value_tolerance) && value_tolerance >= 0.0, "許容値は 0 以上の有限値である必要があります");
+    for (const StateField field : unnecessary_fields)
+        require(!is_rule_critical(field), "rule-critical な区分は診断の対象にできません");
+
+    const std::vector<double>& full = view_scores.scores.front();
+    const std::vector<std::size_t> full_ranks = competition_ranks(full);
+    const auto full_best = std::max_element(full.begin(), full.end()) - full.begin();
+    const std::uint64_t id = mask_set_id(mask_set);
+
+    DiagnosticReport report;
+    // 区分ごとの sensitivity の合計と件数。map により出力は区分の順になる。
+    std::map<StateField, std::pair<double, std::size_t>> totals;
+    for (std::size_t v = 1; v < mask_set.views.size(); ++v) {
+        require(mask_set.views[v].mask.has_value(), "忘却 view に mask がありません");
+        const std::vector<double>& row = view_scores.scores[v];
+        DiagnosticRecord record;
+        record.mask_set_id = id;
+        record.view = v;
+        record.field = mask_set.views[v].mask->field;
+        record.target = mask_set.views[v].mask->target;
+        record.decision_stable = std::max_element(row.begin(), row.end()) - row.begin() == full_best;
+        record.value_stable = std::equal(row.begin(), row.end(), full.begin(), [value_tolerance](double a, double b) {
+            return std::fabs(a - b) <= value_tolerance;
+        });
+        record.policy_stable = competition_ranks(row) == full_ranks;
+        record.sensitivity = collapse_sensitivity(view_scores, v);
+        totals[record.field].first += record.sensitivity;
+        ++totals[record.field].second;
+        report.records.push_back(record);
+    }
+    for (const auto& [field, total] : totals) {
+        FieldDiagnosis diagnosis;
+        diagnosis.field = field;
+        diagnosis.importance = total.first / static_cast<double>(total.second);
+        if (std::find(unnecessary_fields.begin(), unnecessary_fields.end(), field) != unnecessary_fields.end())
+            diagnosis.shortcut_risk = diagnosis.importance;
+        report.fields.push_back(diagnosis);
+    }
+    return report;
 }
 
 } // namespace kadoka::forget_view

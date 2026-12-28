@@ -1,8 +1,8 @@
 # 灯火（忘却 view）v1 仕様
 
 - 目的: 局面情報を意図的に忘却した複数の view を決定的に作り、判断の頑健性と情報への依存性を測る指標を定義します。
-- 状態: v1 仕様（純粋関数と評価器への駒価値の隠し方・記録項目の値を実装済み、Engine・Registry・対局・GUI・保存は未実装）
-- 最終確認日: 2026-12-25
+- 状態: v1 仕様（忘却の適用・指標・診断の純粋関数を実装済み、Engine・Registry・対局・GUI・保存は未接続）
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -15,8 +15,9 @@
 - 実装済み: `kadoka::forget_view` の純粋関数と値の型（`tools/forget_view`、テスト `forget_view_test`）。
   - 追加分（#392）: 観測区分の可視性 `field_visible`、欠損を含む観測値 `observe_value`、ForgetBudget の判定 `within_budget`、Pure / Reference の参照名 `PureReference`・`pure_reference_name`。
   - 追加分（#392、既定値の反映）: 評価器へ渡す直前に駒価値を隠す `masked_evaluator_view`（MaskedEvaluatorView）、記録項目を作る `forget_telemetry`（ForgetTelemetry）、MaskSet の識別値 `mask_set_id`。
+  - 追加分（#392、忘却の適用と診断）: Region・Feature・History・Search Detail の忘却の適用、turn 内の mask 共有 `score_with_shared_masks`、dataset・shortcut 診断 `diagnose_forgetting`。
 - 設計のみ: GUI（Memory Fade Viewer）の表示仕様。実装は未着手。
-- 未実装: Engine 化、Registry 登録、対局、TurnContext 共有、GUI、dataset・shortcut 診断モード。理由は「未実装の範囲」を参照してください。
+- 未接続: Engine 化、Registry 登録、対局、SpecialtyObjective への接続、GUI の実装、診断記録の保存。理由は「依存先」を参照してください。
 
 ## 観測区分と NeverForget
 
@@ -72,7 +73,7 @@
 
 `field_visible(view, field)` は、評価器へ渡す観測で区分が見えるかを返します。rule-critical な区分は常に見えます。view の mask と区分が一致する場合だけ見えません。隠した区分は欠損であり、0 や空の値として扱いません。severity は可視性に使いません（部分的な隠し方は仕様不足のため未定義）。
 
-`observe_value(view, field, value)` は、評価器の観測値を見える場合だけ返します。隠した区分は 0 ではなく欠損（`std::nullopt`）を返し、値は有限値に限ります（#392 の欠損規則）。MaskedObservation の純粋な部分はこの関数で表します。評価器への適用は仕様不足のため未実装です。
+`observe_value(view, field, value)` は、評価器の観測値を見える場合だけ返します。隠した区分は 0 ではなく欠損（`std::nullopt`）を返し、値は有限値に限ります（#392 の欠損規則）。評価器の観測ごとの適用は「忘却の適用」の節の関数で行います。
 
 `within_budget(mask_set, config)` は MaskSet が v0 の予算に収まるかを返します。判定は次のとおりです。
 
@@ -87,10 +88,10 @@ Issue #392 の Pure / Reference 名は `PureReference` と `pure_reference_name`
 
 | PureReference | 参照名 | 対応する関数・区分 |
 | --- | --- | --- |
-| RegionForgetting | pure_region_forgetting_v1 | Region の mask（`field_for`） |
-| FeatureForgetting | pure_feature_forgetting_v1 | 評価 feature 群の mask |
-| HistoryForgetting | pure_history_forgetting_v1 | History の mask |
-| SearchDetailForgetting | pure_search_detail_forgetting_v1 | SearchEvidenceDetail の mask |
+| RegionForgetting | pure_region_forgetting_v1 | `apply_region_forgetting` |
+| FeatureForgetting | pure_feature_forgetting_v1 | `apply_feature_forgetting` |
+| HistoryForgetting | pure_history_forgetting_v1 | `apply_history_forgetting` |
+| SearchDetailForgetting | pure_search_detail_forgetting_v1 | `apply_search_detail_forgetting` |
 | ForgottenConsensus | pure_forgotten_consensus_v1 | `forgotten_consensus` |
 | ForgetInvariance | pure_forget_invariance_v1 | `invariance` |
 
@@ -135,6 +136,41 @@ Issue #392 の未決定項目を、次の既定値で決めます。どれも後
 - 退けた案: 候補手ごとの評価値や局面そのものを記録する案。局面情報を残すことになり、忘却の目的に反するため退けました。また、候補ごとの値は指標の計算で別に扱うため、ここには含めません。
 - 保存形式（ファイル形式・書き出し先）は未定義のため、この関数は値を返すだけで記録しません。
 
+## 忘却の適用（#392）
+
+どれも入力を変更せず、隠した情報は欠損にします。mask の区分が一致し、severity が 0 より大きい場合だけ隠します（仮の値 #392）。
+
+| 関数 | 入力 | 規則 |
+| --- | --- | --- |
+| `apply_region_forgetting` | 81 マスの盤面観測 | 3x3 の 9 領域のうち target の領域を欠損にする |
+| `apply_feature_forgetting` | material・control・mobility・king-safety | 対応する 1 群を欠損にする |
+| `apply_history_forgetting` | 古い順の任意の履歴文脈 | 直近の target 手だけを残す（N 手以前を切る） |
+| `apply_search_detail_forgetting` | 浅い要約と深い根拠 | 深い評価値と読み筋を捨て、要約を残す |
+
+- 領域は 3x3 の 9 ブロックとします（仮の値 #392）。将棋の陣地（3 段ずつ）と左・中央・右の筋に沿い、Issue の表示例（左・右）と対応させやすいためです。段の帯だけに分ける案は左右を区別できないため退けました。`region_count` を 9 以外にした mask で 9 以上の target が出た場合は、適用時に拒否します。
+- 履歴は指し手の識別子の列だけを受け取ります。千日手などの rule state は引数に含めないため、消えません。
+- これらは観測の型を定める関数です。正本の局面からの観測の抽出は Engine 側の接続で行います（#217）。
+
+## turn 内の mask 共有（#392）
+
+turn で 1 回だけ MaskSet を作り、`score_with_shared_masks` で全候補を同じ view 列で評価します。評価は呼び出し口（`CandidateEvaluator`）で受け取るため、Engine に依存しません。候補ごとに MaskSet を受け渡す案は、別の mask が混ざる余地があるため退けました。
+
+## dataset・shortcut 診断モード（#392）
+
+`diagnose_forgetting` は着手を選ばない独立の Analyzer です。
+
+| 項目 | 定義 |
+| --- | --- |
+| decision_stable | full view と同じ手を選ぶ（同点は番号の小さい候補） |
+| value_stable | 全候補の評価値の差が許容値（0.05、仮の値 #392）以下 |
+| policy_stable | 全候補の順位が full view と同じ |
+| importance | 区分ごとの CollapseSensitivity の平均（CriticalInformation） |
+| ShortcutRisk | 呼び出し側が不要と宣言した区分の importance。他の区分は欠損（判定しない） |
+
+- どの feature が本来不要かは局面や目的で変わるため、呼び出し側の宣言を受け取ります。
+- 退けた案: 他の区分より突出した sensitivity を自動で ShortcutRisk とする案。正当に重要な情報（玉の安全など）まで shortcut と判定するため退けました。
+- 記録は値を返すだけです。ファイル形式と保存先は学習側の接続で決めます（#498）。
+
 ## GUI 設計（Memory Fade Viewer、設計のみ）
 
 Issue #323 の表示仕様に従い、局面と忘却 view を並べて表示します。表示する内容は次のとおりです。
@@ -143,7 +179,7 @@ Issue #323 の表示仕様に従い、局面と忘却 view を並べて表示し
 - view ごとの候補の順位の変化と評価値の変化
 - ForgottenConsensus と CollapseSensitivity（区分ごと）
 - Invariance の値
-- ShortcutRisk（dataset・shortcut 診断モードの仕様が確定するまで表示しません）
+- ShortcutRisk と CriticalInformation（`diagnose_forgetting` の値。欠損の区分は「未判定」と表示します）
 
 表示は AI の判断に使いません（AI core とは分離します）。
 
@@ -161,9 +197,6 @@ Issue #323 の表示仕様に従い、局面と忘却 view を並べて表示し
 - 部分的な隠し方（0 より大きく 1 未満の severity の意味）: 未定義です。既定では欠損として隠します（上記の決定を参照、#392）。
 - telemetry の保存形式: 未定義です。項目は上記の三つに限り、保存は行いません（#392）。
 - 既定の設定で駒価値が隠れない点: 既定の `enabled_types` に `PieceValue` を含めていないため、既定の MaskSet では評価器の駒価値は隠れません。含めるかは、対局での効果を測ってから決めます（本節では変えません、#392）。
-- dataset・shortcut 診断モード: 診断の入力と ShortcutRisk の算出方法が未定義です（#392）。
-- TurnContext への MaskSet 共有: TurnContext の仕様が本リポジトリにありません（#392）。
-- 忘却ありの評価値の計算: 評価器の入力は駒価値の 1 区分だけのため、control・mobility・king-safety の feature 群を隠した評価値は作れません（#392）。
 - Selective Amnesia（対局内の永続的な忘却）と ForgetBudget の動的な変更: v0 では毎 turn 正本から view を作るため対象外です。v1 以降の仕様が無いため未定義です（#392）。
 - Memory Decay（`memory_weight(t)` の age の単位と decay の値）: 未定義です（#392）。
 
@@ -173,13 +206,12 @@ Issue #323 の表示仕様に従い、局面と忘却 view を並べて表示し
 
 | 未実装の項目 | 依存先 | 理由 |
 | --- | --- | --- |
-| Engine 化・MaskedObservation の評価器への適用 | #217（Core の履歴・合法手・終局判定、Engine の入出力） | 局面と Engine の契約が未確定 |
-| Registry 登録・対局・忘却なし対照の対局 | Engine 化の完了 | Engine に依存する |
-| TurnContext での MaskSet 共有・SpecialtyObjective への接続 | #378 | TurnContext・SpecialtyObjective の仕様が未確定 |
-| telemetry の保存 | 保存形式の仕様（#392 仕様不足） | 保存形式が未定義 |
-| Pure/Reference の実測 | 対局・評価の実行（学習・対局は本作業では実行しない） | runner が main に無い |
-| GUI（Memory Fade Viewer） | #323 | 表示仕様は設計のみ。実装は別作業 |
-| dataset・shortcut 診断モード | #316（Yuna の privileged-feature leakage gate）と #498 | 診断の入力と ShortcutRisk の仕様が未定義 |
+| Engine 化・正本の局面からの観測の抽出 | #217（Core の履歴・合法手・終局判定、Engine の入出力） | 接続部分 |
+| Registry 登録・対局・忘却なし対照の対局 | Engine 化の完了（#217） | Engine に依存する |
+| ForgetObjective の SpecialtyObjective への接続 | #378 | 接続部分。候補の文脈から観測と評価口を作る側 |
+| telemetry・診断記録の保存 | #498 | 保存先の契約との接続部分 |
+| Pure/Reference の実測 | 対局・評価の実行 | 学習・対局は本作業では実行しない |
+| GUI（Memory Fade Viewer）の実装 | #323 | 本 Issue の完了条件は表示の設計まで |
 
 ## 関連
 

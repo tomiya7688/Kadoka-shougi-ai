@@ -444,6 +444,108 @@ void check_masked_evaluator_and_telemetry() {
 
 /*
 {
+  "責務": { "check_forgetting_application": "Region・Feature・History・Search Detail の忘却の適用を確かめる（Issue #392）" },
+  "副作用": { "g_checks": "検証件数を増やす" },
+  "エラー": { "runtime_error": "検査に失敗したとき" }
+}
+*/
+void check_forgetting_application() {
+    /*
+    {
+      "責務": { "view_of": "指定した種類・対象・強さの mask を持つ view を作る" },
+      "引数": { "type": "忘却の種類", "target": "対象番号", "severity": "強さ" },
+      "戻り値": { "view": "作った view" }
+    }
+    */
+    const auto view_of = [](ForgetType type, std::uint32_t target, double severity) {
+        return MaskedView{InformationMask{type, field_for(type), target, severity, 1}};
+    };
+
+    BoardCells cells{};
+    cells.fill(3);
+    const MaskedBoard board = apply_region_forgetting(view_of(ForgetType::Region, 4, 0.5), cells);
+    std::size_t missing = 0;
+    for (const auto& cell : board)
+        missing += cell.has_value() ? 0 : 1;
+    check(missing == 9 && !board[40].has_value() && board[0].has_value(), "中央の 3x3 領域だけが欠損になる");
+    check(cells[40] == 3, "入力の盤面は変わらない");
+    check(board_region_of(0) == 0 && board_region_of(80) == 8 && board_region_of(3) == 1, "領域番号");
+    check(apply_region_forgetting(MaskedView{}, cells)[40].has_value(), "full view は全マスが見える");
+    check(apply_region_forgetting(view_of(ForgetType::Region, 4, 0.0), cells)[40].has_value(), "severity 0 は見える");
+    expect_throw([&] { static_cast<void>(apply_region_forgetting(view_of(ForgetType::Region, 9, 0.5), cells)); },
+                 "領域番号 9 は拒否");
+    expect_throw([] { static_cast<void>(board_region_of(81)); }, "マス 81 は拒否");
+
+    const EvaluatorFeatures features{1.0, 2.0, 3.0, 4.0};
+    const MaskedFeatures masked = apply_feature_forgetting(view_of(ForgetType::Mobility, 0, 0.5), features);
+    check(!masked.mobility.has_value() && masked.material == 1.0 && masked.control == 2.0 && masked.king_safety == 4.0,
+          "指定した feature 群だけが欠損になる");
+    check(!apply_feature_forgetting(view_of(ForgetType::KingSafetyFeature, 0, 1.0), features).king_safety.has_value(),
+          "king-safety を隠せる");
+    expect_throw([&] { static_cast<void>(apply_feature_forgetting(MaskedView{}, {std::nan(""), 0, 0, 0})); },
+                 "非有限の feature は拒否");
+
+    const std::vector<std::uint64_t> history{1, 2, 3, 4};
+    check(apply_history_forgetting(view_of(ForgetType::History, 2, 0.5), history) == std::vector<std::uint64_t>{3, 4},
+          "直近の 2 手だけが残る");
+    check(apply_history_forgetting(view_of(ForgetType::History, 8, 0.5), history) == history, "短い履歴は全て残る");
+    check(apply_history_forgetting(MaskedView{}, history) == history, "full view は履歴を切らない");
+
+    const SearchEvidence evidence{0.25, 0.75, {7, 8}};
+    const SearchEvidence shallow =
+        apply_search_detail_forgetting(view_of(ForgetType::SearchEvidenceDetail, 0, 0.5), evidence);
+    check(shallow.shallow_score == 0.25 && !shallow.deep_score.has_value() && shallow.deep_line.empty(),
+          "深い根拠だけを捨てる");
+    check(apply_search_detail_forgetting(MaskedView{}, evidence).deep_line.size() == 2, "full view は根拠を保つ");
+    expect_throw([&] { static_cast<void>(apply_search_detail_forgetting(view_of(ForgetType::History, 1, 2.0), {})); },
+                 "severity 2 は拒否");
+}
+
+/*
+{
+  "責務": { "check_shared_masks_and_diagnostics": "turn 内の mask 共有と dataset・shortcut 診断を確かめる（Issue #392）" },
+  "副作用": { "g_checks": "検証件数を増やす" },
+  "エラー": { "runtime_error": "検査に失敗したとき" }
+}
+*/
+void check_shared_masks_and_diagnostics() {
+    MaskSet set;
+    set.views.push_back(MaskedView{});
+    set.views.push_back(MaskedView{InformationMask{ForgetType::Control, StateField::ControlFeature, 0, 0.5, 1}});
+    set.views.push_back(MaskedView{InformationMask{ForgetType::History, StateField::HistoryContext, 8, 0.5, 2}});
+    // control を隠すと 2 候補の順位が入れ替わる評価器。
+    const CandidateEvaluator evaluator = [](const MaskedView& view, std::size_t candidate) {
+        const bool swapped = !field_visible(view, StateField::ControlFeature);
+        return (candidate == 0) != swapped ? 1.0 : 0.0;
+    };
+    const ViewScores scores = score_with_shared_masks(set, 2, evaluator);
+    check(scores.scores.size() == 3 && scores.scores[1][1] == 1.0 && scores.scores[2][0] == 1.0,
+          "全候補を同じ MaskSet の view で評価する");
+
+    const DiagnosticReport report = diagnose_forgetting(set, scores, {StateField::ControlFeature});
+    check(report.records.size() == 2 && report.fields.size() == 2, "忘却 view と区分ごとの記録");
+    const DiagnosticRecord& collapsed = report.records[0];
+    check(!collapsed.decision_stable && !collapsed.value_stable && !collapsed.policy_stable &&
+              near(collapsed.sensitivity, 1.0),
+          "崩れた view は不安定と記録される");
+    const DiagnosticRecord& kept = report.records[1];
+    check(kept.decision_stable && kept.value_stable && kept.policy_stable && near(kept.sensitivity, 0.0),
+          "保たれた view は安定と記録される");
+    check(report.fields[0].field == StateField::ControlFeature && report.fields[0].shortcut_risk == 1.0,
+          "不要と宣言した区分の ShortcutRisk");
+    check(!report.fields[1].shortcut_risk.has_value() && near(report.fields[1].importance, 0.0),
+          "宣言していない区分は ShortcutRisk を判定しない");
+
+    expect_throw([&] { static_cast<void>(score_with_shared_masks(set, 0, evaluator)); }, "候補 0 は拒否");
+    expect_throw([&] { static_cast<void>(score_with_shared_masks(set, 2, CandidateEvaluator{})); }, "空の評価口は拒否");
+    expect_throw([&] { static_cast<void>(diagnose_forgetting(set, ViewScores{{{1.0}}}, {})); }, "行数不一致は拒否");
+    expect_throw([&] { static_cast<void>(diagnose_forgetting(set, scores, {StateField::Hands})); },
+                 "rule-critical な区分は拒否");
+    expect_throw([&] { static_cast<void>(diagnose_forgetting(set, scores, {}, -1.0)); }, "負の許容値は拒否");
+}
+
+/*
+{
   "責務": { "run_checks": "全検査を順に実行する" }
 }
 */
@@ -457,6 +559,8 @@ void run_checks() {
     check_invalid_inputs();
     check_visibility_and_reference_names();
     check_masked_evaluator_and_telemetry();
+    check_forgetting_application();
+    check_shared_masks_and_diagnostics();
     if (g_checks < 40)
         throw std::runtime_error("expected at least 40 checks");
 }

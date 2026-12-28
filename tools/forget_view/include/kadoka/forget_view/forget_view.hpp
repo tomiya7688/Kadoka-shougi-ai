@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -588,5 +590,210 @@ struct ForgetTelemetry {
 */
 [[nodiscard]] ForgetTelemetry forget_telemetry(const MaskSet& mask_set, const ForgetConfig& config,
                                                const MaskedEvaluatorView& masked);
+
+/*
+{
+  "責務": { "BoardCells・MaskedBoard": "評価器へ渡す盤面観測（81マス）と、その忘却後の形を表す。隠したマスは欠損で、空きマスの値と区別する（Issue #392）" },
+  "補足": ["添字は 段 * 9 + 筋 の 0 始まり。マスの値の意味は評価器が決める。正本の局面ではない"]
+}
+*/
+inline constexpr std::size_t kBoardCellCount = 81;
+inline constexpr std::uint32_t kBoardRegionCount = 9; // 仮の値 #392
+using BoardCells = std::array<int, kBoardCellCount>;
+using MaskedBoard = std::array<std::optional<int>, kBoardCellCount>;
+
+/*
+{
+  "責務": { "board_region_of": "マスが属する盤面領域（3x3 の 9 ブロック）の番号を返す" },
+  "引数": { "cell": "マスの添字（0 以上 81 未満）" },
+  "戻り値": { "region": "(段 / 3) * 3 + (筋 / 3)" },
+  "エラー": { "std::invalid_argument": "cell が範囲外のとき" }
+}
+*/
+[[nodiscard]] std::uint32_t board_region_of(std::size_t cell);
+
+/*
+{
+  "責務": { "apply_region_forgetting": "Region の mask で、盤面観測の 1 領域を欠損にする（Region Forgetting）" },
+  "処理": [
+    "区分が BoardRegion でない、mask が無い、severity が 0 なら全マスを見せる",
+    "それ以外は board_region_of が target のマスを欠損にする"
+  ],
+  "引数": { "view": "適用する view", "cells": "盤面観測（変更しない）" },
+  "戻り値": { "masked": "忘却後の盤面観測" },
+  "エラー": { "std::invalid_argument": "severity が [0, 1] の外・非有限、または Region の target が 9 以上のとき" }
+}
+*/
+[[nodiscard]] MaskedBoard apply_region_forgetting(const MaskedView& view, const BoardCells& cells);
+
+/*
+{
+  "責務": { "EvaluatorFeatures・MaskedFeatures": "評価 feature の 4 群と、その忘却後の形を表す。隠した群は欠損（Issue #392）" },
+  "フィールド": {
+    "material": "駒の損得の feature 群",
+    "control": "利きの feature 群",
+    "mobility": "駒の動きやすさの feature 群",
+    "king_safety": "玉の安全の feature 群"
+  }
+}
+*/
+struct EvaluatorFeatures {
+    double material{0.0};
+    double control{0.0};
+    double mobility{0.0};
+    double king_safety{0.0};
+};
+struct MaskedFeatures {
+    std::optional<double> material{};
+    std::optional<double> control{};
+    std::optional<double> mobility{};
+    std::optional<double> king_safety{};
+};
+
+/*
+{
+  "責務": { "apply_feature_forgetting": "view の mask に対応する feature 群だけを欠損にする（Feature Forgetting）" },
+  "引数": { "view": "適用する view", "features": "有限値の feature（変更しない）" },
+  "戻り値": { "masked": "忘却後の feature。severity が 0 なら全て見える" },
+  "エラー": { "std::invalid_argument": "値が非有限、または severity が [0, 1] の外・非有限のとき" }
+}
+*/
+[[nodiscard]] MaskedFeatures apply_feature_forgetting(const MaskedView& view, const EvaluatorFeatures& features);
+
+/*
+{
+  "責務": { "apply_history_forgetting": "History の mask で、任意の履歴文脈を直近の target 手だけに切る（History Forgetting）" },
+  "処理": [
+    "History 以外の mask、mask なし、severity 0 なら全て残す",
+    "それ以外は末尾（新しい側）の target 件を順序を保って残す"
+  ],
+  "引数": { "view": "適用する view", "history": "古い順の履歴文脈（指し手の識別子）。千日手などの rule state は含めない" },
+  "戻り値": { "kept": "残した履歴" },
+  "エラー": { "std::invalid_argument": "severity が [0, 1] の外・非有限のとき" }
+}
+*/
+[[nodiscard]] std::vector<std::uint64_t> apply_history_forgetting(const MaskedView& view,
+                                                                  const std::vector<std::uint64_t>& history);
+
+/*
+{
+  "責務": { "SearchEvidence": "探索の根拠を、浅い要約と深い詳細に分けて表す（Issue #392）" },
+  "フィールド": {
+    "shallow_score": "浅い探索の要約の評価値",
+    "deep_score": "深い探索の評価値。忘却した場合は欠損",
+    "deep_line": "深い読み筋（指し手の識別子）。忘却した場合は空"
+  }
+}
+*/
+struct SearchEvidence {
+    double shallow_score{0.0};
+    std::optional<double> deep_score{};
+    std::vector<std::uint64_t> deep_line{};
+};
+
+/*
+{
+  "責務": { "apply_search_detail_forgetting": "SearchEvidenceDetail の mask で深い根拠を捨て、浅い要約だけを残す（Search Detail Forgetting）" },
+  "引数": { "view": "適用する view", "evidence": "探索の根拠（変更しない）" },
+  "戻り値": { "masked": "忘却後の根拠。該当しない view では入力と同じ" },
+  "エラー": { "std::invalid_argument": "評価値が非有限、または severity が [0, 1] の外・非有限のとき" }
+}
+*/
+[[nodiscard]] SearchEvidence apply_search_detail_forgetting(const MaskedView& view, const SearchEvidence& evidence);
+
+/*
+{
+  "責務": { "CandidateEvaluator": "1 つの view で候補 1 手を評価する呼び出し口。Engine への接続は呼び出し側が行う" },
+  "引数": { "view": "評価に使う view", "candidate": "候補の番号" },
+  "戻り値": { "score": "有限の評価値" }
+}
+*/
+using CandidateEvaluator = std::function<double(const MaskedView& view, std::size_t candidate)>;
+
+/*
+{
+  "責務": { "score_with_shared_masks": "1 turn の全候補を同じ MaskSet の全 view で評価する（TurnContext の mask 共有）" },
+  "処理": ["view ごとに、候補番号順に evaluator を呼ぶ。候補ごとに mask を作り直さない", "結果を validate_view_scores で検査する"],
+  "引数": { "mask_set": "turn で 1 回だけ作った MaskSet", "candidate_count": "候補数（1 以上）", "evaluator": "評価の呼び出し口" },
+  "戻り値": { "view_scores": "行が view、列が候補の評価値" },
+  "エラー": { "std::invalid_argument": "view や候補が無い、evaluator が空、評価値が非有限のとき" }
+}
+*/
+[[nodiscard]] ViewScores score_with_shared_masks(const MaskSet& mask_set, std::size_t candidate_count,
+                                                 const CandidateEvaluator& evaluator);
+
+/*
+{
+  "責務": { "DiagnosticRecord": "dataset・shortcut 診断の 1 件（忘却 view 1 つ分）を表す" },
+  "フィールド": {
+    "mask_set_id": "MaskSet の識別値",
+    "view": "忘却 view の番号（1 以上）",
+    "field": "忘却した区分",
+    "target": "mask の対象番号",
+    "decision_stable": "同点は番号の小さい候補を選ぶ規則で、full view と同じ手を選ぶ",
+    "value_stable": "全候補の評価値の差が許容値以下",
+    "policy_stable": "全候補の順位が full view と同じ",
+    "sensitivity": "collapse_sensitivity の値"
+  }
+}
+*/
+struct DiagnosticRecord {
+    std::uint64_t mask_set_id{0};
+    std::size_t view{0};
+    StateField field{StateField::BoardRegion};
+    std::uint32_t target{0};
+    bool decision_stable{false};
+    bool value_stable{false};
+    bool policy_stable{false};
+    double sensitivity{0.0};
+};
+
+/*
+{
+  "責務": { "FieldDiagnosis": "区分ごとの依存の強さと ShortcutRisk を表す" },
+  "フィールド": {
+    "field": "区分",
+    "importance": "その区分を忘却した view の sensitivity の平均（CriticalInformation）",
+    "shortcut_risk": "呼び出し側が不要と宣言した区分は importance と同じ値。それ以外は欠損（判定しない）"
+  }
+}
+*/
+struct FieldDiagnosis {
+    StateField field{StateField::BoardRegion};
+    double importance{0.0};
+    std::optional<double> shortcut_risk{};
+};
+
+/*
+{
+  "責務": { "DiagnosticReport": "診断モードの出力（view ごとの記録と区分ごとの集計）を表す" },
+  "フィールド": { "records": "忘却 view 順の記録", "fields": "StateField の順の集計" }
+}
+*/
+struct DiagnosticReport {
+    std::vector<DiagnosticRecord> records;
+    std::vector<FieldDiagnosis> fields;
+};
+
+/*
+{
+  "責務": { "diagnose_forgetting": "評価済みの view から dataset の記録と shortcut 診断を作る（独立の Analyzer。着手は選ばない）" },
+  "処理": [
+    "忘却 view ごとに decision・value・policy の安定と sensitivity を記録する",
+    "区分ごとに sensitivity を平均し、不要と宣言された区分には ShortcutRisk を付ける"
+  ],
+  "引数": {
+    "mask_set": "評価に使った MaskSet",
+    "view_scores": "mask_set の view と同じ行数の評価値",
+    "unnecessary_fields": "判断に本来不要と呼び出し側が考える区分",
+    "value_tolerance": "value_stable の許容値（0 以上の有限値、仮の値 #392）"
+  },
+  "戻り値": { "report": "記録と集計" },
+  "エラー": { "std::invalid_argument": "行数の不一致、mask の欠落、rule-critical な区分の指定、許容値や評価値の不正" }
+}
+*/
+[[nodiscard]] DiagnosticReport diagnose_forgetting(const MaskSet& mask_set, const ViewScores& view_scores,
+                                                   const std::vector<StateField>& unnecessary_fields,
+                                                   double value_tolerance = 0.05); // 仮の値 #392
 
 } // namespace kadoka::forget_view
