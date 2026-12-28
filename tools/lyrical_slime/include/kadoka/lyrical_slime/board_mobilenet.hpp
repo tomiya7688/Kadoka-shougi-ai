@@ -45,6 +45,13 @@ enum class BlockActivation : std::uint8_t {
     HSwish,
 };
 
+// { "責務": { "QuantizationMode": "重みの丸め方（FP32 は無変換、FP16、INT8）を表す" } }
+enum class QuantizationMode : std::uint8_t {
+    FP32,
+    FP16,
+    INT8,
+};
+
 /*
 {
   "責務": {
@@ -248,6 +255,44 @@ class BoardMobileNet {
     }
     */
     const BoardMobileNetConfig& config() const;
+
+    /*
+    {
+      "責務": { "trunk_features": "stem と全段を通した特徴面（Head の直前）を返す。蒸留で特徴を再利用する" },
+      "引数": { "planes": "CHW 順の入力特徴面。大きさは input_channels × 81" },
+      "戻り値": "width × 81 の特徴面",
+      "エラー": "入力の大きさが合わなければ std::invalid_argument を投げる"
+    }
+    */
+    std::vector<float> trunk_features(const std::vector<float>& planes) const;
+
+    /*
+    {
+      "責務": { "train_heads": "trunk を固定し、Policy Head と Value Head を1標本だけ勾配降下で更新する（蒸留用、Issue #400）" },
+      "引数": {
+        "features": "trunk_features の結果",
+        "policy_indices": "学習対象の logit の添字（合法手に対応する添字）",
+        "policy_target": "policy_indices と同じ順の教師確率（合計1）",
+        "value_target": "教師の評価値（-1 から 1）",
+        "learning_rate": "学習率（0 より大きい有限値）"
+      },
+      "戻り値": "更新前の損失（方策の交差エントロピー + 評価値の二乗誤差）",
+      "エラー": "大きさや添字、学習率が不正なら std::invalid_argument を投げる",
+      "副作用": "Policy Head と Value Head の重みを更新する"
+    }
+    */
+    float train_heads(const std::vector<float>& features, const std::vector<std::size_t>& policy_indices,
+                      const std::vector<float>& policy_target, float value_target, float learning_rate);
+
+    /*
+    {
+      "責務": { "quantized": "全ての重みとバイアスを指定の精度へ丸めたモデルの複製を返す（量子化の研究用、Issue #400）" },
+      "引数": { "mode": "丸め方（FP16 は仮数10bit、INT8 はテンソルごとの対称量子化）" },
+      "戻り値": "丸めた重みを持つモデル。計算は FP32 のままなので速度は変わらない",
+      "副作用": "なし"
+    }
+    */
+    BoardMobileNet quantized(QuantizationMode mode) const;
 
   private:
     // 1つの層の重みとバイアス。形状は呼び出し側が設定から決める。

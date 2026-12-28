@@ -7,6 +7,7 @@
 #include <iomanip>
 #include <iostream>
 #include <random>
+#include <string>
 #include <vector>
 
 using namespace kadoka::lyrical_slime;
@@ -194,12 +195,12 @@ int main(int /*argc*/, char** /*argv*/) {
     std::vector<Row> rows;
     for (const LyricalScale scale : scales) {
         BoardMobileNetConfig v2 = preset_config(scale, kBenchInputChannels);
-        v2.activation = ActivationKind::Relu6;
+        v2.activation = BlockActivation::ReLU6;
         v2.use_se = false;
         rows.push_back(measure_forward(std::string("V2-") + scale_name(scale), v2));
 
         BoardMobileNetConfig v3 = preset_config(scale, kBenchInputChannels);
-        v3.activation = ActivationKind::HSwish;
+        v3.activation = BlockActivation::HSwish;
         v3.use_se = true;
         rows.push_back(measure_forward(std::string("V3-") + scale_name(scale), v3));
     }

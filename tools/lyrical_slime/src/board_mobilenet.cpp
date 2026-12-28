@@ -451,7 +451,7 @@ BoardMobileNet::BoardMobileNet(BoardMobileNetConfig config, std::uint64_t seed) 
     fill_uniform(value_fc2_.weight, value_fc2_.bias, 1, config_.value_hidden, rng);
 }
 
-PolicyValueOutput BoardMobileNet::forward(const std::vector<float>& planes) const {
+std::vector<float> BoardMobileNet::trunk_features(const std::vector<float>& planes) const {
     check_planes(planes.size(), config_.input_channels, "planes");
     const auto width = config_.width;
 
@@ -477,6 +477,12 @@ PolicyValueOutput BoardMobileNet::forward(const std::vector<float>& planes) cons
         }
         x = std::move(projected);
     }
+    return x;
+}
+
+PolicyValueOutput BoardMobileNet::forward(const std::vector<float>& planes) const {
+    const std::vector<float> x = trunk_features(planes);
+    const auto width = config_.width;
 
     PolicyValueOutput result;
     result.policy_logits = conv_same(x, width, config_.policy_channels, 1, policy_.weight, policy_.bias);
@@ -498,6 +504,142 @@ PolicyValueOutput BoardMobileNet::forward(const std::vector<float>& planes) cons
     const std::vector<float> value_out = dense(hidden, 1, value_fc2_.weight, value_fc2_.bias);
     result.value = std::tanh(value_out[0]);
     return result;
+}
+
+namespace {
+
+/*
+{
+  "責務": { "pool_channels": "特徴面をチャンネルごとに全マス平均する" },
+  "引数": { "x": "width × 81 の特徴面", "width": "チャンネル数" },
+  "戻り値": "長さ width の平均値"
+}
+*/
+std::vector<float> pool_channels(const std::vector<float>& x, int width) {
+    std::vector<float> pooled(static_cast<std::size_t>(width), 0.0f);
+    for (int c = 0; c < width; ++c) {
+        float sum = 0.0f;
+        for (int i = 0; i < kBoardArea; ++i) {
+            sum += x[static_cast<std::size_t>(c) * kBoardArea + static_cast<std::size_t>(i)];
+        }
+        pooled[static_cast<std::size_t>(c)] = sum / static_cast<float>(kBoardArea);
+    }
+    return pooled;
+}
+
+/*
+{
+  "責務": { "round_values": "1つの重み列を指定の精度へ丸める" },
+  "引数": { "values": "丸める値の列", "mode": "丸め方" },
+  "副作用": "values を置き換える"
+}
+*/
+void round_values(std::vector<float>& values, QuantizationMode mode) {
+    if (mode == QuantizationMode::FP16) {
+        for (float& v : values) {
+            int exponent = 0;
+            const float mantissa = std::frexp(v, &exponent);
+            // FP16 の仮数は暗黙の1を含めて 11bit。指数の範囲は本層の重みでは超えない。
+            v = std::ldexp(std::round(mantissa * 2048.0f) / 2048.0f, exponent);
+        }
+    } else if (mode == QuantizationMode::INT8) {
+        float peak = 0.0f;
+        for (const float v : values) {
+            peak = std::max(peak, std::fabs(v));
+        }
+        if (peak == 0.0f) {
+            return;
+        }
+        const float scale = peak / 127.0f;
+        for (float& v : values) {
+            v = std::round(v / scale) * scale;
+        }
+    }
+}
+
+} // namespace
+
+float BoardMobileNet::train_heads(const std::vector<float>& features, const std::vector<std::size_t>& policy_indices,
+                                  const std::vector<float>& policy_target, float value_target, float learning_rate) {
+    const int width = config_.width;
+    check_planes(features.size(), width, "features");
+    if (policy_indices.empty() || policy_indices.size() != policy_target.size()) {
+        throw std::invalid_argument("policy_indices と policy_target の大きさが合いません");
+    }
+    if (!(learning_rate > 0.0f) || !std::isfinite(learning_rate)) {
+        throw std::invalid_argument("learning_rate は正の有限値にしてください");
+    }
+    const std::size_t logit_count = static_cast<std::size_t>(config_.policy_channels) * kBoardArea;
+    const std::vector<float> logits =
+        conv_same(features, width, config_.policy_channels, 1, policy_.weight, policy_.bias);
+    float peak = -INFINITY;
+    for (const std::size_t index : policy_indices) {
+        if (index >= logit_count) {
+            throw std::invalid_argument("policy の添字が範囲外です");
+        }
+        peak = std::max(peak, logits[index]);
+    }
+    std::vector<float> prob(policy_indices.size());
+    float total = 0.0f;
+    for (std::size_t i = 0; i < prob.size(); ++i) {
+        prob[i] = std::exp(logits[policy_indices[i]] - peak);
+        total += prob[i];
+    }
+    float loss = 0.0f;
+    const auto w = static_cast<std::size_t>(width);
+    for (std::size_t i = 0; i < prob.size(); ++i) {
+        prob[i] /= total;
+        loss -= policy_target[i] * std::log(std::max(prob[i], 1e-12f));
+        const float grad = prob[i] - policy_target[i];
+        const std::size_t oc = policy_indices[i] / kBoardArea;
+        const std::size_t square = policy_indices[i] % kBoardArea;
+        for (std::size_t c = 0; c < w; ++c) {
+            policy_.weight[oc * w + c] -= learning_rate * grad * features[c * kBoardArea + square];
+        }
+        policy_.bias[oc] -= learning_rate * grad;
+    }
+
+    const std::vector<float> pooled = pool_channels(features, width);
+    const auto hidden_count = static_cast<std::size_t>(config_.value_hidden);
+    const std::vector<float> raw = dense(pooled, hidden_count, value_fc1_.weight, value_fc1_.bias);
+    std::vector<float> hidden = raw;
+    for (float& v : hidden) {
+        v = std::max(v, 0.0f);
+    }
+    const float value = std::tanh(dense(hidden, 1, value_fc2_.weight, value_fc2_.bias)[0]);
+    const float error = value - value_target;
+    loss += error * error;
+    const float delta = 2.0f * error * (1.0f - value * value);
+    for (std::size_t h = 0; h < hidden_count; ++h) {
+        const float back = raw[h] > 0.0f ? delta * value_fc2_.weight[h] : 0.0f;
+        value_fc2_.weight[h] -= learning_rate * delta * hidden[h];
+        for (std::size_t c = 0; c < w; ++c) {
+            value_fc1_.weight[h * w + c] -= learning_rate * back * pooled[c];
+        }
+        value_fc1_.bias[h] -= learning_rate * back;
+    }
+    value_fc2_.bias[0] -= learning_rate * delta;
+    return loss;
+}
+
+BoardMobileNet BoardMobileNet::quantized(QuantizationMode mode) const {
+    BoardMobileNet copy = *this;
+    const auto round_layer = [mode](Layer& layer) {
+        round_values(layer.weight, mode);
+        round_values(layer.bias, mode);
+    };
+    round_layer(copy.stem_);
+    for (InvertedResidual& block : copy.blocks_) {
+        round_layer(block.expand);
+        round_layer(block.depthwise);
+        round_layer(block.project);
+        round_layer(block.se_reduce);
+        round_layer(block.se_expand);
+    }
+    round_layer(copy.policy_);
+    round_layer(copy.value_fc1_);
+    round_layer(copy.value_fc2_);
+    return copy;
 }
 
 std::size_t BoardMobileNet::parameter_count() const {

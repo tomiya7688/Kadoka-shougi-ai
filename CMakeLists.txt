@@ -107,6 +107,15 @@ target_include_directories(kadoka_lyrical_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DI
 add_executable(lyrical_slime_board_mobilenet_bench tools/lyrical_slime/bench/board_mobilenet_bench.cpp)
 target_link_libraries(lyrical_slime_board_mobilenet_bench PRIVATE kadoka_lyrical_slime)
 
+# { 責務: [kadoka_lyrical_slime_engine: リリカルスライムの Core adapter・探索・参照版・蒸留を提供する（Issue #400）], 依存: [kadoka_lyrical_slime] [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+add_library(kadoka_lyrical_slime_engine tools/lyrical_slime/src/core_adapter.cpp tools/lyrical_slime/src/lyrical_engine.cpp
+                                        tools/lyrical_slime/src/distillation.cpp)
+target_link_libraries(kadoka_lyrical_slime_engine PUBLIC kadoka_lyrical_slime kadoka_shogi_core kadoka_shogi_best_manifest)
+
+# { 責務: [lyrical_slime_search_bench: 固定時間と固定評価回数で AlphaBeta と PUCT を測り対局する。CTest には登録しない（Issue #400）], 依存: [kadoka_lyrical_slime_engine] }
+add_executable(lyrical_slime_search_bench tools/lyrical_slime/bench/search_bench.cpp)
+target_link_libraries(lyrical_slime_search_bench PRIVATE kadoka_lyrical_slime_engine)
+
 add_library(
   kadoka_shogi_training_parser
   tools/training_parser/src/core_history_parser.cpp tools/training_parser/src/parser.cpp
@@ -923,6 +932,11 @@ if(BUILD_TESTING)
   add_executable(lyrical_slime_exploration_metrics_test tests/lyrical_slime_exploration_metrics_test.cpp)
   target_link_libraries(lyrical_slime_exploration_metrics_test PRIVATE kadoka_lyrical_slime)
   add_test(NAME lyrical_slime_exploration_metrics_test COMMAND lyrical_slime_exploration_metrics_test)
+
+  # { 責務: [lyrical_slime_engine_test: Core adapter・探索・取消・終局・参照版・蒸留・量子化をCTestに登録する（Issue #400）] }
+  add_executable(lyrical_slime_engine_test tests/lyrical_slime_engine_test.cpp)
+  target_link_libraries(lyrical_slime_engine_test PRIVATE kadoka_lyrical_slime_engine)
+  add_test(NAME lyrical_slime_engine_test COMMAND lyrical_slime_engine_test)
 
   add_executable(ai_package_sandbox_backend_test tests/ai_package_sandbox_backend_test.cpp)
   target_link_libraries(ai_package_sandbox_backend_test PRIVATE kadoka_shogi_ai_package)
