@@ -240,7 +240,7 @@ def find_violations(report, versions_only=False, required=()):
 
 
 # {
-#   "責務": {"find_venvs": "ディレクトリ配下の仮想環境のPythonを探す"},
+#   "責務": {"find_venvs": "ディレクトリ配下の仮想環境のPythonを探す (#151)"},
 #   "処理": ["pyvenv.cfg を持つディレクトリを探す", "OSごとの実行ファイルの場所を返す"],
 #   "引数": {"root": "探索の起点"},
 #   "戻り値": {"interpreters": "実行ファイルの一覧。見つからない環境は想定の場所を返して失敗させる"}
