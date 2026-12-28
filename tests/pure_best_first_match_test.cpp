@@ -62,6 +62,7 @@ struct BudgetMode {
     "role": "指した側（opening・pure・baseline）",
     "usi": "指し手（USI）",
     "nodes": "消費量（Best-First は展開回数、αβ はノード数。opening は 0）",
+    "depth": "実到達深度（Best-First は完全探索深度、αβ は完了した深さ。opening は 0）",
     "time_us": "探索時間（マイクロ秒）",
     "blunder": "悪手か（opening は false）"
   }
@@ -72,6 +73,7 @@ struct MoveRecord {
     std::string role{};
     std::string usi{};
     std::uint64_t nodes = 0;
+    int depth = 0;
     std::int64_t time_us = 0;
     bool blunder = false;
 };
@@ -230,6 +232,7 @@ GameRecord play_game(const BudgetMode& mode, const int game_index, const Move& o
             entry.time_us =
                 std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
             entry.nodes = result.nodes;
+            entry.depth = static_cast<int>(result.depth);
             chosen = result.best_move;
         } else {
             entry.role = "baseline";
@@ -239,6 +242,7 @@ GameRecord play_game(const BudgetMode& mode, const int game_index, const Move& o
             entry.time_us =
                 std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
             entry.nodes = result.nodes;
+            entry.depth = result.depth_reached;
             chosen = result.best_move;
         }
         if (!chosen.has_value()) {
@@ -288,7 +292,7 @@ double p95(std::vector<double> values) {
   "責務": { "SideStats": "1つの側（Best-First または基準）の集計を保持する" },
   "フィールド": {
     "wins": "勝ち数", "draws": "引き分け数", "games": "局数", "moves": "探索した手の数",
-    "blunders": "悪手の数", "nodes": "消費量の合計", "times_ms": "1手ごとの時間（ミリ秒）"
+    "blunders": "悪手の数", "nodes": "消費量の合計", "depth": "実到達深度の合計", "times_ms": "1手ごとの時間（ミリ秒）"
   }
 }
 */
@@ -299,6 +303,7 @@ struct SideStats {
     int moves = 0;
     int blunders = 0;
     std::uint64_t nodes = 0;
+    std::uint64_t depth = 0;
     std::vector<double> times_ms{};
 };
 
@@ -308,7 +313,7 @@ struct SideStats {
   "処理": [
     "各局の勝者から、Best-First 側・基準側の勝ち数と引き分け数を数える",
     "全手の記録から、探索した手の悪手数・消費量・時間を集計する",
-    "勝率（引き分けは0.5勝）、悪手率、1手あたりの消費量、p95時間を書く"
+    "勝率（引き分けは0.5勝）、悪手率、1手あたりの消費量と実到達深度、p95時間を書く"
   ],
   "引数": { "mode": "比較の名前", "games": "その比較の全局" },
   "戻り値": { "pure_win_rate": "Best-First の勝率" },
@@ -337,6 +342,7 @@ double summarize(const std::string& mode, const std::vector<GameRecord>& games) 
             side->moves += 1;
             side->blunders += move.blunder ? 1 : 0;
             side->nodes += move.nodes;
+            side->depth += static_cast<std::uint64_t>(move.depth);
             side->times_ms.push_back(static_cast<double>(move.time_us) / 1000.0);
         }
     }
@@ -349,10 +355,14 @@ double summarize(const std::string& mode, const std::vector<GameRecord>& games) 
     const auto mean_nodes = [](const SideStats& side) {
         return side.moves == 0 ? 0.0 : static_cast<double>(side.nodes) / side.moves;
     };
+    const auto mean_depth = [](const SideStats& side) {
+        return side.moves == 0 ? 0.0 : static_cast<double>(side.depth) / side.moves;
+    };
     for (const auto& [label, side] : {std::pair<std::string, const SideStats*>{"pure", &pure}, {"baseline", &base}}) {
         std::cout << "stats mode=" << mode << " side=" << label << " games=" << side->games << " wins=" << side->wins
                   << " draws=" << side->draws << " win_rate=" << rate(*side) << " blunder_rate=" << blunder_rate(*side)
-                  << " nodes_per_move=" << mean_nodes(*side) << " p95_ms=" << p95(side->times_ms) << '\n';
+                  << " nodes_per_move=" << mean_nodes(*side) << " depth_per_move=" << mean_depth(*side)
+                  << " p95_ms=" << p95(side->times_ms) << '\n';
     }
     return rate(pure);
 }

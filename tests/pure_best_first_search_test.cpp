@@ -364,7 +364,7 @@ void test_no_root_move_and_depth_one_exhaust() {
   "責務": { "test_depth_and_counter_reporting": "完全探索・予算打ち切り・根のみ（早期の終局）で、到達深度と消費量の数え方が正しいことを確かめる" },
   "処理": [
     "深さ上限2の全展開で、完全探索深度が2、作成ノード12、展開3、評価12になることを確かめる",
-    "展開1回の予算打ち切りで、完全探索深度が0（根の他の子が未展開）、最大生成深度2、最大展開深度1になることを確かめる",
+    "展開1回の予算打ち切りで、完全探索深度が1（根の子は全て評価済み、他の子は未展開）、最大生成深度2、最大展開深度1になることを確かめる",
     "根の1手が即詰みの終局で、終局数1、評価2、展開0、停止理由 exhausted になることを確かめる"
   ],
   "引数": {},
@@ -391,7 +391,7 @@ void test_depth_and_counter_reporting() {
     const Outcome interrupted = Search::search(0, fixture.callbacks(), budget);
     require(interrupted.stop == StopReason::NodeBudget, "budget one must stop as node budget");
     require(interrupted.expansions == 1, "budget one must expand exactly one leaf");
-    require(interrupted.complete_depth == 0, "unexpanded root children must keep the complete depth at 0");
+    require(interrupted.complete_depth == 1, "unexpanded root children must keep the complete depth at 1");
     require(interrupted.max_created_depth == 2 && interrupted.max_expanded_depth == 1,
             "budget one must report created depth 2 and expanded depth 1");
 

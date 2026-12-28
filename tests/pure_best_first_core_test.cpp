@@ -249,6 +249,19 @@ void test_invalid_config_and_registry() {
     const std::string serialized = kadoka::best::serialize_registry(registry);
     const auto restored = kadoka::best::deserialize_registry(serialized);
     require(restored.find(first.id) != nullptr, "serialized registry must restore the participant");
+
+    // 実行設定が1つでも違えば、別の個体 ID になる（#540）
+    PureBestFirstConfig full_repetition;
+    full_repetition.incremental_repetition = false;
+    PureBestFirstConfig shallow_config;
+    shallow_config.max_depth = 2;
+    PureBestFirstConfig small_budget;
+    small_budget.expansion_budget = 100;
+    for (const auto& other : {full_repetition, shallow_config, small_budget}) {
+        const auto participant = make_registry_participant(other);
+        require(participant.search_config_hash != first.search_config_hash && participant.id != first.id,
+                "a different search config must give a different participant id");
+    }
     require(kadoka::best::serialize_registry(restored) == serialized, "registry serialization must be stable");
     require(serialized.find("pure_best_first_search") != std::string::npos, "serialized registry must name the family");
 }
@@ -434,7 +447,8 @@ void test_incremental_repetition_equivalence_on_several_histories() {
     SearchLimits small;
     small.node_limit = 20;
     for (int ply = 0; ply < 40; ++ply) {
-        const SearchRequest request{full_history.back(), small, SearchHistoryView{std::span<const Position>(full_history)}};
+        const SearchRequest request{full_history.back(), small,
+                                    SearchHistoryView{std::span<const Position>(full_history)}};
         full_history.push_back(full_history.back().after_move(builder.search(request).best_move));
     }
     for (const int plies : {8, 24, 40}) {
@@ -448,10 +462,12 @@ void test_incremental_repetition_equivalence_on_several_histories() {
                 PureBestFirstConfig config;
                 config.incremental_repetition = mode == 0;
                 PureBestFirstSearchEngine engine(config);
-                const SearchRequest request{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}};
+                const SearchRequest request{history.back(), limits,
+                                            SearchHistoryView{std::span<const Position>(history)}};
                 results[mode] = engine.search(request);
             }
-            require(kadoka::shogi::move_to_usi(results[0].best_move) == kadoka::shogi::move_to_usi(results[1].best_move),
+            require(kadoka::shogi::move_to_usi(results[0].best_move) ==
+                        kadoka::shogi::move_to_usi(results[1].best_move),
                     "incremental and full repetition checks must choose the same move on every history");
             require(results[0].score_cp == results[1].score_cp,
                     "incremental and full repetition checks must score the same on every history");
@@ -459,6 +475,90 @@ void test_incremental_repetition_equivalence_on_several_histories() {
                     "incremental and full repetition checks must expand the same nodes on every history");
         }
     }
+}
+
+/*
+{
+  "責務": { "test_draw_repetition_equivalence": "通常の千日手を完成させる手を、差分判定と履歴全体の判定が同じく引き分けと扱うことを確かめる" },
+  "処理": [
+    "飛車の分だけ不利な先手の根で、4回目の同一局面を作る玉の往復手が残る履歴を作る",
+    "両方の判定がその手を選び、評価値が引き分けの0になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_draw_repetition_equivalence() {
+    const auto history = cycle_history("8k/4r4/9/9/9/9/9/9/K8 w - 1", {"1a2a", "9i8i", "2a1a", "8i9i"});
+    SearchLimits limits;
+    limits.node_limit = 200;
+    limits.depth_limit = 2;
+    for (const bool incremental : {true, false}) {
+        PureBestFirstConfig config;
+        config.incremental_repetition = incremental;
+        PureBestFirstSearchEngine engine(config);
+        const SearchRequest request{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}};
+        const SearchResult result = engine.search(request);
+        require(kadoka::shogi::move_to_usi(result.best_move) == "8i9i", "the losing side must take the draw");
+        require(result.score_cp == 0, "a completed repetition must score as a draw");
+    }
+}
+
+/*
+{
+  "責務": { "test_reached_depth_reporting": "短時間制限・根のみ・予算打ち切り・深さ上限到達で、結果の深さが実到達深度になることを確かめる" },
+  "処理": [
+    "時間上限0と展開上限0では、展開0で根の子だけを評価した深さ1になり、停止理由が区別されることを確かめる",
+    "深さ上限1では展開せずに尽き、深さ1になることを確かめる",
+    "展開5回の打ち切りでは設定上限4より浅い深さ1になることを確かめる",
+    "深さ上限2を全展開すると深さ2になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_reached_depth_reporting() {
+    const Position position = Position::startpos();
+    const auto run = [&position](const SearchLimits& limits) {
+        PureBestFirstSearchEngine engine;
+        return engine.search(position, limits);
+    };
+    const auto has = [](const SearchResult& result, const std::string& text) {
+        return result.info.find(" " + text + " ") != std::string::npos;
+    };
+
+    SearchLimits no_time;
+    no_time.time_limit = std::chrono::milliseconds(0);
+    const SearchResult timed_out = run(no_time);
+    require(timed_out.depth == 1 && timed_out.nodes == 0 && has(timed_out, "stop=deadline"),
+            "zero time must report depth 1 with no expansion");
+
+    SearchLimits no_budget;
+    no_budget.node_limit = 0;
+    const SearchResult root_only = run(no_budget);
+    require(root_only.depth == 1 && root_only.nodes == 0 && has(root_only, "stop=node_budget"),
+            "zero budget must report depth 1 with no expansion");
+
+    SearchLimits one_ply;
+    one_ply.depth_limit = 1;
+    const SearchResult shallow = run(one_ply);
+    require(shallow.depth == 1 && shallow.nodes == 0 && has(shallow, "stop=exhausted"),
+            "depth limit 1 must be exhausted at depth 1");
+
+    SearchLimits early;
+    early.node_limit = 5;
+    const SearchResult interrupted = run(early);
+    require(interrupted.depth == 1 && interrupted.nodes == 5 && has(interrupted, "max_depth=4"),
+            "an early stop must report less than the configured depth");
+
+    SearchLimits two_ply;
+    two_ply.depth_limit = 2;
+    two_ply.node_limit = 1000;
+    const SearchResult complete = run(two_ply);
+    require(complete.depth == 2 && has(complete, "stop=exhausted") && has(complete, "max_expanded_depth=1"),
+            "a fully expanded depth limit must report that depth");
 }
 
 } // namespace
@@ -474,6 +574,8 @@ int main() {
         test_perpetual_check_loser_is_avoided();
         test_incremental_repetition_reduces_full_checks();
         test_incremental_repetition_equivalence_on_several_histories();
+        test_draw_repetition_equivalence();
+        test_reached_depth_reporting();
     } catch (const std::exception& error) {
         std::cerr << "pure best first core test failed: " << error.what() << '\n';
         return 1;

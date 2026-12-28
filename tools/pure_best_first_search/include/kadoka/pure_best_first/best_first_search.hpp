@@ -112,11 +112,12 @@ struct Options {
     "terminal_nodes": "終局と判定したノード数",
     "max_created_depth": "作成したノードの最大深さ（最大生成深度）",
     "max_expanded_depth": "展開した葉の最大深さ（最大展開深度。展開なしは0）",
-    "complete_depth": "全ての深さ以下のノードが展開済みか閉じている最大の深さ（完全探索深度）。未解決の葉が残るなら、その最浅の深さの1つ手前",
+    "complete_depth": "その深さまでの全ノードを作成して評価し終えた最大の深さ（完全探索深度）。未展開の葉が残るなら、その最浅の深さ",
     "stop": "停止理由"
   },
   "補足": [
     "完全探索深度は、未展開かつ閉じていないノードが無ければ最大生成深度と同じにする",
+    "根の子を全て評価した時点で完全探索深度は1になる（alpha-beta の完了深度と同じ数え方。#540）",
     "予算や時間で止まった時、完全探索深度は設定上限より浅くなることがある"
   ]
 }
@@ -472,11 +473,11 @@ template <typename State, typename Move> class BestFirstSearch {
 
         /*
         {
-          "責務": { "complete_depth": "全ての深さ以下のノードが展開済みか閉じている最大の深さを求める" },
+          "責務": { "complete_depth": "その深さまでの全ノードを作成して評価し終えた最大の深さを求める" },
           "処理": [
             "未展開かつ閉じていないノードの最浅の深さを求める",
             "そのような葉が無ければ最大生成深度を返す",
-            "葉があれば、その深さの1つ手前を返す"
+            "葉があれば、その深さを返す（親は全て展開済みで、その深さのノードは全て評価済みのため）"
           ],
           "引数": {},
           "戻り値": { "depth": "完全探索深度" },
@@ -493,7 +494,7 @@ template <typename State, typename Move> class BestFirstSearch {
             }
             if (shallowest_open < 0)
                 return max_created_depth_;
-            return shallowest_open - 1;
+            return shallowest_open;
         }
 
         /*
