@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <random>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -11,6 +12,7 @@
 namespace {
 
 using kadoka::risk_search::CvarStrategy;
+using kadoka::risk_search::kProvisionalCvarAlpha;
 using kadoka::risk_search::select_safest;
 using kadoka::risk_search::WorstCaseStrategy;
 
@@ -146,6 +148,97 @@ void test_invalid_inputs_rejected() {
     require(thrown, "NaN reply must be rejected");
 }
 
+// {
+//   責務: [uniform01: 処理系に依らず同じ列になる (0, 1) の一様乱数を作る],
+//   処理: [1: 生成器の上位53ビットを使う] [2: 0を避けるため半刻みずらす],
+//   引数: [engine: 乱数生成器],
+//   戻り値: [value: 0より大きく1より小さい値],
+//   副作用: [engine の状態が進む]
+// }
+double uniform01(std::mt19937_64& engine) {
+    return (static_cast<double>(engine() >> 11) + 0.5) * 0x1.0p-53;
+}
+
+// {
+//   責務: [normal: 処理系に依らない正規乱数を作る],
+//   処理: [1: 一様乱数2個に Box-Muller 法を適用する],
+//   引数: [engine: 乱数生成器] [mean: 平均] [sigma: 標準偏差],
+//   戻り値: [value: 正規乱数],
+//   副作用: [engine の状態が進む]
+// }
+double normal(std::mt19937_64& engine, const double mean, const double sigma) {
+    const double radius = std::sqrt(-2.0 * std::log(uniform01(engine)));
+    const double angle = 2.0 * 3.14159265358979323846 * uniform01(engine);
+    return mean + sigma * radius * std::cos(angle);
+}
+
+// {
+//   責務: [synthetic_loss_rates: 合成局面で各 alpha の CVaR が選んだ手の敗率の期待値を求める],
+//   処理: [1: 候補8手、各20応手の真の評価と、誤差を足した推定値を作る] [2: 同じ局面を全ての alpha に使い、推定値から select_safest で手を選ぶ]
+//         [3: 相手が確率 best_reply で最善応手、残りは一様に応手するときの敗率を足し、局面数で割る],
+//   引数: [alphas: 比べる CVaR の割合の列] [best_reply: 相手が最善応手を選ぶ確率] [noise: 推定誤差の標準偏差]
+//         [threshold: 真の評価が -threshold 未満なら敗けとする値],
+//   戻り値: [rates: alphas と同じ順の敗率の期待値],
+//   副作用: [なし（乱数の種は固定）]
+// }
+std::vector<double> synthetic_loss_rates(const std::span<const double> alphas, const double best_reply,
+                                         const double noise, const double threshold) {
+    constexpr std::size_t kPositions = 2000;
+    constexpr std::size_t kMoves = 8;
+    constexpr std::size_t kReplies = 20;
+    std::mt19937_64 engine(54);
+    std::vector<double> totals(alphas.size(), 0.0);
+    std::vector<std::vector<double>> estimates(kMoves, std::vector<double>(kReplies));
+    std::vector<double> losses(kMoves);
+    for (std::size_t position = 0; position < kPositions; ++position) {
+        for (std::size_t move = 0; move < kMoves; ++move) {
+            const double mean = normal(engine, 0.0, 0.5);
+            const double spread = 0.2 + 1.8 * uniform01(engine);
+            std::size_t losing = 0;
+            for (double& estimate : estimates[move]) {
+                const double truth = normal(engine, mean, spread);
+                estimate = truth + normal(engine, 0.0, noise);
+                losing += truth < -threshold ? 1U : 0U;
+            }
+            losses[move] = (losing > 0 ? best_reply : 0.0) +
+                           (1.0 - best_reply) * static_cast<double>(losing) / static_cast<double>(kReplies);
+        }
+        const std::vector<std::span<const double>> columns(estimates.begin(), estimates.end());
+        for (std::size_t i = 0; i < alphas.size(); ++i) {
+            const auto chosen = select_safest(CvarStrategy(alphas[i]), columns);
+            require(chosen.has_value(), "synthetic position must have a choice");
+            totals[i] += losses[*chosen];
+        }
+    }
+    for (double& total : totals)
+        total /= static_cast<double>(kPositions);
+    return totals;
+}
+
+// {
+//   責務: [test_provisional_alpha_is_best_on_synthetic_data: 仮の alpha が合成データの候補中で敗率最小であることを確かめる],
+//   処理: [1: 相手の強さ・推定誤差・敗けの境界の12条件で候補ごとの敗率を平均する] [2: 仮の値の平均が最小か確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [候補ごとの平均敗率を標準出力へ書く],
+//   エラー: [より敗率の低い候補があればruntime_error]
+// }
+void test_provisional_alpha_is_best_on_synthetic_data() {
+    const std::vector<double> alphas{kProvisionalCvarAlpha, 0.05, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0};
+    std::vector<double> means(alphas.size(), 0.0);
+    for (const double best_reply : {0.25, 0.5, 0.75})
+        for (const double noise : {0.5, 1.0})
+            for (const double threshold : {1.0, 2.0}) {
+                const auto rates = synthetic_loss_rates(alphas, best_reply, noise, threshold);
+                for (std::size_t i = 0; i < means.size(); ++i)
+                    means[i] += rates[i] / 12.0;
+            }
+    for (std::size_t i = 0; i < alphas.size(); ++i)
+        std::cout << "alpha " << alphas[i] << " loss " << means[i] << '\n';
+    for (const double mean : means)
+        require(means.front() <= mean, "provisional alpha must minimise the synthetic loss rate");
+}
+
 } // namespace
 
 int main() {
@@ -155,6 +248,7 @@ int main() {
         test_cvar_bounds_worst_case();
         test_select_safest_prefers_robust_move();
         test_invalid_inputs_rejected();
+        test_provisional_alpha_is_best_on_synthetic_data();
     } catch (const std::exception& error) {
         std::cerr << "risk_search_strategy_test failed: " << error.what() << '\n';
         return 1;

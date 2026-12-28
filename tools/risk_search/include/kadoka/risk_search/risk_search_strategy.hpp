@@ -13,6 +13,12 @@
 namespace kadoka::risk_search {
 
 // {
+//   責務: [kProvisionalCvarAlpha: CvarStrategy に渡す alpha の推奨値（仮の値）を保持する],
+//   補足: [合成データの推定値で、対局評価の実測後に見直す。コンストラクタの既定引数にはしない]
+// }
+inline constexpr double kProvisionalCvarAlpha = 0.1; // 仮の値（#54）
+
+// {
 //   責務: [RiskSearchStrategy: 応手ごとの評価の列を1つの危険度つきの評価へまとめる共通インターフェース],
 //   処理: [1: 評価の列を検証する] [2: 方式に従って厳しい側の値を集約する]
 // }
