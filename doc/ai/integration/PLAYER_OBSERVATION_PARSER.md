@@ -61,7 +61,7 @@ struct ObservedGameState {
 - game_id / match_id
 - dataset metadata
 
-## JSON parser
+## JSON パーサ（JSON parser）
 
 ```cpp
 JsonPlayerObservationParser parser;
