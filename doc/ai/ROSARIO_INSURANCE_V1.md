@@ -121,6 +121,33 @@ GUI の判定条件、unused insurance の判定条件、CVaR 型の alpha は�
 - 経路の上限0、質量の超過、非有限の基準評価、未知の識別子を拒否すること。
 - 復旧探索の優先順が仕様どおりで、同順位は生成順を保つこと。範囲外の手の種類を拒否すること。
 
+## dataset recipe（保存項目とラベルの定義）
+
+league／self-play の再評価で、候補手ごとに次の項目を1レコードとして保存します。保存の実装は再評価基盤の後で行います（#388 の依存）。
+
+| 項目 | 内容 |
+| --- | --- |
+| candidate | 候補手（root_top_n の中の1手） |
+| dangerous response | 候補手後に相手が指す危険な応手（accident_top_k の中の1件） |
+| crash state | 応手直後の局面と crash_value |
+| recovery attempts | 浅い復旧探索で試した復旧経路（RecoveryRoute の列） |
+| successful recovery | 生還（recovered_value が SurvivalFloor 以上）したか |
+| final rebound | 復旧後の最終評価（recovered_value） |
+
+ラベルは次のとおりです。
+
+| ラベル | 判定 |
+| --- | --- |
+| accident type | AccidentType（8種） |
+| recovery route | RecoveryCategory（経路の種類） |
+| recovery success | 生還の判定（上の successful recovery と同じ） |
+| time-to-recovery | 復旧探索で生還に至った手数（未測定の場合は未知として保存する） |
+| recovered value | final rebound と同じ値 |
+| false insurance | 経路が見えるが生還の下限を下回る（`insured` が偽、`false_insurance` の定義） |
+| unused insurance | `is_unused_insurance` が真の局面（起きなかった事故を含む） |
+
+未測定の値（time-to-recovery など）は 0 として扱わず、未知として保存します。学習や評価では未知の行を除きます。
+
 ## 未決事項
 
 - CVaR 型の alpha（0.1、#388 仮の値）と既定値（上の表）は、対局での比較（same-base Insurance OFF・recovery-depth ablation）で決める。それまでは #388 の初期値を使う。
