@@ -862,7 +862,7 @@ shogi::Position after_move_for_mover(const Position& position, const Move& move)
 /*
 {
   "責務": {
-    "plain_move_utility_terms": "成らない手について、移動後の駒の成り機会（Potential）の項だけを作る"
+    "plain_move_utility_terms": "成らない手と打ち駒について、成り機会・侵入路・成りの波の項を作る"
   },
   "引数": {
     "position": "移動前の局面",
@@ -870,12 +870,12 @@ shogi::Position after_move_for_mover(const Position& position, const Move& move)
     "preference": "重みと地平線"
   },
   "戻り値": [
-    "成り機会の項だけを入れた PromotionUtility の各項"
+    "成り機会・侵入路・波を入れた PromotionUtility の各項"
   ],
   "処理": [
-    "1: 打ち駒・成れない駒・成る手は項を作らない",
-    "2: 移動後の局面で移動先の侵入路を測る",
-    "3: 安全な侵入点の指標から Potential を作る"
+    "1: 成る手は項を作らない。それ以外は着手後の波を入れる",
+    "2: 成れる駒の移動では移動先の侵入路を測る",
+    "3: 侵入路から Potential と Corridor を作る"
   ],
   "エラー": [
     "移動元が手番側の駒でない場合は invalid_argument"
@@ -916,8 +916,8 @@ PromotionUtilityTerms plain_move_utility_terms(const Position& position, const M
     "promotion_utility_terms": "成り候補の成る手または成らない手について、PromotionUtility の各項を Core の盤面から作る"
   },
   "処理": [
-    "1: 成る手なら実現価値・活動・生存・連鎖・過伸び・罠を作る",
-    "2: 成らない手なら成り機会の項だけを作る",
+    "1: 成る手なら実現価値・活動・生存・連鎖・過伸び・罠・圧力・波を作る",
+    "2: 成らない手なら plain_move_utility_terms に委ねる",
     "3: 他の項は0のままにする"
   ],
   "引数": {
