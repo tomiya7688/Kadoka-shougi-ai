@@ -20,8 +20,8 @@ constexpr std::size_t kPositionCount = 3;
 constexpr int kOpeningPlies = 4;
 constexpr std::uint64_t kBudgets[] = {50, 150};
 constexpr std::uint32_t kPlyLimits[] = {60, 200};
-constexpr std::uint32_t kGameMaxPlies = 100;
-constexpr std::uint64_t kGameNodes = 20;
+constexpr std::uint32_t kGameMaxPlies = 80;
+constexpr std::uint64_t kGameNodes = 10;
 
 /*
 {

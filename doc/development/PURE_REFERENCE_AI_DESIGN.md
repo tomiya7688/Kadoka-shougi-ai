@@ -1,7 +1,7 @@
 # 名前なし手法単体AI（Reference AI）の個別設計
 
 - 状態: 現行
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -564,13 +564,13 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 - Registry: 共通 Registry は `ParticipantRegistry`（`tools/kadoka_best/include/kadoka/best/participant_registry.hpp`、`register_participant`）。個体の種別は `ParticipantKind::classical`、層は `LayerType::raw`。`family` と `model_id` に `pure_thompson_sampling` を入れる。
 - Registry 登録 helper（確定）: `make_thompson_participant` と `register_thompson_participant`（`tools/pure_thompson/include/kadoka/thompson/thompson_league.hpp`）。登録方法は #485（`make_pure_tabu_participant`）と同じく、`best::compute_config_hash` で `search_config_hash`（seed・default_node_limit・max_rollout_plies・score_scale_cp・事前分布 Beta(1,1)・千日手方式）、`orchestrator_config_hash`、`time_control_config_hash` を作り、`best::participant_id` で ID を生成する。#486 の cma_es は学習済み個体のため `experimental`・`full` だが、本手法は学習しないため #485 と同じ `classical`・`raw` を選んだ。退けた案: 学習型と同じ `experimental`（学習記録を持たず、分類が不正確になるため）。
 - 対局ハーネス登録（確定）: `run_thompson_league`（同ヘッダ）。#486 の `run_league` と同じ登録先で、個体を `ParticipantRegistry` へ登録し、`tools/ai_league` の `league::create_schedule`（先後バランス済み総当たり）の計画どおりに `runtime::run_headless_match` で対局し、対局ログを返す。ライブラリは `kadoka_shogi_league_scheduler` と `kadoka_shogi_runtime` に依存する。
-- 中断 API（確定）: #486 の `PureCmaEsEngine` と同じ形で `request_cancel` / `clear_cancel` / `cancel_requested` を `ThompsonSamplingEngine` に持つ。旗は `std::atomic<bool>`。各試行の前と rollout の各手の前に確かめ、立っていれば `info` に `stop=cancel` を書いて、それまでの事後平均最大手（試行が無ければ合法 fallback）を返す。中断された rollout の報酬は更新に使わない。
+- 中断 API（確定）: #486 の `PureCmaEsEngine` と同じ形で `request_cancel` / `clear_cancel` / `cancel_requested` を `ThompsonSamplingEngine` に持つ。旗は `std::atomic<bool>`。各試行の前と rollout の各手の前に確かめ（時間上限も同じ位置で確かめる、#541）、立っていれば `info` に `stop=cancel` を書いて、それまでの事後平均最大手（試行が無ければ合法 fallback）を返す。中断された rollout の報酬は更新に使わない。
 
 ### 欠落リスト（担当が実装前に書く）
 
 1. 評価器（対照群）の具体名が Issue に無い。決定: 同一 Core の終局判定と、seed 付き一様ランダム合法手による rollout を評価器とする（#488）。
 2. 予算の既定値（ノード数・時間・rollout 上限手数）が Issue に無い。Issue は「初期値は暫定 preset」とする。決定: 暫定 preset として定数で持ち、設定と一緒に記録する（#488）。
-3. 1 試行の rollout の打ち切り手数が Issue に無い。決定: 暫定 preset とし、打ち切りは引分（報酬 0.5）とする（#488）。
+3. 1 試行の rollout の打ち切り手数が Issue に無い。決定: 暫定 preset とする（#488）。打ち切りは引分と区別し、既定の参照版は報酬 0.5 を補完する（下の「打ち切りと引き分け（#541）」）。
 4. 千日手の判定を rollout 内で行うかが Issue に無い。決定: 履歴つき探索（`search(const SearchRequest&)`、`history_aware() == true`）を実装し、rollout は実対局の履歴に rollout 中の局面を足して、`adjudicate_repetition` を各手の前に呼ぶ。引分は報酬 0.5、連続王手の千日手は反則側の負け（根視点で 0 または 1）。同一局面 4 回が前提のため、履歴が 13 局面未満のときは呼ばない（計算量の削減。判定結果は変わらない）。履歴なしの `search(position, limits)` は局面だけを履歴とみなす（#488）。
    - `depth_limit` の扱い（確定）: 使わない。rollout の打ち切りは `max_rollout_plies`、探索の打ち切りは `node_limit` と `time_limit` だけで決まり、`depth_limit` を変えても結果は同じである（単体試験で確認）。退けた案: `depth_limit` を rollout の最大手数へ流用（rollout の深さは探索木の深さと意味が違い、他の AI と比較できなくなるため）（#488）。
 5. 固定 seed 対局と同予算 baseline 比較。決定: リポジトリ外の実験ドライバ（commit しない）で、同一 Core・同一評価器（seed 付き一様ランダム rollout、最大 200 手、引分 0.5）の baseline を用意した。baseline は同じ時間内に根手へ順番に rollout を割り当てる flat Monte Carlo とした。結果は下の「統計（#488）」に書く。
@@ -587,6 +587,40 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 - メモリ: 2 局同時ではなく対局を直列に実行したプロセス全体の最大常駐は 3656 KB（Thompson 同士の自己対局 6 局でも 3644 KB）。探索器の状態は根手数 × Beta 2 値だけで、呼び出しごとに破棄する。
 - 計算量: 時間固定のため試行数は局面依存。node 上限の既定は 1000（暫定 preset、#488）。
 - 限界: 一様ランダム rollout は弱く、対局は 160 手で打ち切りになるため、勝率の差は判定できない。悪手率の差は 1 回の固定 seed 実験であり、信頼区間は未計算（#488）。
+
+### 打ち切りと引き分け（#541）
+
+rollout の終わり方は `RolloutOutcome` の 6 状態（勝ち、負け、真の引き分け、手数打ち切り、時間中断、中断旗）で区別します。千日手と勝敗の無い終局だけが引き分けです。連続王手の千日手は反則側の負けです。最大手数に達した局面も、終局と千日手を先に判定するため、最後の手の詰みは勝敗になります。中断（時間と中断旗）は候補別の数に記録するだけで、事後分布と `nodes` に入れません。
+
+#### 打ち切りの反映方式と数学的根拠
+
+候補の rollout で、勝ち・引き分け・打ち切りの確率を p_w、p_d、p_c とします。報酬の更新 α += r、β += 1 - r は、r が 0 か 1 のときだけ厳密な Bernoulli の共役更新です。0.5 などの分数は、対数尤度 r log θ + (1 - r) log(1 - θ) を使う一般化ベイズ（擬似尤度）の近似です。
+
+| 方式（`TruncationPolicy`） | 打ち切りの報酬      | 事後平均が近づく値                       | 性質                                                          |
+| ---------------------- | ------------ | ------------------------------- | ----------------------------------------------------------- |
+| `Half`（既定）             | 0.5          | p_w + 0.5 p_d + 0.5 p_c         | 下界と上界の中点です。打ち切りが引き分け相当という仮定を含みます                            |
+| `Exclude`              | 更新しない（予算は消費） | (p_w + 0.5 p_d) / (1 - p_c)     | 完了した rollout の条件付き期待値です。打ち切りが勝敗と独立でなければ、全体の期待値とはずれます（選択バイアス） |
+| `Pessimistic`          | 0            | p_w + 0.5 p_d                   | 打ち切りをどう扱っても下回らない下界です                                        |
+| `Optimistic`           | 1            | p_w + 0.5 p_d + p_c             | 上界です。上界と下界の幅は p_c です                                         |
+
+- 既定は `Half` です。理由は、これまでの参照版の再現と対照条件になること、打ち切りの多い候補でも事後分布が狭まることです。
+- 退けた案 1: `Exclude` を既定にする。打ち切りの多い候補は更新が少なく、完了しやすい短い展開に偏り、全部打ち切りなら fallback の手になります。
+- 退けた案 2: 下界と上界の 2 本の事後分布を 1 回の探索で持つ。割り当てがどちらの分布に従うかが決まらないため、方式ごとに別の探索にしました。
+- 退けた案 3: 打ち切り局面を評価関数で採点する。純粋な一様ランダム参照版を変えるため、足す場合は別の参加者にします。
+- `Half` 以外は設定 hash に `truncation` が入り、別の参加者 ID になります。`Half` の ID は、終局判定の順序と時間中断の扱いが変わったため `model_version` を `v2` にしました。
+- 時間中断は各手の前に確かめ、途中の rollout を捨てます。退けた案は、始めた rollout を最後まで進めることです（出力の時間制限を 1 rollout 分超えます）。捨てる方式は、長い rollout ほど中断されやすい偏りを持ちます。
+
+#### 記録
+
+`search_report` は、合法手ごとに勝ち・負け・引き分け・打ち切り・時間中断・中断旗の数と事後分布（α、β、更新回数）を返します。選択回数は `ArmStats::attempts()`、選択頻度はその全体比です。`search` の `info` は全体の勝敗と打ち切りの数を書きます。`kadoka_thompson_truncation_compare` は、固定 seed の局面・最大手数・予算ごとに、探索の集計（`search`）、候補別の完了率・打ち切り率・事後分布・選択頻度（`arms`）、`Half` との先後交換の対局（`games`）を CSV で出力します。
+
+#### 測定結果
+
+- 条件: Release ビルド、1 コア、`kadoka_thompson_truncation_compare`。局面は初期局面と seed 541 で 4 手ランダムに進めた 2 局面、最大手数 60 と 200、予算 50 と 150 rollout、4 方式の 48 探索です。条件はすべて暫定値です（#541）。
+- 打ち切り率: 最大手数 60 では 96〜100%、200 では 83〜94% でした。真の引き分けは 0 件でした。これまでの参照版の 0.5 は、ほぼ打ち切りの補完値でした。
+- 方式の影響: 最大手数 60 の `Half` は、6 通りの局面と予算の組すべてで最良の事後平均が 0.500（先頭の手）で、手を区別できませんでした。最大手数 200 では、方式を変えると選ぶ手が変わりました。
+- 対局: 最大手数 60、1 手 10 rollout、80 手上限、3 局面で先後を入れ替えた `Half` との 6 局ずつです。`Exclude` は 1 勝 1 敗 4 未決着、`Pessimistic` と `Optimistic` は 6 局とも未決着で、不正手は 0 でした。
+- 限界: 対局はほぼ決着せず、局数も少ないため、方式間の棋力差は判定できません。最大手数 200 を大きく超える条件は未測定です。どの方式も強くなるとは言えないため、既定は `Half` のままにします。
 
 ### 承認
 
