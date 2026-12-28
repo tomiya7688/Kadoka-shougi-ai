@@ -1274,7 +1274,8 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_proof_number: 証明数・反証数の共通型とOR/AND節点の飽和付き更新則を提供する（Issue #436 の最小部品）], 依存: [] }
-add_library(kadoka_shogi_proof_number tools/proof_number/src/proof_number.cpp)
+add_library(kadoka_shogi_proof_number tools/proof_number/src/proof_number.cpp tools/proof_number/src/certificate.cpp
+                                      tools/proof_number/src/search.cpp)
 
 target_include_directories(kadoka_shogi_proof_number PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/proof_number/include)
 
@@ -1283,4 +1284,24 @@ if(BUILD_TESTING)
   add_executable(kadoka_proof_number_test tests/proof_number_test.cpp)
   target_link_libraries(kadoka_proof_number_test PRIVATE kadoka_shogi_proof_number)
   add_test(NAME kadoka_proof_number_test COMMAND kadoka_proof_number_test)
+endif()
+
+# { 責務: [kadoka_shogi_elemental_math: Core審判への接続、数学者エレメンダールのEngine、参加者情報、昇格規則を提供する（Issue #436）], 依存: [kadoka_shogi_proof_number] [kadoka_shogi_core] [kadoka_shogi_champion_gate] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_elemental_math tools/proof_number/src/shogi.cpp)
+target_link_libraries(kadoka_shogi_elemental_math PUBLIC kadoka_shogi_proof_number kadoka_shogi_core
+                                                         kadoka_shogi_champion_gate kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_proof_number_compare: 小規模ゲームで探索方式を全探索正解と比較する], 依存: [kadoka_shogi_proof_number] }
+add_executable(kadoka_proof_number_compare tools/proof_number/cli/proof_number_compare.cpp)
+target_link_libraries(kadoka_proof_number_compare PRIVATE kadoka_shogi_proof_number)
+
+# { 責務: [kadoka_elemental_math_ablation: 固定評価器と固定回数で将棋の方式差を測る], 依存: [kadoka_shogi_elemental_math] }
+add_executable(kadoka_elemental_math_ablation tools/proof_number/cli/elemental_math_ablation.cpp)
+target_link_libraries(kadoka_elemental_math_ablation PRIVATE kadoka_shogi_elemental_math)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_proof_search_test: 全探索との一致、証跡の検証と拒否、予算停止、教師データ、将棋接続を検証する], 依存: [kadoka_shogi_elemental_math] }
+  add_executable(kadoka_proof_search_test tests/proof_search_test.cpp)
+  target_link_libraries(kadoka_proof_search_test PRIVATE kadoka_shogi_elemental_math)
+  add_test(NAME kadoka_proof_search_test COMMAND kadoka_proof_search_test)
 endif()
