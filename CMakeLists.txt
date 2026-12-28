@@ -1149,6 +1149,10 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
+  # { 責務: [design_audit_505_test: #505 の監査表の整合検査をCTestに登録する], 依存: [python3] }
+  add_test(NAME design_audit_505_test COMMAND ${Python3_EXECUTABLE}
+                                              ${CMAKE_CURRENT_SOURCE_DIR}/tests/design_audit_505_test.py)
+
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
 endif()

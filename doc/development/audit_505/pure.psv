@@ -1,0 +1,60 @@
+id|name|issue|learn|preset|info|growth|time|objective|state|inference|training|failure|experiment|adoption
+pure_continual_learning|continual learning|#473|learned|none|B1|G1|T0|忘却を抑え順次の経験から改善する|固定版checkpointとreplay|固定checkpointの推論|時系列batchとreplayの教師損失、旧分布を残す|破局的忘却|旧heldoutの忘却測定|新旧heldoutを同時に改善
+pure_decision_transformer|decision transformer|#473|learned|none|B1|G1|T0|目標returnに沿う着手を条件生成する|return-to-go・state・action列|因果transformerで合法mask後に選択|自己対局軌跡の行動交差entropy|高い目標returnで分布外|return条件を変えた比較|条件に応じて強さが変わる
+pure_trajectory_transformer|trajectory transformer|#473|learned|none|B1|G1|T2|軌道の自己回帰から根の手を選ぶ|軌道token列|未来token生成とCore再生の合法確認|軌道の次token損失|生成軌道が違法で捨てられる|beam幅別の合法率|合法軌道率と勝率が基準超
+pure_episodic_memory|episodic memory|#473|learned|none|B2|G2|T0|似た経験の結果を使う|履歴keyとembedding近傍|近傍の結果集計、未知はfallback|経験追記と表現の対照損失|似て非なる局面の誤用|memory無し比較|未知局面で悪化しない
+pure_information_gain_search|information gain search|#473|optional|none|B1|G1|T2|不確実性の減る枝を読む|枝の予測分散|情報利得を探索優先度にし根は基準value|任意。不確実性headのensemble教師|不確実性の過信|同node数のbest-firstと比較|悪手率が下がる
+pure_meta_learning|meta learning|#473|learned|none|B1|G1|T0|少数の局面課題に素早く適応する|support例と適応後重み|内側適応後に推論|課題ごとsupportとquery分割の外側損失|評価時にqueryが漏れる|適応前後の比較|heldout課題で適応が効く
+pure_novelty_search|novelty search|#473|learned|none|B1|G3|T0|目的を問わず行動の新しさを追う|行動記述子とarchive|固定個体の方策|新規性を適応度にした進化、勝敗は別集計|新奇だが無意味な手|archive被覆の推移|random比で被覆が広い
+pure_quality_diversity|quality diversity|#473|learned|none|B1|G3|T0|多様な枠ごとの優秀個体を持つ|記述子binとelite|固定の選択方針で個体を使う|MAP-Elites型の変異と品質比較|binが偏り多様性が出ない|QD-scoreと被覆|複数binで基準超
+pure_successor_features_gpi|successor features gpi|#473|learned|none|B1|G1|T0|報酬重み変更へ方策を再利用する|ψ(s,a)と重みw|複数方策のψ・w最大の合法手|ψのTD損失と重み回帰|特徴が報酬を表せない|重み変更への転移|再学習なしで適応
+pure_uniform_random|uniform random|#473|none|none|B0|G0|T0|合法手を一様に選ぶ基準|合法手とseed|一様抽選|非学習|seed系列の偏り|頻度のχ二乗検定|一様性が検定を通る
+pure_softmax_move_sampling|softmax move sampling|#473|none|none|B0|G0|T0|scoreの温度付き確率で選ぶ|候補score|score/Tの安定softmax|非学習。評価は固定|overflowと尺度不一致|Tの極限比較|分布がTに従う
+pure_epsilon_greedy|epsilon greedy|#473|none|none|B0|G0|T0|確率εで探索し他は最善|候補score|εで一様、他はargmax|非学習|εが高すぎ弱い|ε=0と1の試験|境界で期待通りの分布
+pure_genetic_programming_evaluator|genetic programming evaluator|#473|learned|none|B1|G3|T0|型付き式の進化で評価を得る|AST|固定Championの式で全手評価|保護演算つき変異と交叉、同予算の勝率が適応度|式の膨張|bloat指標と固定戦|手書き評価を超える
+pure_minimax|minimax|#473|none|none|B0|G0|T1|固定深さの最善値を得る|探索木|全合法手negamax|非学習|深さが浅く戦術を落とす|小木の正解fixture|既知の値と一致
+pure_alpha_beta|alpha beta|#473|none|alpha-beta|B0|G0|T1|minimaxと同じ値を少ないnodeで得る|α・β窓|枝刈り付きnegamax|非学習|順序付けが悪く枝刈り不足|minimax一致とnode数|値が一致しnode削減
+pure_mcts_uct|mcts uct|#473|none|none|B0|G0|T2|統計的に有望な手を選ぶ|訪問数と勝率|UCBでrandom rollout、根は訪問最大|非学習|rolloutが将棋で意味を持たない|simulation数別の勝率|予算増で改善
+pure_mcts_puct|mcts puct|#473|learned|mcts-puct|B1|G1|T2|priorで探索を集中する|合法prior再正規化とQ・N|固定PVのPUCT|固定PVは教師分類と値回帰で別途作成|priorの誤りで良手を読まない|UCTとの同予算比較|少ない予算で改善
+pure_proof_number_search|proof number search|#473|none|none|B0|G0|T2|勝敗の証明を得る|証明数と反証数|PN探索、未確定は通常評価fallback|非学習|分岐が大きく証明不能|証明checker一致|既知詰みを解く
+pure_evaluation|evaluation|#473|none|none|B0|G0|T0|手設計評価の値で指す|固定特徴重み|全後継の負評価最大|非学習|重みの過不足|特徴ablation|固定fixtureと一致
+pure_policy|policy|#473|learned|none|B1|G1|T0|方策のみで指す|盤面平面|合法mask後logit argmax|教師分類の交差entropy、対局単位分割|読みがなく詰みを落とす|top-k精度と対局|randomを大きく上回る
+pure_value|value|#473|learned|none|B1|G1|T0|後継の価値で指す|盤面平面|全後継valueの負値最大|対局結果の回帰|結果ノイズで順位が粗い|校正曲線と対局|校正が保たれ勝率改善
+pure_policy_value|policy value|#473|learned|none|B1|G1|T0|探索なしで方策と価値を併用|共有胴体の2head|policyで候補順、valueで選択|固定PVの方策と値の同時損失|headの不一致|各head単体比較|単体より改善
+pure_tree|tree|#473|learned|none|B2|G2|T0|木の統計だけで指す|履歴key付きnode・edge|統計参照、空木はfallback|対局結果で統計を更新しatomic保存|疎な木|fallback率|成長で基準より改善
+pure_random_avoid|random avoid|#473|none|none|B0|G0|T0|明白な悪手を避けて一様に指す|badness閾値|閾値内一様、空なら最小badness|非学習|閾値で候補が空|閾値別の勝率|randomより強い
+pure_td_lambda|td lambda|#473|learned|none|B1|G1|T0|適格度traceで価値を学ぶ|V(s)と適格度|学習後のVで全手評価|TD(λ)の誤差、手番符号を揃え終局でreset|符号反転の誤り|λ別の学習曲線|収束し手番対称
+pure_q_learning|q learning|#473|learned|none|B1|G1|T0|最適行動価値を学ぶ|Q(s,a)と合法mask|Q最大の合法手|相手手番の負maxQを目標に更新|過大推定と発散|double Qとの比較|発散せず改善
+pure_sarsa|sarsa|#473|learned|none|B1|G1|T0|実行方策の価値を学ぶ|Q(s,a)|固定方策でε行動|実際の次手Qを目標、episode内固定|探索方策に依存し弱い|q learningとの対照|on-policyの目標が一致
+pure_dqn|dqn|#473|learned|none|B1|G1|T0|深層Qを安定学習する|合法mask付きQ head|Q最大|replayとtarget network、terminal mask|targetと重みの相関|replay有無|損失が安定し対局改善
+pure_reinforce|reinforce|#473|learned|none|B1|G1|T0|方策勾配で勝率を上げる|合法mask方策|方策抽選または argmax|return×logπ、baselineは別preset|分散が大きい|baseline有無|return分散が抑えられ改善
+pure_actor_critic|actor critic|#473|learned|none|B1|G1|T0|価値で方策更新を安定化|actorとcritic|actor推論|advantage方策損失、TD値損失、entropy|criticの偏り|reinforce比較|分散と収束が改善
+pure_ppo|ppo|#473|learned|none|B1|G1|T0|比率clipで安定に方策改善|旧方策と現方策|actor推論|clip損失とGAE、固定rollout batch|clip過小で学べない|clip幅の比較|世代が改善
+pure_supervised_policy|supervised policy|#473|learned|none|B2|G1|T0|教師手を模倣する|盤面平面と合法mask|logit argmax|教師着手CE、外部と自己を区別、対局分割|模倣で自己改善しない|top-k精度と対局|heldout一致が改善
+pure_cfr|cfr|#473|learned|none|B0|G1|T2|後悔最小化の平均戦略を得る|抽象情報集合と後悔|平均戦略から抽選|反実仮想後悔の蓄積、抽象化を明示|抽象化で将棋を表せない|小木の可搾取性|可搾取性が減る
+pure_muzero|muzero|#473|learned|none|B1|G1|T2|学習した遷移で計画する|表現・遷移・予測|潜在MCTS|reward・value・policyの展開損失|潜在誤差の蓄積|AlphaZeroとの同予算|規則遷移なしで競る
+pure_alphazero|alphazero|#473|learned|mcts-puct|B1|G1|T2|自己対局のみで強くなる|PV networkと探索木|PUCT|MCTS訪問分布と終局結果の教師|世代間の後退|過去世代戦|世代が改善
+pure_expert_iteration|expert iteration|#473|learned|mcts-puct|B1|G1|T2|expertとstudentを反復で強化|student方策と探索|student誘導の探索|固定expert探索の教師でstudent、次世代expert|expert固定で停滞|反復回数別|反復で改善
+pure_nnue|nnue|#473|learned|alpha-beta|B2|G1|T1|差分評価で深く読む|accumulator|整数推論のalpha-beta|探索値と結果の回帰、静かな局面中心|差分と全計算の不一致|全再計算一致と対局|誤差0でnodes向上
+pure_median_rank_random|median rank random|#473|none|none|B0|G0|T0|順位中央のK手を一様に指す|評価順位|中央K手の一様抽選|非学習|偶数と同点の扱い|順位規約のfixture|中央帯のみ選ぶ
+pure_median_score_random|median score random|#473|none|none|B0|G0|T0|値の中央値に近いK手を指す|候補score|中央値から距離の近いK手を抽選|非学習|尺度で中央値が歪む|尺度固定fixture|中央値近傍のみ選ぶ
+pure_topk_random|topk random|#473|none|none|B0|G0|T0|上位K手を一様に指す|評価順位|上位Kの抽選|非学習|K過大で弱化|K=1と全手の試験|境界でargmaxと一様に一致
+pure_rank_sampling|rank sampling|#473|none|none|B0|G0|T0|順位の逆数で抽選|順位|重み1/rの正規化|非学習|同順位の重み不一致|分布の検定|理論分布と一致
+pure_uncertainty_random|uncertainty random|#473|optional|none|B1|G1|T0|不確実な手を多めに選ぶ|ensemble分散|分散で重み付き抽選、全0は一様|任意。ensembleは固定checkpoint|分散の校正不良|分散ゼロfixture|分布が不確実性に従う
+pure_random_branch_point|random branch point|#473|none|none|B0|G0|T1|指定plyの分岐を抽出する|探索の分岐点|指定位置でseed抽出、根選択と区別|非学習|根選択と混同|分岐seed再現|抽出位置が設定通り
+pure_beam_search|beam search|#474|none|none|B0|G0|T1|幅制限で有望線を追う|beam候補|深さごとに上位幅を保持|非学習|正解線を幅で切る|幅別とalpha-beta比較|予算内で改善
+pure_flat_monte_carlo|flat monte carlo|#475|none|none|B0|G0|T2|根手ごとのplayout勝率で指す|根手の勝敗数|各根手へplayoutを配分し勝率最大|非学習|少数playoutのばらつき|playout数別|randomを上回る
+pure_decision_tree|decision tree|#476|learned|none|B2|G1|T0|決定木で手を採点|手の特徴|木の分類値が最大の手|教師手の二値分類、不純度で分割|過学習|深さ別heldout|heldout一致が基準超
+pure_random_forest|random forest|#477|learned|none|B2|G1|T0|木の平均で安定に採点|手の特徴とbootstrap|木の平均最大|bootstrap標本と特徴subsampleで学習|木が相関し改善しない|木数別とtree比較|単一木より改善
+pure_gradient_boosting|gradient boosting|#478|learned|none|B2|G1|T0|残差を順に学び採点|手の特徴と加法model|加法scoreの最大|逐次の残差勾配、shrinkage|過学習|round別heldout|forestと同条件で比較改善
+pure_svm|svm|#479|learned|none|B2|G1|T0|margin最大の分類で指す|正規化特徴|decision値最大|教師手対他手のhinge損失|尺度未正規化で崩れる|kernel別|一致率改善
+pure_knn|knn|#480|learned|none|B2|G2|T0|近い局面の教師で指す|特徴の索引|k近傍の多数決、未知はfallback|教師局面の保持のみ|距離が意味を持たない|k別と距離別|fallback率が低く改善
+pure_naive_bayes|naive bayes|#481|learned|none|B2|G1|T0|独立仮定の確率で指す|離散特徴の頻度|事後確率最大|平滑化した頻度推定|独立仮定の破れとゼロ頻度|平滑化別|基準randomを超える
+pure_best_first_search|best first search|#482|none|none|B0|G0|T2|最良の葉を優先展開|優先度queue|評価順に展開し根へ伝播|非学習|偏った展開で反証を逃す|展開数別とalpha-beta比較|同予算で改善
+pure_ssstar|ssstar|#483|none|none|B0|G0|T2|SSS*でminimax値を得る|OPEN list|best-firstで上界を更新|非学習|memory爆発|alpha-beta値一致とmemory|値一致
+pure_simulated_annealing|simulated annealing|#484|none|none|B0|G0|T2|温度で局所解を脱して手順を探す|手順列と温度|近傍を確率受理し根手を返す|非学習|冷却が速く局所解|冷却schedule別|randomを上回り停止
+pure_tabu_search|tabu search|#485|none|none|B0|G0|T2|直近の近傍を禁じて探索|tabu list|近傍最良の非tabu手順へ移動|非学習|tabu長の過不足|tabu長別|循環を避け改善
+pure_cma_es|cma es|#486|learned|none|B1|G3|T0|連続評価重みを分布探索|平均と共分散|最良の重みで固定評価|対局勝率を目的に分布更新|評価ノイズで迷走|次元別の収束|固定戦で改善
+pure_cross_entropy_method|cross entropy method|#487|learned|none|B1|G3|T0|上位標本へ分布を寄せる|重み分布|最良重みで評価|elite比率で平均と分散を更新|分散の早期消失|elite比率別|CMA-ESと比較改善
+pure_thompson_sampling|thompson sampling|#488|none|none|B0|G0|T2|事後標本で根手を選ぶ|根手のBeta事後|標本最大の手へplayout|非学習|打切り報酬で偏る|打切りの扱いと回数別|事後が観測に一致
+pure_exp3|exp3|#489|none|none|B0|G0|T2|敵対的banditで根手を選ぶ|重みと選択確率|指数重みで抽選し不偏推定で更新|非学習|確率が小さく推定が爆発|γ別のregret|regretが下限的に有界
