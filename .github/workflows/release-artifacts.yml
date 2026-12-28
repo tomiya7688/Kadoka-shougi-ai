@@ -23,6 +23,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Check that no signing secrets are tracked
+        run: python3 tools/release_gate/release_gate.py secrets .
+
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 
@@ -46,8 +49,9 @@ jobs:
       - name: Write SHA-256 checksums
         run: |
           set -euo pipefail
+          cp tools/release_gate/VERIFY.md dist/VERIFY.md
           cd dist
-          sha256sum KadokaShougiAI-linux-x86_64.tar.gz > SHA256SUMS
+          sha256sum KadokaShougiAI-linux-x86_64.tar.gz VERIFY.md > SHA256SUMS
           sha256sum --check SHA256SUMS
 
       - name: Attest archive and checksum manifest
@@ -55,15 +59,17 @@ jobs:
         with:
           subject-path: |
             dist/KadokaShougiAI-linux-x86_64.tar.gz
+            dist/VERIFY.md
             dist/SHA256SUMS
 
-      - name: Verify attestations in CI
+      # 配布物を外へ出す前の必須 gate。失敗すると以降の step は実行されない。
+      - name: Release gate (checksum and attestation verification)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          gh attestation verify dist/KadokaShougiAI-linux-x86_64.tar.gz --repo "$GITHUB_REPOSITORY"
-          gh attestation verify dist/SHA256SUMS --repo "$GITHUB_REPOSITORY"
+          python3 tools/release_gate/release_gate.py verify dist \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-artifacts.yml"
 
       - name: Upload distribution artifacts
         uses: actions/upload-artifact@v4

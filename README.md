@@ -106,6 +106,10 @@ models/       モデルの情報と参照先。大きな学習済みデータは
 - **Super Star（スーパースター）** — 実績のある手法を集めた大型のアンサンブル
 - **Obake Kadoka / Maru（おばけ Kadoka / まる）** — UI とテストのために、わざと弱く性格を持たせたエンジン
 
+## 配布物の検証
+
+配布物は SHA-256 と GitHub Artifact Attestation で検証できます。手順は [ダウンロードした配布物の検証方法](tools/release_gate/VERIFY.md) を参照してください。詳しい対応状況は [配布成果物の checksum と Artifact Attestation](doc/release/ARTIFACT_ATTESTATION.md) にあります。
+
 ## ライセンス
 
 このリポジトリは 3 つのライセンスの層を使います。それぞれの区分の定義は [LICENSING.md](LICENSING.md) に書いていますが、制限の対象になるコードの場所の一覧はまだ完成していません（同書の「棚卸しの状況」を参照）。

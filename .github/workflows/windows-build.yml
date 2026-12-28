@@ -49,6 +49,20 @@ jobs:
         shell: cmd
         run: build\stage\bin\kadoka_shogi.exe
 
+      # Authenticode の release gate が未署名を拒否し、署名と時刻印のあるファイルを通すことを確かめる（#152）。
+      - name: Authenticode release gate self-check
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File tools/release_gate/verify_authenticode.ps1 -Path build/stage/bin/kadoka_shogi.exe
+          if ($LASTEXITCODE -ne 1) { throw "unsigned binary was not rejected" }
+          & pwsh -NoProfile -File tools/release_gate/verify_authenticode.ps1 -Path (Get-Process -Id $PID).Path
+          if ($LASTEXITCODE -ne 0) { throw "signed and timestamped binary was rejected" }
+
+      - name: Mark developer candidate as unsigned
+        shell: pwsh
+        run: |
+          Set-Content -Path build/stage/UNSIGNED.txt -Encoding utf8 -Value "未署名・検証不可の開発用ビルドです。公開配布物ではありません (Issue #152)。"
+
       - name: Upload developer distribution candidate
         uses: actions/upload-artifact@v4
         with:
