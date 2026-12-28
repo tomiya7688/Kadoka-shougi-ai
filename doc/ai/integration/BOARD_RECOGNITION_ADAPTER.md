@@ -1,8 +1,10 @@
 # Board Recognition Adapter
 
 - 状態: v1 仕様
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-28
 - 行数の理由: 1つの機能の仕様と検証項目を1文書にまとめているため。分割は内容の移動が大きく、別作業とします。
+
+> **この文書は日本語正本（canonical document）です。** Board Recognition Adapter の仕様については、この日本語版を正として扱います。
 
 ## 目的
 
@@ -109,7 +111,7 @@ pipelineはrecognition前に:
 
 を検証する。
 
-## capture failure
+## 取得の失敗（capture failure）
 
 ```cpp
 enum class ObservationCaptureFailure {
@@ -157,7 +159,7 @@ public:
 
 このrepositoryの共通I/Fは特定認識手法を要求しない。
 
-## recognition result
+## 認識結果（recognition result）
 
 成功時:
 
@@ -194,7 +196,7 @@ pipelineはSFEN内部の手番と一致することを検証する。
 visible clockはPlayer APIと同じ `PlayerClock` を使用する。
 認識できない時間fieldは `nullopt` として表現できる。
 
-## recognition failure
+## 認識の失敗（recognition failure）
 
 ```cpp
 enum class BoardRecognitionFailure {
@@ -211,7 +213,7 @@ enum class BoardRecognitionFailure {
 「画像取得できなかった」と「画像は取得できたが盤面を認識できなかった」を
 別statusとして扱う。
 
-## confidence
+## 確信度（confidence）
 
 ```cpp
 struct RecognitionConfidence {
@@ -231,7 +233,7 @@ confidenceは共通の数値範囲を持つが、異なるrecognizer間で同じ
 同じ統計的意味を持つことまでは保証しない。
 各認識モデルは必要に応じてcalibration方法を別途metadataで定義する。
 
-## acceptance policy
+## 受け入れ方針（acceptance policy）
 
 ```cpp
 struct RecognitionAcceptancePolicy {
@@ -306,7 +308,7 @@ pipeline resultはgeneric statusに加えて:
 
 など別々の回復処理を行える。
 
-## normalized state validation
+## 正規化した状態の検証
 
 `validate_observed_game_state()` はAPI経路と画面認識経路で共有する。
 
@@ -318,7 +320,7 @@ pipeline resultはgeneric statusに加えて:
 
 認識Adapterが不正なstateを返しても探索盤面へは到達させない。
 
-## hidden dataを使わない
+## 非公開情報を使わない
 
 画面認識経路が生成してよいのは通常プレイヤーから観測可能な情報だけ。
 

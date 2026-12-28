@@ -1,7 +1,9 @@
-# AI Package PlayerObservation Parser
+# AI Package の PlayerObservation Parser
 
 - 状態: v1 仕様
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-28
+
+> **この文書は日本語正本（canonical document）です。** PlayerObservation Parser の仕様については、この日本語版を正として扱います。
 
 ## 目的
 
@@ -61,7 +63,7 @@ struct ObservedGameState {
 - game_id / match_id
 - dataset metadata
 
-## JSON parser
+## JSON の解析（parser）
 
 ```cpp
 JsonPlayerObservationParser parser;
@@ -103,7 +105,7 @@ AI Packageはこのinterfaceを実装し、SFEN等から任意の内部表現へ
 
 JSONを探索ループまで持ち込む必要はない。
 
-## reference internal board
+## 参照実装の内部盤面
 
 ```cpp
 ReferenceInternalBoard board =
@@ -134,7 +136,7 @@ parser.parse_into(json, converter);
 
 という処理を行う。
 
-## error
+## エラー
 
 JSON、schema/version、SFEN、必須field、内部変換に失敗した場合、
 public parser APIは `PlayerObservationParseError` を返す。
@@ -158,7 +160,7 @@ AI Packageはこの例外を、対局transportやUIとは独立して処理で�
 これによりAPI経路だけに最適化されたAIを作らず、
 他の将棋ソフトへも持ち出しやすい構造にする。
 
-## Package配置
+## パッケージの配置
 
 実装:
 
