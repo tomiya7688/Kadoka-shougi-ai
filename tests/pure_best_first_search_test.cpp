@@ -179,7 +179,10 @@ void test_full_expansion_matches_minimax() {
         const double expected = reference_minimax(fixture, 0, 0, max_depth);
         require(outcome.value == expected,
                 "full expansion value must equal minimax at depth " + std::to_string(max_depth));
-        require(outcome.stop == StopReason::Exhausted, "full expansion must stop as exhausted");
+        require(outcome.stop == StopReason::DepthLimit, "full expansion must stop at the depth limit");
+        require(outcome.completed_depth == max_depth && outcome.generated_depth == max_depth,
+                "full expansion must complete the depth limit");
+        require(outcome.expanded_depth == max_depth - 1, "expanded depth must be one less than the limit");
         require(outcome.best_move.has_value(), "full expansion must return a move");
     }
 }
@@ -275,6 +278,9 @@ void test_zero_budget_returns_fallback() {
     options.expansion_budget = 0;
     const Outcome outcome = Search::search(0, fixture.callbacks(), options);
     require(outcome.expansions == 0, "zero budget must expand nothing");
+    require(outcome.completed_depth == 1 && outcome.generated_depth == 1 && outcome.expanded_depth == 0,
+            "zero budget must report the root children only");
+    require(outcome.nodes_created == 3 && outcome.evaluated_nodes == 3, "root children must be counted");
     require(outcome.stop == StopReason::NodeBudget, "zero budget must stop as node budget");
     require(outcome.best_move.has_value(), "zero budget must still return a legal fallback");
 }
@@ -356,7 +362,9 @@ void test_no_root_move_and_depth_one_exhaust() {
     options.expansion_budget = 1000;
     const Outcome shallow = Search::search(0, fixture.callbacks(), options);
     require(shallow.expansions == 0, "depth one must not expand any leaf");
-    require(shallow.stop == StopReason::Exhausted, "depth one must stop as exhausted");
+    require(shallow.stop == StopReason::DepthLimit, "depth one must stop at the depth limit");
+    require(shallow.completed_depth == 1 && shallow.expanded_depth == 0, "depth one must be root children only");
+    require(empty.completed_depth == 0 && empty.generated_depth == 0, "root without moves reaches no depth");
 }
 
 /*
@@ -399,6 +407,56 @@ void test_invalid_options() {
     require(callback_rejected, "missing callbacks must be rejected");
 }
 
+/*
+{
+  "責務": { "test_partial_budget_separates_depths": "予算で打ち切った時、到達深度が設定上限と区別されることを確かめる" },
+  "処理": [
+    "深さ上限4で展開を2回に限り、完全探索深度が1で最大生成深度より浅く、上限に届かないことを確かめる",
+    "生成ノード数と評価ノード数が展開回数と別に数えられることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_partial_budget_separates_depths() {
+    const Fixture fixture;
+    Options options;
+    options.expansion_budget = 2;
+    const Outcome outcome = Search::search(0, fixture.callbacks(), options);
+    require(outcome.completed_depth == 1, "two expansions cannot complete depth two");
+    require(outcome.expanded_depth >= 1 && outcome.generated_depth == outcome.expanded_depth + 1,
+            "generated depth must be one below the deepest expansion");
+    require(outcome.nodes_created == 9 && outcome.evaluated_nodes == 9, "three root children and two expansions");
+
+    // 根の3手を展開し切れる予算では、深さ上限2を読み切る
+    options.max_depth = 2;
+    options.expansion_budget = 3;
+    const Outcome exact = Search::search(0, fixture.callbacks(), options);
+    require(exact.completed_depth == 2 && exact.stop == StopReason::DepthLimit,
+            "a budget that just drains the tree must report the depth limit");
+}
+
+/*
+{
+  "責務": { "test_all_terminal_is_exhausted": "全ての根の子が終局なら、読み切りとして停止することを確かめる" },
+  "処理": ["全局面を終局にし、停止理由 Exhausted と深さ1、評価呼び出し0を確かめる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_all_terminal_is_exhausted() {
+    const Fixture fixture;
+    auto callbacks = fixture.callbacks();
+    callbacks.terminal = [](const std::vector<std::uint64_t>&) -> std::optional<TerminalResult> {
+        return TerminalResult::Draw;
+    };
+    const Outcome outcome = Search::search(0, callbacks, Options{});
+    require(outcome.stop == StopReason::Exhausted, "terminal tree must stop as exhausted");
+    require(outcome.completed_depth == 1 && outcome.evaluated_nodes == 0, "terminal nodes are not evaluated");
+}
+
 } // namespace
 
 int main() {
@@ -412,6 +470,8 @@ int main() {
         test_deadline_and_cancel();
         test_no_root_move_and_depth_one_exhaust();
         test_invalid_options();
+        test_partial_budget_separates_depths();
+        test_all_terminal_is_exhausted();
     } catch (const std::exception& error) {
         std::cerr << "pure best first search test failed: " << error.what() << '\n';
         return 1;

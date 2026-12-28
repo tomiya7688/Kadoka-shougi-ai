@@ -86,7 +86,7 @@ class PureBestFirstSearchEngine final : public shogi::Engine {
         "Core の合法手・遷移・終局・千日手判定で探索し、結果を Engine の形式へ詰める"
       ],
       "引数": { "request": "探索対象の局面、制限、履歴" },
-      "戻り値": { "result": "最善手・評価値（根の手番視点）・展開回数・停止理由を含む結果" },
+      "戻り値": { "result": "最善手・評価値（根の手番視点）・展開回数（nodes）・完全探索深度（depth）を含み、他の深度・ノード数・時間・停止理由・設定識別は info に書いた結果" },
       "副作用": { "なし": "局面と履歴は変更しない" },
       "エラー": { "std::invalid_argument": "履歴が空、末尾が局面と不一致、または制限が不正な時" }
     }
@@ -109,7 +109,7 @@ class PureBestFirstSearchEngine final : public shogi::Engine {
 {
   "責務": { "make_registry_participant": "Best-First の設定から、Registry へ登録する参加者情報を作る" },
   "処理": [
-    "設定を固定の名前と値の map にし、設定 hash を作る",
+    "千日手の判定方式を含む設定を固定の名前と値の map にし、設定 hash を作る",
     "family を pure_best_first_search、種別を classical、層を raw にする",
     "個体 ID を参加者情報から作る"
   ],

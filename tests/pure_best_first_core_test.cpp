@@ -59,6 +59,20 @@ bool is_legal_text(const Position& position, const Move& move) {
 
 /*
 {
+  "責務": { "info_count": "info 文字列の key=value から整数値を取り出す" },
+  "引数": { "info": "info 文字列", "key": "キー名（= を含めない）" },
+  "戻り値": { "value": "整数値。見つからなければ例外" }
+}
+*/
+std::uint64_t info_count(const std::string& info, const std::string& key) {
+    const auto position = info.find(" " + key + "=");
+    if (position == std::string::npos)
+        throw std::runtime_error("info key not found: " + key);
+    return std::stoull(info.substr(position + key.size() + 2));
+}
+
+/*
+{
   "責務": { "test_startpos_returns_legal_move": "平手の初期局面で、制限内の合法手を返すことを確かめる" },
   "処理": [
     "展開回数200の制限で探索する",
@@ -167,8 +181,8 @@ void test_mated_root_has_no_move() {
   "責務": { "test_limits_mapping": "時間上限0の即時打ち切りと深さ制限の変換を確かめる" },
   "処理": [
     "時間上限0で合法な fallback を返し、停止理由 deadline を確かめる",
-    "深さ制限2で結果の深さが2になり、深さ制限0は拒否されることを確かめる",
-    "2^31 以上の深さ制限が拒否されず、設定の上限4で切られることを確かめる"
+    "深さ制限2を読み切ると結果の深さが2で停止理由が depth_limit になり、深さ制限0は拒否されることを確かめる",
+    "2^31 以上の深さ制限が拒否されず、設定の上限4で切られ、予算打ち切り時の結果の深さは上限より浅いことを確かめる"
   ],
   "引数": {},
   "戻り値": {},
@@ -187,7 +201,9 @@ void test_limits_mapping() {
     SearchLimits shallow;
     shallow.depth_limit = 2;
     shallow.node_limit = 50;
-    require(engine.search(position, shallow).depth == 2, "depth limit must set the result depth");
+    const SearchResult two = engine.search(position, shallow);
+    require(two.depth == 2, "a drained depth 2 tree must report depth 2");
+    require(two.info.find("stop=depth_limit") != std::string::npos, "depth limit stop must be reported");
 
     SearchLimits zero_depth;
     zero_depth.depth_limit = 0;
@@ -203,7 +219,10 @@ void test_limits_mapping() {
     SearchLimits huge_depth;
     huge_depth.depth_limit = 4294967295u;
     huge_depth.node_limit = 50;
-    require(engine.search(position, huge_depth).depth == 4, "huge depth limit must be capped by max_depth");
+    const SearchResult capped = engine.search(position, huge_depth);
+    require(info_count(capped.info, "max_depth") == 4, "huge depth limit must be capped by max_depth");
+    require(capped.depth == info_count(capped.info, "completed_depth") && capped.depth < 4,
+            "an interrupted search must not report the configured limit as reached");
 }
 
 /*
@@ -350,16 +369,106 @@ void test_perpetual_check_loser_is_avoided() {
 
 /*
 {
-  "責務": { "info_count": "info 文字列の key=value から整数値を取り出す" },
-  "引数": { "info": "info 文字列", "key": "キー名（= を含めない）" },
-  "戻り値": { "value": "整数値。見つからなければ例外" }
+  "責務": { "test_draw_repetition_is_equivalent": "通常の千日手を含む局面で、差分判定と履歴全体の判定が同じ結果になることを確かめる" },
+  "処理": [
+    "玉の往復で同一局面の4回目の直前まで進めた履歴を作る",
+    "4回目を作る手が千日手の引き分けになることを Core で確かめる",
+    "深さと予算を変えて両方式で探索し、手・評価値・展開回数・深度・ノード数が一致することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
 }
 */
-std::uint64_t info_count(const std::string& info, const std::string& key) {
-    const auto position = info.find(" " + key + "=");
-    if (position == std::string::npos)
-        throw std::runtime_error("info key not found: " + key);
-    return std::stoull(info.substr(position + key.size() + 2));
+void test_draw_repetition_is_equivalent() {
+    const auto history = cycle_history("4k4/9/9/9/9/9/9/9/4K4 b - 1", {"5i4i", "5a4a", "4i5i", "4a5a"});
+    std::vector<Position> completed = history;
+    completed.push_back(play_usi(history.back(), "4a5a"));
+    require(kadoka::shogi::adjudicate_repetition(completed).status == kadoka::shogi::RepetitionStatus::Draw,
+            "the fourth occurrence must be a draw");
+    for (const std::uint64_t budget : {0ULL, 30ULL, 300ULL}) {
+        SearchResult results[2];
+        for (int mode = 0; mode < 2; ++mode) {
+            PureBestFirstConfig config;
+            config.incremental_repetition = mode == 0;
+            PureBestFirstSearchEngine engine(config);
+            SearchLimits limits;
+            limits.node_limit = budget;
+            results[mode] = engine.search(
+                SearchRequest{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}});
+        }
+        require(kadoka::shogi::move_to_usi(results[0].best_move) == kadoka::shogi::move_to_usi(results[1].best_move),
+                "draw repetition must not change the best move");
+        require(results[0].score_cp == results[1].score_cp && results[0].nodes == results[1].nodes &&
+                    results[0].depth == results[1].depth,
+                "draw repetition must not change score, expansions or depth");
+        for (const char* key : {"generated_depth", "expanded_depth", "nodes_created", "evaluated_nodes"})
+            require(info_count(results[0].info, key) == info_count(results[1].info, key),
+                    std::string("draw repetition modes must agree on ") + key);
+    }
+}
+
+/*
+{
+  "責務": { "test_repetition_mode_identifies_participant": "千日手の判定方式を含む実行設定が、参加者と info で識別できることを確かめる" },
+  "処理": [
+    "判定方式だけが違う設定で、参加者の設定 hash と ID が違うことを確かめる",
+    "探索の info の設定 hash が参加者の設定 hash と一致することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_repetition_mode_identifies_participant() {
+    PureBestFirstConfig full;
+    full.incremental_repetition = false;
+    const auto incremental_participant = make_registry_participant(PureBestFirstConfig{});
+    const auto full_participant = make_registry_participant(full);
+    require(incremental_participant.search_config_hash != full_participant.search_config_hash,
+            "repetition mode must change the search config hash");
+    require(incremental_participant.id.value != full_participant.id.value,
+            "repetition mode must change the participant id");
+
+    PureBestFirstSearchEngine engine(full);
+    SearchLimits limits;
+    limits.node_limit = 5;
+    const std::string info = engine.search(Position::startpos(), limits).info;
+    require(info.find(" repetition=full ") != std::string::npos, "info must name the repetition mode");
+    require(info.find(" search_config_hash=" + full_participant.search_config_hash + " ") != std::string::npos,
+            "info must identify the participant config");
+}
+
+/*
+{
+  "責務": { "test_short_time_limit_and_measurement": "短い時間制限で合法手と一貫した到達深度を返すことを確かめ、実測値を記録する" },
+  "処理": [
+    "1ミリ秒と10ミリ秒の時間制限、固定予算2000の各条件で初期局面を探索する",
+    "手が合法で、結果の深さが設定上限以下の完全探索深度であることを確かめる",
+    "info を標準出力に書く"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "標準出力へ測定値を書く"
+}
+*/
+void test_short_time_limit_and_measurement() {
+    PureBestFirstSearchEngine engine;
+    const Position position = Position::startpos();
+    SearchLimits one_ms;
+    one_ms.time_limit = std::chrono::milliseconds(1);
+    SearchLimits ten_ms;
+    ten_ms.time_limit = std::chrono::milliseconds(10);
+    SearchLimits budget;
+    budget.node_limit = 2000;
+    for (const SearchLimits& limits : {one_ms, ten_ms, budget}) {
+        const SearchResult result = engine.search(position, limits);
+        require(is_legal_text(position, result.best_move), "limited search must return a legal move");
+        require(result.depth >= 1 && result.depth <= info_count(result.info, "expanded_depth") + 1,
+                "completed depth must be consistent with the expanded depth");
+        require(result.nodes == info_count(result.info, "expansions"), "nodes must be the expansion count");
+        std::cout << "measure " << result.info << '\n';
+    }
 }
 
 /*
@@ -422,6 +531,9 @@ int main() {
         test_invalid_config_and_registry();
         test_perpetual_check_loser_is_avoided();
         test_incremental_repetition_reduces_full_checks();
+        test_draw_repetition_is_equivalent();
+        test_repetition_mode_identifies_participant();
+        test_short_time_limit_and_measurement();
     } catch (const std::exception& error) {
         std::cerr << "pure best first core test failed: " << error.what() << '\n';
         return 1;

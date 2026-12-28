@@ -45,7 +45,8 @@ enum class TerminalResult : std::uint8_t {
 {
   "責務": { "StopReason": "探索が止まった理由を表す" },
   "補足": [
-    "Exhausted は展開可能な葉が無くなったこと",
+    "Exhausted は展開可能な葉が無くなり、深さ上限で打ち切った葉も無いこと（木を読み切った）",
+    "DepthLimit は展開可能な葉が無くなったが、深さ上限で打ち切った非終局の葉があること",
     "NodeBudget は展開回数の上限に達したこと",
     "Deadline は時間上限を過ぎたこと",
     "Cancelled は取り消し要求があったこと"
@@ -54,6 +55,7 @@ enum class TerminalResult : std::uint8_t {
 */
 enum class StopReason : std::uint8_t {
     Exhausted,
+    DepthLimit,
     NodeBudget,
     Deadline,
     Cancelled,
@@ -102,12 +104,17 @@ struct Options {
 
 /*
 {
-  "責務": { "SearchOutcome": "探索の結果（最善手・根視点の値・消費量・停止理由）を保持する" },
+  "責務": { "SearchOutcome": "探索の結果（最善手・根視点の値・消費量・到達深度・停止理由）を保持する" },
   "フィールド": {
     "best_move": "最善手。根に合法手が無ければ空",
     "value": "最善手の根視点の評価値",
     "expansions": "実行した葉の展開回数",
-    "nodes_created": "作成したノード数（根の子を含む）",
+    "nodes_created": "生成したノード数（根の子を含み、根は含まない）",
+    "evaluated_nodes": "静的評価を呼んだノード数（終局ノードは評価しないので含まない）",
+    "generated_depth": "最大生成深度。作成したノードの深さの最大（根は0、根の子は1）",
+    "expanded_depth": "最大展開深度。子を作ったノードの深さの最大（根だけなら0）",
+    "completed_depth": "完全探索深度。この深さより浅い全ての非終局ノードを展開済みである最大の深さ",
+    "elapsed": "探索にかかった時間（根の子の作成を含む）",
     "stop": "停止理由"
   }
 }
@@ -117,6 +124,11 @@ template <typename Move> struct SearchOutcome {
     double value = 0.0;
     std::uint64_t expansions = 0;
     std::uint64_t nodes_created = 0;
+    std::uint64_t evaluated_nodes = 0;
+    int generated_depth = 0;
+    int expanded_depth = 0;
+    int completed_depth = 0;
+    std::chrono::microseconds elapsed{0};
     StopReason stop = StopReason::Exhausted;
 };
 
@@ -274,6 +286,13 @@ template <typename State, typename Move> class BestFirstSearch {
         "root_moves": "根の合法手（trees と同じ添字）",
         "seq": "次に付与する作成順の番号",
         "expansions": "展開回数",
+        "open_counts": "深さごとの、未展開で展開可能なノードの数（完全探索深度の算出に使う）",
+        "open_total": "未展開で展開可能なノードの総数",
+        "evaluated": "静的評価を呼んだ回数",
+        "generated_depth": "最大生成深度",
+        "expanded_depth": "最大展開深度",
+        "depth_limit_hit": "深さ上限で打ち切った非終局ノードがあるか",
+        "start": "探索の開始時刻",
         "deadline": "時間上限の期限（空なら無し）"
       },
       "副作用": "探索中のみ内部状態を変更する。根の状態は変更しない"
@@ -289,13 +308,13 @@ template <typename State, typename Move> class BestFirstSearch {
             "callbacks": "外部の関数",
             "options": "探索の上限"
           },
-          "副作用": "期限を計算する（時間上限がある場合）"
+          "副作用": "開始時刻を記録し、期限を計算する（時間上限がある場合）"
         }
         */
         Searcher(const State& root, const CallbacksType& callbacks, const Options& options)
-            : root_(root), callbacks_(callbacks), options_(options) {
+            : root_(root), callbacks_(callbacks), options_(options), start_(std::chrono::steady_clock::now()) {
             if (options_.time_limit.has_value())
-                deadline_ = std::chrono::steady_clock::now() + *options_.time_limit;
+                deadline_ = start_ + *options_.time_limit;
         }
 
         /*
@@ -317,6 +336,7 @@ template <typename State, typename Move> class BestFirstSearch {
             OutcomeType outcome{};
             if (root_moves_.empty()) {
                 outcome.stop = StopReason::Exhausted;
+                outcome.elapsed = elapsed();
                 return outcome;
             }
             build_root_children();
@@ -331,13 +351,18 @@ template <typename State, typename Move> class BestFirstSearch {
                     stop = StopReason::Deadline;
                     break;
                 }
+                // 展開できる葉が無ければ、予算を使い切っていても読み切りとして扱う
+                if (open_total_ == 0) {
+                    stop = drained_reason();
+                    break;
+                }
                 if (expansions_ >= options_.expansion_budget) {
                     stop = StopReason::NodeBudget;
                     break;
                 }
                 const std::size_t tree_index = choose_tree();
                 if (tree_index == kNoNode) {
-                    stop = StopReason::Exhausted;
+                    stop = drained_reason();
                     break;
                 }
                 const std::size_t leaf = select_leaf(trees_[tree_index]);
@@ -358,6 +383,11 @@ template <typename State, typename Move> class BestFirstSearch {
             outcome.value = nodes_[trees_[best].root_child].value;
             outcome.expansions = expansions_;
             outcome.nodes_created = nodes_.size();
+            outcome.evaluated_nodes = evaluated_;
+            outcome.generated_depth = generated_depth_;
+            outcome.expanded_depth = expanded_depth_;
+            outcome.completed_depth = completed_depth();
+            outcome.elapsed = elapsed();
             outcome.stop = stop;
             return outcome;
         }
@@ -388,6 +418,49 @@ template <typename State, typename Move> class BestFirstSearch {
         */
         [[nodiscard]] static double to_root_view(int depth, double mover_value) {
             return is_root_side(depth) ? mover_value : -mover_value;
+        }
+
+        /*
+        {
+          "責務": { "elapsed": "探索開始からの経過時間を返す" },
+          "処理": ["現在時刻と開始時刻の差をマイクロ秒にする"],
+          "引数": {},
+          "戻り値": { "elapsed": "経過時間" }
+        }
+        */
+        [[nodiscard]] std::chrono::microseconds elapsed() const {
+            return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start_);
+        }
+
+        /*
+        {
+          "責務": { "drained_reason": "展開できる葉が無くなった時の停止理由を選ぶ" },
+          "処理": ["深さ上限で打ち切った非終局ノードがあれば DepthLimit、無ければ Exhausted"],
+          "引数": {},
+          "戻り値": { "reason": "停止理由" }
+        }
+        */
+        [[nodiscard]] StopReason drained_reason() const {
+            return depth_limit_hit_ ? StopReason::DepthLimit : StopReason::Exhausted;
+        }
+
+        /*
+        {
+          "責務": { "completed_depth": "全ての手順を読み終えた深さ（完全探索深度）を返す" },
+          "処理": [
+            "展開可能な未展開ノードがある最も浅い深さを返す（そこまでの全ノードは生成済み）",
+            "無ければ最大生成深度を返す"
+          ],
+          "引数": {},
+          "戻り値": { "depth": "完全探索深度" }
+        }
+        */
+        [[nodiscard]] int completed_depth() const {
+            for (std::size_t depth = 0; depth < open_counts_.size(); ++depth) {
+                if (open_counts_[depth] > 0)
+                    return static_cast<int>(depth);
+            }
+            return generated_depth_;
         }
 
         /*
@@ -424,7 +497,7 @@ template <typename State, typename Move> class BestFirstSearch {
             "path": "根から子までの局面列"
           },
           "戻り値": { "index": "作成したノードの添字" },
-          "副作用": "ノード一覧に追加する"
+          "副作用": "ノード一覧に追加し、評価回数・生成深度・未展開数を更新する"
         }
         */
         std::size_t make_node(std::size_t parent, const State& state, int depth, const std::vector<State>& path) {
@@ -439,6 +512,15 @@ template <typename State, typename Move> class BestFirstSearch {
             } else {
                 node.closed = depth >= options_.max_depth;
                 node.value = to_root_view(depth, callbacks_.evaluate(state));
+                ++evaluated_;
+                depth_limit_hit_ = depth_limit_hit_ || node.closed;
+            }
+            generated_depth_ = std::max(generated_depth_, depth);
+            if (!node.closed) {
+                if (open_counts_.size() <= static_cast<std::size_t>(depth))
+                    open_counts_.resize(static_cast<std::size_t>(depth) + 1, 0);
+                ++open_counts_[static_cast<std::size_t>(depth)];
+                ++open_total_;
             }
             nodes_.push_back(std::move(node));
             return nodes_.size() - 1;
@@ -600,18 +682,22 @@ template <typename State, typename Move> class BestFirstSearch {
             "tree_index": "葉の属する木の添字"
           },
           "戻り値": {},
-          "副作用": "ノードと優先キューを増やし、祖先の値を更新する"
+          "副作用": "ノードと優先キューを増やし、祖先の値と未展開数・展開深度を更新する"
         }
         */
         void expand(std::size_t leaf, std::size_t tree_index) {
             const State state = nodes_[leaf].state;
             const int depth = nodes_[leaf].depth;
             const std::vector<Move> moves = callbacks_.legal_moves(state);
+            // 展開できてもできなくても、この葉は未展開の候補ではなくなる
+            --open_counts_[static_cast<std::size_t>(depth)];
+            --open_total_;
             if (moves.empty()) {
                 nodes_[leaf].closed = true;
                 return;
             }
             nodes_[leaf].expanded = true;
+            expanded_depth_ = std::max(expanded_depth_, depth);
             ++nodes_[leaf].version;
 
             std::vector<std::size_t> children;
@@ -664,6 +750,13 @@ template <typename State, typename Move> class BestFirstSearch {
         std::vector<Move> root_moves_{};
         std::uint64_t seq_ = 0;
         std::uint64_t expansions_ = 0;
+        std::vector<std::uint64_t> open_counts_{};
+        std::uint64_t open_total_ = 0;
+        std::uint64_t evaluated_ = 0;
+        int generated_depth_ = 0;
+        int expanded_depth_ = 0;
+        bool depth_limit_hit_ = false;
+        std::chrono::steady_clock::time_point start_{};
         std::optional<std::chrono::steady_clock::time_point> deadline_{};
     };
 };

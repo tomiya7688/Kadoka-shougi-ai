@@ -211,6 +211,8 @@ std::string stop_reason_name(StopReason stop) {
     switch (stop) {
     case StopReason::Exhausted:
         return "exhausted";
+    case StopReason::DepthLimit:
+        return "depth_limit";
     case StopReason::NodeBudget:
         return "node_budget";
     case StopReason::Deadline:
@@ -219,6 +221,25 @@ std::string stop_reason_name(StopReason stop) {
         return "cancelled";
     }
     return "unknown";
+}
+
+/*
+{
+  "責務": { "search_config_values": "参加者を識別する探索設定を、固定の名前と値の組にする" },
+  "処理": ["評価器・深さ上限・展開上限・千日手の判定方式・seed を並べる"],
+  "引数": { "config": "探索の初期設定" },
+  "戻り値": { "values": "設定 hash の入力" },
+  "副作用": "なし"
+}
+*/
+std::map<std::string, std::string> search_config_values(const PureBestFirstConfig& config) {
+    return {
+        {"evaluator", "material"},
+        {"max_depth", std::to_string(config.max_depth)},
+        {"expansion_budget", std::to_string(config.expansion_budget)},
+        {"repetition", config.incremental_repetition ? "incremental" : "full"},
+        {"seed", "none"},
+    };
 }
 
 } // namespace
@@ -267,12 +288,21 @@ shogi::SearchResult PureBestFirstSearchEngine::search(const shogi::SearchRequest
     result.best_move = outcome.best_move.value_or(CoreMove{});
     result.score_cp = to_score_cp(outcome.value);
     result.nodes = outcome.expansions;
-    result.depth = static_cast<unsigned>(options.max_depth);
+    // 共通契約の depth は読み終えた深さ（αβ の depth_reached と同じ意味）。設定上限などは info で区別する
+    result.depth = static_cast<unsigned>(outcome.completed_depth);
     result.info = "pure_best_first_search max_depth=" + std::to_string(options.max_depth) +
                   " expansion_budget=" + std::to_string(options.expansion_budget) +
+                  " completed_depth=" + std::to_string(outcome.completed_depth) +
+                  " expanded_depth=" + std::to_string(outcome.expanded_depth) +
+                  " generated_depth=" + std::to_string(outcome.generated_depth) +
                   " expansions=" + std::to_string(outcome.expansions) +
                   " nodes_created=" + std::to_string(outcome.nodes_created) +
+                  " evaluated_nodes=" + std::to_string(outcome.evaluated_nodes) +
+                  " elapsed_us=" + std::to_string(outcome.elapsed.count()) + " time_limit_ms=" +
+                  (options.time_limit.has_value() ? std::to_string(options.time_limit->count()) : "none") +
                   " stop=" + stop_reason_name(outcome.stop) +
+                  " repetition=" + (config_.incremental_repetition ? "incremental" : "full") +
+                  " search_config_hash=" + best::compute_config_hash(search_config_values(config_)) +
                   " repetition_full_checks=" + std::to_string(stats->full_checks) +
                   " repetition_skipped=" + std::to_string(stats->skipped) + " seed=none(no randomness)";
     return result;
@@ -290,12 +320,7 @@ best::Participant make_registry_participant(const PureBestFirstConfig& config) {
     participant.layer = best::LayerType::raw;
     participant.model_id = "none";
     participant.model_version = "v1";
-    participant.search_config_hash = best::compute_config_hash(std::map<std::string, std::string>{
-        {"evaluator", "material"},
-        {"max_depth", std::to_string(config.max_depth)},
-        {"expansion_budget", std::to_string(config.expansion_budget)},
-        {"seed", "none"},
-    });
+    participant.search_config_hash = best::compute_config_hash(search_config_values(config));
     participant.orchestrator_config_hash = best::compute_config_hash(std::map<std::string, std::string>{
         {"orchestrator", "none"},
     });
