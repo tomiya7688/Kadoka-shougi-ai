@@ -339,8 +339,52 @@
 
   /*
 {
+  "責務": { "focusedTestId": "描き直しで失われる焦点を戻すため、焦点のある要素の data-testid を返す" },
+  "処理": ["焦点のある要素の data-testid を読む"],
+  "引数": {},
+  "戻り値": { "testid": "data-testid の値。無ければ null" },
+  "副作用": [],
+  "エラー": {}
+}
+  */
+  function focusedTestId() {
+    var active = document.activeElement;
+    return active ? active.getAttribute("data-testid") : null;
+  }
+
+  /*
+{
+  "責務": { "restoreFocus": "キーボード操作が途切れないよう、描き直しの後に焦点を戻す" },
+  "処理": [
+    "覚えた要素が無ければ何もしない",
+    "同じ data-testid の要素が使えれば焦点を戻す",
+    "終局で使えなくなった時は、再対局できるよう新規対局ボタンへ移す"
+  ],
+  "引数": {
+    "testid": "描き直す前に焦点があった要素の data-testid（無ければ null）",
+    "over": "終局していれば真"
+  },
+  "戻り値": {},
+  "副作用": ["焦点を移す"],
+  "エラー": {}
+}
+  */
+  function restoreFocus(testid, over) {
+    if (!testid) {
+      return;
+    }
+    var target = document.querySelector('[data-testid="' + testid + '"]');
+    if (target && !target.disabled) {
+      target.focus();
+    } else if (over) {
+      els.newGame.focus();
+    }
+  }
+
+  /*
+{
   "責務": { "render": "view の状態を盤面・持ち駒・時計・指し手・結果へ描き直す" },
-  "処理": ["盤面の升を作り直し、選択と行き先の印を付ける", "持ち駒を両者分描く", "時計・手番・指し手・結果を描く", "終局ならボタンを無効にする"],
+  "処理": ["描き直す前に焦点のある要素を覚える", "盤面の升を作り直し、選択と行き先の印を付ける", "持ち駒を両者分描く", "時計・手番・指し手・結果を描く", "終局ならボタンを無効にする", "覚えた要素へ焦点を戻す"],
   "引数": {},
   "戻り値": {},
   "副作用": ["DOM を書き換える"],
@@ -354,6 +398,7 @@
     var state = view.state;
     var over = isOver();
     var legal = state.legal_moves;
+    var focused = focusedTestId();
 
     // 行き先の升。打ちの選択中は打てる升、移動の選択中は行ける升
     var targets = {};
@@ -414,6 +459,7 @@
     els.result.hidden = !resultText;
 
     els.resign.disabled = over;
+    restoreFocus(focused, over);
     schedulePoll(over);
   }
 
@@ -463,7 +509,7 @@
   /*
 {
   "責務": { "clockText": "残り時間の表示を作る" },
-  "処理": ["値が無ければ --:-- にする", "m:ss の形にする"],
+  "処理": ["GameLogic.clockLabel で表示文字列にする"],
   "引数": { "ms": "残りのミリ秒（null なら表示なし）" },
   "戻り値": { "text": "表示文字列" },
   "副作用": [],
@@ -471,7 +517,7 @@
 }
   */
   function clockText(ms) {
-    return L.formatClock(ms);
+    return L.clockLabel(ms);
   }
 
   /*
@@ -497,7 +543,7 @@
   /*
 {
   "責務": { "bindPromotionDialog": "成り選択の確認ボタンを、指し手の送信へ結びつける" },
-  "処理": ["成る・成らないを押した時、保留の手を USI にして送る", "やめるは保留を捨てて閉じる"],
+  "処理": ["成る・成らないを押した時、保留の手を USI にして送る", "やめる、または Escape キーは保留を捨てて閉じる"],
   "引数": {},
   "戻り値": {},
   "副作用": ["ダイアログを閉じ、指し手を送る"],
@@ -519,6 +565,11 @@
     els.promoteYes.addEventListener("click", function () { finish("+"); });
     els.promoteNo.addEventListener("click", function () { finish(""); });
     els.promoteCancel.addEventListener("click", function () { finish(null); });
+    // Escape で閉じた時も、保留の手と選択を残さない
+    els.promotion.addEventListener("cancel", function (event) {
+      event.preventDefault();
+      finish(null);
+    });
   }
 
   els.newGame.addEventListener("click", newGame);

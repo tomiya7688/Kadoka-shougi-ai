@@ -57,7 +57,15 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 2
 
+      - name: Install Playwright (pinned) and Chromium for UI tests
+        run: |
+          npm install --prefix build/ui-tools playwright@1.63.0
+          npx --prefix build/ui-tools playwright install --with-deps chromium
+
       - name: Test
+        env:
+          UI_ANALYZER_PLAYWRIGHT: ${{ github.workspace }}/build/ui-tools/node_modules/playwright
+          KADOKA_GAME_UI_REQUIRE_BROWSER: "1"
         run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Install distribution candidate

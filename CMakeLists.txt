@@ -1293,7 +1293,16 @@ if(BUILD_TESTING)
   set(kadoka_game_ui_env "KADOKA_GAME_UI_BRIDGE=$<TARGET_FILE:kadoka_game_ui_bridge>")
   find_program(KADOKA_NODE_EXECUTABLE node)
   if(KADOKA_NODE_EXECUTABLE)
-    add_test(NAME kadoka_game_ui_logic_test COMMAND ${KADOKA_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_game_logic_test.js)
+    add_test(NAME kadoka_game_ui_logic_test COMMAND ${KADOKA_NODE_EXECUTABLE}
+                                                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_game_logic_test.js)
+    # ブラウザ操作の通し検査（Issue #97）。Playwright が無い環境では 77 を返し、CTest は Skipped と表示する
+    add_test(NAME kadoka_game_ui_e2e_test COMMAND ${KADOKA_NODE_EXECUTABLE}
+                                                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_game_e2e_test.js)
+    set_tests_properties(
+      kadoka_game_ui_e2e_test
+      PROPERTIES ENVIRONMENT
+                 "KADOKA_GAME_UI_BRIDGE=$<TARGET_FILE:kadoka_game_ui_bridge>;KADOKA_PYTHON=${Python3_EXECUTABLE}"
+                 SKIP_RETURN_CODE 77 TIMEOUT 600)
   endif()
   # Chrome が有れば、画面の描画検査も行う（無ければその検査は実行されず、テストは通る）
   find_program(KADOKA_CHROME_EXECUTABLE NAMES google-chrome chromium chromium-browser)

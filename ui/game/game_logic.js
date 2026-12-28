@@ -293,6 +293,23 @@
     return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
   }
 
+  /*
+{
+  "責務": { "clockLabel": "時計の表示を作る。持ち時間を使い切った後は秒読み中と分かるようにする" },
+  "処理": ["残りが 0 なら 0:00 に秒読みの表示を添える", "それ以外は formatClock の表示にする"],
+  "引数": { "ms": "持ち時間の残りのミリ秒（null なら表示なし）" },
+  "戻り値": { "text": "表示文字列" },
+  "副作用": [],
+  "エラー": {}
+}
+  */
+  function clockLabel(ms) {
+    if (ms === 0) {
+      return formatClock(ms) + "（秒読み）";
+    }
+    return formatClock(ms);
+  }
+
   var api = {
     PIECE_NAMES: PIECE_NAMES,
     HAND_ORDER: HAND_ORDER,
@@ -307,7 +324,8 @@
     reasonMessage: reasonMessage,
     sideName: sideName,
     resultMessage: resultMessage,
-    formatClock: formatClock
+    formatClock: formatClock,
+    clockLabel: clockLabel
   };
 
   if (typeof module !== "undefined" && module.exports) {

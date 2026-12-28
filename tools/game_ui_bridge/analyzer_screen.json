@@ -1,0 +1,48 @@
+{
+  "sizes": [
+    { "name": "desktop", "width": 1280, "height": 800 },
+    { "name": "tablet", "width": 768, "height": 1024 },
+    { "name": "mobile", "width": 375, "height": 667 }
+  ],
+  "screens": [
+    {
+      "id": "game",
+      "path": "/game/index.html",
+      "tab_max": 120,
+      "testids_visible": ["hand-white", "hand-black", "cell-9a", "cell-5e", "cell-1i", "turn", "clock-black", "clock-white", "new-game", "resign"],
+      "testids_present": ["game-screen", "message", "result", "move-list", "promotion-dialog", "promote-yes", "promote-no", "promote-cancel"],
+      "labelled": ["cell-7g", "cell-5e", "new-game", "resign"],
+      "controls": ["cell-9a", "cell-1i", "new-game", "resign"],
+      "error_region": "message",
+      "must_reach": ["cell-7g", "new-game", "resign"],
+      "operations": [
+        {
+          "id": "one_move",
+          "kind": "operation",
+          "steps": [
+            { "action": "click", "testid": "new-game" },
+            { "action": "expect_text", "testid": "turn", "contains": "先手" },
+            { "action": "click", "testid": "cell-7g" },
+            { "action": "click", "testid": "cell-7f" },
+            { "action": "expect_text", "testid": "turn", "contains": "後手" },
+            { "action": "expect_text", "testid": "move-list", "contains": "7g7f" }
+          ]
+        },
+        {
+          "id": "illegal_move_recovers",
+          "kind": "failure",
+          "steps": [
+            { "action": "click", "testid": "new-game" },
+            { "action": "expect_text", "testid": "turn", "contains": "先手" },
+            { "action": "click", "testid": "cell-7g" },
+            { "action": "click", "testid": "cell-7d" },
+            { "action": "expect_text", "testid": "message", "contains": "違法手" },
+            { "action": "click", "testid": "cell-7g" },
+            { "action": "click", "testid": "cell-7f" },
+            { "action": "expect_text", "testid": "turn", "contains": "後手" }
+          ]
+        }
+      ]
+    }
+  ]
+}

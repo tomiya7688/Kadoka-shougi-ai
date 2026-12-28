@@ -109,6 +109,12 @@ check("formatClock: m:ss の表示。null は --:--、負は 0:00", () => {
   assert.strictEqual(L.formatClock(-5), "0:00");
 });
 
+check("clockLabel: 持ち時間が 0 の時は秒読みと分かる", () => {
+  assert.strictEqual(L.clockLabel(0), "0:00（秒読み）");
+  assert.strictEqual(L.clockLabel(61000), "1:01");
+  assert.strictEqual(L.clockLabel(null), "--:--");
+});
+
 for (const line of results) {
   console.log(line);
 }
