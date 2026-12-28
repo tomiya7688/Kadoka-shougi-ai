@@ -1272,3 +1272,17 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_median_band: 全合法手の評価値から中央帯を抽出して一様に1手を選ぶ（Issue #354）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_median_band tools/median_band/src/median_band.cpp)
+
+target_include_directories(kadoka_shogi_median_band PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/median_band/include)
+
+target_link_libraries(kadoka_shogi_median_band PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_median_band_test: 順位・評価値の中央帯、同点、少数候補、中断、seed再現性、SAFE_MEDIAN、安定性を検証する], 依存: [kadoka_shogi_median_band] }
+  add_executable(kadoka_median_band_test tests/median_band_test.cpp)
+  target_link_libraries(kadoka_median_band_test PRIVATE kadoka_shogi_median_band)
+  add_test(NAME kadoka_median_band_test COMMAND kadoka_median_band_test)
+endif()
