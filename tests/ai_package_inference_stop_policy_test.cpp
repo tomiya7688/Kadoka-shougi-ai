@@ -781,7 +781,60 @@ void check_three_modes() {
 /*
 {
   "責務": {
-    "check_policy_interface": "共通インターフェース経由でも判定と取消が同じように動くことを確認する"
+    "check_inf_mode": "inf モードは収束では止まらず、実装上の上限と取消でだけ止まり、JSONへ往復できることを確認する #56"
+  },
+  "処理": [
+    "1: 設定は時間と確信度を持たず、推論回数の上限が実装上の上限になることを確かめる",
+    "2: 確信度1.0が何度続いても、上限に達するまで止まらないことを確かめる",
+    "3: 上限の1つ手前では止まらず、上限到達で推論回数停止になることを確かめる",
+    "4: 取消要求は最優先で止めることを確かめる",
+    "5: JSONへ書いて読み直しても同じ設定になることを確かめる"
+  ]
+}
+*/
+void check_inf_mode() {
+    const StopPolicyConfig config = make_inf_mode_config();
+    EXPECT(!config.time.has_value());
+    EXPECT(!config.confidence.has_value());
+    EXPECT(config.inference.has_value());
+    EXPECT(config.inference->max_inferences == kImplementationInferenceLimit);
+    {
+        auto [now, clock] = make_clock();
+        *now = 1000000000;
+        InferenceStopPolicy policy(config, clock);
+        StopObservation observation;
+        observation.confidence = 1.0;
+        for (std::uint64_t i = 0; i < 100; ++i) {
+            observation.inference_count = i;
+            EXPECT(!policy.evaluate(observation).stop);
+        }
+        observation.inference_count = kImplementationInferenceLimit - 1;
+        EXPECT(!policy.evaluate(observation).stop);
+        observation.inference_count = kImplementationInferenceLimit;
+        EXPECT(policy.evaluate(observation).kind == StopKind::InferenceCount);
+    }
+    {
+        auto [now, clock] = make_clock();
+        InferenceStopPolicy policy(config, clock);
+        StopObservation observation;
+        observation.cancelled = true;
+        EXPECT(policy.evaluate(observation).kind == StopKind::Cancelled);
+    }
+    {
+        const std::string json = serialize_inference_stop_policy(config);
+        const StopPolicyConfig parsed = parse_inference_stop_policy(json);
+        EXPECT(!parsed.time.has_value());
+        EXPECT(!parsed.confidence.has_value());
+        EXPECT(parsed.inference.has_value());
+        EXPECT(parsed.inference->max_inferences == kImplementationInferenceLimit);
+        EXPECT(serialize_inference_stop_policy(parsed) == json);
+    }
+}
+
+/*
+{
+  "責務": {
+    "check_policy_interface":"共通インターフェース経由でも判定と取消が同じように動くことを確認する"
   },
   "処理": [
     "1: StopPolicy の参照から評価し、結果を確かめる",
@@ -801,6 +854,90 @@ void check_policy_interface() {
 }
 
 } // namespace
+
+/*
+{
+  "責務": {
+    "check_time_and_con_modes": "time と con のモード生成が条件を混同せず、不正値を拒否することを確認する"
+  },
+  "処理": [
+    "1: time は時間だけを持つことを確かめる",
+    "2: con は確信度と実装上の上限を持ち、時間を持たないことを確かめる",
+    "3: 不正な設定が例外になることを確かめる"
+  ]
+}
+*/
+void check_time_and_con_modes() {
+    TimeStopConfig time;
+    time.budget = std::chrono::milliseconds{100};
+    const StopPolicyConfig time_mode = make_time_mode_config(time);
+    EXPECT(time_mode.time.has_value());
+    EXPECT(!time_mode.inference.has_value());
+    EXPECT(!time_mode.confidence.has_value());
+
+    const StopPolicyConfig con_mode = make_con_mode_config(ConfidenceStopConfig{0.5, 2});
+    EXPECT(!con_mode.time.has_value());
+    EXPECT(con_mode.confidence.has_value());
+    EXPECT(con_mode.inference->max_inferences == kImplementationInferenceLimit);
+
+    bool time_rejected = false;
+    try {
+        static_cast<void>(make_time_mode_config(TimeStopConfig{}));
+    } catch (const InferenceStopPolicyError& error) {
+        time_rejected = error.code() == InferenceStopPolicyErrorCode::MissingTimeLimit;
+    }
+    EXPECT(time_rejected);
+
+    bool con_rejected = false;
+    try {
+        static_cast<void>(make_con_mode_config(ConfidenceStopConfig{2.0, 1}));
+    } catch (const InferenceStopPolicyError& error) {
+        con_rejected = error.code() == InferenceStopPolicyErrorCode::InvalidThreshold;
+    }
+    EXPECT(con_rejected);
+}
+
+/*
+{
+  "責務": {
+    "check_convergence_hook": "収束hookの呼び出し回数、停止種別、優先順位を確認する"
+  },
+  "処理": [
+    "1: hookが真になった判定でConvergence停止になることを確かめる",
+    "2: 取消と推論回数の上限がhookより優先し、hookは毎回呼ばれることを確かめる",
+    "3: hookだけの設定は拒否することを確かめる"
+  ]
+}
+*/
+void check_convergence_hook() {
+    int calls = 0;
+    const ConvergenceHook hook = [&calls](const StopObservation& observation) {
+        ++calls;
+        return observation.inference_count >= 3;
+    };
+    StopPolicyConfig config;
+    config.inference = InferenceCountStopConfig{5};
+    InferenceStopPolicy policy(config, MillisecondClock{}, hook);
+    StopObservation observation;
+    observation.inference_count = 2;
+    EXPECT(!policy.evaluate(observation).stop);
+    observation.inference_count = 3;
+    EXPECT(policy.evaluate(observation).kind == StopKind::Convergence);
+    observation.inference_count = 5;
+    EXPECT(policy.evaluate(observation).kind == StopKind::InferenceCount);
+    observation.cancelled = true;
+    EXPECT(policy.evaluate(observation).kind == StopKind::Cancelled);
+    EXPECT(calls == 4);
+    EXPECT(to_string(StopKind::Convergence) == "convergence");
+
+    bool rejected = false;
+    try {
+        InferenceStopPolicy bare(StopPolicyConfig{}, MillisecondClock{}, hook);
+    } catch (const InferenceStopPolicyError& error) {
+        rejected = error.code() == InferenceStopPolicyErrorCode::NoStopKindEnabled;
+    }
+    EXPECT(rejected);
+}
 
 /*
     {
@@ -833,6 +970,9 @@ int main() {
     check_misc();
     check_cancellation();
     check_three_modes();
+    check_inf_mode();
+    check_time_and_con_modes();
+    check_convergence_hook();
     check_policy_interface();
 
     if (g_failures != 0) {

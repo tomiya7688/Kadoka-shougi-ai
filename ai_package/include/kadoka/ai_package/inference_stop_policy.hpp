@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -19,7 +20,7 @@ inline constexpr int kInferenceStopPolicyVersion = 1;
 /*
 {
   "責務": {
-    "StopKind": "停止理由の種別（停止しない・時間・推論回数・確信度・取消）を表す"
+    "StopKind": "停止理由の種別（停止しない・時間・推論回数・確信度・取消・収束hook）を表す"
   },
   "補足": [
     "to_stringの文字列は安定させる",
@@ -35,6 +36,7 @@ enum class StopKind : std::uint8_t {
     InferenceCount,
     Confidence,
     Cancelled,
+    Convergence,
 };
 
 /*
@@ -226,7 +228,7 @@ struct InferenceCountStopConfig {
 }
 */
 struct ConfidenceStopConfig {
-    double threshold{1.0};         // 仮の値。閾値の実測後に定義する #56
+    double threshold{1.0};               // 仮の値。閾値の実測後に定義する #56
     std::uint32_t consecutive_checks{1}; // 仮の値。閾値の実測後に定義する #56
 };
 
@@ -398,6 +400,39 @@ using MillisecondClock = std::function<std::chrono::milliseconds()>;
 }
 */
 void validate_stop_policy_config(const StopPolicyConfig& config);
+
+/*
+{
+  "責務": {
+    "kImplementationInferenceLimit": "inf モードで使う実装上の推論回数の上限（利用者は指定しない）"
+  },
+  "補足": [
+    "JSON の読取が int64 までのため、その最大値を使う。実際の探索で到達しない値である #56",
+    "時間と収束を使わない inf モードは、この上限か取消でだけ止まる #56"
+  ]
+}
+*/
+inline constexpr std::uint64_t kImplementationInferenceLimit =
+    static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()); // 実装上の上限。JSONのint64読取に合わせる #56
+
+/*
+{
+  "責務": {
+    "make_inf_mode_config": "inf モードの設定を作る。時間と確信度は無効のまま、推論回数の上限を実装上の上限にする"
+  },
+  "処理": [
+    "1: 推論回数の上限をkImplementationInferenceLimitにする",
+    "2: 時間と確信度は無効にする（収束では止めない）"
+  ],
+  "戻り値": {
+    "config": "inf モードの設定"
+  },
+  "補足": [
+    "他の条件を後から足した場合は、モードを混在させたことになる。その判断は呼び出し側が行う #56"
+  ]
+}
+*/
+[[nodiscard]] StopPolicyConfig make_inf_mode_config();
 
 /*
 {
@@ -586,12 +621,77 @@ class ConfidenceStopEvaluator {
 /*
 {
   "責務": {
+    "ConvergenceHook": "確信度の閾値以外の収束基準を呼び出し側が差し込む口"
+  },
+  "引数": {
+    "observation": "今回の観測値"
+  },
+  "戻り値": {
+    "converged": "収束したとみなすならtrue"
+  },
+  "補足": [
+    "判定のたびに1回呼ぶため、内部状態を持ってよい",
+    "例外はそのままevaluateの呼び出し側へ伝わる"
+  ]
+}
+*/
+using ConvergenceHook = std::function<bool(const StopObservation&)>;
+
+/*
+{
+  "責務": {
+    "make_time_mode_config": "time モード（時間だけで止める）の設定を作る"
+  },
+  "処理": [
+    "1: 時間停止だけを有効にする",
+    "2: 設定を検査する"
+  ],
+  "引数": {
+    "time": "時間停止の予算または期限と余裕"
+  },
+  "戻り値": {
+    "config": "time モードの設定"
+  },
+  "エラー": {
+    "（検査と同じ）": "時間の設定が不正"
+  }
+}
+*/
+[[nodiscard]] StopPolicyConfig make_time_mode_config(TimeStopConfig time);
+
+/*
+{
+  "責務": {
+    "make_con_mode_config": "con モード（収束で止める）の設定を作る"
+  },
+  "処理": [
+    "1: 確信度停止を有効にする",
+    "2: 収束しない場合に備え、推論回数の上限を実装上の上限にする",
+    "3: 設定を検査する"
+  ],
+  "引数": {
+    "confidence": "閾値と連続回数"
+  },
+  "戻り値": {
+    "config": "con モードの設定"
+  },
+  "エラー": {
+    "（検査と同じ）": "確信度の設定が不正"
+  }
+}
+*/
+[[nodiscard]] StopPolicyConfig make_con_mode_config(ConfidenceStopConfig confidence);
+
+/*
+{
+  "責務": {
     "InferenceStopPolicy": "3種類の停止条件を束ね、判定のたびに全条件を更新して優先順位で結論を出す本体"
   },
   "フィールド": {
     "time": "有効な時間判定器",
     "inference": "有効な推論回数判定器",
-    "confidence": "有効な確信度判定器"
+    "confidence": "有効な確信度判定器",
+    "convergence": "差し込まれた収束hook（無ければ空）"
   },
   "処理": [
     "1: 設定を検査してから有効な判定器だけ作る",
@@ -606,9 +706,10 @@ class ConfidenceStopEvaluator {
 class InferenceStopPolicy final : public StopPolicy {
   public:
     /* {"責務": {"InferenceStopPolicy()": "設定を検査し、有効な停止条件の判定器を作る"}, "引数": {"config":
-     "停止方針の設定", "clock": "時計（時間停止が有効なとき必要）"}, "エラー": {"（検査と同じ）":
+     "停止方針の設定", "clock": "時計（時間停止が有効なとき必要）", "convergence":
+     "追加の収束hook（省略可。hookだけの設定は拒否する）"}, "エラー": {"（検査と同じ）":
      "設定が不正、または時計が無い"}} */
-    InferenceStopPolicy(StopPolicyConfig config, MillisecondClock clock);
+    InferenceStopPolicy(StopPolicyConfig config, MillisecondClock clock, ConvergenceHook convergence = {});
 
     /*
         {
@@ -616,8 +717,9 @@ class InferenceStopPolicy final : public StopPolicy {
             "evaluate": "観測値で3種類を評価し、優先順位に従って結論を返す"
           },
           "処理": [
-            "1: 時間・推論回数・確信度の判定器をそれぞれ評価する",
-            "2: combine_stop_decisionsで結合する"
+            "1: 時間・推論回数・確信度の判定器と収束hookをそれぞれ評価する",
+            "2: 取消要求があれば最優先で停止する",
+            "3: combine_stop_decisionsで結合し、続行ならhookの結果を反映する"
           ],
           "引数": {
             "observation": "推論回数と確信度"
@@ -640,6 +742,7 @@ class InferenceStopPolicy final : public StopPolicy {
     std::optional<TimeStopEvaluator> time_{};
     std::optional<InferenceCountStopEvaluator> inference_{};
     std::optional<ConfidenceStopEvaluator> confidence_{};
+    ConvergenceHook convergence_{};
 };
 
 /*

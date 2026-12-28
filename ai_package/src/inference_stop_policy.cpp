@@ -346,6 +346,8 @@ std::string_view to_string(StopKind kind) noexcept {
         return "confidence";
     case StopKind::Cancelled:
         return "cancelled";
+    case StopKind::Convergence:
+        return "convergence";
     }
     return "unknown";
 }
@@ -528,6 +530,70 @@ void validate_stop_policy_config(const StopPolicyConfig& config) {
                              "連続回数は1以上にしてください");
         }
     }
+}
+
+/*
+{
+  "責務": {
+    "make_time_mode_config": "time モードの設定を作る"
+  },
+  "処理": "時間停止だけを有効にして検査する",
+  "引数": {
+    "time": "時間停止の設定"
+  },
+  "戻り値": {
+    "config": "time モードの設定"
+  }
+}
+*/
+StopPolicyConfig make_time_mode_config(TimeStopConfig time) {
+    StopPolicyConfig config;
+    config.time = time;
+    validate_stop_policy_config(config);
+    return config;
+}
+
+/*
+{
+  "責務": {
+    "make_con_mode_config": "con モードの設定を作る"
+  },
+  "処理": "確信度停止と実装上の推論回数の上限を有効にして検査する",
+  "引数": {
+    "confidence": "確信度停止の設定"
+  },
+  "戻り値": {
+    "config": "con モードの設定"
+  }
+}
+*/
+StopPolicyConfig make_con_mode_config(ConfidenceStopConfig confidence) {
+    StopPolicyConfig config = make_inf_mode_config();
+    config.confidence = confidence;
+    validate_stop_policy_config(config);
+    return config;
+}
+
+/*
+{
+  "責務": {
+    "make_inf_mode_config": "inf モードの設定を作る"
+  },
+  "処理": [
+    "1: 推論回数の上限だけを、実装上の上限で有効にする",
+    "2: 時間と確信度は無効のままにする"
+  ],
+  "戻り値": {
+    "config": "inf モードの設定"
+  }
+}
+*/
+StopPolicyConfig make_inf_mode_config() {
+    // 1: 推論回数の上限を実装上の上限にする（時間と確信度は無効のまま #56）
+    StopPolicyConfig config;
+    config.inference = InferenceCountStopConfig{kImplementationInferenceLimit};
+    // 2: 収束では止めず、上限か取消でだけ止まる #56
+    return config;
 }
 
 // ---- 3種類の判定器 ----
@@ -767,16 +833,24 @@ StopDecision combine_stop_decisions(const StopDecision& time, const StopDecision
 
 /*
 {
-  "責務": "停止方針の評価器を作る",
-  "処理": "設定を検査し、有効な各評価器を作る",
+  "責務": {
+    "InferenceStopPolicy()": "設定を検査し、有効な停止条件の判定器と収束hookを保持する"
+  },
+  "処理": [
+    "1: 設定を検査する",
+    "2: 有効な条件の判定器を作る",
+    "3: 収束hookを保持する"
+  ],
   "引数": {
     "config": "停止方針の設定",
-    "clock": "ミリ秒を返す時計"
+    "clock": "時計",
+    "convergence": "追加の収束hook（空でもよい）"
   },
-  "エラー": "設定が不正な場合は InferenceStopPolicyError を投げる"
+  "戻り値": "なし"
 }
 */
-InferenceStopPolicy::InferenceStopPolicy(StopPolicyConfig config, MillisecondClock clock) {
+InferenceStopPolicy::InferenceStopPolicy(StopPolicyConfig config, MillisecondClock clock, ConvergenceHook convergence)
+    : convergence_(std::move(convergence)) {
     validate_stop_policy_config(config);
     if (config.time) {
         time_.emplace(*config.time, std::move(clock));
@@ -792,12 +866,12 @@ InferenceStopPolicy::InferenceStopPolicy(StopPolicyConfig config, MillisecondClo
 /*
 {
   "責務": "観測値から停止の判定を行う",
-  "処理": "有効な各条件を評価し、取消要求があれば最優先で停止し、無ければ結果を統合して返す",
+  "処理": "有効な各条件と収束hookを評価し、取消要求があれば最優先で停止し、無ければ3条件、hookの順で返す",
   "引数": {
     "observation": "推論の観測値（取消要求を含む）"
   },
   "戻り値": "停止するか否かの判定",
-  "副作用": "確信度の連続回数を更新する"
+  "副作用": "確信度の連続回数とhookの内部状態を更新する"
 }
 */
 StopDecision InferenceStopPolicy::evaluate(const StopObservation& observation) {
@@ -807,11 +881,16 @@ StopDecision InferenceStopPolicy::evaluate(const StopObservation& observation) {
         inference_ ? inference_->evaluate(observation.inference_count) : StopDecision::continue_decision();
     const StopDecision confidence_decision =
         confidence_ ? confidence_->evaluate(observation.confidence) : StopDecision::continue_decision();
+    const bool converged = convergence_ && convergence_(observation);
     // 取消要求は全種別より優先する。状態の更新はすでに済ませてあるため、取消でも連続回数は進む。
     if (observation.cancelled) {
         return StopDecision::stop_decision(StopKind::Cancelled, "外部から取消要求があった");
     }
-    return combine_stop_decisions(time_decision, inference_decision, confidence_decision);
+    StopDecision decision = combine_stop_decisions(time_decision, inference_decision, confidence_decision);
+    if (!decision.stop && converged) {
+        return StopDecision::stop_decision(StopKind::Convergence, "収束hookが収束と判定した");
+    }
+    return decision;
 }
 
 /*
