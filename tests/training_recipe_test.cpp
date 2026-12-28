@@ -265,5 +265,44 @@ int main() {
         assert_invalid([] { static_cast<void>(compute_config_hash("\"text\"")); });
     }
 
+    // Dataset and source weights reject negative and NaN values, and at least one dataset is required.
+    {
+        for (const double bad : {-0.5, std::numeric_limits<double>::quiet_NaN()}) {
+            auto recipe = sample_recipe();
+            recipe.datasets.front().weight = bad;
+            assert_invalid([&] { validate_training_recipe(recipe); });
+            recipe = sample_recipe();
+            recipe.source_weights.external = bad;
+            assert_invalid([&] { validate_training_recipe(recipe); });
+        }
+        auto recipe = sample_recipe();
+        recipe.datasets.clear();
+        assert_invalid([&] { validate_training_recipe(recipe); });
+    }
+
+    // Required strings and present optional references must not be blank.
+    {
+        auto recipe = sample_recipe();
+        recipe.architecture_id = "  ";
+        assert_invalid([&] { validate_training_recipe(recipe); });
+        recipe = sample_recipe();
+        recipe.datasets.front().dataset_revision.clear();
+        assert_invalid([&] { validate_training_recipe(recipe); });
+        recipe = sample_recipe();
+        recipe.autotune_config_id = "";
+        assert_invalid([&] { validate_training_recipe(recipe); });
+        recipe = sample_recipe();
+        recipe.evaluation_result_id = "";
+        assert_invalid([&] { validate_training_recipe(recipe); });
+    }
+
+    // A stored manifest reproduces its own config_hash, including nested objects given in another key order.
+    {
+        const auto decoded = deserialize_training_recipe(serialize_training_recipe(sample_recipe()));
+        check(compute_config_hash(decoded.effective_config_json) == decoded.config_hash);
+        check(compute_config_hash("{\"a\":{\"x\":1,\"y\":[2,3]}}") ==
+              compute_config_hash("{ \"a\" : { \"y\" : [ 2, 3 ], \"x\" : 1 } }"));
+    }
+
     return 0;
 }
