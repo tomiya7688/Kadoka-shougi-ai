@@ -189,8 +189,64 @@ struct DatasetValueInputs {
 /* {"責務": "dataset_value: DatasetValue = CoverageGain + Novelty + RelabelUtility + Diversity - CorruptionCost を返す", "処理": ["1: 4項目を足す", "2: CorruptionCost を引く"], "引数": {"inputs": "各項目"}, "戻り値": {"value": "DatasetValue"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] double dataset_value(const DatasetValueInputs& inputs);
 
+/* {"責務": "DatasetValueWeights: DatasetValue の各項目に掛ける重みを保持する。既定値は仮の 1.0（#352。仕様未定のため全項目を同じ重みにする）", "フィールド": {"coverage_gain": "CoverageGain の重み", "novelty": "Novelty の重み", "relabel_utility": "RelabelUtility の重み", "diversity": "Diversity の重み", "corruption_cost": "CorruptionCost の重み（引かれる側）"}} */
+struct DatasetValueWeights {
+    double coverage_gain = 1.0;   /* 仮の既定値（#352） */
+    double novelty = 1.0;         /* 仮の既定値（#352） */
+    double relabel_utility = 1.0; /* 仮の既定値（#352） */
+    double diversity = 1.0;       /* 仮の既定値（#352） */
+    double corruption_cost = 1.0; /* 仮の既定値（#352） */
+};
+
+/* {"責務": "unit_ratio: 部分数の全体数に対する割合を 0 以上 1 以下で返す（DatasetValue の各項目の正規化の共通部分）", "処理": ["1: 全体数が0なら 0 を返す", "2: 部分数が全体数より大きければ invalid_argument にする", "3: 部分数 ÷ 全体数 を返す"], "引数": {"part": "部分の数（全体以下）", "whole": "全体の数"}, "戻り値": {"ratio": "0以上1以下の割合"}, "副作用": "なし", "エラー": "part が whole より大きい場合は invalid_argument"} */
+[[nodiscard]] double unit_ratio(std::size_t part, std::size_t whole);
+
+/* {"責務": "coverage_gain_score: CoverageGain の正規化。基準に無い新しい辺数 ÷ 一意な辺数（定義は仮。#352）", "処理": ["1: unit_ratio(new_edges, unique_edges) を返す"], "引数": {"new_edges": "基準に無い一意な辺数", "unique_edges": "一意な辺数"}, "戻り値": {"score": "0以上1以下"}, "副作用": "なし", "エラー": "new_edges が unique_edges より大きければ invalid_argument"} */
+[[nodiscard]] double coverage_gain_score(std::size_t new_edges, std::size_t unique_edges);
+
+/* {"責務": "novelty_score: Novelty。基準に無い新しい局面の割合（定義は仮。#352）", "処理": ["1: unit_ratio(new_positions, unique_positions) を返す"], "引数": {"new_positions": "基準に無い一意な局面数", "unique_positions": "一意な局面数"}, "戻り値": {"score": "0以上1以下"}, "副作用": "なし", "エラー": "new_positions が unique_positions より大きければ invalid_argument"} */
+[[nodiscard]] double novelty_score(std::size_t new_positions, std::size_t unique_positions);
+
+/* {"責務": "relabel_utility_score: RelabelUtility。再評価で最善手が変わった局面の割合（定義は仮。#352）", "処理": ["1: unit_ratio(changed_best_moves, relabeled_positions) を返す"], "引数": {"changed_best_moves": "再評価で最善手が変わった局面数", "relabeled_positions": "再評価した局面数"}, "戻り値": {"score": "0以上1以下"}, "副作用": "なし", "エラー": "changed_best_moves が relabeled_positions より大きければ invalid_argument"} */
+[[nodiscard]] double relabel_utility_score(std::size_t changed_best_moves, std::size_t relabeled_positions);
+
+/* {"責務": "diversity_score: Diversity。異なる手の数 ÷ 件数（定義は仮。#352）", "処理": ["1: unit_ratio(distinct_moves, total_moves) を返す"], "引数": {"distinct_moves": "異なる手の数", "total_moves": "件数"}, "戻り値": {"score": "0以上1以下"}, "副作用": "なし", "エラー": "distinct_moves が total_moves より大きければ invalid_argument"} */
+[[nodiscard]] double diversity_score(std::size_t distinct_moves, std::size_t total_moves);
+
+/* {"責務": "corruption_cost_score: CorruptionCost。不正と判定された件数 ÷ 件数（定義は仮。#352）", "処理": ["1: unit_ratio(corrupted_records, total_records) を返す"], "引数": {"corrupted_records": "不正と判定された件数", "total_records": "件数"}, "戻り値": {"score": "0以上1以下"}, "副作用": "なし", "エラー": "corrupted_records が total_records より大きければ invalid_argument"} */
+[[nodiscard]] double corruption_cost_score(std::size_t corrupted_records, std::size_t total_records);
+
+/* {"責務": "weighted_dataset_value: 重み付きの DatasetValue = 重み × 各項目 の和から CorruptionCost の重み付き値を引く", "処理": ["1: 4項目を、それぞれの重みを掛けて足す", "2: CorruptionCost に重みを掛けて引く"], "引数": {"inputs": "各項目", "weights": "項目ごとの重み"}, "戻り値": {"value": "重み付きの DatasetValue"}, "副作用": "なし", "エラー": "なし"} */
+[[nodiscard]] double weighted_dataset_value(const DatasetValueInputs& inputs, const DatasetValueWeights& weights);
+
+/* {"責務": "disagreement_score: R6 の disagreement。複数の評価器の最善手の一致から 0 以上 1 以下を作る（既定: 最善手の多数派以外の割合。仮の定義、#352）", "処理": ["1: 評価器が0か1つなら 0 を返す", "2: 最善手ごとの件数を数え、最も多い件数を求める", "3: (評価器数 − 最多件数) ÷ 評価器数 を返す"], "引数": {"best_move_keys": "評価器ごとの最善手の鍵（変更しない）"}, "戻り値": {"score": "0以上1未満（全員一致なら0）"}, "副作用": "なし", "エラー": "なし"} */
+[[nodiscard]] double disagreement_score(std::span<const std::uint64_t> best_move_keys);
+
+/* {"責務": "move_rarity_scores: R10 の希少手の選好に使う希少度を、手ごとの出現数から作る（既定: 1 − 出現数 ÷ 総出現数。仮の定義、#352）", "処理": ["1: 総出現数を求める", "2: 総出現数が0なら全て 0 にする", "3: 各手について 1 − 出現数 ÷ 総出現数 を求める"], "引数": {"move_counts": "手ごとの出現数（変更しない）"}, "戻り値": {"scores": "手の順に並んだ希少度（0以上1以下）"}, "副作用": "なし", "エラー": "なし"} */
+[[nodiscard]] std::vector<double> move_rarity_scores(std::span<const std::size_t> move_counts);
+
 /* {"責務": "capped_sample_count: family cap を適用した有効なサンプル数を返す（Raw match store は変更しない）", "処理": ["1: 件数と上限の小さい方を返す"], "引数": {"count": "元の件数", "family_cap": "方式ごとの上限"}, "戻り値": {"effective": "有効な件数"}, "副作用": "なし（元の件数は変わらない）", "エラー": "なし"} */
 [[nodiscard]] std::size_t capped_sample_count(std::size_t count, std::size_t family_cap);
+
+/* {"責務": "DatasetCoverageRecord: 学習データの1件（局面の鍵と指し手の鍵）を表す。鍵の作り方は呼び出し側が決める（Issue #352 の DatasetValue の部品。Core への依存を持たない）", "フィールド": {"position_key": "局面を識別する鍵（同じ局面は同じ値）", "move_key": "指し手を識別する鍵"}, "補足": "辺は (position_key, move_key) の組"} */
+struct DatasetCoverageRecord {
+    std::uint64_t position_key = 0;
+    std::uint64_t move_key = 0;
+};
+
+/* {"責務": "DatasetCoverage: 学習データの一意な局面数・一意な辺数・基準集合に無い新しい辺数を表す（正規化は含まない。CoverageGain の重みと正規化は仕様不足で未定義）", "フィールド": {"unique_positions": "一意な局面数", "unique_edges": "一意な辺（局面と手の組）数", "new_edges": "基準集合に無い一意な辺数（基準が空なら unique_edges と同じ）"}} */
+struct DatasetCoverage {
+    std::size_t unique_positions = 0;
+    std::size_t unique_edges = 0;
+    std::size_t new_edges = 0;
+};
+
+/* {"責務": "measure_dataset_coverage: 学習データの局面数・辺数と、基準集合に無い新しい辺数を数える", "処理": ["1: records の局面鍵を集めて一意な局面数を求める", "2: records の (局面鍵, 手鍵) の組を集めて一意な辺数を求める", "3: reference に無い辺を数えて new_edges とする"], "引数": {"records": "学習データの各件（変更しない）", "reference": "基準の件（空なら全件が新規）"}, "戻り値": {"coverage": "数えた結果"}, "副作用": "なし", "エラー": "なし"} */
+[[nodiscard]] DatasetCoverage measure_dataset_coverage(std::span<const DatasetCoverageRecord> records,
+                                                       std::span<const DatasetCoverageRecord> reference);
+
+/* {"責務": "detect_branch_plies: 定跡の各手数で定跡手が2つ以上ある手数（分岐点）を昇順に返す。R12 の branch_plies を定跡から作る純粋部分（定跡の読み込みは含まない）", "処理": ["1: 手数0から順に、その手数の定跡手の数を見る", "2: 数が2以上の手数を集める（1手だけの手数は分岐ではない）"], "引数": {"book_move_counts": "手数0からの定跡手の数の列（各値は0以上）"}, "戻り値": {"plies": "分岐点の手数の列（昇順）"}, "副作用": "なし", "エラー": "負の定跡手数があれば invalid_argument"} */
+[[nodiscard]] std::vector<int> detect_branch_plies(std::span<const int> book_move_counts);
 
 /* {"責務": "trace_to_json: 選択の記録を provenance 用の1行のJSON文字列にする", "処理": ["1: seed・rng版・段階・方式・source_family を並べる", "2: サンプル値・候補・評価・確率・選んだ手を並べる"], "引数": {"trace": "選択の記録"}, "戻り値": {"json": "1行のJSON文字列"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] std::string trace_to_json(const DecisionTrace& trace);
@@ -215,4 +271,4 @@ void mark_pareto_frontier(std::vector<FamilyBenchmarkRow>& rows);
 /* {"責務": "component_catalog_json: 方式と乱数の場所の対応表を、AI creation tool が読む JSON 文字列にする", "処理": ["1: 全方式について、機械名・主な乱数の場所・既定の設定の要約を並べる"], "引数": {}, "戻り値": {"json": "1行のJSON文字列"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] std::string component_catalog_json();
 
-} // namespace kadoka::random_family
+} /* namespace kadoka::random_family */

@@ -302,6 +302,81 @@ void test_pareto_and_benchmark() {
             "benchmark rows must keep the configured order");
 }
 
+/* {"責務": "test_dataset_coverage: 学習データの一意な局面数・辺数と新規辺数を検証する（#352 DatasetValue の部品）", "処理": ["1: 同じ局面と手の組が重複しても1つと数えることを確かめる", "2: 基準に含まれる辺を新規から外すことを確かめる", "3: 基準が空なら全辺が新規になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_dataset_coverage() {
+    using namespace kadoka::random_family;
+    const std::vector<DatasetCoverageRecord> records = {{1, 10}, {1, 10}, {1, 11}, {2, 10}};
+    const std::vector<DatasetCoverageRecord> reference = {{1, 10}};
+    const DatasetCoverage measured = measure_dataset_coverage(records, reference);
+    require(measured.unique_positions == 2, "unique positions must ignore duplicates");
+    require(measured.unique_edges == 3, "unique edges must count (position, move) pairs once");
+    require(measured.new_edges == 2, "edges in the reference must not be new");
+    const DatasetCoverage alone = measure_dataset_coverage(records, {});
+    require(alone.new_edges == alone.unique_edges, "an empty reference must make every edge new");
+}
+
+/* {"責務": "test_dataset_value_parts: DatasetValue の各項目の正規化・重み付き和と、R6 の disagreement・R10 の希少度の純粋関数を検証する（#352。定義は仮）", "処理": ["1: 各正規化が割合になり、全体が0なら0になることを確かめる", "2: 部分が全体を超えると invalid_argument になることを確かめる", "3: 既定の重み（1.0）で従来の dataset_value と一致することを確かめる", "4: disagreement が多数派以外の割合になり、全員一致と単独は0になることを確かめる", "5: 希少度が出現数の少ない手ほど大きく、総数0なら全て0になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_dataset_value_parts() {
+    using namespace kadoka::random_family;
+    require(coverage_gain_score(1, 4) == 0.25, "coverage gain must be the new edges per unique edge");
+    require(novelty_score(0, 0) == 0.0, "an empty set must give zero novelty");
+    require(relabel_utility_score(3, 3) == 1.0, "all changed best moves must give relabel utility one");
+    require(diversity_score(2, 8) == 0.25, "diversity must be distinct moves per total moves");
+    require(corruption_cost_score(0, 5) == 0.0, "no corrupted records must give zero corruption cost");
+    bool rejected = false;
+    try {
+        (void)novelty_score(2, 1);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "a part larger than the whole must be rejected");
+
+    const DatasetValueInputs inputs{0.5, 0.25, 0.75, 0.5, 0.125};
+    const DatasetValueWeights defaults{};
+    require(defaults.coverage_gain == 1.0 && defaults.corruption_cost == 1.0, "default weights must be 1.0 (#352)");
+    require(weighted_dataset_value(inputs, defaults) == dataset_value(inputs),
+            "default weights must reproduce the unweighted DatasetValue");
+    const DatasetValueWeights doubled{2.0, 2.0, 2.0, 2.0, 2.0};
+    require(weighted_dataset_value(inputs, doubled) == 2.0 * dataset_value(inputs),
+            "doubling every weight must double the DatasetValue");
+
+    const std::vector<std::uint64_t> majority = {7, 7, 9};
+    require(disagreement_score(majority) == 1.0 / 3.0, "one dissenting move of three must give 1/3");
+    const std::vector<std::uint64_t> all_differ = {1, 2, 3};
+    require(disagreement_score(all_differ) == 2.0 / 3.0, "three different moves must give 2/3");
+    const std::vector<std::uint64_t> agree = {5, 5, 5};
+    require(disagreement_score(agree) == 0.0, "unanimous evaluators must give zero disagreement");
+    const std::vector<std::uint64_t> single = {5};
+    require(disagreement_score(single) == 0.0, "a single evaluator must give zero disagreement");
+
+    const std::vector<std::size_t> counts = {1, 9};
+    const std::vector<double> rarity = move_rarity_scores(counts);
+    require(rarity.size() == 2 && rarity[0] > rarity[1], "a rarer move must have the larger rarity");
+    require(std::fabs(rarity[0] - 0.9) < 1e-12 && std::fabs(rarity[1] - 0.1) < 1e-12,
+            "rarity must be one minus the share of occurrences");
+    const std::vector<std::size_t> none = {0, 0};
+    const std::vector<double> zero_total = move_rarity_scores(none);
+    require(zero_total[0] == 0.0 && zero_total[1] == 0.0, "no occurrences must give zero rarity");
+}
+
+/* {"責務": "test_branch_plies_detection: 定跡から分岐点（定跡手が2つ以上の手数）を求める部品を検証する（#352 の定跡からの分岐点検出の純粋部分）","処理": ["1: 定跡手が2以上の手数だけを昇順に返すことを確かめる", "2: 空の列と分岐の無い列が空になることを確かめる", "3: 負の定跡手数が invalid_argument になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_branch_plies_detection() {
+    using namespace kadoka::random_family;
+    const std::vector<int> counts = {1, 2, 1, 3, 0, 2};
+    const std::vector<int> plies = detect_branch_plies(counts);
+    require((plies == std::vector<int>{1, 3, 5}), "branch plies must be the plies with two or more book moves");
+    require(detect_branch_plies(std::vector<int>{}).empty(), "an empty book must have no branch plies");
+    require(detect_branch_plies(std::vector<int>{1, 1, 1}).empty(), "a line without choices must have no branch plies");
+    bool threw = false;
+    try {
+        const std::vector<int> bad = {1, -1};
+        (void)detect_branch_plies(bad);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    require(threw, "a negative book move count must be rejected");
+}
+
 /* {"責務": "test_invalid_inputs: 不正な設定と手数が invalid_argument になることを検証する", "処理": ["1: 深さ0・epsilon超過・探索量の逆転・負の手数を投げるか確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "投げられなければ runtime_error"} */
 void test_invalid_inputs() {
     const auto throws = [](const RandomFamilyConfig& config, int ply) {
@@ -327,7 +402,21 @@ void test_invalid_inputs() {
     require(throws(base_config(Family::Uniform), -1), "negative ply must be rejected");
 }
 
-} // namespace
+/* {"責務": "test_terminal_position: 合法手が無い局面（詰み）では、主要な方式が手を選ばず空の記録を返すことを検証する（#352 の終局の試験）", "処理": ["1: 手番側に合法手が無いことを確かめる", "2: 代表的な方式で選択し、手・候補・確率分布・選択の添字が空であることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と異なれば runtime_error"} */
+void test_terminal_position() {
+    const Position mated = Position::from_sfen("4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1");
+    require(kadoka::shogi::generate_legal_moves(mated).empty(), "fixture position must have no legal moves");
+    for (const Family family : {Family::Uniform, Family::RandomAvoid, Family::Softmax, Family::EpsilonGreedy,
+                                Family::RankRandom, Family::BranchRandom}) {
+        const SelectionResult result = RandomFamilySelector(base_config(family)).select(mated, 1);
+        require(!result.move.has_value(), "a terminal position must give no move");
+        require(result.trace.candidates.empty(), "a terminal position must record no candidates");
+        require(result.trace.probabilities.empty(), "a terminal position must record no distribution");
+        require(!result.trace.selected_index.has_value(), "a terminal position must record no selected index");
+    }
+}
+
+} /* namespace */
 
 /* {"責務": "main: Random Family の全検証を実行し、失敗があれば終了コードを1にする", "処理": ["1: 各検証を順に実行する", "2: 失敗を標準エラーに出す"], "引数": {}, "戻り値": {"exit_code": "0なら全て通過"}, "副作用": "標準出力・標準エラーへ結果を書く", "エラー": "検証が失敗すると1"} */
 int main() {
@@ -341,7 +430,11 @@ int main() {
         test_evaluator_mix_persona_opening_branch();
         test_records_and_budget();
         test_pareto_and_benchmark();
+        test_dataset_coverage();
+        test_dataset_value_parts();
+        test_branch_plies_detection();
         test_invalid_inputs();
+        test_terminal_position();
     } catch (const std::exception& error) {
         std::cerr << "random_family_test failed: " << error.what() << '\n';
         return 1;
