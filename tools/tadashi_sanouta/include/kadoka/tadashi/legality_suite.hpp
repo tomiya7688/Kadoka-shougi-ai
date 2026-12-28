@@ -58,7 +58,7 @@ struct CounterfactualCase {
 };
 
 // {
-//   責務: [counterfactual_suite: 全分類を1組以上含む固定の反実仮想の組を返す],
+//   責務: [counterfactual_suite: 全分類を1組以上含む固定の反実仮想の組を返す（#318）],
 //   戻り値: [組の列],
 //   副作用: [なし],
 //   エラー: [なし]
@@ -66,7 +66,7 @@ struct CounterfactualCase {
 [[nodiscard]] std::vector<CounterfactualCase> counterfactual_suite();
 
 // {
-//   責務: [RuleStats: 反実仮想の組の判定結果の件数],
+//   責務: [RuleStats: 反実仮想の組の判定結果の件数（#318）],
 //   フィールド: [cases: 組の数] [accepted: 合法側を合法と予測した数] [rejected: 違法側を違法と予測した数] [flipped: 両方とも正しい数]
 // }
 struct RuleStats {
@@ -88,7 +88,7 @@ struct CounterfactualStats {
 // {
 //   責務: [evaluate_counterfactual: 確率が閾値以上の手を合法と予測し、組ごとに判定が反転できるかを数える],
 //   処理: [1: 両側の局面の提案確率を求める] [2: 閾値と比べて rule 別と全体へ加える],
-//   引数: [policy: 評価する方策] [cases: 反実仮想の組] [config: temperature と prediction_threshold を使う],
+//   引数: [policy: 評価する方策] [cases: 反実仮想の組] [config: temperature と prediction_threshold を使う（#318）],
 //   戻り値: [判定結果],
 //   副作用: [なし],
 //   エラー: [温度・閾値・局面の不正は std::invalid_argument]
