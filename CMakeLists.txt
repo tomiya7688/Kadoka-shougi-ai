@@ -429,7 +429,7 @@ add_library(kadoka_foreshadow tools/foreshadow/src/foreshadow.cpp)
 target_include_directories(kadoka_foreshadow PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/foreshadow/include)
 
 if(BUILD_TESTING)
-  # { 責務: [kadoka_foreshadow_test: 遅延区間の係数・遅延寄与と即効性の分離・標本数の拒否・安全下限とプリセット・同点・不正入力の拒否を検証する], 依存: [kadoka_foreshadow] }
+  # { 責務: [kadoka_foreshadow_test: 遅延区間の係数・遅延寄与と即効性の分離・標本数の拒否・安全下限とプリセット・同点・辺と重みの総和・不正入力の拒否を検証する], 依存: [kadoka_foreshadow] }
   add_executable(kadoka_foreshadow_test tests/foreshadow_test.cpp)
   target_link_libraries(kadoka_foreshadow_test PRIVATE kadoka_foreshadow)
   add_test(NAME kadoka_foreshadow_test COMMAND kadoka_foreshadow_test)

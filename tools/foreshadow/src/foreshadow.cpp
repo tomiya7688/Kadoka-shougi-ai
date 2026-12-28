@@ -93,6 +93,50 @@ void validate_trace(const MoveCreditTrace& trace) {
     }
 }
 
+/*
+{
+  "責務": { "best_strong_eval": "候補の強い評価値の最大を求め、各候補の評価と着手の記録を検査する" },
+  "処理": [
+    "1: 各候補の評価値が有限で、着手の記録が値域内かを確認する",
+    "2: 評価値の最大を返す"
+  ],
+  "引数": { "candidates": "候補手の評価の一覧（空でないこと）" },
+  "戻り値": { "best": "候補の強い評価値の最大" },
+  "副作用": {},
+  "エラー": "候補が空、または値域外・非有限なら std::invalid_argument",
+  "補足": [ "select_foreshadow_move と build_foreshadow_graph が同じ最善評価を使うために共有する" ]
+}
+*/
+double best_strong_eval(std::span<const CandidateEvaluation> candidates) {
+    if (candidates.empty()) {
+        throw std::invalid_argument("candidates must not be empty");
+    }
+    double best_eval = candidates.front().strong_eval;
+    for (const CandidateEvaluation& candidate : candidates) {
+        require_finite(candidate.strong_eval, "strong_eval");
+        validate_trace(candidate.trace);
+        best_eval = std::max(best_eval, candidate.strong_eval);
+    }
+    return best_eval;
+}
+
+/*
+{
+  "責務": { "floor_epsilon": "プリセットに応じた安全下限の幅を返す。near_equal は near_equal_epsilon、それ以外は sound_epsilon を使う" },
+  "引数": {
+    "preset": "研究用プリセット",
+    "config": "伏線評価の設定（検査済みであること）"
+  },
+  "戻り値": { "epsilon": "下限の幅（評価値と同じ単位）" },
+  "副作用": {},
+  "エラー": "なし",
+  "補足": [ "pure は下限を使わないため、呼び出し側は has_floor で判定してこの値を無視する" ]
+}
+*/
+double floor_epsilon(const ForeshadowPreset preset, const ForeshadowConfig& config) {
+    return preset == ForeshadowPreset::near_equal ? config.near_equal_epsilon : config.sound_epsilon;
+}
+
 } // namespace
 
 /*
@@ -219,19 +263,11 @@ ForeshadowBreakdown score_move(const MoveCreditTrace& trace, const double streng
 ForeshadowSelection select_foreshadow_move(std::span<const CandidateEvaluation> candidates,
                                            const ForeshadowPreset preset, const ForeshadowConfig& config) {
     validate_config(config);
-    if (candidates.empty()) {
-        throw std::invalid_argument("candidates must not be empty");
-    }
-    double best_eval = candidates.front().strong_eval;
-    for (const CandidateEvaluation& candidate : candidates) {
-        require_finite(candidate.strong_eval, "strong_eval");
-        validate_trace(candidate.trace);
-        best_eval = std::max(best_eval, candidate.strong_eval);
-    }
+    const double best_eval = best_strong_eval(candidates);
 
     // pure は安全下限を持たず、罰則の重みも 0 にする。sound と near_equal は下限の幅で候補を絞る。
     const bool has_floor = preset != ForeshadowPreset::pure;
-    const double epsilon = preset == ForeshadowPreset::near_equal ? config.near_equal_epsilon : config.sound_epsilon;
+    const double epsilon = floor_epsilon(preset, config);
     const double weight = has_floor ? config.unsoundness_weight : 0.0;
     const double threshold = best_eval - epsilon;
 
@@ -250,6 +286,69 @@ ForeshadowSelection select_foreshadow_move(std::span<const CandidateEvaluation> 
     }
     selection.found = has_chosen;
     return selection;
+}
+
+/*
+{
+  "責務": { "build_foreshadow_graph": "安全下限の内側の候補から、手と将来事象への辺・各手の伏線スコアを作る" },
+  "処理": [
+    "1: 設定と候補の値域を検査し、最善の強い評価値を求める",
+    "2: select_foreshadow_move と同じ規則で安全下限を決め、下限の外の候補を除外件数に数える",
+    "3: 残った候補ごとに score_move の内訳を作る",
+    "4: 標本数が min_samples 以上で遅延の係数が正の比較を辺にする。重みは importance * 因果 * 係数"
+  ],
+  "引数": {
+    "candidates": "候補手の評価の一覧（空でないこと）",
+    "preset": "研究用プリセット",
+    "config": "伏線評価の設定"
+  },
+  "戻り値": { "graph": "辺と各手の内訳、下限で除外した件数" },
+  "副作用": {},
+  "エラー": "候補が空、または値域外や非有限の入力、設定が不正な時は std::invalid_argument",
+  "補足": [
+    "閾値は既存の設定だけを使う。遅延区間は delay_preference が 0 の比較を除くことで効き、標本数は min_samples、下限は sound_epsilon / near_equal_epsilon",
+    "正の重みの辺を有効な辺とする。0 は辺として残すが、寄与を生まない"
+  ]
+}
+*/
+ForeshadowGraph build_foreshadow_graph(std::span<const CandidateEvaluation> candidates, const ForeshadowPreset preset,
+                                       const ForeshadowConfig& config) {
+    validate_config(config);
+    const double best_eval = best_strong_eval(candidates);
+
+    const bool has_floor = preset != ForeshadowPreset::pure;
+    const double epsilon = floor_epsilon(preset, config);
+    const double weight = has_floor ? config.unsoundness_weight : 0.0;
+    const double threshold = best_eval - epsilon;
+
+    ForeshadowGraph graph;
+    for (const CandidateEvaluation& candidate : candidates) {
+        if (has_floor && candidate.strong_eval < threshold) {
+            ++graph.excluded_by_floor;
+            continue;
+        }
+        const MoveCreditTrace& trace = candidate.trace;
+        graph.moves.push_back(score_move(trace, best_eval - candidate.strong_eval, config, weight));
+        for (const CounterfactualObservation& observation : trace.observations) {
+            if (observation.samples < config.min_samples) {
+                continue;
+            }
+            const std::size_t delay = observation.event.ply - trace.ply;
+            const double coefficient = delay_preference(delay, config);
+            if (coefficient <= 0.0) {
+                continue;
+            }
+            ForeshadowEdge edge;
+            edge.move_id = trace.move_id;
+            edge.move_ply = trace.ply;
+            edge.event = observation.event;
+            edge.causal_credit = observation.actual_value - observation.counterfactual_value;
+            edge.delay_coefficient = coefficient;
+            edge.weight = observation.event.importance * edge.causal_credit * coefficient;
+            graph.edges.push_back(std::move(edge));
+        }
+    }
+    return graph;
 }
 
 } // namespace kadoka::foreshadow

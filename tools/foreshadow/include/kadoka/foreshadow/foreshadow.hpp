@@ -265,4 +265,76 @@ ForeshadowBreakdown score_move(const MoveCreditTrace& trace, double strength_gap
 ForeshadowSelection select_foreshadow_move(std::span<const CandidateEvaluation> candidates, ForeshadowPreset preset,
                                            const ForeshadowConfig& config);
 
+/*
+{
+  "責務": { "ForeshadowEdge": "1手から将来事象への辺を保持する。辺の重みは遅延の係数と因果の積で、遅延寄与の1項に当たる" },
+  "フィールド": {
+    "move_id": "着手の識別子（空でない）",
+    "move_ply": "着手した手数（0始まり）",
+    "event": "辺の先の将来事象",
+    "causal_credit": "反事実の因果 actual_value - counterfactual_value（負もありうる）",
+    "delay_coefficient": "遅延の係数 delay_preference（0超1以下。区間外の比較は辺にしない）",
+    "weight": "辺の重み importance * causal_credit * delay_coefficient。正の辺を有効な辺とする"
+  },
+  "補足": [
+    "辺は標本数の下限と有効な遅延区間を満たす比較だけに作る",
+    "同じ手の辺の weight の総和は、score_move の delayed_contribution と一致する"
+  ]
+}
+*/
+struct ForeshadowEdge {
+    std::string move_id;
+    std::size_t move_ply = 0;
+    FutureEvent event{};
+    double causal_credit = 0.0;
+    double delay_coefficient = 0.0;
+    double weight = 0.0;
+};
+
+/*
+{
+  "責務": { "ForeshadowGraph": "安全下限を通った候補手と、それぞれから将来事象への辺・伏線スコアを保持する" },
+  "フィールド": {
+    "edges": "辺の一覧。候補の順、同じ手の中では比較の登録順",
+    "moves": "安全下限を通った手の内訳（score_move の結果）。候補の順",
+    "excluded_by_floor": "安全下限で除かれた候補の件数"
+  },
+  "補足": [
+    "閾値は既存の設定値だけを使う。遅延区間（min_delay, max_delay）、標本数（min_samples）、安全下限の幅（sound_epsilon / near_equal_epsilon）",
+    "有効な辺は weight が正のものとし、新しい数値の閾値は設けない"
+  ]
+}
+*/
+struct ForeshadowGraph {
+    std::vector<ForeshadowEdge> edges;
+    std::vector<ForeshadowBreakdown> moves;
+    std::size_t excluded_by_floor = 0;
+};
+
+/*
+{
+  "責務": { "build_foreshadow_graph": "安全下限の内側の候補から、手と将来事象の辺・各手の伏線スコアを作る" },
+  "処理": [
+    "1: 候補が空、または値域外・非有限なら例外にする",
+    "2: プリセットの安全下限を select_foreshadow_move と同じ規則で決め、下限の外の候補を除外件数に数える",
+    "3: 残った候補ごとに score_move の内訳を作る",
+    "4: 標本数が min_samples 以上で、遅延の係数が正の比較を辺として登録する（重みは importance * 因果 * 係数）"
+  ],
+  "引数": {
+    "candidates": "候補手の評価の一覧（空でないこと）",
+    "preset": "研究用プリセット（pure は下限なし、罰則の重みは 0）",
+    "config": "伏線評価の設定"
+  },
+  "戻り値": { "graph": "辺と各手の内訳、下限で除外した件数" },
+  "副作用": "なし",
+  "エラー": "候補が空、または値域外や非有限の入力、設定が不正な時は std::invalid_argument",
+  "補足": [
+    "辺の作り方は、因果を持つ比較だけを遅延寄与の項にする案を採る。退けた案は設計書に記す",
+    "同じ入力には常に同じグラフを返す（乱数を使わない）"
+  ]
+}
+*/
+ForeshadowGraph build_foreshadow_graph(std::span<const CandidateEvaluation> candidates, ForeshadowPreset preset,
+                                       const ForeshadowConfig& config);
+
 } // namespace kadoka::foreshadow

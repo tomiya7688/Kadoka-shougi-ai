@@ -9,6 +9,7 @@
 
 namespace {
 
+using kadoka::foreshadow::build_foreshadow_graph;
 using kadoka::foreshadow::CandidateEvaluation;
 using kadoka::foreshadow::CounterfactualObservation;
 using kadoka::foreshadow::delay_preference;
@@ -214,6 +215,63 @@ void test_negative_counterfactual_gap() {
 
 /*
 {
+  "責務": { "test_foreshadow_graph": "辺の登録条件・安全下限による除外・辺の重みの総和と遅延寄与の一致を確認する" },
+  "処理": [
+    "1: sound で下限外の候補が除かれ、標本不足と遅延区間外の比較は辺にならないことを見る",
+    "2: 辺の重みが importance * 因果 * 係数になることを見る",
+    "3: 各手の辺の重みの総和が score_move の遅延寄与と一致することを見る",
+    "4: pure では下限がなく、負の因果の辺が負の重みで残ることを見る"
+  ]
+}
+*/
+void test_foreshadow_graph() {
+    const ForeshadowConfig config;
+    std::vector<CandidateEvaluation> candidates;
+    candidates.push_back(CandidateEvaluation{100.0, make_trace("a", 10, 0.0, 30, 1.0, 1.0, 0.0)});
+    candidates.push_back(CandidateEvaluation{40.0, make_trace("b", 10, 0.0, 30, 1.0, 1.0, 0.0)});
+    candidates.push_back(CandidateEvaluation{60.0, make_trace("c", 10, 0.0, 30, 1.0, 1.0, 0.0, 1)});
+    candidates.push_back(CandidateEvaluation{100.0, make_trace("d", 10, 0.0, 12, 1.0, 1.0, 0.0)});
+
+    const auto graph = build_foreshadow_graph(candidates, ForeshadowPreset::sound, config);
+    expect(graph.excluded_by_floor == 1, "candidate b must be excluded by the sound floor");
+    expect(graph.moves.size() == 3, "a, c and d must remain as moves");
+    expect(graph.edges.size() == 1, "only a must have an admissible edge");
+    const auto& edge = graph.edges.front();
+    expect(edge.move_id == "a" && edge.move_ply == 10, "the edge must come from move a at ply 10");
+    expect(edge.event.ply == 30 && near(edge.delay_coefficient, 17.0 / 37.0), "edge must carry the delay coefficient");
+    expect(near(edge.causal_credit, 1.0) && near(edge.weight, 17.0 / 37.0),
+           "edge weight must be importance * credit * coefficient");
+
+    for (const auto& breakdown : graph.moves) {
+        double sum = 0.0;
+        for (const auto& candidate_edge : graph.edges) {
+            if (candidate_edge.move_id == breakdown.move_id) {
+                sum += candidate_edge.weight;
+            }
+        }
+        expect(near(sum, breakdown.delayed_contribution), "edge weights must sum to the delayed contribution");
+    }
+
+    const auto pure = build_foreshadow_graph(candidates, ForeshadowPreset::pure, config);
+    expect(pure.excluded_by_floor == 0 && pure.moves.size() == 4, "pure must keep every candidate");
+
+    std::vector<CandidateEvaluation> negative;
+    negative.push_back(CandidateEvaluation{0.0, make_trace("neg", 10, 0.0, 30, 1.0, 0.0, 0.3)});
+    const auto negative_graph = build_foreshadow_graph(negative, ForeshadowPreset::pure, config);
+    expect(negative_graph.edges.size() == 1 && negative_graph.edges.front().weight < 0.0,
+           "a negative causal credit must stay as a negative edge");
+
+    bool rejected = false;
+    try {
+        (void)build_foreshadow_graph({}, ForeshadowPreset::pure, config);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, "empty candidates must be rejected by the graph builder");
+}
+
+/*
+{
   "責務": { "test_empty_candidates": "候補が空の選択を拒否することを確認する" },
   "処理": [ "1: 空の候補で選択を呼ぶ", "2: std::invalid_argument が出ることを見る" ]
 }
@@ -242,6 +300,7 @@ int main() {
     test_invalid_inputs();
     test_soundness_floor_and_presets();
     test_negative_counterfactual_gap();
+    test_foreshadow_graph();
     test_empty_candidates();
     std::cout << "kadoka_foreshadow_test: ok\n";
     return 0;
