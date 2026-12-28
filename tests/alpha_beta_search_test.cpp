@@ -349,11 +349,58 @@ void test_root_extension() {
     require(!threw, "root extension search must not throw");
 }
 
+// {
+//   責務: [test_quiescence: 静止探索が守られた駒の取り込みを避け、0は従来どおりで、負の値を拒否することを確かめる],
+//   処理: [1: 金に守られた歩を飛車で取れる局面を深さ1で探索する] [2: 静止探索の有無で取るかを比べる] [3: ノード上限と負の値を確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_quiescence() {
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearch search(evaluator);
+    // 先手飛車5五、後手歩5三、後手金5二が歩を守る。先手番。
+    const Position position = Position::from_sfen("8k/4g4/4p4/9/4R4/9/9/9/K8 b - 1");
+    SearchOptions plain;
+    plain.max_depth = 1;
+    const SearchResult greedy = search.search(position, plain);
+    require(greedy.best_move && greedy.best_move->to.file == 5 && greedy.best_move->to.rank == 3,
+            "without quiescence the defended pawn is taken");
+
+    SearchOptions quiet = plain;
+    quiet.quiescence_depth = 4;
+    const SearchResult careful = search.search(position, quiet);
+    require(careful.best_move && is_legal_move(position, *careful.best_move), "quiescence move must be legal");
+    require(!(careful.best_move->to.file == 5 && careful.best_move->to.rank == 3), "quiescence must see the recapture");
+    require(careful.depth_reached == 1 && careful.nodes > greedy.nodes, "quiescence visits more nodes");
+
+    SearchOptions limited = quiet;
+    limited.node_limit = 5;
+    const SearchResult partial = search.search(position, limited);
+    require(partial.depth_reached == 0 && partial.nodes <= 5, "quiescence must obey the node limit");
+
+    SearchOptions negative = plain;
+    negative.quiescence_depth = -1;
+    bool thrown = false;
+    try {
+        (void)search.search(position, negative);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "negative quiescence_depth must throw");
+}
+
 } // namespace
 
+// {
+//   責務: [main: 探索の試験を実行する],
+//   戻り値: [全て通れば0、失敗すれば1]
+// }
 int main() {
     try {
         test_root_extension();
+        test_quiescence();
         test_startpos_returns_legal_move();
         test_mate_has_no_best_move();
         test_prefers_capture();

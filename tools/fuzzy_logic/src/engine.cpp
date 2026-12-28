@@ -76,8 +76,8 @@ std::unique_ptr<alpha_beta::Evaluator> make_named_evaluator(std::string_view nam
 //   エラー: [不正な設定は invalid_argument]
 // }
 FuzzySearchEngine::FuzzySearchEngine(FuzzyEngineConfig config) : config_(std::move(config)) {
-    if (config_.max_depth < 1 || config_.node_limit < 1) {
-        throw std::invalid_argument("fuzzy engine depth and node limit must be at least 1");
+    if (config_.max_depth < 1 || config_.node_limit < 1 || config_.quiescence_depth < 0) {
+        throw std::invalid_argument("fuzzy engine depth and node limit must be at least 1, quiescence not negative");
     }
     if (config_.linear_baseline) {
         evaluator_ = std::make_unique<LinearFeatureEvaluator>();
@@ -108,6 +108,7 @@ shogi::SearchResult FuzzySearchEngine::search(const shogi::Position& position, c
             std::min<unsigned long long>(*limits.depth_limit, static_cast<unsigned long long>(config_.max_depth)));
     }
     options.node_limit = limits.node_limit ? static_cast<std::int64_t>(*limits.node_limit) : config_.node_limit;
+    options.quiescence_depth = config_.quiescence_depth;
     if (limits.time_limit) {
         options.time_limit_ms = limits.time_limit->count();
     }
@@ -140,8 +141,8 @@ shogi::SearchResult FuzzySearchEngine::search(const shogi::Position& position, c
 //   エラー: [不正な設定は invalid_argument]
 // }
 best::Participant make_fuzzy_participant(const FuzzyEngineConfig& config) {
-    if (config.max_depth < 1 || config.node_limit < 1) {
-        throw std::invalid_argument("fuzzy engine depth and node limit must be at least 1");
+    if (config.max_depth < 1 || config.node_limit < 1 || config.quiescence_depth < 0) {
+        throw std::invalid_argument("fuzzy engine depth and node limit must be at least 1, quiescence not negative");
     }
     best::Participant participant;
     participant.kind = best::ParticipantKind::classical;
@@ -154,6 +155,7 @@ best::Participant make_fuzzy_participant(const FuzzyEngineConfig& config) {
         {"method", config.method == InferenceMethod::Mamdani ? "mamdani" : "sugeno"},
         {"max_depth", std::to_string(config.max_depth)},
         {"node_limit", std::to_string(config.node_limit)},
+        {"quiescence_depth", std::to_string(config.quiescence_depth)},
     });
     participant.orchestrator_config_hash =
         best::compute_config_hash(std::map<std::string, std::string>{{"orchestrator", "none"}});

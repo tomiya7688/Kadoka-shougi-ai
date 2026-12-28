@@ -78,7 +78,8 @@ std::unique_ptr<alpha_beta::Evaluator> make_named_evaluator(std::string_view nam
     "method": "推論方式",
     "linear_baseline": "真なら知識を使わず線形評価にする（比較用）",
     "max_depth": "反復深化の最大の深さ。1 なら 1-ply（暫定の既定値2、#440）",
-    "node_limit": "制限の指定が無い時のノード数の上限（暫定値、#440）"
+    "node_limit": "制限の指定が無い時のノード数の上限（暫定値、#440）",
+    "quiescence_depth": "葉から取り合いを読む静止探索の最大の手数。0 は静止探索なし（対局で未検証のため既定は0、#440）"
   }
 }
 */
@@ -88,6 +89,7 @@ struct FuzzyEngineConfig {
     bool linear_baseline = false;
     int max_depth = 2;
     std::int64_t node_limit = 100000;
+    int quiescence_depth = 0;
 };
 
 /*
@@ -102,7 +104,7 @@ class FuzzySearchEngine final : public shogi::Engine {
     // {
     //   責務: [FuzzySearchEngine: 設定を検証して評価器を作る],
     //   引数: [config: 設定],
-    //   エラー: [不正な知識・深さ・ノード数は std::invalid_argument]
+    //   エラー: [不正な知識・深さ・ノード数・静止探索の手数は std::invalid_argument]
     // }
     explicit FuzzySearchEngine(FuzzyEngineConfig config = {});
 

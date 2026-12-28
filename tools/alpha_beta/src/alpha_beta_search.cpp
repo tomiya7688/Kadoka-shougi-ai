@@ -1,5 +1,6 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 
+#include "kadoka/attack.hpp"
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
@@ -119,6 +120,7 @@ void order_moves(const Position& position, std::vector<Move>& moves, const std::
 //   責務: [SearchState: 1回の探索で共有するノード数と打ち切りの状態を保持する],
 //   フィールド: [evaluator: 葉の評価関数] [nodes: 訪問したノード数の合計] [node_limit: ノード数の上限]
 //   [aborted: 上限に達して結果を捨てる状態になったか] [deadline: 時間上限の期限（空なら時間制限なし）]
+//   [quiescence_depth: 静止探索の最大の手数（0なら静止探索なし）]
 // }
 struct SearchState {
     const Evaluator& evaluator;
@@ -126,6 +128,7 @@ struct SearchState {
     std::uint64_t node_limit = 0;
     bool aborted = false;
     std::optional<std::chrono::steady_clock::time_point> deadline{};
+    int quiescence_depth = 0;
 };
 
 // 時刻を確認するノード数の間隔（2の冪）。確認の頻度を抑える。
@@ -156,9 +159,55 @@ bool enter_node(SearchState& state) {
 }
 
 // {
+//   責務: [quiescence: 駒の取り合いの途中で評価しないように、葉から取る手を読み進めて手番側の評価値を返す],
+//   処理: [1: 残り手数が0なら評価値を返す] [2: 王手でなければ何も指さない評価値を下限にし、β以上なら打ち切る]
+//   [3: 取る手（王手中は全ての応手）を価値の大きい順に読む] [4: 子に合法手が無ければ詰み点にする],
+//   引数: [position: 局面] [moves: この局面の合法手（空でない。並べ替える）] [remaining: 残りの手数] [alpha: 下限] [beta: 上限]
+//   [ply: 根からの手数] [state: 探索の状態],
+//   戻り値: [score: 評価値（打ち切り時の値は呼び出し側が捨てる）],
+//   副作用: [movesの順序と、探索状態のノード数や打ち切りの状態が変わる],
+//   エラー: [なし]
+// }
+int quiescence(const Position& position, std::vector<Move>& moves, const int remaining, const int alpha, const int beta,
+               const int ply, SearchState& state) {
+    if (remaining == 0)
+        return state.evaluator.evaluate(position);
+
+    const bool in_check = shogi::is_in_check(position, position.side_to_move());
+    int best = alpha;
+    // 王手中は指さずに済ませられないので、静的な評価値を下限にしない。
+    if (!in_check) {
+        const int stand_pat = state.evaluator.evaluate(position);
+        if (stand_pat >= beta)
+            return beta;
+        best = std::max(best, stand_pat);
+    }
+
+    order_moves(position, moves, std::nullopt);
+    for (const auto& move : moves) {
+        if (!in_check && captured_value(position, move) == 0)
+            continue;
+        const Position child = position.after_move(move);
+        if (!enter_node(state))
+            return alpha;
+        auto replies = shogi::generate_legal_moves(child);
+        const int score = replies.empty() ? kMateScore - (ply + 1)
+                                          : -quiescence(child, replies, remaining - 1, -beta, -best, ply + 1, state);
+        if (state.aborted)
+            return alpha;
+        if (score > best) {
+            best = score;
+            if (best >= beta)
+                return beta;
+        }
+    }
+    return best;
+}
+
+// {
 //   責務: [negamax: fail-hardのネガマックスαβ探索で、手番側の視点の評価値を返す],
 //   処理: [1: ノードを数える] [2: 合法手を1回だけ生成する] [3: 合法手が無ければ詰み点を返す]
-//   [4: 深さ0なら評価関数の値を返す] [5: 手を並べて子を探索し、βを超えたら打ち切る],
+//   [4: 深さ0なら静止探索の値（静止探索なしなら評価関数の値）を返す] [5: 手を並べて子を探索し、βを超えたら打ち切る],
 //   引数: [position: 局面] [depth: 残りの深さ] [alpha: 下限] [beta: 上限] [ply: 根からの手数] [state: 探索の状態],
 //   戻り値: [score: 評価値（窓の外なら窓の端）],
 //   副作用: [探索状態のノード数や打ち切りの状態が変わる],
@@ -173,7 +222,7 @@ int negamax(const Position& position, const int depth, const int alpha, const in
     if (moves.empty())
         return -kMateScore + ply;
     if (depth == 0)
-        return state.evaluator.evaluate(position);
+        return quiescence(position, moves, state.quiescence_depth, alpha, beta, ply, state);
 
     order_moves(position, moves, std::nullopt);
     int best = alpha;
@@ -325,10 +374,13 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
         throw std::invalid_argument("node_limit must be 1 or more");
     if (options.time_limit_ms && *options.time_limit_ms <= 0)
         throw std::invalid_argument("time_limit_ms must be 1 or more");
+    if (options.quiescence_depth < 0)
+        throw std::invalid_argument("quiescence_depth must be 0 or more");
 
     SearchState state{evaluator_, 0, static_cast<std::uint64_t>(options.node_limit), false};
     if (options.time_limit_ms)
         state.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(*options.time_limit_ms);
+    state.quiescence_depth = options.quiescence_depth;
     SearchResult result;
 
     // 根も1ノードとして数える。上限が1以上なので必ず入れる。

@@ -73,7 +73,7 @@ void test_knowledge() {
 }
 
 // {
-//   責務: [test_engine: 1-ply・αβ・線形基準が同じノード上限で合法手を返し、決定的であることと個体IDを検証する]
+//   責務: [test_engine: 1-ply・αβ・線形基準が同じノード上限で合法手を返し、決定的であること、静止探索の設定と個体IDを検証する]
 // }
 void test_engine() {
     const auto position = shogi::Position::startpos();
@@ -109,6 +109,21 @@ void test_engine() {
     registry.register_participant(fz::make_fuzzy_participant(config));
     registry.register_participant(fz::make_fuzzy_participant(linear));
     expect(registry.participants().size() == 2, "both participants are registered");
+
+    fz::FuzzyEngineConfig quiet;
+    quiet.quiescence_depth = 2;
+    registry.register_participant(fz::make_fuzzy_participant(quiet));
+    expect(registry.participants().size() == 3, "quiescence changes the participant ID");
+    fz::FuzzySearchEngine quiet_engine(quiet);
+    expect(quiet_engine.search(position, limits).nodes <= *limits.node_limit, "quiescence obeys the node limit");
+    quiet.quiescence_depth = -1;
+    bool thrown = false;
+    try {
+        fz::FuzzySearchEngine invalid(quiet);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    expect(thrown, "negative quiescence depth is rejected");
 }
 
 // {

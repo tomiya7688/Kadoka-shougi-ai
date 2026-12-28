@@ -80,12 +80,14 @@ class KingSafetyEvaluator final : public Evaluator {
 //   [root_extension: 根の各合法手に与える追加の延長手数を返す関数。空なら延長0（従来動作）。負値は0として扱う。
 //   延長量は呼び出し側が計算し、探索は評価関数や specialty に依存しない。例外を投げないこと],
 //   補足: [時刻は一定のノード数ごとに確認するので、上限を少し超えることがある。延長しても ply・ノード上限・時間上限の扱いは変わらない]
+//   静止探索: [quiescence_depth: 深さ0の葉から駒を取る手（王手中は全ての応手）を追加で読む最大の手数（0以上。既定0は静止探索なし。#440）]
 // }
 struct SearchOptions {
     int max_depth = 3;
     std::int64_t node_limit = 1000000;
     std::optional<std::int64_t> time_limit_ms{};
     std::function<int(const shogi::Move&)> root_extension{};
+    int quiescence_depth = 0;
 };
 
 // {
@@ -123,7 +125,7 @@ class AlphaBetaSearch {
     //   引数: [position: 探索する局面（変更しない）] [options: 探索の設定],
     //   戻り値: [result: 最善手・評価値・完了した深さ・ノード数],
     //   副作用: [なし（局面は変更しない）],
-    //   エラー: [max_depth・node_limit・time_limit_ms（指定時）が0以下ならinvalid_argument]
+    //   エラー: [max_depth・node_limit・time_limit_ms（指定時）が0以下、または quiescence_depth が負ならinvalid_argument]
     // }
     [[nodiscard]] SearchResult search(const shogi::Position& position, const SearchOptions& options) const;
 
