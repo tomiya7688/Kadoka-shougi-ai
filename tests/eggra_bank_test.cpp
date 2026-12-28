@@ -428,6 +428,84 @@ void test_refinance_and_spiral() {
     CHECK(telemetry.events().size() == 3);
 }
 
+// 再融資の連鎖の上限（既定値 2、#389 仮）を確かめる。上限を超える申込みは不承認で帳簿を変えず、承認時だけ由来を記録する。
+void test_refinance_cap() {
+    // 既定値は仮の 2（#389）
+    const LoanPolicy defaults{};
+    CHECK(defaults.max_refinance_depth == 2);
+
+    // 残高の上限に掛からないよう大きくする（連鎖の上限だけを確かめる）
+    LoanPolicy policy{};
+    policy.credit_limit = 100.0;
+    policy.max_refinance_depth = 2;
+    const RepaymentPlan plan = make_plan(RepaymentSource::MaterialRecovery, 30.0, 30, 0.9);
+
+    DebtLedger ledger;
+    LoanRequest fresh;
+    fresh.type = DebtType::Material;
+    fresh.principal = 2.0;
+    fresh.issued_ply = 10;
+    fresh.plan = plan;
+    // 新規の融資（由来なし）は連鎖の長さ 0 で承認される
+    const LoanDecision a = commit_loan(ledger, fresh, policy);
+    CHECK(a.approved && a.id == 1);
+
+    // a の返済に充てる再融資は連鎖 1 で承認され、由来が記録される
+    LoanRequest refi = fresh;
+    refi.issued_ply = 12;
+    refi.refinance_of = {a.id};
+    const LoanDecision b = commit_loan(ledger, refi, policy);
+    CHECK(b.approved && b.id == 2);
+    CHECK(ledger.refinanced_from(b.id).size() == 1 && ledger.refinanced_from(b.id)[0] == a.id);
+    CHECK(ledger.refinance_depth(b.id) == 1);
+
+    // b の返済に充てる再融資は連鎖 2 で、上限 2 以内なので承認される
+    refi.issued_ply = 14;
+    refi.refinance_of = {b.id};
+    const LoanDecision c = commit_loan(ledger, refi, policy);
+    CHECK(c.approved && c.id == 3);
+    CHECK(ledger.refinance_depth(c.id) == 2);
+
+    // c の返済に充てる再融資は連鎖 3 で上限を超え、試算でも発行でも不承認。帳簿は変わらない
+    refi.issued_ply = 16;
+    refi.refinance_of = {c.id};
+    const LoanDecision over_preview = evaluate_loan(ledger, refi, policy);
+    CHECK(!over_preview.approved);
+    CHECK(over_preview.reason == LoanReason::RefinanceLimitExceeded);
+    const std::size_t before = ledger.entries().size();
+    const LoanDecision over = commit_loan(ledger, refi, policy);
+    CHECK(!over.approved && over.id == 0);
+    CHECK(over.reason == LoanReason::RefinanceLimitExceeded);
+    CHECK(ledger.entries().size() == before);
+
+    // 複数の旧債務のうち最も長い連鎖で判定する（a と c の組は連鎖 3、上限超過）
+    refi.refinance_of = {a.id, c.id};
+    CHECK(!evaluate_loan(ledger, refi, policy).approved);
+    // 上限を 3 に広げると同じ申込みが承認される（上限の境界）
+    LoanPolicy loose = policy;
+    loose.max_refinance_depth = 3;
+    CHECK(evaluate_loan(ledger, refi, loose).approved);
+
+    // 上限 0 は再融資だけを禁じ、新規の融資は承認する
+    LoanPolicy none = policy;
+    none.max_refinance_depth = 0;
+    refi.refinance_of = {a.id};
+    CHECK(evaluate_loan(ledger, refi, none).reason == LoanReason::RefinanceLimitExceeded);
+    CHECK(evaluate_loan(ledger, fresh, none).approved);
+    CHECK(throws_invalid([&] {
+        LoanPolicy bad = policy;
+        bad.max_refinance_depth = -1;
+        (void)evaluate_loan(ledger, fresh, bad);
+    }));
+
+    // 未知の旧債務と同じ旧債務の重複は拒否する（不承認ではなく例外）
+    refi.refinance_of = {999};
+    CHECK(throws_invalid([&] { (void)evaluate_loan(ledger, refi, policy); }));
+    refi.refinance_of = {a.id, a.id};
+    CHECK(throws_invalid([&] { (void)evaluate_loan(ledger, refi, policy); }));
+    CHECK(ledger.entries().size() == 3);
+}
+
 } // namespace
 
 int main() {
@@ -444,6 +522,7 @@ int main() {
     test_bank_score();
     test_telemetry();
     test_refinance_and_spiral();
+    test_refinance_cap();
     if (g_failures != 0) {
         std::cerr << g_failures << " 件の検査が失敗しました\n";
         return 1;

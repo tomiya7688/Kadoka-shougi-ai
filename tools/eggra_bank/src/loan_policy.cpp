@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <stdexcept>
 
 namespace kadoka::eggra_bank {
@@ -16,7 +17,7 @@ void validate_policy(const LoanPolicy& policy) {
                                      policy.default_penalty_ratio >= 0.0 && std::isfinite(policy.tolerance_weight) &&
                                      policy.tolerance_weight >= 0.0 && std::isfinite(policy.tolerance_bonus_cap) &&
                                      policy.tolerance_bonus_cap >= 0.0 && std::isfinite(policy.existing_debt_weight) &&
-                                     policy.existing_debt_weight >= 0.0;
+                                     policy.existing_debt_weight >= 0.0 && policy.max_refinance_depth >= 0;
     const bool risk_in_range =
         std::isfinite(policy.max_default_risk) && policy.max_default_risk >= 0.0 && policy.max_default_risk <= 1.0;
     if (!finite_non_negative || !risk_in_range) {
@@ -43,7 +44,18 @@ LoanDecision evaluate_loan(const DebtLedger& ledger, const LoanRequest& request,
     decision.loan_value = request.plan.expected_repayment - request.principal - decision.interest -
                           decision.default_risk * request.principal * policy.default_penalty_ratio;
 
-    // 判定順は件数・残高・危険・返済能力
+    // 再融資の由来は未知の識別子と重複を拒否し、新規の連鎖の長さを求める（旧債務の深さ + 1 の最大）
+    int new_depth = 0;
+    for (std::size_t i = 0; i < request.refinance_of.size(); ++i) {
+        const DebtId old_id = request.refinance_of[i];
+        if (std::find(request.refinance_of.begin(), request.refinance_of.begin() + static_cast<std::ptrdiff_t>(i),
+                      old_id) != request.refinance_of.begin() + static_cast<std::ptrdiff_t>(i)) {
+            throw std::invalid_argument("refinance_of に同じ識別子が重複しています");
+        }
+        new_depth = std::max(new_depth, ledger.refinance_depth(old_id) + 1);
+    }
+
+    // 判定順は件数・残高・危険・返済能力・再融資の連鎖
     const int issued = request.issued_ply;
     if (ledger.open_count(issued) >= static_cast<std::size_t>(ledger.config().max_open_debts)) {
         decision.reason = LoanReason::TooManyOpenDebts;
@@ -53,6 +65,8 @@ LoanDecision evaluate_loan(const DebtLedger& ledger, const LoanRequest& request,
         decision.reason = LoanReason::HighDefaultRisk;
     } else if (decision.credit_score < policy.min_credit) {
         decision.reason = LoanReason::LowCredit;
+    } else if (new_depth > policy.max_refinance_depth) {
+        decision.reason = LoanReason::RefinanceLimitExceeded;
     } else {
         decision.reason = LoanReason::Approved;
         decision.approved = true;
@@ -65,6 +79,10 @@ LoanDecision commit_loan(DebtLedger& ledger, const LoanRequest& request, const L
     // 承認された申込みだけを帳簿へ発行する（候補の試算では発行しない）
     if (decision.approved) {
         decision.id = ledger.issue(request.type, request.principal, request.issued_ply, request.plan);
+        // 再融資の由来を新規債務ごとに記録する（evaluate_loan で未知と重複は拒否済み）
+        for (const DebtId old_id : request.refinance_of) {
+            ledger.record_refinance(decision.id, old_id);
+        }
     }
     return decision;
 }

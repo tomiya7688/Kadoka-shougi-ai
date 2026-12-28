@@ -18,10 +18,12 @@ namespace kadoka::eggra_bank {
     "default_penalty_ratio": "債務不履行の危険度に掛ける元本の係数（既定値 1.0、#389）",
     "tolerance_weight": "採算から銀行スコアの許容ボーナスへ換算する係数（既定値 0.5、#389）",
     "tolerance_bonus_cap": "許容ボーナスの上限（既定値 2.0、#389）",
-    "existing_debt_weight": "既存の未返済残高に掛けるペナルティの係数（既定値 0.1、#389）"
+    "existing_debt_weight": "既存の未返済残高に掛けるペナルティの係数（既定値 0.1、#389）",
+    "max_refinance_depth": "再融資の連鎖の長さの上限。新規債務の連鎖がこれを超える申込みは不承認（既定値 2、#389 仮）"
   },
   "補足": [
     "credit_limit の既定値は Issue #389 の帳簿例（角損 8.0）の桁に合わせた（#389）",
+    "max_refinance_depth の既定値 2 は仮の値で、対局評価で較正する（#389）",
     "その他の既定値は v0 の初期値であり、対局評価で較正する（#389）"
   ]
 }
@@ -34,15 +36,23 @@ struct LoanPolicy {
     double tolerance_weight = 0.5;      // 既定値（#389）
     double tolerance_bonus_cap = 2.0;   // 既定値（#389）
     double existing_debt_weight = 0.1;  // 既定値（#389）
+    int max_refinance_depth = 2;        // 既定値 2（#389 仮）
 };
 
 /*
 {
-  "責務": { "LoanReason": "与信判定の結果の理由（承認、件数の上限、残高の上限、危険の上限、返済能力の不足）を表す" },
-  "補足": ["判定順は件数・残高・危険・返済能力の順。最初に満たさない条件を理由にする"]
+  "責務": { "LoanReason": "与信判定の結果の理由（承認、件数の上限、残高の上限、危険の上限、返済能力の不足、再融資の連鎖の上限）を表す" },
+  "補足": ["判定順は件数・残高・危険・返済能力・再融資の連鎖の順。最初に満たさない条件を理由にする"]
 }
 */
-enum class LoanReason { Approved, TooManyOpenDebts, CreditLimitExceeded, HighDefaultRisk, LowCredit };
+enum class LoanReason {
+    Approved,
+    TooManyOpenDebts,
+    CreditLimitExceeded,
+    HighDefaultRisk,
+    LowCredit,
+    RefinanceLimitExceeded
+};
 
 /*
 {
@@ -51,7 +61,8 @@ enum class LoanReason { Approved, TooManyOpenDebts, CreditLimitExceeded, HighDef
     "type": "債務の種類",
     "principal": "元本（正の有限値）",
     "issued_ply": "発行する手数",
-    "plan": "返済計画"
+    "plan": "返済計画",
+    "refinance_of": "この申込みで返済に充てる旧債務の識別子の列（空なら新規の融資。重複と未知の識別子は不可）"
   }
 }
 */
@@ -60,6 +71,7 @@ struct LoanRequest {
     double principal = 0.0;
     int issued_ply = 0;
     RepaymentPlan plan{};
+    std::vector<DebtId> refinance_of{};
 };
 
 /*
@@ -95,7 +107,8 @@ struct LoanDecision {
   "処理": [
     "方針の値を検査する",
     "返済計画と元本から満期時点の必要返済額・利息・信用度・危険度・採算を求める",
-    "件数の上限、残高の上限、危険の上限、返済能力の下限の順に判定する"
+    "refinance_of の各旧債務の連鎖の深さから新規の連鎖の長さを求め、未知の識別子や重複を拒否する",
+    "件数の上限、残高の上限、危険の上限、返済能力の下限、再融資の連鎖の上限の順に判定する"
   ],
   "引数": {
     "ledger": "現在の帳簿（変更しない）",
@@ -104,7 +117,7 @@ struct LoanDecision {
   },
   "戻り値": { "decision": "判定結果（id は 0）" },
   "副作用": {},
-  "エラー": { "invalid_argument": "申込みや方針の値が範囲外" }
+  "エラー": { "invalid_argument": "申込みや方針の値が範囲外、refinance_of の未知の識別子や重複" }
 }
 */
 LoanDecision evaluate_loan(const DebtLedger& ledger, const LoanRequest& request, const LoanPolicy& policy);
@@ -114,7 +127,8 @@ LoanDecision evaluate_loan(const DebtLedger& ledger, const LoanRequest& request,
   "責務": { "commit_loan": "採用された着手の債務申込みを判定し、承認された時だけ帳簿へ発行する" },
   "処理": [
     "evaluate_loan で判定する",
-    "承認されていれば帳簿へ発行し、識別子を結果へ入れる"
+    "承認されていれば帳簿へ発行し、識別子を結果へ入れる",
+    "承認されて refinance_of があれば、新規債務の由来として各旧債務を記録する"
   ],
   "引数": {
     "ledger": "発行先の帳簿（承認時だけ変更する）",
