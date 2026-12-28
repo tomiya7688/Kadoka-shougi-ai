@@ -72,6 +72,15 @@
 - 学習: `run_training` に混合の記録を渡すと、学習データの SHA-256 が記録と一致するか確かめてから学習する。一致しなければ `ValueError`。記録は保存先の manifest の `training.mixture` に残す。
 - 出典の重みは学習側（`PROVENANCE_WEIGHT`）が持つ。混合は件の出典を変えない。
 
+## オフライン検証（held-out）
+
+- 対象: `tools/crystal_slime/validation.py`。学習に使わない局面だけで、方策の上位率と価値の較正を測る。対局による昇格判定は含まない。
+- 方策の上位率: 教師分布で最も確率の高い手（同点は合法手の並び順の先頭）が、モデルの合法手の中の順位で上位 k 手に入る割合。既定は k = 1・3・5（仮の値、#397）。
+- 価値の較正: 勝・分・負の最大確率を確信度とし、等幅の区間ごとに的中率と平均確信度の差を件数で重みつけした ECE を出す。既定は 10 区間（仮の値、#397）。
+- held-out の確認: 学習データを渡すと、検証データと SFEN が 1 件でも重なれば `ValueError` にする。
+- 記録（`crystal_offline_validation_v1`）: モデル名・重みの SHA-256・特徴量と行動符号化の版・検証データの SHA-256・指標・`promotion`（「未判定」）。
+- 実行: `PYTHONPATH=tools python3 -m crystal_slime.validation --ckpt 保存先 --data 検証データ [--train-data 学習データ] [--out 記録]`。
+
 ## 学習データの扱い
 
 - 対局結果で数値を変える仕組みを求める Issue の意図に従い、学習を入れる。
@@ -106,7 +115,8 @@
 
 - Core からの合法手と局面の取得（#217 の契約）。現在は呼び出し側が USI 一覧を渡す。
 - 自己対局（checkpoint 母集団・過去の強い世代・exploiter）、再評価（reanalysis）、混合比の自動調整。
-- 昇格ゲート（固定相手の対局、戦術・局面スイート）、Crystal Model Dashboard、Pure/Reference 登録。
+- 昇格ゲート（固定相手の対局、戦術・局面スイート）。オフライン検証（上位率・較正）までは実装済み。対局・スイートは Core（#217）と対局基盤に依存するため後続。
+- Crystal Model Dashboard（#323 に依存）、Pure/Reference 登録（#317 に依存）。
 - Integrated/Full、蒸留、量子化、GTX1080 での実測、スケーリングの研究。
 - 仮の数値（幅・深さ・学習率・バッチ・出典の重み）の調整は実測後に行う（#397）。
 

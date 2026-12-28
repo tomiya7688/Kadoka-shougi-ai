@@ -23,6 +23,7 @@ from crystal_slime import features as cf  # noqa: E402
 from crystal_slime import model as cm  # noqa: E402
 from crystal_slime import mixture as cmx  # noqa: E402
 from crystal_slime import train as ct  # noqa: E402
+from crystal_slime import validation as cv  # noqa: E402
 from crystal_slime.raw_player import RawPlayer  # noqa: E402
 
 START = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
@@ -298,6 +299,84 @@ class CheckpointAndRawTests(unittest.TestCase):
         white = cf.encode_sfen(START.replace(" b ", " w "))
         diff = np.argwhere(black != white)
         self.assertTrue(np.all(diff[:, 0] == 42))
+
+
+class ValidationTests(unittest.TestCase):
+    # {"責務": {"setUp": "小さな学習を 1 回行い、保存先と検証データを作る"}, "処理": ["学習して保存する", "検証データを 2 件作る"], "引数": {}, "戻り値": []}
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name) / "ckpt"
+        self.manifest = ct.run_training(tiny_config(seed=5, epochs=1), [sample(), sample("2g2f", "draw")], self.root)
+        self.model, _ = cc.load_checkpoint(self.root)
+        self.model.eval()
+        self.valid = [sample("7g7f", "loss"), sample("2h2i", "win", "external")]
+
+    # {"責務": {"tearDown": "保存先を消す"}, "処理": ["一時ディレクトリを閉じる"], "引数": {}, "戻り値": []}
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    # {"責務": {"test_target_tie_breaks_by_legal_order": "教師分布の同点は合法手の並び順の先頭になることを検査する"}, "処理": ["同点の教師分布を作り、最善手を見る"], "引数": {}, "戻り値": []}
+    def test_target_tie_breaks_by_legal_order(self) -> None:
+        s = dict(sample(), policy={"2g2f": 0.5, "7g7f": 0.5}, legal=["7g7f", "2g2f", "2h2i"])
+        self.assertEqual(cv.target_usi(s), "7g7f")
+
+    # {"責務": {"test_topk_covers_all_legal": "順位が合法手の数以上なら的中率が 1 になることを検査する"}, "処理": ["k を 3（合法手の数）にして測る"], "引数": {}, "戻り値": []}
+    def test_topk_covers_all_legal(self) -> None:
+        metrics = cv.policy_topk(self.model, self.valid, ks=(3,))
+        self.assertEqual(metrics["top3"], 1.0)
+        self.assertEqual(metrics["count"], 2)
+
+    # {"責務": {"test_topk_monotonic": "順位を増やすと的中率が下がらないことを検査する"}, "処理": ["k=1,2,3 で測る"], "引数": {}, "戻り値": []}
+    def test_topk_monotonic(self) -> None:
+        metrics = cv.policy_topk(self.model, self.valid, ks=(1, 2, 3))
+        self.assertLessEqual(metrics["top1"], metrics["top2"])
+        self.assertLessEqual(metrics["top2"], metrics["top3"])
+
+    # {"責務": {"test_rejects_bad_inputs": "空の検証データと不正な順位を拒否することを検査する"}, "処理": ["空・順位 0 を渡す"], "引数": {}, "戻り値": []}
+    def test_rejects_bad_inputs(self) -> None:
+        with self.assertRaises(ValueError):
+            cv.policy_topk(self.model, [])
+        with self.assertRaises(ValueError):
+            cv.policy_topk(self.model, self.valid, ks=(0,))
+        with self.assertRaises(ValueError):
+            cv.value_calibration(self.model, [])
+        with self.assertRaises(ValueError):
+            cv.value_calibration(self.model, self.valid, bins=0)
+
+    # {"責務": {"test_calibration_counts": "較正の区間の件数が検証データの件数と一致し、ECE が 0 から 1 の間に入ることを検査する"}, "処理": ["区間を 5 つにして測る"], "引数": {}, "戻り値": []}
+    def test_calibration_counts(self) -> None:
+        metrics = cv.value_calibration(self.model, self.valid, bins=5)
+        self.assertEqual(len(metrics["bins"]), 5)
+        self.assertEqual(sum(b["count"] for b in metrics["bins"]), 2)
+        self.assertGreaterEqual(metrics["ece"], 0.0)
+        self.assertLessEqual(metrics["ece"], 1.0)
+
+    # {"責務": {"test_heldout_overlap_rejected": "学習データと同じ局面の検証を拒否することを検査する"}, "処理": ["同じ SFEN を学習と検証に入れる"], "引数": {}, "戻り値": []}
+    def test_heldout_overlap_rejected(self) -> None:
+        other = dict(sample(), sfen=START.replace(" b ", " w "))
+        self.assertTrue(cv.check_heldout(self.valid, [other]))
+        with self.assertRaises(ValueError):
+            cv.check_heldout(self.valid, self.valid)
+
+    # {"責務": {"test_record_lineage": "検証の記録が系譜と保存された重みの SHA-256 を持つことを検査する"}, "処理": ["run_validation を呼んで主要な欄を見る"], "引数": {}, "戻り値": []}
+    def test_record_lineage(self) -> None:
+        other = dict(sample(), sfen=START.replace(" b ", " w "))
+        record = cv.run_validation(self.root, self.valid, train=[other], ks=(1, 3), bins=4)
+        self.assertEqual(record["schema"], cv.VALIDATION_SCHEMA)
+        self.assertEqual(record["model_id"], "test_tiny_v0")
+        self.assertEqual(record["weights_sha256"], self.manifest["weights_sha256"])
+        self.assertEqual(record["feature_schema"], cf.FEATURE_SCHEMA)
+        self.assertEqual(len(record["validation_sha256"]), 64)
+        self.assertIn("未判定", record["promotion"])
+
+    # {"責務": {"test_main_writes_json": "コマンドラインの出力が JSON として読めることを検査する"}, "処理": ["--out に書いて読み直す"], "引数": {}, "戻り値": []}
+    def test_main_writes_json(self) -> None:
+        data = Path(self._tmp.name) / "valid.jsonl"
+        data.write_text("\n".join(json.dumps(s) for s in self.valid) + "\n", encoding="utf-8")
+        out = Path(self._tmp.name) / "record.json"
+        code = cv.main(["--ckpt", str(self.root), "--data", str(data), "--out", str(out)])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["schema"], cv.VALIDATION_SCHEMA)
 
 
 if __name__ == "__main__":
