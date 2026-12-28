@@ -2,7 +2,9 @@
 #include "kadoka/movegen.hpp"
 
 #include <chrono>
+#include <cstddef>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -13,6 +15,7 @@ using kadoka::alpha_beta::AlphaBetaSearch;
 using kadoka::alpha_beta::KingSafetyEvaluator;
 using kadoka::alpha_beta::kMateScore;
 using kadoka::alpha_beta::MaterialEvaluator;
+using kadoka::alpha_beta::RootBound;
 using kadoka::alpha_beta::SearchOptions;
 using kadoka::alpha_beta::SearchResult;
 using kadoka::shogi::Move;
@@ -142,7 +145,7 @@ void test_search_is_deterministic() {
 // {
 //   責務: [test_node_limit_returns_completed_depth: ノード上限で打ち切ると完了した深さの結果を返すことを確かめる],
 //   処理: [1: 上限を小さくして探索する] [2: 完了した深さがmax_depthより小さいか確かめる] [3: 最善手が空でないか確かめる]
-//   [4: 深さ1も完了しない上限では合法手の先頭を返すか確かめる],
+//   [4: 深さ1も完了しない上限では合法手を返すか確かめる（評価の選択は test_fallback_uses_evaluator で確かめる）],
 //   引数: [なし],
 //   戻り値: [],
 //   副作用: [なし],
@@ -165,7 +168,7 @@ void test_node_limit_returns_completed_depth() {
     tiny.node_limit = 5;
     const SearchResult shallow = search.search(position, tiny);
     require(shallow.depth_reached == 0, "depth 0 means depth 1 was not completed");
-    require(shallow.best_move.has_value(), "unfinished search must return the first legal move");
+    require(shallow.best_move.has_value(), "unfinished search must return a fallback move");
     require(is_legal_move(position, *shallow.best_move), "fallback best move must be legal");
 }
 
@@ -349,6 +352,89 @@ void test_root_extension() {
     require(!threw, "root extension search must not throw");
 }
 
+// {
+//   責務: [test_root_candidates_match_search: 根の候補が全合法手を含み、先頭が最善手で、確定値と上界が真の値と整合することを確かめる],
+//   処理: [1: 初期局面を深さ2で探索する] [2: 候補数が合法手の数と一致するか確かめる] [3: 先頭が最善手と評価値に一致するか確かめる]
+//   [4: 候補が評価値の降順か確かめる] [5: 各候補の子局面を深さ1で探索し、確定値は一致・上界は以下であることを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_root_candidates_match_search() {
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearch search(evaluator);
+    const Position position = Position::startpos();
+    SearchOptions options;
+    options.max_depth = 2;
+    const SearchResult result = search.search(position, options);
+
+    const auto legal = kadoka::shogi::generate_legal_moves(position);
+    require(result.root_candidates.size() == legal.size(), "candidates must cover all legal moves");
+    require(result.best_move.has_value() && same_move(result.root_candidates.front().move, *result.best_move),
+            "first candidate must be the best move");
+    require(result.root_candidates.front().score == result.score, "first candidate score must match the result");
+    require(result.root_candidates.front().bound == RootBound::Exact, "best candidate must be exact");
+    for (std::size_t i = 1; i < result.root_candidates.size(); ++i) {
+        require(result.root_candidates[i - 1].score >= result.root_candidates[i].score,
+                "candidates must be sorted by score in descending order");
+    }
+
+    SearchOptions child_options;
+    child_options.max_depth = 1;
+    for (const auto& candidate : result.root_candidates) {
+        require(candidate.depth == options.max_depth, "candidate depth must be the completed depth");
+        require(is_legal_move(position, candidate.move), "candidate move must be legal");
+        // 子局面を深さ1で探索した値の符号を反転したものが、根の手の真の値。
+        const SearchResult child = search.search(position.after_move(candidate.move), child_options);
+        const int true_score = -child.score;
+        if (candidate.bound == RootBound::Exact) {
+            require(true_score == candidate.score, "exact candidate must equal the true score");
+        } else {
+            require(true_score <= candidate.score, "upper bound candidate must not be below the true score");
+        }
+    }
+}
+
+// {
+//   責務: [test_fallback_uses_evaluator: 深さ1が完了しない時に、評価関数で子局面を比べた最善手を返すことを確かめる],
+//   処理: [1: 飛車と角の取り合いの局面で、ノード上限1で探索する] [2: 深さ0・候補が空であることを確かめる]
+//   [3: 評価関数で子局面を比べた最善手（5八の角を取る手）と評価値が一致するか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_fallback_uses_evaluator() {
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearch search(evaluator);
+    // 先手飛車5五、後手角5八。先手番。
+    const Position position = Position::from_sfen("k8/9/9/9/4R4/9/9/4b4/K8 b - 1");
+    SearchOptions tiny;
+    tiny.node_limit = 1;
+    const SearchResult result = search.search(position, tiny);
+    require(result.depth_reached == 0, "node limit 1 must not complete depth 1");
+    require(result.root_candidates.empty(), "unfinished search must have no root candidates");
+    require(result.best_move.has_value() && is_legal_move(position, *result.best_move),
+            "fallback must return a legal move");
+
+    // 期待値: 各合法手の子局面を評価関数で比べ、手番側の視点に直した最大の手。
+    std::optional<Move> expected;
+    int expected_score = 0;
+    for (const auto& move : kadoka::shogi::generate_legal_moves(position)) {
+        const int score = -evaluator.evaluate(position.after_move(move));
+        if (!expected || score > expected_score) {
+            expected = move;
+            expected_score = score;
+        }
+    }
+    require(expected.has_value(), "test position must have legal moves");
+    require(same_move(*result.best_move, *expected), "fallback must choose the evaluator's best child");
+    require(result.score == expected_score, "fallback score must match the evaluator's best child");
+    require(result.best_move->to.file == 5 && result.best_move->to.rank == 8,
+            "fallback must capture the bishop on 5eight");
+}
+
 } // namespace
 
 int main() {
@@ -361,6 +447,8 @@ int main() {
         test_node_limit_returns_completed_depth();
         test_invalid_options_throw();
         test_time_limit_stops_early();
+        test_root_candidates_match_search();
+        test_fallback_uses_evaluator();
         test_king_guard_raises_score();
         test_king_safety_is_antisymmetric();
         test_king_safety_without_king_matches_material();

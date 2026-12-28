@@ -191,19 +191,21 @@ int negamax(const Position& position, const int depth, const int alpha, const in
     return best;
 }
 
-// 1つの深さの根の探索結果（最善手と評価値）
+// 1つの深さの根の探索結果（最善手と評価値、根の全候補を探索順に保つ）
 struct IterationResult {
     Move best_move;
     int score = 0;
+    std::vector<RootCandidate> candidates;
 };
 
 // {
-//   責務: [search_depth: 根の全ての手を指定の深さまで探索し、最善手を求める],
+//   責務: [search_depth: 根の全ての手を指定の深さまで探索し、最善手と根の全候補を求める],
 //   処理: [1: 前の深さの最善手を先頭にして手を並べる] [2: 各手を探索し、最大の評価値の手を残す（同点は先の手）]
-//   [3: 途中で打ち切りになったら結果を捨てる] [4: root_extension が空でなければ、子の深さを depth - 1 + 延長にする（延長は0以上に丸める）],
+//   [3: 評価値が最善を上回った手は確定値、それ以外（窓の下端に達した手）は上界として候補に記録する]
+//   [4: 途中で打ち切りになったら結果を捨てる] [5: root_extension が空でなければ、子の深さを depth - 1 + 延長にする（延長は0以上に丸める）],
 //   引数: [position: 根の局面] [root_moves: 根の合法手（空でない）] [depth: 探索する深さ]
 //   [pv: 前の深さの最善手（無ければ空）] [state: 探索の状態] [root_extension: 根の手ごとの追加の延長手数を返す関数（空なら延長0）],
-//   戻り値: [result: 完了した深さの結果。打ち切りになった時は空],
+//   戻り値: [result: 完了した深さの結果（候補は探索順）。打ち切りになった時は空],
 //   副作用: [探索状態のノード数や打ち切りの状態が変わる],
 //   エラー: [なし。延長が負値なら0として扱う。延長関数が投げた例外はそのまま伝わる]
 // }
@@ -214,6 +216,8 @@ std::optional<IterationResult> search_depth(const Position& position, const std:
     order_moves(position, moves, pv);
 
     std::optional<IterationResult> result;
+    std::vector<RootCandidate> candidates;
+    candidates.reserve(moves.size());
     int alpha = -kInfinity;
     for (const auto& move : moves) {
         const Position child = position.after_move(move);
@@ -222,11 +226,39 @@ std::optional<IterationResult> search_depth(const Position& position, const std:
         const int score = -negamax(child, depth - 1 + extension, -kInfinity, -alpha, 1, state);
         if (state.aborted)
             return std::nullopt;
-        if (!result || score > result->score)
-            result = IterationResult{move, score};
+        // 最善を上回った手の評価値は窓の内側で正確に求まる。上回らない手は窓の下端で止まるため上界になる。
+        const bool improved = !result || score > result->score;
+        candidates.push_back(RootCandidate{move, score, improved ? RootBound::Exact : RootBound::UpperBound, depth});
+        if (improved)
+            result = IterationResult{move, score, {}};
         alpha = result->score;
     }
+    if (result)
+        result->candidates = std::move(candidates);
     return result;
+}
+
+// {
+//   責務: [cheap_fallback_move: 深さ1が完了しない時に、評価関数で子局面を比べて最善手を選ぶ],
+//   処理: [1: 各合法手の子局面を評価関数で評価し、手番側の視点に直す（相手の視点の符号を反転）]
+//   [2: 最大の評価値の手を選ぶ（同点は生成順で先の手）],
+//   引数: [position: 根の局面] [root_moves: 根の合法手（空でない）] [evaluator: 子局面の評価に使う評価関数],
+//   戻り値: [fallback: 選んだ手と手番側の視点の評価値],
+//   副作用: [なし。探索ノードは数えない],
+//   エラー: [なし]
+// }
+IterationResult cheap_fallback_move(const Position& position, const std::vector<Move>& root_moves,
+                                    const Evaluator& evaluator) {
+    IterationResult fallback{root_moves.front(), -kInfinity, {}};
+    bool has_best = false;
+    for (const auto& move : root_moves) {
+        const int score = -evaluator.evaluate(position.after_move(move));
+        if (!has_best || score > fallback.score) {
+            fallback = IterationResult{move, score, {}};
+            has_best = true;
+        }
+    }
+    return fallback;
 }
 
 } // namespace
@@ -350,13 +382,20 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
         result.best_move = iteration->best_move;
         result.score = iteration->score;
         result.depth_reached = depth;
+        result.root_candidates = iteration->candidates;
     }
 
-    // 深さ1が完了しなかった時は、合法手の先頭を返す。
+    // 候補は評価値の大きい順に並べる。同点は探索順のまま保つので、先頭は best_move と同じ手になる。
+    std::stable_sort(result.root_candidates.begin(), result.root_candidates.end(),
+                     [](const RootCandidate& a, const RootCandidate& b) { return a.score > b.score; });
+
+    // 深さ1が完了しなかった時は、評価関数で子局面を比べた最善手を返す（合法手の先頭に固定しない）。
     if (!result.best_move) {
-        result.best_move = root_moves.front();
-        result.score = state.evaluator.evaluate(position);
+        const auto fallback = cheap_fallback_move(position, root_moves, evaluator_);
+        result.best_move = fallback.best_move;
+        result.score = fallback.score;
         result.depth_reached = 0;
+        result.root_candidates.clear();
     }
     result.nodes = state.nodes;
     return result;

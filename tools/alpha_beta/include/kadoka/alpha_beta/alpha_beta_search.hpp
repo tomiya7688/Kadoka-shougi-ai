@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace kadoka::alpha_beta {
 
@@ -89,15 +90,38 @@ struct SearchOptions {
 };
 
 // {
-//   責務: [SearchResult: 探索の結果（最善手・評価値・完了した深さ・ノード数）を保持する],
+//   責務: [RootBound: 根の候補の評価値が確定値か上界かを表す],
+//   値: [Exact: 評価値が正確な値] [UpperBound: 真の値はこの評価値以下（αβの窓の下端に達して打ち切られた手）]
+// }
+enum class RootBound { Exact, UpperBound };
+
+// {
+//   責務: [RootCandidate: 根の合法手1つの評価結果を保持する（最後に完了した深さの値）],
+//   フィールド: [move: 根の合法手] [score: 手番側の視点の評価値] [bound: scoreが確定値か上界か]
+//   [depth: この評価を得た深さ（完了した最大の深さ）]
+//   補足: [bound が UpperBound の手は、真の値が score 以下であることだけが保証される]
+// }
+struct RootCandidate {
+    shogi::Move move{};
+    int score = 0;
+    RootBound bound = RootBound::Exact;
+    int depth = 0;
+};
+
+// {
+//   責務: [SearchResult: 探索の結果（最善手・評価値・完了した深さ・ノード数・根の候補一覧）を保持する],
 //   フィールド: [best_move: 最善手（合法手が無い局面では空）] [score: 最善手の評価値（手番側の視点）]
 //   [depth_reached: 完了した最大の深さ（上限で深さ1が完了しなければ0）] [nodes: 探索したノード数の合計]
+//   [root_candidates: 最後に完了した深さの根の全合法手を評価値の大きい順に並べた一覧。先頭は best_move と同じ手。
+//   深さ1が完了しなかった時は空。合法手が無い時も空]
+//   補足: [root_candidates は既存の値を変えない追加の情報。深さ1未完了の fallback は評価関数で選んだ手を best_move にする]
 // }
 struct SearchResult {
     std::optional<shogi::Move> best_move{};
     int score = 0;
     int depth_reached = 0;
     std::uint64_t nodes = 0;
+    std::vector<RootCandidate> root_candidates{};
 };
 
 // {
@@ -119,7 +143,7 @@ class AlphaBetaSearch {
     // {
     //   責務: [search: 局面の最善手と評価値を求める],
     //   処理: [1: max_depthとnode_limitが1以上か確かめる] [2: 合法手を生成する] [3: 深さを1つずつ増やして探索する]
-    //   [4: ノード上限または時間上限に達した深さの結果は捨てる],
+    //   [4: ノード上限または時間上限に達した深さの結果は捨てる] [5: 深さ1が未完了なら評価関数で子局面を比べて最善手を選ぶ],
     //   引数: [position: 探索する局面（変更しない）] [options: 探索の設定],
     //   戻り値: [result: 最善手・評価値・完了した深さ・ノード数],
     //   副作用: [なし（局面は変更しない）],
