@@ -1,7 +1,7 @@
 #pragma once
 
-#include "kadoka/lyrical_slime/board_mobilenet.hpp"
 #include "kadoka/engine.hpp"
+#include "kadoka/lyrical_slime/board_mobilenet.hpp"
 #include "kadoka/movegen.hpp"
 
 #include <cstddef>

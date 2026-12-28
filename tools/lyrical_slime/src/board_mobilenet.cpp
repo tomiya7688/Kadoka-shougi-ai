@@ -539,7 +539,7 @@ void round_values(std::vector<float>& values, QuantizationMode mode) {
         for (float& v : values) {
             int exponent = 0;
             const float mantissa = std::frexp(v, &exponent);
-            // FP16 の仮数は暗黙の1を含めて 11bit。指数の範囲は本層の重みでは超えない。
+            // FP16 の仮数は暗黙の1を含めて 11bit。指数の範囲は本層の重みでは超えない。（Issue #400）
             v = std::ldexp(std::round(mantissa * 2048.0f) / 2048.0f, exponent);
         }
     } else if (mode == QuantizationMode::INT8) {

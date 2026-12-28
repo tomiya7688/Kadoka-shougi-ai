@@ -156,22 +156,22 @@ teacher は泉・ウィード・プロペラ・ensemble / reanalysis とし、st
 
 ## 完了条件の達成状況
 
-| 完了条件（Issue #400）              | 状態   | 内容・理由                                            |
-| ----------------------------- | ---- | ------------------------------------------------ |
-| Board-MobileNet               | 達成   | 順伝播と Core adapter                                 |
-| V2 inverted residual baseline | 達成   | 既定の構成                                            |
-| V3 SE / activation ablation   | 一部   | SE と h-swish の切替と遅延の比較。棋力の比較は学習済みの重みが必要            |
-| XS / S / M / L                | 達成   | preset。幅と段数は仮の値（#400）                             |
-| Raw / Integrated / Full       | 達成   | `LyricalConfig::tier`                            |
-| ExplorationGain metrics       | 一部   | 式と探索量の記録。Raw / Full Rating は学習済みの重みでの対局が必要          |
-| dynamic widening              | 達成   | 「探索の仕様」を参照                                        |
-| AlphaBeta / PUCT comparison   | 一部   | 同じ予算で測るツール。棋力の比較は学習済みの重みが必要                       |
-| GTX1080 benchmark             | 残り   | GPU の推論実装と実機が無い                                   |
-| CPU benchmark                 | 一部   | 測定ツールと参考値。負荷の無い環境での再測定が必要                         |
-| distillation                  | 一部   | Head の蒸留と教師の接続口。教師の接続は #397・#398・#399             |
-| quantization research         | 一部   | FP16 / INT8 の重みの丸め。整数演算の推論は未実装                     |
-| Pure / Reference              | 達成   | 参照版 5 件の識別子と生成。蒸留版は蒸留済みの重みを渡す。共通の登録口は #317        |
-| Lyrical Dashboard             | 一部   | 表示に渡す JSON。画面は #323 に接続する                          |
+| 完了条件（Issue #400）              | 状態  | 内容・理由                                      |
+| ----------------------------- | --- | ------------------------------------------ |
+| Board-MobileNet               | 達成  | 順伝播と Core adapter                          |
+| V2 inverted residual baseline | 達成  | 既定の構成                                      |
+| V3 SE / activation ablation   | 一部  | SE と h-swish の切替と遅延の比較。棋力の比較は学習済みの重みが必要    |
+| XS / S / M / L                | 達成  | preset。幅と段数は仮の値（#400）                      |
+| Raw / Integrated / Full       | 達成  | `LyricalConfig::tier`                      |
+| ExplorationGain metrics       | 一部  | 式と探索量の記録。Raw / Full Rating は学習済みの重みでの対局が必要 |
+| dynamic widening              | 達成  | 「探索の仕様」を参照                                 |
+| AlphaBeta / PUCT comparison   | 一部  | 同じ予算で測るツール。棋力の比較は学習済みの重みが必要                |
+| GTX1080 benchmark             | 残り  | GPU の推論実装と実機が無い                            |
+| CPU benchmark                 | 一部  | 測定ツールと参考値。負荷の無い環境での再測定が必要                  |
+| distillation                  | 一部  | Head の蒸留と教師の接続口。教師の接続は #397・#398・#399      |
+| quantization research         | 一部  | FP16 / INT8 の重みの丸め。整数演算の推論は未実装             |
+| Pure / Reference              | 達成  | 参照版 5 件の識別子と生成。蒸留版は蒸留済みの重みを渡す。共通の登録口は #317 |
+| Lyrical Dashboard             | 一部  | 表示に渡す JSON。画面は #323 に接続する                  |
 
 ## 試験と検証
 
@@ -185,8 +185,8 @@ teacher は泉・ウィード・プロペラ・ensemble / reanalysis とし、st
 
 順伝播だけの測定（入力 32 面、Policy 8 チャンネル、300 回）は次のとおりです。
 
-| 構成           | XS 中央値 / p95 (ms) | S 中央値 / p95 (ms) | M 中央値 / p95 (ms) | L 中央値 / p95 (ms) |
-| ------------ | ----------------- | ---------------- | ---------------- | ---------------- |
+| 構成             | XS 中央値 / p95 (ms) | S 中央値 / p95 (ms) | M 中央値 / p95 (ms) | L 中央値 / p95 (ms) |
+| -------------- | ----------------- | ---------------- | ---------------- | ---------------- |
 | V2（ReLU6、SEなし） | 1.35 / 65.1       | 66.1 / 74.2      | 72.4 / 142.1     | 139.4 / 167.6    |
 | V3（h-swish、SE） | 1.32 / 65.4       | 66.4 / 74.3      | 65.2 / 129.4     | 143.6 / 149.0    |
 
@@ -194,18 +194,18 @@ teacher は泉・ウィード・プロペラ・ensemble / reanalysis とし、st
 
 初期局面の探索（`lyrical_slime_search_bench 1000 200 30`、Core 接続の設定、AlphaBeta / PUCT）は次のとおりです。
 
-| 規模 | 1 秒の評価回数（AlphaBeta / PUCT） | 200 評価の根の候補数（AlphaBeta / PUCT） |
-| -- | ------------------------- | ----------------------------- |
-| XS | 45 / 46                   | 8 / 22                        |
-| S  | 23 / 22                   | 8 / 22                        |
-| M  | 13 / 12                   | 8 / 22                        |
-| L  | 7 / 8                     | 8 / 27                        |
+| 規模  | 1 秒の評価回数（AlphaBeta / PUCT） | 200 評価の根の候補数（AlphaBeta / PUCT） |
+| --- | -------------------------- | ------------------------------ |
+| XS  | 45 / 46                    | 8 / 22                         |
+| S   | 23 / 22                    | 8 / 22                         |
+| M   | 13 / 12                    | 8 / 22                         |
+| L   | 7 / 8                      | 8 / 27                         |
 
 学習していない重みでの対局（XS、30 手で打ち切り）は先後とも打ち切りでした。強さの根拠にはしません。
 
 ## 次の段
 
 1. 自己対局の棋譜で trunk を含む学習を行い、Raw / Full Rating と ExplorationGain を測る。
-1. 教師（#397・#398・#399）を `DistillationTeacher` へ接続する。
-1. 整数演算の量子化推論と、GTX1080 の推論と測定。
-1. Dashboard の画面（#323）と、参照版の共通登録口（#317）への接続。
+2. 教師（#397・#398・#399）を `DistillationTeacher` へ接続する。
+3. 整数演算の量子化推論と、GTX1080 の推論と測定。
+4. Dashboard の画面（#323）と、参照版の共通登録口（#317）への接続。
