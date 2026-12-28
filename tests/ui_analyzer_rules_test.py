@@ -5,6 +5,7 @@
 
 import copy
 import importlib.util
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -284,6 +285,25 @@ class ScreensDocTest(unittest.TestCase):
         broken["screens"][0]["operations"][0]["steps"][0]["action"] = "hover"
         errors = rules.validate_screens_doc(broken)
         self.assertTrue(any("hover" in e for e in errors))
+
+
+class ScreenCoverageTest(unittest.TestCase):
+    # {
+    #   "責務": { "ScreenCoverageTest": "画面の追加漏れと配布漏れを検出する" },
+    #   "処理": ["ui/ の画面がすべて screens.json にあることを確かめる", "CMake が ui/ を配布物に含めることを確かめる"],
+    #   "副作用": [],
+    #   "エラー": { "AssertionError": "未登録の画面がある、または install の定義が無い時" }
+    # }
+
+    def test_every_ui_screen_is_registered(self):
+        doc = json.loads(SCREENS_PATH.read_text(encoding="utf-8"))
+        registered = {screen["path"] for screen in doc["screens"]}
+        present = {"/" + p.relative_to(REPO / "ui").as_posix() for p in (REPO / "ui").glob("**/*.html")}
+        self.assertEqual(present, registered)
+
+    def test_ui_is_installed(self):
+        cmake = (REPO / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("install(DIRECTORY ui/ DESTINATION share/kadoka/ui COMPONENT kadoka_ui)", cmake)
 
 
 if __name__ == "__main__":

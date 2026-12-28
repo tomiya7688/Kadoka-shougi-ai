@@ -40,13 +40,19 @@ jobs:
       - name: Unit tests of the judgement rules
         run: python3 -m unittest tests/ui_analyzer_rules_test.py -v
 
+      - name: Install the distributed UI (distribution candidate)
+        run: |
+          cmake -S . -B build/ui-dist -DBUILD_TESTING=OFF
+          cmake --install build/ui-dist --component kadoka_ui --prefix build/ui-artifact
+
       - name: Analyze main screens
         env:
           UI_ANALYZER_PLAYWRIGHT: ${{ github.workspace }}/build/ui-tools/node_modules/playwright
-        run: python3 tools/ui_analyzer/analyze.py --out build/ui-analyzer
+        run: python3 tools/ui_analyzer/analyze.py --ui-root build/ui-artifact/share/kadoka/ui --out build/ui-analyzer
 
       - name: Regression fixtures must fail
         env:
+          UI_ANALYZER_UI_ROOT: ${{ github.workspace }}/build/ui-artifact/share/kadoka/ui
           UI_ANALYZER_PLAYWRIGHT: ${{ github.workspace }}/build/ui-tools/node_modules/playwright
         run: python3 -m unittest tests/ui_analyzer_e2e_test.py -v
 

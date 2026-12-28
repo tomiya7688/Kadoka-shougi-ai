@@ -1,8 +1,8 @@
 # UI Analyzer v1（画面の評価機）
 
 - 目的: 画面が仕様どおりに動き、最低限の品質（表示・操作・エラー・配色・基本的な読み上げ）を満たすかを、通常 CI で機械的に判定します。
-- 状態: 実装済み（v1）。検査対象は αβ 探索プリセット画面の 1 画面だけです。対局・AI 作成・学習と評価・Model Hub の各画面は未実装のため、検査対象外です（Issue #103）。
-- 最終確認日: 2026-12-26
+- 状態: 実装済み（v1）。検査対象は、このリポジトリにある画面（αβ 探索プリセットと Preset 選択の 2 画面）です。対局・AI 作成・学習と評価・Model Hub の各画面は未実装のため、検査対象外です（Issue #103）。
+- 最終確認日: 2026-12-28
 - 関連: [GUI 技術の決定（ADR-0003）](../adr/0003-gui-technology.md)、[保存方式（ADR-0002）](../adr/0002-storage-format.md)、Issue #103
 
 ## 要約
@@ -18,7 +18,7 @@ UI Analyzer は、標準ライブラリのローカルサーバーで画面を�
 | `tools/ui_analyzer/rules.py`                               | 判定ロジック（ブラウザを使わない）。コントラスト比、重なり、必須検査の合否、画面定義の検査           |
 | `tools/ui_analyzer/screens.json`                           | 画面定義（対象画面、必須の部品、操作の手順、代表の画面サイズ、未実装の画面の一覧）               |
 | `tools/ui_server/serve.py`                                 | 既存の静的サーバーを再利用する（127.0.0.1 だけで待ち受け）                      |
-| `ui/alpha_beta_preset/index.html`                          | 検査用の `data-testid` を主要な部品に付けた（見た目と動作は変えていない）            |
+| `ui/alpha_beta_preset/`、`ui/preset_select/`                | 検査用の `data-testid` と読み上げ名を主要な部品に付けた（見た目と動作は変えていない）      |
 | `tests/ui_analyzer/fixtures/broken/`、`broken_screens.json` | 意図的に不具合を入れた画面。検査が必ず不合格にすることを確かめる                        |
 | `tests/ui_analyzer_rules_test.py`                          | 判定ロジックの単体テスト（ctest の `ui_analyzer_rules_test`）          |
 | `tests/ui_analyzer_e2e_test.py`                            | 実画面の通し検査と、不良フィクスチャの検査（ctest の `ui_analyzer_e2e_test`）   |
@@ -37,6 +37,25 @@ Chromium と Playwright の場所は、`--chromium`、`--playwright`、`--node` 
 ```bash
 python3 -m unittest tests/ui_analyzer_rules_test.py tests/ui_analyzer_e2e_test.py -v
 ```
+
+## 配布物の検査
+
+`ui/` は CMake の install で `share/kadoka/ui` に配置します（コンポーネント `kadoka_ui`）。CI の `ui-analyzer` ジョブは、ビルドせずに画面だけを配置し、その配置先を検査します。
+
+```bash
+cmake -S . -B build/ui-dist -DBUILD_TESTING=OFF
+cmake --install build/ui-dist --component kadoka_ui --prefix build/ui-artifact
+python3 tools/ui_analyzer/analyze.py --ui-root build/ui-artifact/share/kadoka/ui --out build/ui-analyzer
+```
+
+通し試験は、環境変数 `UI_ANALYZER_UI_ROOT` を指定すると配置先を検査します。未指定ならソースの `ui/` を検査します。
+
+配置方法は次の 2 案を比べました。画面は静的なファイルでコンパイルが不要なため、案 1 を選びました。
+
+1. CMake の install に専用コンポーネントを足す（採用）。配布候補と同じ手順を通り、ビルドが不要です。
+2. 検査側で `ui/` を別の場所へコピーする。配布の定義の漏れを検出できないため、退けました。
+
+`ui/` に画面を追加したら `screens.json` にも追加します。漏れは `ui_analyzer_rules_test` が失敗させます。
 
 ## 検査項目
 
@@ -83,19 +102,9 @@ python3 -m unittest tests/ui_analyzer_rules_test.py tests/ui_analyzer_e2e_test.p
 
 ## 未実装と未完了（Issue #103）
 
-- 対局画面: 未実装（依存: #97）。AI 作成画面: 未実装（依存: #98）。学習・仮対戦画面と Model Hub 主要画面: 未実装（依存: 番号未確認）。このリポジトリに画面が無いため検査できません。実装されたら、`screens.json` に画面を追加します（#103）。
-- 配布物の検査: 未実装（依存: 番号未確認）。`ui/` は CMake の install に含まれていません。現状は `ui/` の原本を配って検査しています。ビルドや配布の工程に画面を含めた後に、配布候補の成果物で検査するよう切り替えます（#103）。
-- 操作の到達の順序と、フォーカス枠の見え方は判定していません（#103）。
-- 大きい文字・UI 部品の配色は判定していません（#103）。
-
-## 仕様不足（#103）
-
-- 依存: 対局画面は #97（Game UI）の実装待ちです。画面の実装が main に入ったら、`screens.json` に画面を追加します。
-- 依存: AI作成画面は #98（AI作成UI）の実装待ちです。
-- 依存: 学習・仮対戦画面と Model Hub 主要画面は、画面の実装と Issue 番号が未確定です。確定後に `screens.json` へ追加します。
-- 依存: 配布物の検査は、CMake の install に `ui/` を含める作業（配布工程）の実装待ちです。含めた後に、配布候補の成果物を `--ui-root` に渡して検査します。
-- 依存: 操作の到達の順序とフォーカス枠の見え方は、判定方法の仕様が未確定です。仕様が決まるまで判定しません。
-- 依存: 大きい文字と UI 部品の配色の基準（対象とする数値）は仕様が未確定です。仕様が決まるまで判定しません。
+- 対局画面: 未実装（依存: #97）。AI 作成画面: 未実装（依存: #98）。学習・仮対戦画面: 未実装（依存: #99）。Model Hub 主要画面: 未実装（依存: #81 ほか）。このリポジトリに画面が無いため検査できません。実装されたら、`screens.json` に画面を追加します（#103）。
+- 操作の到達の順序と、フォーカス枠の見え方は判定していません（#103）。Issue の実装範囲は基本の検査なので、v1 は到達の有無だけを判定します。
+- 大きい文字・UI 部品の配色は判定していません（#103）。同じ理由で、v1 は本文の基準だけを判定します。
 
 ## 対象外（v1）
 

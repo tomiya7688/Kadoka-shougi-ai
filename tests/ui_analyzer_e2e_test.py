@@ -15,7 +15,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 ANALYZER = REPO / "tools" / "ui_analyzer" / "analyze.py"
-UI_ROOT = REPO / "ui"
+# 配布物の画面を検査する時は UI_ANALYZER_UI_ROOT で install 先を指定する（#103）。
+UI_ROOT = Path(os.environ.get("UI_ANALYZER_UI_ROOT") or REPO / "ui")
 FIXTURES = REPO / "tests" / "ui_analyzer" / "fixtures"
 BROKEN_SCREENS = FIXTURES / "broken_screens.json"
 # 不良フィクスチャで必ず失敗すること（回帰の検出）
@@ -101,6 +102,21 @@ class PresetScreenE2ETest(unittest.TestCase):
         shots = [c for c in screen["checks"] if c["id"] == "screenshot"]
         self.assertEqual(len(shots), 3)
         self.assertTrue(all(c["result"] == "pass" for c in shots))
+
+    # {
+    #   "責務": { "test_preset_select_runs_and_passes": "Preset 選択画面の操作と失敗時の表示が全サイズで合格することを確かめる" },
+    #   "処理": ["画面の検査結果を取り出す", "サイズごとに操作と失敗時の表示の合否を確かめる"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "副作用": [],
+    #   "エラー": { "AssertionError": "画面が無い、または不合格の時" }
+    # }
+    def test_preset_select_runs_and_passes(self):
+        screen = next(s for s in self.report["screens"] if s["id"] == "preset_select")
+        passed = {(c["size"], c["id"]) for c in screen["checks"] if c["result"] == "pass"}
+        for size in self.report["sizes"]:
+            self.assertIn((size, "operation.preset_choose"), passed)
+            self.assertIn((size, "failure.invalid_name_recovers"), passed)
 
     def test_planned_screens_are_listed_as_not_covered(self):
         names = [p["name"] for p in self.report["planned_screens"]]

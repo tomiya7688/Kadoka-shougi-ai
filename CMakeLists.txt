@@ -380,6 +380,9 @@ install(DIRECTORY tests/fixtures/user_model_e2e/ DESTINATION share/kadoka/user_m
 
 install(DIRECTORY tests/fixtures/wire_v1/ DESTINATION share/kadoka/wire_v1)
 
+# { "責務": "静的な画面を配布物に含める（#103）", "処理": ["ui/ を share/kadoka/ui へ配置する", "コンポーネント kadoka_ui で画面だけを配置できるようにする"] }
+install(DIRECTORY ui/ DESTINATION share/kadoka/ui COMPONENT kadoka_ui)
+
 enable_testing()
 
 if(BUILD_TESTING)
