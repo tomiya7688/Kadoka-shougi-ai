@@ -2,7 +2,7 @@
 
 - 目的: 学習に使う教師データの出所（リーグ対局、生成対局、外部棋譜）と、外部棋譜を正解にしないための扱いを定めます。
 - 状態: 現行（v1、draft-1）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-28
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
 
@@ -97,6 +97,39 @@
 - `planned` は版がまだ無い候補で、対局に組みません。`ready` だけを対局に組みます。版の値は、実装して作ったものだけを書きます。
 - 設定の実体は `tools/data_generation_tier/candidates_v0.json` です。検査は `tools/data_generation_tier/fast_strong_tier.py validate` で行います。
 
+#### 追加登録の8個体
+
+- 既存の60体に加えて8体を追加し、合計68体を初期の設計対象にします。名簿は `tools/data_generation_tier/additional_participants_v0.json` です。全個体は実装と版がまだ無いため `planned` です。
+- `candidates_v0.json` の12件は時間予算（1・5・20 ms）の比較表で、参加者の人数には数えません。8個体の予算は、中央の 5 ms を仮の値（#549）にします。
+- 退けた案: 比較表の12件をそのまま参加者にする案は、名前と方式が8体の指定と合わないため退けました。
+
+| `participant_id`       | 固有の方式（`method`）                                              |
+| ---------------------- | ------------------------------------------------------------ |
+| `dg_fast_pvs`          | `incremental_handcrafted_pvs`（差分手作り評価・反復深化 PVS・TT・SEE・静止探索） |
+| `dg_fast_tactical`     | `forcing_move_tactical_search`（強制手・交換・王手応手を優先）                |
+| `dg_fast_nnue`         | `light_nnue_search`（小型差分 NNUE＋PVS、量子化と SIMD）                  |
+| `dg_fast_nnue_compact` | `compact_nnue_search`（より小さい独立 NNUE、速度重視）                       |
+| `dg_fast_policy`       | `policy_ordering_search`（小型量子化 Policy の着手順序＋軽量探索）             |
+| `dg_fast_puct`         | `light_puct_search`（小型 Policy/Value＋少数 PUCT、バッチ費用込み）           |
+| `dg_fast_endgame`      | `mate_endgame_assisted_search`（差分評価＋予算付き詰み証明・寄せ探索）            |
+| `dg_fast_adaptive`     | `adaptive_budget_search`（軽量評価＋局面の難しさで予算配分）                     |
+
+#### 公式リーグとの兼任
+
+- 公式リーグの所属は、この層への参加を妨げません。軽量な評価関数型の公式 AI（#206 #503 #412 #400 #401、軽量条件を実測で満たす #305）は、公式設定のままでも軽量 preset でも参加できます。同等の公式実装がある方式は、再利用を優先します。
+- 所属は `leagues`（`official`・`data_generation`）に書き、`participant_id` と分けます。公式個体の identity と実装は変えません。
+- `ready` の参加者は `implementation_id` と `config_hash`（`sha256:`＋64桁）を必ず持ちます。同じ組の二重登録は拒否します。
+- `plan` の各組は `league` と `rating_pool` が `data_generation` です。棋譜の出所、rating pool、学習 recipe は公式戦と分けます。学習型は対局中のモデル版を固定し、状態を個体ごとに隔離します。
+
+#### 強さと軽さの認定
+
+- `fast_strong_tier.py certify` で判定します。強さと軽さの両方を満たさない個体は、再設計の対象です。登録だけでは完了にしません。
+- 軽さ: 合法手生成・特徴変換・推論・探索を含む1手の実時間の p99 が CPU 時間の予算以内、RSS がメモリ上限以内、完局率が 0.99 以上（仮の値: #549）。p50・p95 も記録します。
+- 強さ: balanced R0 と RandomAvoid の両方に、先後交換ペアの片側符号検定で p < 0.05（仮の値: #549）。引き分けたペアは検定から除きます。公式評価関数型との対局は記録を必須にし、優位は条件にしません。
+- 強豪層内の成績は認定に使いません。固定の外部基準2種を両方要求することで、同じ相手にしか勝てない個体を認定しないようにします。
+- 符号検定を選んだ理由: 少ない対局数でも正確で、先後ペアをそのまま単位にできます。退けた案: 1局単位の勝率の正規近似は、先後の偏りと小標本で誤りやすいため退けました。
+- 効率（棋譜/CPU秒、有用非重複局面/CPU秒）と、学習費用（`training_cpu_seconds`）は別々に出し、学習費用を対局費用に足しません。
+
 #### 対局の組み方（quota）
 
 - 所属の組ごとに別の quota を持ちます。強豪同士（`strong_vs_strong`）、強豪と既存60体（`strong_vs_existing`）、弱い個体同士（`weak_vs_weak`）です。
@@ -122,9 +155,9 @@
 
 #### 実装の範囲と未了
 
-- 実装済み: 参加者設定の検査、対局の組み方と quota、予算との照合、効率の計算、Pareto frontier（`tools/data_generation_tier/fast_strong_tier.py`、試験は `tests/data_generation_tier/fast_strong_tier_test.py`）。
-- CLI の入口（`fast_strong_tier.py`）: `validate`（参加者設定の検査）、`plan`（quota の計画）、`check-run`（1 参加者の実測記録を予算と照合。超過は終了コード 1）、`efficiency`（棋譜数と有用局面キーから CPU 秒あたりの効率を出す）、`pareto`（`--maximize` で指定した指標の支配されない候補を出す）。終了コードは、成功 0、検査・照合の失敗 1、読み込みの失敗 2 です。
-- 未了: 4 手法の探索本体と版の作成、実測、独立 holdout の評価、下流学習の比較。これらは #549 の後続作業とし、版が無い間は `planned` のままにします。
+- 実装済み: 参加者設定の検査、追加8個体の名簿、公式兼任の識別と重複拒否、強さと軽さの認定、対局の組み方と quota、予算との照合、効率の計算、Pareto frontier（`tools/data_generation_tier/fast_strong_tier.py`、試験は `tests/data_generation_tier/fast_strong_tier_test.py`）。
+- CLI の入口（`fast_strong_tier.py`）: `validate`（参加者設定の検査）、`plan`（quota の計画）、`certify`（認定。不合格は終了コード 1）、`check-run`（1 参加者の実測記録を予算と照合。超過は終了コード 1）、`efficiency`（棋譜数と有用局面キーから CPU 秒あたりの効率を出す）、`pareto`（`--maximize` で指定した指標の支配されない候補を出す）。終了コードは、成功 0、検査・照合の失敗 1、読み込みの失敗 2 です。
+- 未了: 各手法の探索本体と版の作成、実測、独立 holdout の評価、下流学習の比較。これらは #549 の後続作業とし、版が無い間は `planned` のままにします。
 
 #### 仕様不足（#549）
 
@@ -133,12 +166,15 @@
   - 1・5・20 ms と、ノード予算・メモリ上限の値: 仮の値です。依存: 実測（#500 のリーグ実行）。
   - 強豪層の比率の上限: 仮の値です。依存: データ源別のサンプリング上限（#500）。
   - 下流学習の改善の測定: 比較の方法が未定です。依存: 学習サイクルの評価手順（#500）。
-  - 強さの測定（balanced R0、RandomAvoid、公式評価関数型との先後ペア対局）: 対局の実行は未実装です。依存: #500（リーグ）、#206（公式評価関数型）。
+  - 強さの測定（balanced R0、RandomAvoid、公式評価関数型との先後ペア対局）: 認定の判定は実装済みで、対局の実行と記録の生成は未接続です。依存: #500（リーグ）、#206（公式評価関数型）。
   - 重大悪手率と勝ち切り率の定義（閾値と判定規則）: 未定です。依存: #206 の評価と、独立 holdout の作り方（#500）。
   - `incremental_handcrafted_pvs` の探索本体: 依存: #206（Handcrafted Evaluator と Adaptive Search）。
   - `light_nnue_search` の探索本体と版: 依存: #244（NNUE）と、#503（C 高速コア）。
   - `light_policy_value_search` の探索本体と版: 学習済みの Policy/Value が必要です。依存: 未起票です。
   - `mate_endgame_assisted_search` の探索本体: 依存: #503（C 高速コア）。
+  - 追加した戦術探索・予算配分の探索本体: 依存: #503。小型 NNUE・Policy・PUCT の探索本体と版: 依存: #244 と #503。
+  - 公式 AI の兼任登録（`implementation_id`・`config_hash` の実値）と兼任による追加人数: 棚卸しと実測の後に決めます。依存: #206 #503 #412 #400 #401 #305。
+  - 学習 recipe の分離と、対局中のモデル版固定・状態隔離の実行時の適用: 依存: #500。
 - 上の未了の項目は、いずれも依存先の完了を待つ状態です。依存しない部分の実装は、上の完了項目で終わっています。
 
 ## 学習サイクル

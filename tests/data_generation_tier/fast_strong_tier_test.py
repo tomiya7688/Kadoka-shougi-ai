@@ -39,6 +39,8 @@ def ready_entry(pid: str, tier: str = "strong", method: str = "incremental_handc
         "uses_external_engine": False,
         "engine_version": "test-engine-v0",
         "model_version": model_version,
+        "implementation_id": f"impl-{pid}",
+        "config_hash": "sha256:" + "0" * 64,
     }
 
 
@@ -53,7 +55,7 @@ class CandidateCatalogTest(unittest.TestCase):
 
     def test_every_method_and_budget_is_listed_once(self) -> None:
         pairs = {(entry["method"], entry["cpu_ms_per_move"]) for entry in self.entries}
-        expected = {(method, ms) for method in fast_strong_tier.METHODS for ms in fast_strong_tier.TIME_BUDGETS_MS}
+        expected = {(method, ms) for method in fast_strong_tier.BUDGET_GRID_METHODS for ms in fast_strong_tier.TIME_BUDGETS_MS}
         self.assertEqual(pairs, expected)
         self.assertEqual(len(self.entries), len(expected))
 
@@ -402,6 +404,127 @@ class CliTest(unittest.TestCase):
             path.write_text(json.dumps([{"speed": 1}]), encoding="utf-8")
             code, _ = self.run_cli(["pareto", str(path), "--maximize", " , "])
         self.assertEqual(code, 1)
+
+
+# {
+#   "責務": {"certify_record": "すべての条件を満たす認定の記録の見本を作る"},
+#   "処理": ["時間・RSS・完局・相手別の先後ペア成績・効率の項目を埋める"],
+#   "引数": {},
+#   "戻り値": {"record": "認定の記録の dict"},
+#   "エラー": {}
+# }
+def certify_record() -> dict:
+    won = {"pair_wins": 10, "pair_losses": 0, "pair_draws": 0}
+    return {
+        "participant_id": "a",
+        "move_time_ms": {"p50": 0.5, "p95": 0.8, "p99": 1},
+        "rss_mb": 128,
+        "scheduled_games": 100,
+        "completed_games": 100,
+        "opponents": {
+            "balanced_r0": dict(won),
+            "random_avoid": dict(won),
+            "official_evaluation": {"pair_wins": 1, "pair_losses": 5, "pair_draws": 1},
+        },
+        "game_count": 100,
+        "cpu_seconds": 10.0,
+        "useful_position_keys": ["x", "y"],
+        "training_cpu_seconds": 3600,
+    }
+
+
+class AdditionalParticipantsTest(unittest.TestCase):
+    """追加8個体の名簿と、公式兼任の識別・重複拒否を検査する。"""
+
+    def test_roster_has_eight_distinct_planned_methods(self) -> None:
+        path = REPO_ROOT / "tools" / "data_generation_tier" / "additional_participants_v0.json"
+        entries = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(fast_strong_tier.validate_catalog(entries), [])
+        names = "pvs tactical nnue nnue_compact policy puct endgame adaptive".split()
+        self.assertEqual([entry["participant_id"] for entry in entries], [f"dg_fast_{name}" for name in names])
+        self.assertEqual(len({entry["method"] for entry in entries}), 8)
+        self.assertTrue(all(entry["status"] == "planned" for entry in entries))
+
+    def test_official_dual_role_is_accepted_and_plan_is_separated(self) -> None:
+        first = ready_entry("a")
+        first["leagues"] = ["official", "data_generation"]
+        plan = fast_strong_tier.build_quota_plan([first, ready_entry("b")], 2)
+        self.assertEqual(plan["pairs"][0]["league"], "data_generation")
+        self.assertEqual(plan["pairs"][0]["rating_pool"], "data_generation")
+
+    def test_rejects_same_implementation_and_config_twice(self) -> None:
+        second = ready_entry("b")
+        second["implementation_id"] = "impl-a"
+        self.assertTrue(fast_strong_tier.validate_catalog([ready_entry("a"), second]))
+        second["config_hash"] = "sha256:" + "1" * 64
+        self.assertEqual(fast_strong_tier.validate_catalog([ready_entry("a"), second]), [])
+
+    def test_rejects_bad_identity_and_leagues(self) -> None:
+        for key, value in (("config_hash", "abc"), ("config_hash", None), ("implementation_id", None),
+                           ("leagues", ["official"]), ("leagues", "data_generation")):
+            entry = ready_entry("a")
+            entry[key] = value
+            self.assertTrue(fast_strong_tier.validate_catalog([entry]), (key, value))
+
+
+class CertifyTest(unittest.TestCase):
+    """certify_participant が強さと軽さの両方を要求することを検査する。"""
+
+    def test_certifies_when_all_conditions_hold(self) -> None:
+        result = fast_strong_tier.certify_participant(ready_entry("a"), certify_record())
+        self.assertEqual(result["reasons"], [])
+        self.assertTrue(result["certified"])
+        self.assertEqual(result["training_cpu_seconds"], 3600)
+        self.assertEqual(result["efficiency"]["kifu_per_cpu_second"], 10.0)
+
+    def test_sign_test_is_exact(self) -> None:
+        self.assertEqual(fast_strong_tier.sign_test_p_value(5, 0), 1 / 32)
+        self.assertEqual(fast_strong_tier.sign_test_p_value(0, 0), 1.0)
+
+    def test_rejects_each_failed_condition(self) -> None:
+        def slow(record):
+            record["move_time_ms"]["p99"] = 2
+
+        def heavy(record):
+            record["rss_mb"] = 129
+
+        def unfinished(record):
+            record["completed_games"] = 98
+
+        def weak(record):
+            record["opponents"]["random_avoid"] = {"pair_wins": 3, "pair_losses": 2, "pair_draws": 0}
+
+        def uncompared(record):
+            del record["opponents"]["official_evaluation"]
+
+        for change in (slow, heavy, unfinished, weak, uncompared):
+            record = certify_record()
+            change(record)
+            result = fast_strong_tier.certify_participant(ready_entry("a"), record)
+            self.assertFalse(result["certified"], change.__name__)
+            self.assertEqual(len(result["reasons"]), 1, change.__name__)
+
+    def test_rejects_planned_and_missing_fields(self) -> None:
+        entry = ready_entry("a")
+        entry["status"] = "planned"
+        with self.assertRaises(ValueError):
+            fast_strong_tier.certify_participant(entry, certify_record())
+        record = certify_record()
+        del record["rss_mb"]
+        with self.assertRaises(ValueError):
+            fast_strong_tier.certify_participant(ready_entry("a"), record)
+
+    def test_cli_exit_code_follows_certification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            catalog = Path(tmp) / "catalog.json"
+            catalog.write_text(json.dumps([ready_entry("a")]), encoding="utf-8")
+            path = Path(tmp) / "record.json"
+            record = certify_record()
+            path.write_text(json.dumps(record), encoding="utf-8")
+            self.assertEqual(fast_strong_tier.main(["certify", str(catalog), str(path)]), 0)
+            record["rss_mb"] = 999
+            path.write_text(json.dumps(record), encoding="utf-8")
+            self.assertEqual(fast_strong_tier.main(["certify", str(catalog), str(path)]), 1)
 
 
 if __name__ == "__main__":
