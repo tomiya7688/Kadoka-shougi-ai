@@ -2,7 +2,7 @@
 
 - 目的: 合法手の中から、着手前後の盤面状態変化量（BoardDelta）が最大の手を選ぶ公式AIの v1 仕様と、現時点の実装範囲を定めます。
 - 状態: v1 仕様（部分実装）。実装済みと未実装の内訳は「完了条件の状態」に書きます。
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -47,7 +47,7 @@ Issue #359 本文の完了条件（20項目）ごとの状態です。達成は�
 | KingSafetyDelta                 | 部分  | 玉周囲8升のうち敵の利きに入る升数と王手の有無（両色の差の絶対値の合計）                                        | Issue は玉の安全度の式を定めていないため、隣接升の利きと王手で定義しました。玉囲いの評価は未実装です（#359）。                        |
 | PromotionDelta reuse            | 部分  | 成り駒数の差（本モジュール内の成分）                                                          | #357 の PromotionDelta と PromotedActivity は、作業場に無く未接続です（#357）。                       |
 | DynamicSignature                | 達成  | `DynamicSignature`（raw・normalized・weighted・total）                           | 成分内訳を保存します。                                                                         |
-| 1-ply official selector         | 達成  | `DynamicMachine::choose`（argmax と手の鍵による同点処理）                                | 1手先読みだけを行います。同点は手の鍵が小さい方を選びます。                                                      |
+| 1-ply official selector         | 達成  | `DynamicMachine::choose`（argmax と手の鍵による同点処理）                                | 1手先読みだけを行います。同点は手の鍵が小さい方を選びます。同点の試験は `tie_break_uses_move_key` です。                      |
 | strength-guard variant          | 部分  | `strength_guard_epsilon` による絞り込み（`pure_dynamic_position_guard_v1`）          | 評価は材料差で代用しています。Issue の `Eval(a) >= BestEval - epsilon` の評価関数は作業場に接続先が無く未実装です（#359）。 |
 | latent-distance research preset | 部分  | `latent_distance`（埋め込み2つの L2 距離、`dynamic_distance.hpp`）                      | 埋め込みモデル `z` の学習と仕様は Issue に無いため未実装です（#505、#359）。距離の式だけを純粋関数にしました。                       |
 | multi-ply Dynamic Cascade       | 部分  | `dynamic_cascade`（即時の値と期待応手の値の割引和、既定の割引率は `kDefaultCascadeGamma`） | 相手応手のモデルと深さが Issue に未定義のため、呼び出し側が応手の値の列を与えます（#359、#505）。v1 の Pure は1手のみです。 |
@@ -110,9 +110,9 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 
 ## テストと検証
 
-テストは `tests/dynamic_machine_test.cpp` にあり、次の21関数を実行します。
+テストは `tests/dynamic_machine_test.cpp` にあり、次の22関数を実行します。
 
-- `start_position_features`、`side_flip_has_no_delta`（手番反転だけでは変化量が増えないこと）、`capture_components`、`attack_edges_fixture`（攻撃の辺の手計算との一致）、`promotion_component`、`adapter_matches_feature_path`（Core 入力の接続）、`choice_is_argmax_and_deterministic`、`search_result_matches_choice`、`empty_candidates_throw`（`choose` の例外）、`search_without_legal_moves`（`search` が例外なしで投了を返すこと）、`strength_guard_restricts_candidates`、`reference_names`、`invalid_options_throw`、`dataset_tags`、`component_helpers`。
+- `start_position_features`、`side_flip_has_no_delta`（手番反転だけでは変化量が増えないこと）、`capture_components`、`attack_edges_fixture`（攻撃の辺の手計算との一致）、`promotion_component`、`adapter_matches_feature_path`（Core 入力の接続）、`choice_is_argmax_and_deterministic`、`tie_break_uses_move_key`（平手で最大値が同点の手を、手の鍵が最小の手に決めること）、`search_result_matches_choice`、`empty_candidates_throw`（`choose` の例外）、`search_without_legal_moves`（`search` が例外なしで投了を返すこと）、`strength_guard_restricts_candidates`、`reference_names`、`invalid_options_throw`、`dataset_tags`、`component_helpers`。
 - 距離とカスケードの純粋関数（`dynamic_distance.hpp`）: `distance_fixtures`（重み付き L1・L2 の手計算と対称性）、`cosine_change`（同一・直交・反対・ゼロベクトル）、`latent_distance`（5 の距離と次元・空の拒否）、`dynamic_cascade`（3 の値、γ=0、応手なし、範囲外のγ）、`dominant_share`（一様、全て0、負の拒否）、`distance_invalid_inputs`（長さ不一致、負の重み、NaN の拒否）。
 
 確認の手順は次のとおりです。
