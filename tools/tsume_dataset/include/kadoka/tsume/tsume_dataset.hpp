@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kadoka/blame/blame_assignment.hpp"
 #include "kadoka/dataset/dataset_recipe_resolver.hpp"
 #include "kadoka/dataset/dataset_splitter.hpp"
 #include "kadoka/mining/mistake_collector.hpp"
@@ -40,6 +41,28 @@ enum class TsumeLabel : std::uint8_t { positive, negative, unknown };
 
 /*
 {
+  "責務": "TsumeCategory: 教師がどの主張を扱うかの区分。正負（証明状態）とは独立した軸にする",
+  "フィールド": {
+    "unspecified": "未指定。教師にできない（暗黙の区分を作らない）",
+    "mate": "詰み（王手の連続で詰ませられる）",
+    "brinkmate": "必至（受けがなく次に詰ませられる）",
+    "escape_allowing_move": "証明済みの勝ちがある局面で、逃れを許した手",
+    "yose": "寄せの成功（positive）・失敗（negative）",
+    "attack_preparation": "攻撃準備。次の攻撃手段の成立を主張する局面"
+  }
+}
+*/
+enum class TsumeCategory : std::uint8_t {
+    unspecified,
+    mate,
+    brinkmate,
+    escape_allowing_move,
+    yose,
+    attack_preparation
+};
+
+/*
+{
   "責務": "TsumeSample: 詰み教師の元になる1局面と、その証明状態を表す",
   "フィールド": {
     "provenance": "出所（データセットID、版、サンプルID）",
@@ -47,7 +70,12 @@ enum class TsumeLabel : std::uint8_t { positive, negative, unknown };
     "position_key": "局面の識別子。呼び出し側が定める（同一局面の分割漏洩の検査に使う）",
     "ply": "手数",
     "status": "証明状態",
-    "evidence_id": "証明記録への参照。決定的な状態（proved_mate・disproved_attack）では空にできない"
+    "evidence_id": "証明記録への参照。決定的な状態（proved_mate・disproved_attack）では空にできない",
+    "category": "扱う主張の区分。unspecified は拒否する",
+    "source_ref": "棋譜・詰将棋の出典の参照。空にできない",
+    "license": "利用条件。取り込み側が確認した値を入れる。空にできない",
+    "move_id": "escape_allowing_move の場合の逃れを許した手。他の区分では空でよい",
+    "win_evidence_id": "escape_allowing_move が負例の場合の、着手前に勝ちがあった証明記録への参照"
   }
 }
 */
@@ -58,6 +86,11 @@ struct TsumeSample {
     std::uint64_t ply = 0;
     ProofStatus status = ProofStatus::not_examined;
     std::string evidence_id;
+    TsumeCategory category = TsumeCategory::unspecified;
+    std::string source_ref;
+    std::string license;
+    std::string move_id;
+    std::string win_evidence_id;
 };
 
 /*
@@ -70,7 +103,12 @@ struct TsumeSample {
     "ply": "手数",
     "label": "正負または unknown",
     "status": "元になった証明状態",
-    "evidence_id": "証明記録への参照"
+    "evidence_id": "証明記録への参照",
+    "category": "扱う主張の区分",
+    "source_ref": "出典の参照",
+    "license": "利用条件",
+    "move_id": "逃れを許した手（該当する区分のみ）",
+    "win_evidence_id": "着手前の勝ちの証明記録（該当する区分のみ）"
   }
 }
 */
@@ -82,6 +120,11 @@ struct TsumeLabeledSample {
     TsumeLabel label = TsumeLabel::unknown;
     ProofStatus status = ProofStatus::not_examined;
     std::string evidence_id;
+    TsumeCategory category = TsumeCategory::unspecified;
+    std::string source_ref;
+    std::string license;
+    std::string move_id;
+    std::string win_evidence_id;
 };
 
 /*
@@ -165,14 +208,16 @@ TsumeLabel label_from_status(ProofStatus status);
 {
   "責務": "label_sample: 1件の詰み教師の入力を検査し、ラベル付きの教師にする",
   "処理": [
-    "1: 出所の3つの識別子、game_id、position_key が空でないことを確認する",
+    "1: 出所の3つの識別子、game_id、position_key、source_ref、license が空でないことを確認する",
     "2: 決定的な状態なのに evidence_id が空なら拒否する",
-    "3: 証明状態からラベルを決めて入力の値を写す"
+    "3: 区分が unspecified なら拒否する",
+    "4: escape_allowing_move は move_id を必須にし、proved_mate を拒否し、負例では win_evidence_id を必須にする",
+    "5: 証明状態からラベルを決めて入力の値を写す"
   ],
   "引数": { "sample": "詰み教師の入力1件" },
   "戻り値": { "labeled": "ラベル付きの教師" },
   "副作用": "なし",
-  "エラー": "識別子の空、または決定的な状態で証明記録がない場合は std::invalid_argument"
+  "エラー": "必須の値の空、区分の未指定や矛盾、証明記録の不足は std::invalid_argument"
 }
 */
 TsumeLabeledSample label_sample(const TsumeSample& sample);
@@ -301,5 +346,27 @@ struct TsumeRecipeSource {
 }
 */
 dataset::DatasetRecipe make_tsume_recipe(std::span<const TsumeRecipeSource> sources);
+
+/*
+{
+  "責務": "attribute_missed_wins: 勝ちを逃した手を起点に、その手と直前の手へ n-step で責任を配る（tools/blame を再利用）",
+  "処理": [
+    "1: game_id が一致し、区分が escape_allowing_move で負例の教師を集める",
+    "2: 各教師の手数の手が moves にあり、着手識別子が一致することを確認する",
+    "3: 手の直後（手数+1）の深刻度1の崩壊イベントにして assign_blame へ渡す"
+  ],
+  "引数": {
+    "game_id": "対象の対局",
+    "moves": "その対局の攻撃側の着手（手数の昇順）。相手の手は含めない",
+    "labeled": "ラベル付きの教師一覧（他の対局や区分を含んでよい）",
+    "config": "遡る範囲 n（horizon、手数単位）と減衰"
+  },
+  "戻り値": { "result": "手ごとの責任配分" },
+  "副作用": "なし",
+  "エラー": "game_id が空、該当する手がない、手数が上限、または assign_blame の検査違反は std::invalid_argument"
+}
+*/
+blame::BlameResult attribute_missed_wins(const std::string& game_id, std::span<const blame::MoveRecord> moves,
+                                         std::span<const TsumeLabeledSample> labeled, const blame::BlameConfig& config);
 
 } /* namespace kadoka::tsume */

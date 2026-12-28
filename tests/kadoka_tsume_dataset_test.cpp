@@ -39,7 +39,7 @@ void require(const bool condition, const std::string& message) {
 {
   "責務": "make_sample: 出所と局面を指定して詰み教師の入力を1件作る",
   "処理": [
-    "1: 出所、対局、局面、証明状態、証明記録を設定する"
+    "1: 出所、対局、局面、証明状態、証明記録と、区分・出典・利用条件の試験値を設定する"
   ],
   "引数": { "id": "サンプルID", "game": "対局ID", "position": "局面ID", "status": "証明状態", "evidence": "証明記録ID" },
   "戻り値": { "sample": "詰み教師の入力1件" },
@@ -55,6 +55,9 @@ TsumeSample make_sample(const std::string& id, const std::string& game, const st
     sample.ply = 1;
     sample.status = status;
     sample.evidence_id = evidence;
+    sample.category = kadoka::tsume::TsumeCategory::mate;
+    sample.source_ref = "test-fixture";
+    sample.license = "test-only";
     return sample;
 }
 
@@ -372,6 +375,89 @@ void test_recipe_resolution() {
     expect_invalid([&] { kadoka::tsume::make_tsume_recipe(blank); }, "empty dataset_id must be rejected");
 }
 
+/*
+{
+  "責務": "test_category_and_source: 区分の未指定、出典と利用条件の欠落、逃れを許した手の矛盾を拒否し、値が引き継がれることを確認する",
+  "処理": [
+    "1: 未指定の区分、出典なし、利用条件なしを拒否する",
+    "2: 逃れを許した手は着手と勝ちの証明記録を必須にし、詰み証明との併存を拒否する",
+    "3: 寄せの失敗と未証明の区分とラベルを確認する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "エラー": "期待と異なる場合は runtime_error"
+}
+*/
+void test_category_and_source() {
+    using kadoka::tsume::label_sample;
+    using kadoka::tsume::TsumeCategory;
+
+    auto sample = make_sample("c", "g", "p", ProofStatus::disproved_attack, "e");
+    sample.category = TsumeCategory::unspecified;
+    expect_invalid([&] { label_sample(sample); }, "unspecified category must be rejected");
+    sample.category = TsumeCategory::yose;
+    const auto yose = label_sample(sample);
+    require(yose.category == TsumeCategory::yose && yose.label == TsumeLabel::negative, "failed yose is negative");
+    require(yose.source_ref == "test-fixture" && yose.license == "test-only", "source and license are kept");
+
+    auto no_source = sample;
+    no_source.source_ref.clear();
+    expect_invalid([&] { label_sample(no_source); }, "missing source must be rejected");
+    auto no_license = sample;
+    no_license.license.clear();
+    expect_invalid([&] { label_sample(no_license); }, "missing license must be rejected");
+
+    sample.category = TsumeCategory::escape_allowing_move;
+    sample.win_evidence_id = "w";
+    expect_invalid([&] { label_sample(sample); }, "escape move needs move_id");
+    sample.move_id = "m";
+    require(label_sample(sample).win_evidence_id == "w", "win evidence is kept");
+    sample.win_evidence_id.clear();
+    expect_invalid([&] { label_sample(sample); }, "negative escape move needs win evidence");
+    sample.status = ProofStatus::budget_exhausted;
+    require(label_sample(sample).label == TsumeLabel::unknown, "unproved escape stays unknown");
+    sample.status = ProofStatus::proved_mate;
+    expect_invalid([&] { label_sample(sample); }, "escape move cannot be a proved mate");
+}
+
+/*
+{
+  "責務": "test_missed_win_attribution: 勝ちを逃した手と直前の攻撃側の手へ責任が配られることを確認する",
+  "処理": [
+    "1: 逃れを許した手が直前の手より大きい責任を受け、合計が1になることを確認する",
+    "2: 別の対局は配分しないことを確認する",
+    "3: 着手一覧と合わない教師と空の game_id を拒否する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "エラー": "期待と異なる場合は runtime_error"
+}
+*/
+void test_missed_win_attribution() {
+    auto sample = make_sample("m", "g", "p", ProofStatus::disproved_attack, "e");
+    sample.category = kadoka::tsume::TsumeCategory::escape_allowing_move;
+    sample.ply = 5;
+    sample.move_id = "c";
+    sample.win_evidence_id = "w";
+    const std::vector<TsumeLabeledSample> labeled{kadoka::tsume::label_sample(sample)};
+    const std::vector<kadoka::blame::MoveRecord> moves{{1, "a"}, {3, "b"}, {5, "c"}, {7, "d"}};
+    const kadoka::blame::BlameConfig config{};
+
+    const auto result = kadoka::tsume::attribute_missed_wins("g", moves, labeled, config);
+    require(result.shares.size() == 2, "moves within the horizon share the blame");
+    require(result.shares[0].move_id == "b" && result.shares[1].move_id == "c", "attributed moves");
+    require(result.shares[1].blame > result.shares[0].blame, "the causal move gets the largest share");
+    const double total = result.shares[0].blame + result.shares[1].blame;
+    require(total > 0.999999 && total < 1.000001, "shares sum to the severity");
+    require(kadoka::tsume::attribute_missed_wins("other", moves, labeled, config).shares.empty(), "other game");
+
+    const std::vector<kadoka::blame::MoveRecord> wrong{{5, "z"}};
+    expect_invalid([&] { kadoka::tsume::attribute_missed_wins("g", wrong, labeled, config); },
+                   "mismatched move must be rejected");
+    expect_invalid([&] { kadoka::tsume::attribute_missed_wins("", moves, labeled, config); },
+                   "empty game_id must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -383,6 +469,8 @@ int main() {
         test_position_leak_detection();
         test_failure_collection();
         test_recipe_resolution();
+        test_category_and_source();
+        test_missed_win_attribution();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_tsume_dataset_test: " << error.what() << '\n';
         return 1;

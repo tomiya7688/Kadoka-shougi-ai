@@ -1,6 +1,7 @@
 #include "kadoka/tsume/tsume_dataset.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -80,6 +81,19 @@ TsumeLabel label_from_status(const ProofStatus status) {
     return TsumeLabel::unknown;
 }
 
+/*
+{
+  "責務": "label_sample: 1件の入力を検査してラベル付きの教師にする",
+  "処理": [
+    "1: 識別子、証明記録、出典、利用条件、区分の整合を検査する",
+    "2: 証明状態からラベルを決めて値を写す"
+  ],
+  "引数": { "sample": "詰み教師の入力1件" },
+  "戻り値": { "labeled": "ラベル付きの教師" },
+  "副作用": "なし",
+  "エラー": "検査に反する入力は std::invalid_argument"
+}
+*/
 TsumeLabeledSample label_sample(const TsumeSample& sample) {
     require_provenance(sample.provenance);
     require_text(sample.game_id, "game_id");
@@ -87,6 +101,19 @@ TsumeLabeledSample label_sample(const TsumeSample& sample) {
     // 正負の結論には証明記録の参照が必要。参照のない結論は採らない。
     if (is_decisive(sample.status))
         require_text(sample.evidence_id, "evidence_id");
+    // 出典と利用条件が不明なデータは教師にしない。
+    require_text(sample.source_ref, "source_ref");
+    require_text(sample.license, "license");
+    if (sample.category == TsumeCategory::unspecified)
+        throw std::invalid_argument("category must be specified");
+    if (sample.category == TsumeCategory::escape_allowing_move) {
+        require_text(sample.move_id, "move_id");
+        if (sample.status == ProofStatus::proved_mate)
+            throw std::invalid_argument("an escape-allowing move cannot be a proved mate");
+        // 「勝ちを逃した」と言うには、着手前に勝ちがあった証明も必要。
+        if (sample.status == ProofStatus::disproved_attack)
+            require_text(sample.win_evidence_id, "win_evidence_id");
+    }
 
     TsumeLabeledSample labeled;
     labeled.provenance = sample.provenance;
@@ -96,6 +123,11 @@ TsumeLabeledSample label_sample(const TsumeSample& sample) {
     labeled.label = label_from_status(sample.status);
     labeled.status = sample.status;
     labeled.evidence_id = sample.evidence_id;
+    labeled.category = sample.category;
+    labeled.source_ref = sample.source_ref;
+    labeled.license = sample.license;
+    labeled.move_id = sample.move_id;
+    labeled.win_evidence_id = sample.win_evidence_id;
     return labeled;
 }
 
@@ -239,6 +271,41 @@ dataset::DatasetRecipe make_tsume_recipe(std::span<const TsumeRecipeSource> sour
         recipe.sources.push_back(std::move(out));
     }
     return recipe;
+}
+
+/*
+{
+  "責務": "attribute_missed_wins: 勝ちを逃した手を起点に n-step の責任配分を行う",
+  "処理": [
+    "1: 対象対局の逃れを許した負例を集め、着手一覧と照合する",
+    "2: 手数+1の崩壊イベントにして assign_blame へ渡す"
+  ],
+  "引数": { "game_id": "対象の対局", "moves": "攻撃側の着手", "labeled": "ラベル付きの教師", "config": "遡る範囲と減衰" },
+  "戻り値": { "result": "手ごとの責任配分" },
+  "副作用": "なし",
+  "エラー": "照合できない教師や不正な入力は std::invalid_argument"
+}
+*/
+blame::BlameResult attribute_missed_wins(const std::string& game_id, std::span<const blame::MoveRecord> moves,
+                                         std::span<const TsumeLabeledSample> labeled,
+                                         const blame::BlameConfig& config) {
+    require_text(game_id, "game_id");
+    std::vector<blame::CollapseEvent> events;
+    for (const TsumeLabeledSample& item : labeled) {
+        if (item.game_id != game_id || item.category != TsumeCategory::escape_allowing_move ||
+            item.label != TsumeLabel::negative)
+            continue;
+        const bool found = std::any_of(moves.begin(), moves.end(), [&](const blame::MoveRecord& move) {
+            return move.ply == item.ply && move.move_id == item.move_id;
+        });
+        if (!found)
+            throw std::invalid_argument("missed win move is not in the move list");
+        if (item.ply >= std::numeric_limits<std::size_t>::max())
+            throw std::invalid_argument("ply is too large");
+        // 崩壊は逃れを許した手の直後に置く。証明済みの勝ちを失うため深刻度は最大の1とする。
+        events.push_back({static_cast<std::size_t>(item.ply) + 1, 1.0});
+    }
+    return blame::assign_blame(moves, events, config);
 }
 
 } /* namespace kadoka::tsume */
