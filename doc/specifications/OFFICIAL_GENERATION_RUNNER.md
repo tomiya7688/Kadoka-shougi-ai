@@ -3,8 +3,8 @@
 ## 要約
 
 - 目的: selfplay → train → candidate → evaluate → gate → promote の順に公式モデル1世代分の自動更新を実行し、途中で失敗しても失敗した段階から再開できるようにします。
-- 状態: 実装済み。学習（train）は既存の trainer_v1 に接続し、CLI `kadoka_official_generation` で1世代を実行できます。実対局の selfplay と evaluate は未接続です（Issue #69）。[未完了](#%E6%9C%AA%E5%AE%8C%E4%BA%86)を参照
-- 最終確認日: 2026-12-25
+- 状態: 実装済み。学習（train）は既存の trainer_v1 に接続し、CLI `kadoka_official_generation` で1世代を実行できます。対局で動かす selfplay と evaluate のフックはありますが、Engine の生成口が無いため CLI には未接続です（Issue #69）。[未完了](#%E6%9C%AA%E5%AE%8C%E4%BA%86)を参照
+- 最終確認日: 2026-12-28
 - 親ページ: [設計書の目次](../README.md)
 - 関連: Issue #69（本件）、[公式モデル昇格ゲート](CHAMPION_GATE.md)（Issue #50）、[Training Recipe](../training/TRAINING_RECIPE_V1.md)（Issue #14）
 
@@ -30,6 +30,7 @@
 | `RunnerHooks`                                                       | selfplay・train・evaluate の外部処理を注入する。各段階の実体はここに入る                      |
 | `make_trainer_v1_train_hook`                                        | train の実体。既存の trainer_v1 で JSON Lines の sample を集計し、checkpoint を保存する |
 | `make_unconnected_selfplay_hook` / `make_unconnected_evaluate_hook` | 未接続の selfplay・evaluate。呼ばれると例外を送出し、段階の失敗として状態に残す（Issue #69）          |
+| `make_match_selfplay_hook` / `make_match_evaluate_hook`             | 対局で動かす selfplay・evaluate の実体。`EngineFactory` を受け取る（後述）               |
 | `kadoka_official_generation`（CLI）                                   | 1世代を1回実行する入口。終了コードで完了（0）・失敗（1）・引数や設定の誤り（2）を返す                        |
 | `RunnerConfig`                                                      | 状態・決定の保存先、世代番号、初期の公式モデル、昇格条件を保持する                                    |
 | `GenerationState`                                                   | 世代の進行状況と途中結果を保持する。再開に使う                                              |
@@ -61,9 +62,9 @@
 
 | 段階         | 接続先                                                                                                                                          | 状態                                         |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `selfplay` | 対局実行部品（runtime の headless match）と公式モデルの Engine 生成口の対応付けが無い。対局データの書き出しも未実装                                                                    | 未接続（Issue #69）。呼ばれると失敗として記録する              |
+| `selfplay` | `make_match_selfplay_hook` はある。公式モデルの Engine 生成口が無く、CLI には渡せない                                                                               | 未接続（Issue #69）。呼ばれると失敗として記録する              |
 | `train`    | `make_trainer_v1_train_hook`: `dataset_ref`（JSON Lines のパス）を `add_json_lines` で trainer_v1 へ取り込み、`save_trainer_checkpoint` で保存する。取り込みが0件なら失敗 | 接続済み。`checkpoint_id` は保存された checkpoint のパス |
-| `evaluate` | モデルIDから Engine を生成して対局させ、`tally_match_results` で集計する口が無い                                                                                     | 未接続（Issue #69）。呼ばれると失敗として記録する              |
+| `evaluate` | `make_match_evaluate_hook` はある。公式モデルの Engine 生成口が無く、CLI には渡せない                                                                               | 未接続（Issue #69）。呼ばれると失敗として記録する              |
 | `promote`  | 外部フックは無い。Runner が状態の `champion` を候補へ差し替える                                                                                                    | Runner 内部で完結                               |
 
 `selfplay` と `evaluate` が未接続のため、CLI の現状の実行結果は selfplay 段階の失敗です。失敗は状態ファイルに残り、接続後に同じ設定で再実行すると selfplay から再開します。
@@ -157,24 +158,31 @@ flowchart TD
 - 退けた案: 失敗のたびに最初からやり直す案は、selfplay の対局を無駄に繰り返すため退けた。状態ファイルが壊れた時に黙って作り直す案は、前の結果が消えるため退けた。
 - 既定値: 統合検査の selfplay は、実対局の代わりに検査を通る sample を書く代替とする（実対局の接続は未完了のため）。
 
-## 接続規則（selfplay・evaluate の実装時）
+## 対局で動かすフック（selfplay・evaluate）
 
-未接続の2つの段階を実装する時に守る規則です。本体の実装は Issue #69 の残件です。
+`tools/official_runner/include/kadoka/official/match_hooks.hpp` に本体があります。未接続なのは、モデル参照から Engine を生成する `EngineFactory` だけです（Issue #69）。
 
-- selfplay（`RunnerHooks::selfplay`）:
-  - 戻り値の `dataset_ref` は JSON Lines のパスです。各行は `add_json_lines` の検査を通る sample で、`make_trainer_v1_train_hook` がそのまま読めることを条件にします。
-  - 書き出し先は `GenerationContext::generation` ごとに分け、同じ世代の再実行で別世代のデータを上書きしないようにします。
-  - 対局数・手数など仕様に無い値は推測せず、その行に「仮の値（#69）」と書きます。
-  - 空のパスや0件の書き出しは例外にし、`selfplay` 段階の失敗として状態に残します。
-- evaluate（`RunnerHooks::evaluate`）:
-  - 候補と公式の両方の Engine を、`GenerationContext::champion` と `candidate` の識別子から生成します。生成口の対応付けは Issue #69 で決めます。
-  - 対局結果は `tally_match_results` で `EvaluationSummary` にし、`EvaluationPair` の `champion`・`candidate` に入れます。
-  - 対局数の下限は `GateThresholds` の値に従い、Runner 側で別の条件を足しません（[公式モデル昇格ゲート](CHAMPION_GATE.md)に従う）。
-  - Engine の生成に失敗した時、または対局が途中で止まった時は例外にし、`evaluate` 段階の失敗として残します。部分的な集計を返しません。
-- 置き換えの手順: `main.cpp` の `make_unconnected_selfplay_hook()`・`make_unconnected_evaluate_hook()` の呼び出しを、実装したフックに差し替えます。差し替え後は、既存の `official_hooks_test`・`official_generation_integration_test` を通すことを確認します。
+- selfplay（`make_match_selfplay_hook`）: 公式モデル同士を平手から `selfplay_games` 局対局し、`dataset_dir/selfplay-gen-<世代>.jsonl` へ書き出します。候補手は指した手1件で、評価値は探索の `score_cp` です。
+- evaluate（`make_match_evaluate_hook`）: 候補の先手と後手を交互にして `evaluation_games` 局対局し、`tally_match_results` で両者を集計します。
+- 対局数は仕様に値が無いため既定値を持たず、0は拒否します。
+- 千日手の指し直しは引き分けに数えます。結果なしの停止（打ち切り、非合法手の上限など）は、部分的な結果を使わず段階の失敗にします。
+- rating は公式を1500とし、候補は `1500 + 400 * log10(p / (1 - p))` です。`p` は得点率を `0.5 / 局数` だけ内側へ丸めた値です。
+- テスト: `tests/official_match_hooks_test.cpp`（CTest 名 `official_match_hooks_test`）。検査用 Engine で1世代を promote まで通します。
+
+### 採用した案と退けた案
+
+| 論点     | 採用                           | 退けた案と理由                                                                   |
+| ------ | ---------------------------- | ------------------------------------------------------------------------- |
+| 打ち直し   | 引き分けに数え、指定局数で終える             | 指し直す案は、同じ手順を繰り返す Engine で終わらないため退けた                                       |
+| rating | 今回の直接対局の得点率から求める             | 両者を1500に固定する案は、rating 条件が意味を失うため退けた。Glicko の保存値を引き継ぐ案は、世代をまたぐ保存先が未定のため退けた |
+| 評価値    | Engine を包んで `score_cp` を記録する | 0を書く案は、学習に偽の値が入るため退けた                                                     |
+
+## 接続手順（EngineFactory の実装時）
+
+公式モデルを読み込む実装ができたら、`EngineFactory` を `MatchHookConfig::engines` に渡し、`main.cpp` の `make_unconnected_selfplay_hook()`・`make_unconnected_evaluate_hook()` を上の2つのフックに差し替えます。候補の `version` はチェックポイント識別子です。
 
 ## 未完了
 
-- 実対局の selfplay・evaluate との接続（Issue #69）: 対局データの書き出しと、モデルIDから Engine を生成する既存の口が無いため、本体は未実装です。接続までは CLI は selfplay 段階で失敗します。
+- CLI への selfplay・evaluate の接続（Issue #69）: モデル参照から Engine を生成する実装が無いためです。接続までは CLI は selfplay 段階で失敗します。
 - 上位の定期実行（Issue #69）: CLI は1世代を1回だけ実行します。定期実行は未実装です。
 - 世代をまたぐ公式モデルの引き継ぎ: 次の世代では、直前の完了済み状態の `champion` を `initial_champion` に渡す運用です。自動化は未実装です（Issue #69）。
