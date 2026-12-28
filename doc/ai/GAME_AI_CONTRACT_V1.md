@@ -1,11 +1,11 @@
 # 共通AI契約 GameAdapter / Strategy / Trainer v1
 
 - 目的: Shougi・Othello・Mahjong・Chess・Tetris で AI の思想を共有するため、ゲーム固有の盤面と規則（GameAdapter）と、AI の手法（Strategy・Trainer）を分ける共通契約を定めます。
-- 状態: v1 仕様（契約のヘッダーと検査は実装済み。manifest 接続、chance 拡張、Evaluator・Router・Orchestrator は未実装）
-- 最終確認日: 2026-12-26
+- 状態: v1 仕様（契約、将棋・オセロ・チェス・テトリスの Adapter、将棋の StrategyEngine は実装済み。麻雀の Adapter は仕様不足で未実装（#208）。manifest 接続は #205、Searcher は #210 待ち）
+- 最終確認日: 2026-12-28
 - 関連文書: [Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)、[αβ探索 v1](tree/ALPHA_BETA_SEARCH_V1.md)、[Kadoka Best 構成 manifest v1](KADOKA_BEST_MANIFEST_V1.md)（Issue #205 の manifest 接続先）
-- 実装: `tools/game_ai_contract/include/kadoka/game_ai/game_ai_contract.hpp`（ヘッダーのみ）、検査: `tests/game_ai_contract_test.cpp`（CTest 名 `game_ai_contract_test`）
-- 対象外: 盤面型、合法手生成、個別ゲームの規則。これらは各ゲームの Adapter が持ち、この契約へ型を漏らしません。
+- 実装: `tools/game_ai_contract/include/kadoka/game_ai/`（ヘッダーのみ。契約は `game_ai_contract.hpp`）、検査: `tests/game_ai_contract_test.cpp`、`tests/game_ai_adapters_test.cpp`
+- 契約の共通部分の対象外: 盤面型、合法手生成、個別ゲームの規則。これらは各ゲームの Adapter が持ち、`game_ai_contract.hpp` へ型を漏らしません。
 
 ## 目的と原則
 
@@ -36,33 +36,88 @@
 
 | ゲーム     | 情報       | 合法手と規則                                         | 終局と outcome       | 観測と chance                                      | 判定                |
 | ------- | -------- | ---------------------------------------------- | ----------------- | ----------------------------------------------- | ----------------- |
-| Shougi  | 完全情報     | legal_actions と apply で表す。千日手や持将棋は Adapter の規則 | 勝敗（1、0、0.5）       | observe は全体を返す。chance なし                        | 表現可能              |
-| Othello | 完全情報     | パスも Action として表す。パスの判定は Adapter                | 石数の差、または勝敗        | observe は全体を返す。chance なし                        | 表現可能              |
-| Chess   | 完全情報     | 合法手の判定（王手の回避など）は Adapter。手数規則も Adapter         | 勝敗、引き分け           | observe は全体を返す。chance なし                        | 表現可能              |
-| Mahjong | 不完全情報    | 鳴き、リーチなどの規則は Adapter                           | 得点または順位（有限値）      | observe(state, viewer) で自分の手牌だけを返す。山の配牌は chance | 部分的。chance 拡張が未実装 |
-| Tetris  | 完全情報（1人） | 1 手ごとのピース配置を Action とする                        | 終局までの得点（有限値、勝敗なし） | 出現順は chance。継続的な意思決定は Action の列で表す              | 部分的。chance 拡張が未実装 |
+| Shougi  | 完全情報     | legal_actions と apply で表す。千日手や持将棋は Adapter の規則 | 勝敗（1、0、0.5）       | observe は全体を返す。chance なし                        | 実装済み（下の「実ゲームの Adapter」） |
+| Othello | 完全情報     | パスも Action として表す。パスの判定は Adapter                | 石数の差、または勝敗        | observe は全体を返す。chance なし                        | 実装済み（下の「実ゲームの Adapter」） |
+| Chess   | 完全情報     | 合法手の判定（王手の回避など）は Adapter。手数規則も Adapter         | 勝敗、引き分け           | observe は全体を返す。chance なし                        | 実装済み（下の「実ゲームの Adapter」） |
+| Mahjong | 不完全情報    | 鳴き、リーチなどの規則は Adapter                           | 得点または順位（有限値）      | observe(state, viewer) で自分の手牌だけを返す。山の配牌は chance | 型で表現可能。実ゲームの Adapter は仕様不足で未実装（#208） |
+| Tetris  | 完全情報（1人） | 1 手ごとのピース配置を Action とする                        | 終局までの得点（有限値、勝敗なし） | 出現順は chance。継続的な意思決定は Action の列で表す              | 実装済み（下の「実ゲームの Adapter」） |
+
+## 実ゲームの Adapter（#208）
+
+| 型 | ヘッダー | 手と規則 | outcome（視点 0 は先手） |
+| --- | --- | --- | --- |
+| `ShogiAdapter` | `shogi_adapter.hpp` | 合法手は将棋 Core。State は局面の履歴で、千日手、連続王手、500 手持将棋も Core で裁定します | 勝ち 1、負け 0、引き分け 0.5 |
+| `OthelloAdapter` | `othello_adapter.hpp` | 8x8。置けない側はパス（64）。両者とも置けなければ終局 | 石数で 1、0、0.5 |
+| `ChessAdapter` | `chess_adapter.hpp` | FEN から作成可能。キャスリング、アンパッサン、昇格、詰み、手詰まり、戦力不足（キング以外なし、小駒 1 枚、同色升のビショップだけ） | 勝ち 1、負け 0、引き分け 0.5 |
+| `TetrisAdapter` | `tetris_adapter.hpp` | 10x20。1 手は回転と列を選ぶ真上からの落下。出現は chance node | 消した行数 |
+
+- 入玉宣言と合意による持将棋は指し手ではないため、`ShogiAdapter` の合法手に含めません（Runtime の責務）。
+- チェスの 50 手と同一局面 3 回は、申告を待たず引き分けにします。自動対局に申告の手がないためです。申告の手を足す案は、他ゲームにない Action の種類が増えるため退けました。
+- テトリスの 10x20、7 種が独立で等確率の出現、行数だけの得点、回し入れ・先読み・7-bag なしは仮の規則です（#208）。
+- オセロの outcome は石差ではなく勝敗にします。他の 2 人ゲームと同じ尺度で扱うためです。
+- `game_ai_adapters_test` は、将棋（深さ 3 は 25470）、オセロ（深さ 6 は 8200）、チェス（3 局面）の末端局面数を既知の値と照合します。
+
+### 決定: 将棋の StrategyEngine（#208）
+
+`shogi_strategy_engine.hpp` の `ShogiStrategyEngine` は、#205 のカタログ 4.5（枝 `claude/ai-issue-205-w57-1798424948`、本書の更新時点では未取り込み）の「`Engine` を継承し、Strategy の結果を `SearchResult` へ変換する」という決定に従います。
+
+| 項目 | 採用した案 | 理由 | 退けた案と理由 |
+| --- | --- | --- | --- |
+| Strategy の呼び出し | 本書の `rank` を呼ぶ | 取り込み済みの契約です。`decide` を持つ #205 の `contract.hpp` はまだありません（依存: #205） | `decide` の型をここで作る案。#205 の型と二重定義になります |
+| `score_cp` への丸め | 四捨五入し、int32 の範囲に収める | 範囲外の値でも未定義動作になりません | 切り捨て。負の値で丸めの向きが偏ります |
+| 合法手がない時 | `EngineAction::Resign` | 既存の `EngineAction` だけで表せます | 例外。履歴の千日手などで対局側が落ちます |
+| 制限 | 時間（負は 0）とノード数を `ComputeBudget` へ渡す | 項目が対応します | 深さは `ComputeBudget` に項目がないため渡しません |
 
 ## 未実装（依存先）
 
-- manifest 接続: 手法の manifest を #205 の共通 manifest に載せる部分。#205 の manifest schema が未実装のため未実装（依存: #205、#209）。
-- chance と hidden-information の拡張: Mahjong の山、Tetris の出現順を表す拡張 concept。対応ゲームの Adapter の実装が必要なため未実装（依存: 番号未確認。対応ゲームの Adapter 実装）。この契約には含めていません。
-- Evaluator、Searcher、Router、Orchestrator: v1 では Strategy の rank と budget で代替し、個別の型は作っていません。必要になった時に別の仕様として定めます。未実装（依存: #213（Router・Orchestrator）、#204・#206（Evaluator））。
-- 軽量 Strategy の差し替えは、Nim の Adapter 上で Random と Greedy の 2 種類を使って検査しています。Shougi、Othello、Mahjong、Chess、Tetris の Adapter での動作は未実装（依存: 番号未確認。各ゲームの Adapter）。
-- checkpoint の永続化、中断後の再開の保存形式: 契約は `resume` の関数形だけを定めます。保存形式は checkpoint 管理の設計で定めます（既存の checkpoint 管理の文書を参照）。未実装（依存: 番号未確認）。
+- manifest 接続: 手法の manifest（#205 の `TechniqueRegistration`、#209 の JSON schema）から登録する部分。どちらも main にないため未接続です（依存: #205、#209）。共通 Registry 側の設定 hash は下の決定で実装済みです。
+- Mahjong の Adapter: 規則（役、点数、鳴き、局の進行）が未定のため未実装（#208）。hidden-information の型の検査は検証用の小さなゲームで行っています。
+- Searcher の型: v1 では Strategy の rank と budget で代替します（依存: #210 の探索ファミリ）。
+- 軽量 Strategy の差し替えは、Nim の Random と Greedy に加え、実装した 4 ゲームの Adapter で「先頭を選ぶ」と「乱数」の 2 種類を使って検査しています。Mahjong は未実施です（#208）。
+- checkpoint の永続化、中断後の再開の保存形式: 契約は `resume` の関数形だけを定めます。保存形式は checkpoint 管理の設計で定めます（既存の checkpoint 管理の文書を参照）。
 
 ## 仕様不足（#208）
 
-以下は Issue #208 の本文だけでは決まらず、推測で定めていない項目です。次の設計で決めます。
+以下は Issue #208 の本文と既存の設計書だけでは決まらず、推測で定めていない項目です。
 
-- Evaluator、Searcher、Router、Orchestrator の型: Issue の設計対象に含まれますが、役割と入出力の形が未定です。v1 では Strategy の rank で代替しています。
-- manifest 接続の形式: 手法（Strategy・Trainer）を #205 の共通 manifest のどの項目に載せるか、項目名と schema が未定です（`KADOKA_BEST_MANIFEST_V1` は Raw・Integrated・Full の構成を扱います）。
-- chance と hidden-information の concept の形式: Mahjong の山、Tetris の出現順をどの型で表すかが未定です。
-- Tetris の継続的な意思決定の粒度: 1 手をピース配置とするか、回転や移動の単位とするかが未定です。
-- 制限（ComputeBudget、DecisionLimits）の数え方と設定 hash への正規化は、下の「決定: DecisionLimits の規則」で決めました。
+- Searcher の型: 探索に状態の `apply` が必要かは #210 の探索方式で決まります。v1 では Strategy の rank で代替し、型の形は #210 で定めます（依存: #210）。判断の根拠は下の「Searcher と Tetris の粒度」を参照。
+- manifest 接続の形式: 手法（Strategy・Trainer）を #205 の共通 manifest のどの項目に載せるか、項目名と schema が未定です（`KADOKA_BEST_MANIFEST_V1` は Raw・Integrated・Full の構成を扱います）。main に #205 の `AI_TECHNIQUE_CATALOG_V1` と `contract.hpp` がないため接続できません（依存: #205）。
+- Mahjong の規則: どのルール（役、符と点数の計算、赤牌、鳴き、流局、半荘の進行）を Adapter にするかが、Issue の本文と設計書のどこにもありません。推測では定めません（#208）。
+- Orchestrator の重み付き ensemble、計算資源の配分、fallback: 配分の規則と重みの根拠がまだありません（依存: #213）。
+
+## 決定（#208）
+
+各項目は 2 案を比べて決めました。宣言は `game_ai_contract.hpp`、検査は `game_ai_contract_test` にあります。
+
+| 項目 | 採用した案 | 理由 | 退けた案と理由 |
+| --- | --- | --- | --- |
+| chance node の表現 | Adapter の追加契約 `ChanceGameAdapter`。`chance_outcomes(state)` と `apply_chance(state, event)` を持ち、事象は `ChanceEvent` 型です | 完全情報ゲームの `GameAdapter`・`Strategy` を変えずに追加できます。探索ファミリ（#210）の Expectimax が分岐を直接読めます | 事象を特別な席の `Action` にする案。`Action` に指し手と事象が混ざり、`Strategy` が事象を選べる形になります |
+| chance の確率の型 | 整数の重み `ChanceOutcome::weight`（確率は重み / 合計） | 山の残り枚数や出現順の候補をそのまま書けます。丸めの許容誤差を決めずに検査できます | `double` の確率。合計が 1 かを調べる許容誤差が必要で、処理系による丸めの差も出ます |
+| hidden-information の表現 | `observe` はそのまま使い、`HiddenInformationGameAdapter` の `sample_state(observation, viewer, seed)` で矛盾しない状態を 1 つ抽出します | 引数に真の状態を取らないため、「Strategy は観測に含まれない盤面を見ない」を保てます。seed で再現できます | 矛盾しない状態の全列挙と確率を返す案。Mahjong の手牌と山では組み合わせが多すぎます |
+| Evaluator の型 | 観測 1 つの評価 `evaluate(observation, budget) -> Evaluation` | 合法手ごとの順位付けは `Strategy::rank` が既に表すため、重ならない役割にします | 合法手ごとの評価列を返す案（`BadMoveEvaluator` の形）。`rank` と同じ役割になります。badness は「高いほど危険」なので、接続する時は Adapter で符号を明示して変換します |
+| confidence の型 | `std::optional<double>`（0 以上 1 以下、評価値自体の確信度） | `ActionScore` と同じ形で、`BadMoveEvaluator` の confidence の意味と合います。uncertainty は [Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md) と同じ `1 - confidence` です | confidence と uncertainty の 2 項目を持つ型。同じ情報を二重に持ち、食い違いを検査する必要が出ます |
+| Router の型 | `route(observation, actions, budget)` が手法の番号を返します | テンプレートの concept のままで、型消去を使わずに手法を切り替えられます | 選んだ Strategy の参照を返す案。型の異なる手法を 1 つの戻り値にするため、型消去が必要です |
+| Orchestrator の型 | Orchestrator は `Strategy` を満たします。参照実装は `RoutedOrchestrator` です | 単体の手法と差し替えでき、`select_action` と順位表の検査をそのまま使えます | 専用の concept を作る案。対局側が 2 種類の呼び出し口を持つ必要があります |
+
+- chance node では `legal_actions` が空を返し、chance node でない状態（終局を含む）では `chance_outcomes` が空を返します。`validate_chance_outcomes` は空、重み 0、合計の超過、事象の重複を `std::logic_error` にします。
+- `sample_consistent_state` は、抽出した状態の観測が入力と一致しなければ `std::logic_error` にします。抽出の確率分布は Adapter が定めます。
+- `Evaluation::value` の尺度は Evaluator ごとに異なり、手法の間で直接比べません。
+- `RoutedOrchestrator` は、範囲外の番号を `std::logic_error` にします。`ComputeBudget` は選んだ手法へそのまま渡します。
+- 制限（ComputeBudget、DecisionLimits）の数え方と設定 hash への正規化は、次の節で決めました。
+
+### 決定: Searcher と Tetris の粒度（#208）
+
+| 項目 | 採用した案 | 理由 | 退けた案と理由 |
+| --- | --- | --- | --- |
+| Tetris の継続的な意思決定の粒度 | 1 手 = 1 ピースの配置（回転・列・落下を含む完成形）。出現順は `ChanceGameAdapter` の chance で表す | 合法手は有限で数十件程度のため全列挙でき、1 回の `rank` で全手を比べられます。手の評価尺度（配置の良さ）が手の段階で変わりません | 回転・移動の単位ごとに手を分ける案。途中のピース（落下中の状態）を State と Observation に持つ必要があり、途中の手同士を `rank` が比べることになります |
+| Searcher の型 | v1 では型を追加せず、Strategy の rank で代替する（依存: #210） | 探索に状態の `apply` が要るかは #210 の探索方式で決まります。今決めると消費者がないまま形が固定されます。Strategy は観測だけを受けるため、探索が盤面を読む形は「Strategy は観測に含まれない盤面を見ない」と衝突する可能性があり、#210 で別途検討します | (a) `search(adapter, state, budget)` を今定義する案。消費者がなく、観測の境界と衝突します。(b) Strategy に `search` を足す案。`rank` と役割が重なります |
+
+- Tetris の 1 手が 1 ピースの配置のため、「継続的な意思決定」は Action の列（ピースごとの配置）で表します。終局の得点は `outcome` が返します。
+- Searcher の型は #210 の完了時に決めます。それまでの v1 の利用は `rank` と `ComputeBudget` だけです。
 
 ### 決定: DecisionLimits の規則（#208）
 
-`DecisionLimits` は、AI 手法の共通契約（#205 の `AI_TECHNIQUE_CATALOG_V1` と `contract.hpp`。本書の更新時点では main に未取り込み）の、1 手の決定に与える制限です。`time_limit`、`node_limit`、`depth_limit` を持ち、未指定は上限なしです。#205・#209 の `TechniqueRegistration` への変換が待っていた、設定 hash の正規化規則を次のとおり決めます。本節は決定だけで、コードは未実装です（依存: #205 の contract.hpp）。
+`DecisionLimits` は、AI 手法の共通契約（#205 の `AI_TECHNIQUE_CATALOG_V1` と `contract.hpp`。本書の更新時点では main に未取り込み）の、1 手の決定に与える制限です。`time_limit_ms`、`node_limit`、`depth_limit` を持ち、未指定は上限なしです。#205・#209 の `TechniqueRegistration` への変換が待っていた、設定 hash の正規化規則を次のとおり決めます。正規化の関数（`DecisionLimits`、`limits_config_map`、`search_config_map`、`canonical_config_json`）は `game_ai_contract.hpp` に実装済みです。SHA-256 の計算は含みません。hash は Kadoka Best の `kadoka::best::compute_config_hash`（`tools/kadoka_best/include/kadoka/best/manifest.hpp`、main に存在）で計算し、`game_ai_contract_test` が本書の例の hash 値と一致することを確かめます。`ParticipantRegistry` に登録するための 3 つの hash は、次の節の `strategy_config_hashes` で作ります。
 
 #### 決定（案 B）
 
@@ -98,9 +153,21 @@
 - 未指定の制限に `"unlimited"` などの値を入れる案も退けました。未指定は上限なしという既存の定義を、キーの省略で表せるためです。
 - 制限を `search_config_hash` にも入れるため、時間制御だけを変えると 2 つの hash が変わります。個体 ID は 3 つの hash すべてから作るため、個体の区別には影響しません。
 
+### 決定: 共通 Registry への接続口（#208）
+
+`strategy_config_hashes.hpp` の `strategy_config_hashes(limits, technique_settings, orchestrator_settings)` が、`kadoka::best::Participant` と同じ名前の 3 つの設定 hash を返します。呼び出し側は family、model_id、model_version、layer、kind を設定し、`participant_id` で ID を作って `ParticipantRegistry` に登録します。
+
+| 案 | 理由と判定 |
+| --- | --- |
+| A: 3 つの hash だけを返す（採用） | main にある `compute_config_hash` と `Participant` だけで作れます。#205 の `TechniqueRegistration` も同じ 3 項目を持つため、そのまま入力にできます |
+| B: `Participant` までを作る | 手法の識別子と分類から family などを決める規則は #205 の `to_participant` が持つため、二重定義になります。退けました |
+| C: #205 の枝を取り込んで接続する | 他の Issue の未レビューの実装を持ち込むことになります。退けました |
+
 ## 完了確認
 
-- `game_ai_contract_test` は、Nim の Adapter が GameAdapter を満たすこと、Random と Greedy の Strategy が Strategy を満たすこと、ToyTrainer が Trainer を満たすことを static_assert で確かめます。
+- `game_ai_contract_test` は、制限の設定 hash（時間 1000 ミリ秒、ノード 10000 の例、空 config）が `kadoka::best::compute_config_hash` の値と一致すること、Nim の Adapter が GameAdapter を満たすこと、Random と Greedy の Strategy が Strategy を満たすこと、ToyTrainer が Trainer を満たすことを static_assert で確かめます。
 - Greedy を先手にした石数が 4 の倍数でない対局は、すべて先手が勝つことを確かめます。Random と Greedy の入れ替えでも全局が終局し、両視点の結果が整合することを確かめます。
+- 検証用の札のゲームで chance node と hidden-information の契約を確かめ、Evaluator の不正値と `RoutedOrchestrator` の手法の切り替えと範囲外の番号を確かめます。
 - 同じ seed の順位表が一致すること、重複した手と範囲外の確信度が `std::logic_error` になること、合法手が空の拒否、中断要求、`resume` と `train` の一致を確かめます。
-- `kadoka_shogi_game_ai_contract` はヘッダーのみの INTERFACE ライブラリとして通常の C++ ビルドに含まれます。
+- `game_ai_contract_test` は、`strategy_config_hashes` の値を持つ個体を `ParticipantRegistry` に登録し、保存形式から復元できることを確かめます。
+- `kadoka_shogi_game_ai_contract`、`kadoka_shogi_game_ai_shogi_adapter`、`kadoka_shogi_game_ai_registration` はヘッダーのみの INTERFACE ライブラリです。
