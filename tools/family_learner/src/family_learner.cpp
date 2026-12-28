@@ -270,9 +270,41 @@ void train_episode(LearnerModel& model, const std::vector<LearnerRecord>& episod
 
 /*
 {
+  "責務": { "diagnosis_targets": "診断で評価値と比べる教師値を行ごとに作る。自己対局は学習時と同じ手番ごとの符号を使う" },
+  "処理": [
+    "系列（同じ episode の連続する行）ごとに分ける",
+    "self_play は系列の先頭行の target から self_play_outcome_targets で手ごとの値を作る",
+    "それ以外は各行の target をそのまま使う"
+  ],
+  "引数": { "family": "学習の系統", "records": "診断する行（系列の行は連続している）" },
+  "戻り値": { "targets": "行と同じ数の教師値" }
+}
+*/
+std::vector<double> diagnosis_targets(LearningFamily family, const std::vector<LearnerRecord>& records) {
+    std::vector<double> targets;
+    targets.reserve(records.size());
+    for (std::size_t begin = 0; begin < records.size();) {
+        std::size_t end = begin + 1;
+        while (end < records.size() && records[end].episode == records[begin].episode)
+            ++end;
+        if (family == LearningFamily::self_play) {
+            const std::vector<double> sequence = ai::self_play_outcome_targets(end - begin, records[begin].target);
+            targets.insert(targets.end(), sequence.begin(), sequence.end());
+        } else {
+            for (std::size_t i = begin; i < end; ++i)
+                targets.push_back(records[i].target);
+        }
+        begin = end;
+    }
+    return targets;
+}
+
+/*
+{
   "責務": { "diagnose": "学習後の重みを学習データで診断する" },
   "処理": [
     "評価値があれば教師値との二乗誤差、方策があれば指し手の負の対数尤度（蒸留は教師分布との交差エントロピー）",
+    "評価値の教師値は diagnosis_targets で作る（自己対局は学習時と同じ手番ごとの符号）",
     "multi_task は課題の重みで total_loss を足す"
   ],
   "引数": { "model": "モデル", "records": "学習データ" },
@@ -283,8 +315,10 @@ std::map<std::string, double> diagnose(const LearnerModel& model, const std::vec
     double value_error = 0.0;
     double policy_loss = 0.0;
     double q_error = 0.0;
-    for (const LearnerRecord& record : records) {
-        const double error = value_of(model, record.state) - record.target;
+    const std::vector<double> targets = diagnosis_targets(model.family, records);
+    for (std::size_t index = 0; index < records.size(); ++index) {
+        const LearnerRecord& record = records[index];
+        const double error = value_of(model, record.state) - targets[index];
         value_error += error * error;
         if (!model.logits.empty()) {
             const std::vector<double> probabilities = ai::softmax(read_row(model.logits, record));
@@ -489,21 +523,22 @@ std::vector<LearnerRecord> read_learner_records(std::istream& in) {
 
 std::vector<LearnerRecord> synthetic_learner_records() {
     // 値は動作確認用の合成データ（#211）。手 a を指した系列は結果 1、手 b の系列は -1 とする。
-    // 局面は系列をまたいで同じキーを使う（同じ局面の繰り返しが無いと、検証で学習率を比べられないため）。
+    // 局面の鍵は結果ごとに分ける（g0..g2 と b0..b2）。同じ結果の系列どうしで鍵を共有し、結果の符号を局面で当てられるようにする。
+    // 旧版は両方の結果が同じ局面を共有して教師値の平均が 0 になり、どの学習率も学習しない 1e-5 が選ばれていた。
     std::vector<LearnerRecord> records;
     for (int episode = 0; episode < 4; ++episode) {
         const bool good = episode % 2 == 0;
         const double result = good ? 1.0 : -1.0;
         for (int ply = 0; ply < 3; ++ply) {
             records.push_back({"synthetic-" + std::to_string(episode),
-                               "s" + std::to_string(ply),
+                               std::string(good ? "g" : "b") + std::to_string(ply),
                                good ? "a" : "b",
                                ply == 2 ? result : 0.0,
                                result,
                                1.0,
                                good ? 1.0 : 0.5,
                                {"a", "b"},
-                               {1.0, -1.0}});
+                               good ? std::vector<double>{1.0, -1.0} : std::vector<double>{-1.0, 1.0}});
         }
     }
     return records;

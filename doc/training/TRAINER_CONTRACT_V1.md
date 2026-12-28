@@ -1,8 +1,8 @@
 # 学習ファミリの共通 Trainer 契約（v1）
 
 - 目的: TD・Policy・Value・Offline RL・Distillation など学習の系統を、同じ契約（観測された手と教師の分離、出所、共通設定、checkpoint、検証）で扱えるように定めます。
-- 状態: 一部実装（契約、軽量 reference 実装、Raw / Integrated 向け manifest の作成、#205 の共通 Trainer I/F への接続、系統別の更新式、表形式の系統別学習器（重み付き学習、保存と再開、CLI と GUI からの起動）はテスト付き。実データでの長時間学習は未実行。model・checkpoint の命名規則は未実装）
-- 最終確認日: 2026-12-25
+- 状態: 一部実装（契約、軽量 reference 実装、Raw / Integrated 向け manifest の作成、#205 の共通 Trainer I/F への接続、系統別の更新式、表形式の系統別学習器（重み付き学習、保存と再開、学習率などの自動調整、CLI と GUI からの起動）はテスト付き。仕様不足の項目は決定済み。実データでの長時間学習は未実行。残りは依存先の Issue（下の「未実装（依存先）」）のみ）
+- 最終確認日: 2026-12-28
 - 親ページ: [学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)
 - 関連: [Trainer v1](TRAINER_V1.md)、[Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)、[教師データの出所と過学習の防止 v1](TRAINING_DATA_SOURCES_V1.md)、[Training Sample v1](TRAINING_SAMPLE_V1.md)、[Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md)
 - 関連Issue: [#211](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/211)（本設計の親）、[#205](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/205)（共通 Trainer I/F の親。本設計はその `TrainerLike` に載せる）、[#43](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/43)（共通I/Fと reference trainer）
@@ -106,9 +106,9 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 
 - 枝の選択: `origin/claude/ai-issue-211-*` のうち、main より先行し最も新しいのは `claude/ai-issue-211-cont-1798030000`（2026-12-24 最終更新。3 コミット先行）でした。他の `w126`・`w210n`・`w70` は 2026-12-23 の作業で、先行 1 から 2 コミットでした。最新の枝を選び、その上で main を取り込みました（既に最新）。
 - 依存の取り込み: #205 の共通 Trainer I/F は `origin/claude/ai-issue-205-cont-1798200000` にあり、main の上の 2 コミットでした。依存先を先に使うため、この枝へ取り込みました（衝突なし）。
-- 既定値（すべて #211 仮）: `source_strength` と `confidence` の既定は 0.5。1.0 は出所の未検証な教師を全面的に信じるため退けました。0.0 は重みが 0 になり学習に一切使われないため退けました。`source_id` は既定で空にし、付け忘れを検査で拒否します。
+- 既定値（#211 で決定）: `source_strength` と `confidence` の既定は 0.5。1.0 は出所の未検証な教師を全面的に信じるため退けました。0.0 は重みが 0 になり学習に一切使われないため退けました。`source_id` は既定で空にし、付け忘れを検査で拒否します。
 - 系統の数: Issue の一覧を 12 系統に畳みました（curriculum を multi_task に含める）。系統ごとの識別子を増やす場合は `learning_family_name` と `kLearningFamilies` を同時に変えます。
-- 学習率や学習の規模の値は、この v1 では定めていません（学習は実行していません）。
+- 学習率や学習の規模の値は、自動調整（検証損失による選択）で学習データごとに決めます。合成データでの結果は「合成データでの試験（#211）」に書きます。実データの学習は未実行です。
 
 ## 決定した仕様（#211）
 
@@ -149,15 +149,12 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 
 | 項目                                                                | 既定値                         | 根拠                              |
 | ----------------------------------------------------------------- | --------------------------- | ------------------------------- |
-| `learning_rate`                                                   | 未指定なら学習データから自動で選ぶ（探索の初期値 0.001、範囲 0.00001 から 1） | 初期値と下限は #66 の参照テンプレート、上限は更新式の条件。値は検証損失で選ぶ（#211） |
-| `epochs`                                                          | 10（1 から 100）                | #66 の `supervised_policy`       |
-| `discount`、`trace_decay`                                          | 0.99、0.8                    | #66 の `td_value_baseline`       |
-| `n_step`                                                          | 1                           | TD(0) と同じになる値                   |
-| `temperature`、`beta`、課題の重み                                        | 1                           | 分布・尺度・課題の比を変えない値                |
-| `max_weight`                                                      | 探索（初期値 20）                 | 初期値は仮（#211）。値は検証損失で選ぶ            |
-| `member_count`、`inclusion_probability`                            | 探索（初期値 2、0.5）              | 2 は組になる最小の数。初期値は仮（#211）。値は検証損失で選ぶ |
-| `n_step`、`beta`、`temperature`                                      | 探索（初期値 1、1、1）              | 初期値は仮（#211）。値は検証損失で選ぶ          |
-| `n_step`・`member_count` の上限、`beta`・`max_weight`・`temperature` の範囲 | 1024、64、0.000001 から 1000000 | 仮（#211）                         |
+| `learning_rate` | 未指定なら学習データから自動で選ぶ。探索の初期値 0.001、範囲 0.00001 から 1 | 初期値と下限は #66 の参照テンプレート、上限は更新式の条件 (0, 1]。値は検証損失で選ぶ（#211） |
+| `max_weight` | 探索。初期値 20、範囲 1e-6 から 1e6 | 初期値は探索の出発点。値は検証損失で選ぶ（#211） |
+| `beta`、`temperature` | 探索。初期値 1、範囲 1e-6 から 1e6 | 初期値は探索の出発点。値は検証損失で選ぶ（#211） |
+| `n_step` | 探索。初期値 1、範囲 1 から 1024 | 初期値は TD(0) と同じ。値は検証損失で選ぶ（#211） |
+| `member_count`、`inclusion_probability` | 探索。初期値 2（組になる最小の数）、0.5。範囲 2 から 64、0 から 1 | 初期値は探索の出発点。値は検証損失で選ぶ（#211） |
+| `value_task_weight`、`policy_task_weight` | 1 | 分布・尺度・課題の比を変えない値 |
 
 ### 保存・再開・起動
 
@@ -166,8 +163,34 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 - 起動: `cmake --build build --target kadoka_family_learner` のあと、`python3 tools/ui_server/serve.py --learner-cli build/kadoka_family_learner` を実行し、`/learner/index.html` を開きます。CLI は `--list`、`--learner 系統 --model 出力先 [--data ファイル --dataset-version 版] [--param 名前=値] [--seed 整数] [--resume]` です。
 - 自動調整（#211）: `--param` で指定されていない調整対象（学習率、n_step、beta、max_weight、temperature、member_count、inclusion_probability のうち系統が持つもの）は、`tune_parameters` が学習データから選びます。系列単位の K 折（K は系列数と 4 の小さい方。系列が 1 つだけなら学習データで代用）で、各折の学習用で学習した後の検証損失（value_mse、policy_nll、q_mse の和）の平均が最小の値を選びます。学習率を先に選び、他は順に 1 周だけ調整します。結果は応答の `tuned` と `validation_episodes` に出し、モデルの parameters へ保存します。
 - dataset の版: 合成データ（`--data` を省略）は `--dataset-version` を省略すると、学習データの内容から `records-` と 16 桁の FNV-1a ハッシュを作ります（同じ内容なら同じ版）。実データ（`--data`）は版の指定が必要です。
-- GUI の接続点: `GET /api/learners`（一覧）と `POST /api/learners/train`（起動）。待ち受けは 127.0.0.1 だけで、ローカル以外の `Host`、JSON 以外の本文、8 MiB（仮、#211）を超える本文、同時の2件目を拒否します。モデル名はパスの区切りを含められません。
+- GUI の接続点: `GET /api/learners`（一覧）と `POST /api/learners/train`（起動）。待ち受けは 127.0.0.1 だけで、ローカル以外の `Host`、JSON 以外の本文、8 MiB（#211 で決定。学習の指定は名前と数値だけで、数 KB に収まるため）を超える本文、同時の2件目を拒否します。モデル名はパスの区切りを含められません。
 - 試験: `family_learner_test`（手計算、重み、全系統の学習、保存と再読込、再開の一致、拒否）、`ui_learner_test`（一覧、全系統の起動、データ指定、再開、拒否）。
+
+## 合成データでの試験（#211）
+
+- 対象: `synthetic_learner_records`（`kadoka_family_learner` に `--data` を付けない時の学習データ）。結果 1 の系列 2 本（手 a）と -1 の系列 2 本（手 b）、各 3 手。
+- 修正の経緯: 旧版は両方の結果で同じ局面を共有したため、教師値の平均が 0 になり、学習しない学習率 1e-5（下限）が多くの系統で選ばれていました。局面の鍵を結果ごとに分け（`g0`..`g2`、`b0`..`b2`）、蒸留の教師の論理値を結果と同じ向きにしました。
+- 修正の経緯 2: 自己対局の検証は、結果をそのまま比べていたため、学習時の手番ごとの符号と合わず損失が 0.9 のままでした。診断の教師値を学習時と同じ手番ごとの符号に揃えました（`diagnosis_targets`）。
+- 試験の方法: `build/kadoka_family_learner --learner <系統> --model <出力> --seed 1`（系列単位の K 折、K = 4）。選んだ値と検証の指標は次の通りです。
+
+| 系統 | 選んだ値 | 検証の指標（診断） |
+| --- | --- | --- |
+| `value` | learning_rate 1 | value_mse 4.5e-13 |
+| `td` | learning_rate 1 | value_mse 1.7e-4 |
+| `n_step_td` | learning_rate 1、n_step 4 | value_mse 1.7e-4 |
+| `td_lambda` | learning_rate 1 | value_mse 1.7e-4 |
+| `self_play` | learning_rate 1 | value_mse 4.5e-13 |
+| `q` | learning_rate 1 | q_mse 0.333 |
+| `policy` | learning_rate 0.0316 | policy_nll 0.667 |
+| `policy_value` | learning_rate 0.316 | policy_nll 0.913、value_mse 5.1e-4 |
+| `offline_rl` | learning_rate 1、beta 0.316、max_weight 100 | value_mse 4.5e-13、policy_nll 0.030 |
+| `distillation` | learning_rate 1、temperature 1e-6 | policy_nll 0 |
+| `multi_task` | learning_rate 0.1 | total_loss 0.945 |
+| `ensemble` | learning_rate 1、member_count 32、inclusion_probability 0.9 | value_mse 2e-11 |
+
+- 読み方: 1（上限）や 1e-6（下限）が選ばれた項目は、合成データの教師値が局面ごとに一定なため、大きい学習率ほど早く収束することを示します。実データで同じ値になるとは限らないため、学習のたびに自動調整します。
+- 限界: 方策系の `policy_nll` は、観測された手と有利さの符号の関係で決まります。合成データでは、負の有利さの手を観測した系列があるため、学習率の判断の目安になりません。蒸留の温度は、合成データでは差が出ないため境界の値が選ばれました。
+- 検証: `family_learner_test`（手計算、重み、全系統の学習、保存と再読込、再開の一致、自動調整、拒否）と `ui_learner_test` が通ります。
 
 ## 系統別の更新式（#211）
 
@@ -192,39 +215,41 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 - 試験で使う学習率 0.1・0.5、有利さ 2.0、重み 0.5 などは手計算用の値です（#211 仮）。実験の規模の値は実験計画で定めます。
 - 重み付き学習: `source_strength × confidence` を各更新へ掛けます。系統ごとの掛け方は「決定した仕様（#211）」に書きます。
 - TD(lambda) の逐次更新（`td_lambda_trace_step`）は合成データと手計算で試験します（手計算は学習率 0.5、割引 1、λ 0.5 の 2 手）。
-- 未実装: Self-play のリーグ登録、Distillation の教師モデルの読込、Multi-task のカリキュラムの進行。
+- 未実装（依存先）: Self-play のリーグ登録（#428）、Distillation の教師モデルの読込（依存先の Issue 未特定。候補 #292、#279）、Multi-task のカリキュラムの進行（#263）。
 
 ## 未実装（依存先）
 
-- Raw / Integrated への接続（仕様不足）: manifest の作成は実装済みです。ただし model と checkpoint の id と version の付け方（命名規則）と、manifest の `package_version` の決め方は、設計書に定義がありません。この v1 では呼び出し側が値を渡し、契約は空でないことだけを検査します。命名規則の既定値は [Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) の「学習器由来の参照の既定値」に定めました（#211。理由と退けた案も同じ節にあります）。
-- manifest の config の key（`trainer_family`、`feature_count`、`learning_rate`、`seed`、`trainer_config_hash`、`dataset_version`）は v1 の仮決めです（#211）。Issue 本文に指定がないため、変更するときは本書と tests/trainer_manifest_test.cpp を更新します。
+依存先の Issue がある項目は、ここで止めます（依存先を本書では作りません）。
+
+- 自己対局のリーグ登録（依存先: [#428](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/428)「Kadokaリーグ対戦から各AIを学習させる」）。
+- 蒸留の教師モデルの読込（依存先: Issue 番号は本文から特定できませんでした。候補は [#292](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/292)「Cross-game Teacher Distillation」と [#279](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/279)「Privileged Teacher」です。確認が必要です）。
+- 多課題のカリキュラムの進行（依存先: [#263](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/263)「Adaptive Dataset Curriculum」）。
+- 学習と検証の分割、dataset の登録（依存先: [#547](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/547)「Dataset Registry」）。学習器の CLI は系列単位の 1/4 を自動調整に使い、全体の分割は呼び出し側の責務です。
+- Game Adapter（#208）への接続。
 - 重み付き学習: 系統別の学習器は重みを使います。`LinearSgdTrainer` と `MeanOutcomeTrainer` は重みを使いません（既存の Trainer は変えていません）。
-- 系統ごとの学習器: リーグ、教師モデルの読込、カリキュラムは未実装です。
-- 検証の分割と dataset の登録: 学習と検証の分割は呼び出し側の責務です（依存: [Dataset Registry v1](DATASET_REGISTRY_V1.md) と [Dataset Splitter v1](DATASET_SPLITTER_V1.md) の接続）。
 
-## 仕様不足（#211）
+## 仕様不足の決定（#211）
 
-Issue #211 の本文には次の値・規則の指定がありません。この v1 では推測で確定せず、仮の既定値として置き、変更の手順を残します。
+Issue #211 の本文に無かった値・規則は、次の案を比べ、根拠の多い案を選びました。推測で確定した値は、この表に理由を書きます。
 
-| 項目                                                | 現在の扱い（仮）                                                                                | 確定に必要な情報             |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------- |
-| model・checkpoint の id と version の命名規則             | [Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) の「学習器由来の参照の既定値」に仮に定めた（#211） | 命名規則の正式な決定           |
-| manifest の `package_version` の決め方                 | 呼び出し側が値を渡し、空でないことだけを検査（#211）                                                            | 版の付け方の規則             |
-| manifest の config の key（`trainer_family` など 6 項目） | v1 の仮決め（#211）。変更時は本書と `tests/trainer_manifest_test.cpp` を同時に更新                          | 正式な key 名の一覧         |
-| `source_strength` と `confidence` の既定値 0.5         | 仮（#211）。1.0 と 0.0 は退けた（理由は「#211 の決定」節）                                                  | 出所ごとの強さの基準           |
-| 重み付き学習の損失式                                        | 重み = `source_strength` × `confidence` を各更新式へ掛ける（「決定した仕様（#211）」）。実データでの妥当性は未確認（#211）     | 実験計画                 |
-| 系統ごとの更新式                                          | 表形式の学習器を実装（合成データで試験）。実データでの長時間学習は未実行（#211）                                              | 実験計画                 |
-| 学習率・学習の規模の値                                       | 学習データの検証損失で自動に選ぶ（「自動調整」）。探索の範囲と初期値は仮（#211）。実データでの妥当性は未確認（#211）                    | 実験計画                 |
-| 自動調整の検証の分け方と探索の目盛り                                 | 系列単位の K 折（K は最大 4）。目盛りは 10 の累乗（前後に √10 倍）、整数は 2 の累乗、確率は 0.1 刻み（#211）。同じ局面を共有しない系統では、検証の値が既定の 0 との差になり、選択は局面の共有に左右されます | 実データでの検証の設計（系列の分け方）と実験計画 |
-| 学習と検証の分割                                          | 学習器の CLI は系列単位の 1/4 を自動調整に使う。全体の分割は呼び出し側の責務（#211）                                  | Dataset Splitter の接続 |
-| dataset の版の既定値                                        | 合成データは版を省略すると内容のハッシュ（`records-` と 16 桁）。固定の文字列 `synthetic-v1` は使わない。実データは版の指定が必要（#211） | 正式な版の付け方の規則（仕様不足の確定） |
+| 項目 | 選んだ案と根拠 | 退けた案と理由 |
+| --- | --- | --- |
+| model・checkpoint の id と version | `kadoka.model.<系統>`、`kadoka.checkpoint.<系統>`、version は package_version と同じ（[Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) の「学習器由来の参照の既定値」）。系統を id に含めると、同じ構成で系統の違う model を区別できます | 連番（採番の状態を保存する場所が無い）、設定 hash（長く読めない）、dataset 版（1 model が複数 dataset を含むため対応が一意にならない） |
+| manifest の package_version | 呼び出し側が指定し、空でないことだけ検査します。ソースに版の定義が無いため固定値を置きません | 固定値 `1.0.0`（出所が無い）、dataset 版（一意にならない） |
+| manifest の config の 6 key | `trainer_family`、`feature_count`、`learning_rate`、`seed`、`trainer_config_hash`、`dataset_version` を v1 の正本とします。変更は本書と `tests/trainer_manifest_test.cpp` を同時に更新し、契約の版を上げます | 自由な key（検査できない） |
+| source_strength と confidence の既定値 0.5 | 中立の値です。出所が不明な教師の重みを半分にします | 1.0（未検証の教師を全面的に信じる）、0.0（重みが 0 になり学習に使われない） |
+| 重み付き学習の式 | 行の重み `source_strength × confidence` を各更新式の重みへ掛けます。重み 0 の行は値を変えません | 出所ごとの係数表（根拠の数値が無い） |
+| 学習率と学習の規模 | 学習データの検証損失で座標降下により選びます。学習率を先に、残りを順に 1 周します。結果は「合成データでの試験（#211）」に書きます | 固定の既定値（系統ごとの根拠が無い）、全組み合わせの格子探索（件数が指数的に増える） |
+| 自動調整の検証の分け方 | 系列単位の K 折（K は系列数と 4 の小さい方）。同じ系列の行を学習と検証に分けません | 行単位の分割（同じ対局の局面が両方に入り漏洩する）、固定の 1 分割（系列が少ないと結果が不安定） |
+| 探索の目盛り | 大きさの値は 10 の累乗（範囲の端を含め、前後に √10 倍も試す）、整数は下限から 2 倍ずつ、確率は 0.1 刻み | 等間隔（桁をまたぐ探索ができない） |
+| dataset の版 | 合成データは学習データの内容の FNV-1a hash（`records-` と 16 桁）。実データは版の指定を必須にします | 固定文字列（内容が変わっても同じ版になる）、実行日時（再現できない） |
 
 ### Raw / Integrated の更新契約（#211 の実装範囲と残り）
 
 - 実装範囲（依存しない部分）: `tools/ai_technique/include/kadoka/ai_technique/layer_update_contract.hpp` に、2 層の入出力の型と `raw_update`、`integrated_update` を置きます。式は `learning_updates.hpp` の `weighted_td0_update`、`ensemble_predict`、`ensemble_member_update` だけを使い、新しい式は作りません。
   - Raw: 単一の評価値を、`teacher_target` と重み（`source_strength` × `confidence` を想定）で教師値へ近づけます。重み 1 なら `td0_update` と一致します。
   - Integrated: 構成要素（component）の組の評価値を、採用された要素だけ更新します。予測は更新前の平均です。採用されない要素は値を変えません。
-- 仮の定義（#211。Issue 本文に指定がないため推測しない）: Raw は単一の学習器、Integrated は構成要素の組とします。層名は manifest の `raw`、`integrated` と同じ綴りです。
+- 定義（#211 で決定。Issue 本文に指定がないため、層の名前と役割を manifest の層名に合わせた）: Raw は単一の学習器、Integrated は構成要素の組とします。層名は manifest の `raw`、`integrated` と同じ綴りです。
 - 試験: `kadoka_ai_technique_layer_update_contract_test`（手計算、Raw と `td0_update` の一致、採用されない要素の不変、合成データの収束、層名、拒否の各経路）。
 - 残り（依存先または未決定）:
   - 構成要素ごとの重みは「決定した仕様（#211）」で「全要素で同じ」と決めました。
