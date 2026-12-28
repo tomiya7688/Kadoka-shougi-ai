@@ -722,6 +722,12 @@ if(BUILD_TESTING)
   # { 責務: [kadoka_participant_registry_test: 競技個体のID・登録・保存復元を検証する], 依存: [kadoka_shogi_best_manifest] }
   add_executable(kadoka_participant_registry_test tests/kadoka_participant_registry_test.cpp)
   target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
+  # AI Technique Manifest の変換結果（Python の試験と共有する fixture）を C++ の Registry で読む（#209）
+  target_compile_definitions(
+    kadoka_participant_registry_test
+    PRIVATE
+      KADOKA_TECHNIQUE_REGISTRY_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/technique_participant_registry_v1.tsv"
+  )
   add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
@@ -770,8 +776,8 @@ if(BUILD_TESTING)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
 
   # AI Technique Manifest v1 の schema・検査・例の manifest の検査（#209）
-  add_test(NAME technique_manifest_test
-           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/technique_manifest_test.py)
+  add_test(NAME technique_manifest_test COMMAND ${Python3_EXECUTABLE}
+                                                ${CMAKE_CURRENT_SOURCE_DIR}/tests/technique_manifest_test.py)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)

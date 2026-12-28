@@ -42,15 +42,15 @@
   "properties": {
     "format": {"const": "kadoka.technique_manifest.v1"},
     "technique_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
-    "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
     "applicable_games": {
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "items": {"enum": ["othello", "shogi", "tetris"]}
+      "items": {"enum": ["chess", "mahjong", "othello", "shogi", "tetris"]}
     },
     "information_type": {"enum": ["perfect", "imperfect", "stochastic"]},
-    "role": {"enum": ["evaluation", "search", "policy", "training_method", "hybrid"]},
+    "role": {"enum": ["evaluation", "value", "q", "policy", "search", "training_method", "router", "orchestrator", "hybrid"]},
     "layer": {"enum": ["raw", "integrated", "full", "any"]},
     "training_required": {"type": "boolean"},
     "inference_cost": {"enum": ["low", "medium", "high"]},
@@ -176,7 +176,7 @@
         "reviewed_games": {
           "type": "array",
           "uniqueItems": true,
-          "items": {"enum": ["othello", "shogi", "tetris"]}
+          "items": {"enum": ["chess", "mahjong", "othello", "shogi", "tetris"]}
         }
       }
     }

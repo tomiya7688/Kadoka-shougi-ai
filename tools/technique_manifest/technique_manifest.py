@@ -11,9 +11,11 @@ from pathlib import Path
 
 FORMAT = "kadoka.technique_manifest.v1"
 CONFIG_HASH_PREFIX = "sha256:"
-VALID_GAMES = frozenset({"othello", "shogi", "tetris"})
+VALID_GAMES = frozenset({"chess", "mahjong", "othello", "shogi", "tetris"})
 INFORMATION_TYPES = frozenset({"perfect", "imperfect", "stochastic"})
-ROLES = frozenset({"evaluation", "search", "policy", "training_method", "hybrid"})
+ROLES = frozenset(
+    {"evaluation", "value", "q", "policy", "search", "training_method", "router", "orchestrator", "hybrid"}
+)
 LAYERS = frozenset({"raw", "integrated", "full", "any"})
 INFERENCE_COSTS = frozenset({"low", "medium", "high"})
 TRAINING_COSTS = frozenset({"none", "low", "medium", "high"})
@@ -47,8 +49,22 @@ TOP_LEVEL_KEYS = frozenset(
         "cross_game_review",
     }
 )
-TECHNIQUE_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
-VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
+TECHNIQUE_ID_PATTERN = re.compile(r"[a-z][a-z0-9_]*")
+VERSION_PATTERN = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+TOKEN_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+PARTICIPANT_KINDS = frozenset({"classical", "external", "experimental"})
+PARTICIPANT_LAYERS = frozenset({"raw", "integrated", "full"})
+PARTICIPANT_FIELDS = (
+    "kind",
+    "family",
+    "layer",
+    "model_id",
+    "model_version",
+    "search_config_hash",
+    "orchestrator_config_hash",
+    "time_control_config_hash",
+)
+REGISTRY_HEADER = "kadoka.participant_registry.v1\n"
 REPO = Path(__file__).resolve().parents[2]
 EXAMPLE_DIR = REPO / "models" / "examples" / "technique_manifests"
 
@@ -114,17 +130,17 @@ def validate(data: object) -> list[str]:
         add("TM101", "format", f"{FORMAT} である必要があります")
 
     technique_id = data.get("technique_id")
-    if not isinstance(technique_id, str) or not TECHNIQUE_ID_PATTERN.match(technique_id):
+    if not isinstance(technique_id, str) or not TECHNIQUE_ID_PATTERN.fullmatch(technique_id):
         add("TM102", "technique_id", "小文字で始まり、小文字・数字・_ だけの文字列である必要があります")
 
     version = data.get("version")
-    if not isinstance(version, str) or not VERSION_PATTERN.match(version):
+    if not isinstance(version, str) or not VERSION_PATTERN.fullmatch(version):
         add("TM103", "version", "MAJOR.MINOR.PATCH の形式である必要があります")
 
     games = data.get("applicable_games")
     games_valid = _is_text_list(games) and len(games) > 0 and set(games) <= VALID_GAMES
     if not games_valid:
-        add("TM104", "applicable_games", "1件以上の重複しない game 名（othello、shogi、tetris）が必要です")
+        add("TM104", "applicable_games", "1件以上の重複しない game 名（" + "、".join(sorted(VALID_GAMES)) + "）が必要です")
 
     _check_enum(data, "information_type", INFORMATION_TYPES, "TM105", add)
     _check_enum(data, "role", ROLES, "TM106", add)
@@ -225,6 +241,8 @@ def _check_hardware(hardware: object, add) -> None:
     if not isinstance(hardware, dict):
         add("TM112", "hardware", "オブジェクトである必要があります")
         return
+    if set(hardware) - {"cpu_supported", "gpu_supported", "gpu_required", "variants"}:
+        add("TM112", "hardware", "未知の項目があります")
     cpu = hardware.get("cpu_supported")
     gpu = hardware.get("gpu_supported")
     gpu_required = hardware.get("gpu_required")
@@ -243,6 +261,7 @@ def _check_hardware(hardware: object, add) -> None:
         field = f"hardware.variants[{index}]"
         if (
             not isinstance(variant, dict)
+            or set(variant) != {"name", "device", "size_class"}
             or not _is_nonempty_str(variant.get("name"))
             or not _is_member(variant.get("device"), DEVICES)
             or not _is_member(variant.get("size_class"), SIZE_CLASSES)
@@ -312,7 +331,7 @@ def _check_cross_game_review(value: object, games: list | None, add) -> None:
         return
     status = value["status"]
     reviewed = value["reviewed_games"]
-    if status not in REVIEW_STATUSES:
+    if not _is_member(status, REVIEW_STATUSES):
         add("TM124", "cross_game_review.status", "not_reviewed、in_review、reviewed のいずれかである必要があります")
         return
     if not _is_text_list(reviewed) or not set(reviewed) <= VALID_GAMES:
@@ -362,6 +381,117 @@ def config_hash(config: dict) -> str:
     )
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return CONFIG_HASH_PREFIX + digest
+
+
+# {
+#   "責務": {"_string_map_hash": "Participant の設定 hash の入力を確かめて hash にする"},
+#   "処理": ["キーが空でない文字列、値が文字列の dict であることを確かめる（C++ の compute_config_hash と同じ入力の型）", "config_hash で計算する"],
+#   "引数": {"name": "エラー表示用の引数名", "config": "設定の dict"},
+#   "戻り値": "sha256:<64桁の小文字16進数>",
+#   "エラー": "型が違う場合は ValueError"
+# }
+def _string_map_hash(name: str, config: object) -> str:
+    if not isinstance(config, dict) or not all(
+        isinstance(key, str) and key != "" and isinstance(value, str) for key, value in config.items()
+    ):
+        raise ValueError(f"{name} は、空でない文字列のキーと文字列の値を持つ dict である必要があります")
+    return config_hash(config)
+
+
+# {
+#   "責務": {"to_participant": "手法の manifest と実行設定から、AI Pool（ParticipantRegistry）の登録情報を作る"},
+#   "処理": [
+#     "manifest を validate で検査する",
+#     "layer を決める（any の場合は呼び出し側の指定が必須で、それ以外は manifest と一致させる）",
+#     "学習が必要な手法は checkpoint の ID と版を model に使い、学習が不要な手法は technique_id と version を使う",
+#     "search の設定に technique_id と technique_version を加えて hash にし、8項目の正規化 map から id を作る"
+#   ],
+#   "引数": {
+#     "manifest": "kadoka.technique_manifest.v1 の値",
+#     "kind": "classical、external、experimental のいずれか（推測しない）",
+#     "layer": "raw、integrated、full。manifest の layer が any の場合は必須",
+#     "checkpoint": "学習が必要な手法の (id, version)。学習が不要な手法では指定しない",
+#     "search_config": "探索の設定（文字列の dict）",
+#     "orchestrator_config": "orchestrator の設定（文字列の dict）",
+#     "time_control_config": "時間制御の設定（文字列の dict）"
+#   },
+#   "戻り値": "C++ の Participant と同じ名前の dict（id と PARTICIPANT_FIELDS）",
+#   "エラー": "manifest の違反、層・種別・checkpoint・設定の不正は ValueError"
+# }
+def to_participant(
+    manifest: object,
+    *,
+    kind: str,
+    layer: str | None = None,
+    checkpoint: tuple[str, str] | None = None,
+    search_config: dict[str, str] | None = None,
+    orchestrator_config: dict[str, str] | None = None,
+    time_control_config: dict[str, str] | None = None,
+) -> dict[str, str]:
+    errors = validate(manifest)
+    if errors:
+        raise ValueError(f"manifest が不正です: {errors[0]}")
+    if not _is_member(kind, PARTICIPANT_KINDS):
+        raise ValueError("kind は classical、external、experimental のいずれかです")
+
+    declared = manifest["layer"]
+    if declared != "any":
+        if layer is not None and layer != declared:
+            raise ValueError(f"layer は manifest の {declared} と一致させる必要があります")
+        layer = declared
+    if not _is_member(layer, PARTICIPANT_LAYERS):
+        raise ValueError("layer は raw、integrated、full のいずれかを指定してください")
+
+    if manifest["training_required"]:
+        if checkpoint is None:
+            raise ValueError("学習が必要な手法は checkpoint の (id, version) が必要です")
+        model_id, model_version = checkpoint
+    else:
+        if checkpoint is not None:
+            raise ValueError("学習が不要な手法は checkpoint を持てません")
+        model_id, model_version = manifest["technique_id"], manifest["version"]
+    for name, value in (("model_id", model_id), ("model_version", model_version)):
+        if not isinstance(value, str) or not TOKEN_PATTERN.fullmatch(value):
+            raise ValueError(f"{name} は英数字で始まり、英数字・.・_・- だけの文字列である必要があります")
+
+    search = {} if search_config is None else search_config
+    _string_map_hash("search_config", search)
+    identity = {"technique_id": manifest["technique_id"], "technique_version": manifest["version"]}
+    if set(identity) & set(search):
+        raise ValueError("search_config に technique_id と technique_version は指定できません")
+
+    participant = {
+        "kind": kind,
+        "family": manifest["technique_id"],
+        "layer": layer,
+        "model_id": model_id,
+        "model_version": model_version,
+        "search_config_hash": config_hash({**search, **identity}),
+        "orchestrator_config_hash": _string_map_hash(
+            "orchestrator_config", {} if orchestrator_config is None else orchestrator_config
+        ),
+        "time_control_config_hash": _string_map_hash(
+            "time_control_config", {} if time_control_config is None else time_control_config
+        ),
+    }
+    return {"id": config_hash(participant), **participant}
+
+
+# {
+#   "責務": {"serialize_registry": "to_participant の結果を kadoka.participant_registry.v1 の文書にする"},
+#   "処理": ["id の重複を拒否し、id の順に tab 区切りの行を作る（C++ の serialize_registry と同じ byte 列）"],
+#   "引数": {"participants": "to_participant の戻り値の列"},
+#   "戻り値": "header と各行が LF で終わる文字列",
+#   "エラー": "id が重複する場合は ValueError"
+# }
+def serialize_registry(participants: list[dict[str, str]]) -> str:
+    by_id = {participant["id"]: participant for participant in participants}
+    if len(by_id) != len(participants):
+        raise ValueError("id が重複しています")
+    rows = [
+        "\t".join([key, *(by_id[key][field] for field in PARTICIPANT_FIELDS)]) + "\n" for key in sorted(by_id)
+    ]
+    return REGISTRY_HEADER + "".join(rows)
 
 
 # {

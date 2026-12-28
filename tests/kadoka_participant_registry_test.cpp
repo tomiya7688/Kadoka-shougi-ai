@@ -1,5 +1,7 @@
 #include "kadoka/best/participant_registry.hpp"
 
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 
@@ -36,6 +38,20 @@ kadoka::best::Participant make_participant() {
     return participant;
 }
 
+// {
+//   責務: [check_technique_fixture: AI Technique Manifestから変換した登録文書をC++のRegistryが受理することを確認する]
+//   処理: [1: Python試験と共有するfixtureを読む 2: 復元してIDを検証し、再直列化が同じbyte列になることを確認する]
+//   引数: [なし]
+//   戻り値: [なし]
+// }
+void check_technique_fixture() {
+    std::ifstream input(KADOKA_TECHNIQUE_REGISTRY_FIXTURE, std::ios::binary);
+    const std::string document{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    const auto registry = kadoka::best::deserialize_registry(document);
+    expect(registry.participants().size() == 2, "technique fixture must restore both participants");
+    expect(kadoka::best::serialize_registry(registry) == document, "technique fixture must round-trip byte for byte");
+}
+
 } // namespace
 
 // {
@@ -48,6 +64,7 @@ int main() {
     using kadoka::best::ParticipantKind;
     using kadoka::best::ParticipantRegistry;
 
+    check_technique_fixture();
     const auto participant = make_participant();
     expect(participant.id == kadoka::best::participant_id(participant), "same settings should produce the same ID");
     expect(participant.id.value == "sha256:2977ce445333fb76c6941d11369ec6de14b06290efd90398143766b8f033b42e",

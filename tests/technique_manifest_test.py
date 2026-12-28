@@ -124,7 +124,7 @@ class TechniqueManifestTest(unittest.TestCase):
     # }
     def test_games_and_enums(self) -> None:
         data = self._valid()
-        data["applicable_games"] = ["chess"]
+        data["applicable_games"] = ["go"]
         self.assertEqual(self._codes(tm.validate(data)), {"TM104"})
 
         data = self._valid()
@@ -400,6 +400,88 @@ class ConfigHashTest(unittest.TestCase):
             tm.config_hash([1, 2])  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
             tm.config_hash({"rate": float("nan")})
+
+
+# {
+#   "責務": {"ParticipantConversionTest": "manifest から AI Pool の登録情報への変換と、検査の穴の修正を確かめる"}
+# }
+class ParticipantConversionTest(unittest.TestCase):
+    # {
+    #   "責務": {"_load": "例の manifest を読み込む"},
+    #   "引数": {"name": "例のファイル名（拡張子なし）"},
+    #   "戻り値": "manifest の dict"
+    # }
+    def _load(self, name: str) -> dict:
+        return json.loads((tm.EXAMPLE_DIR / f"{name}.json").read_text(encoding="utf-8"))
+
+    # {
+    #   "責務": {"_participants": "fixture に対応する2件の登録情報を作る"},
+    #   "戻り値": "学習なしと学習ありの登録情報の list"
+    # }
+    def _participants(self) -> list:
+        return [
+            tm.to_participant(
+                self._load("alpha_beta_search"),
+                kind="classical",
+                layer="full",
+                search_config={"depth": "4"},
+                time_control_config={"byoyomi_ms": "1000"},
+            ),
+            tm.to_participant(
+                self._load("pure_cma_es"), kind="experimental", checkpoint=("cma.weights", "3")
+            ),
+        ]
+
+    # {"責務": {"test_registry_matches_fixture": "C++ の試験と共有する fixture と同じ byte 列になることを確かめる"}}
+    def test_registry_matches_fixture(self) -> None:
+        fixture = REPO / "tests" / "fixtures" / "technique_participant_registry_v1.tsv"
+        self.assertEqual(tm.serialize_registry(self._participants()), fixture.read_bytes().decode("utf-8"))
+
+    # {"責務": {"test_identity_tracks_technique_and_config": "手法の版と設定の変化が id に反映されることを確かめる"}}
+    def test_identity_tracks_technique_and_config(self) -> None:
+        manifest = self._load("pure_cma_es")
+        base = tm.to_participant(manifest, kind="experimental", checkpoint=("w", "1"))
+        newer = tm.to_participant(dict(manifest, version="1.0.1"), kind="experimental", checkpoint=("w", "1"))
+        self.assertNotEqual(base["id"], newer["id"])
+        self.assertEqual(base["model_id"], "w")
+        self.assertEqual(base["family"], "pure_cma_es")
+
+    # {"責務": {"test_rejects_invalid_conversion": "層・checkpoint・種別・設定の不正を拒否することを確かめる"}}
+    def test_rejects_invalid_conversion(self) -> None:
+        search = self._load("alpha_beta_search")
+        training = self._load("pure_cma_es")
+        cases = [
+            (search, {"kind": "classical"}),
+            (search, {"kind": "other", "layer": "full"}),
+            (search, {"kind": "classical", "layer": "full", "checkpoint": ("w", "1")}),
+            (search, {"kind": "classical", "layer": "full", "search_config": {"depth": 4}}),
+            (search, {"kind": "classical", "layer": "full", "search_config": {"technique_id": "x"}}),
+            (training, {"kind": "experimental"}),
+            (training, {"kind": "experimental", "layer": "full", "checkpoint": ("w", "1")}),
+            (training, {"kind": "experimental", "checkpoint": ("w\t", "1")}),
+            (dict(search, license=""), {"kind": "classical", "layer": "full"}),
+        ]
+        for manifest, arguments in cases:
+            with self.subTest(arguments=arguments), self.assertRaises(ValueError):
+                tm.to_participant(manifest, **arguments)
+
+    # {"責務": {"test_validator_matches_schema_limits": "末尾改行・入れ子の未知項目・列挙外の型を拒否することを確かめる"}}
+    def test_validator_matches_schema_limits(self) -> None:
+        base = self._load("alpha_beta_search")
+        hardware = copy.deepcopy(base["hardware"])
+        hardware["checkpoint_id"] = "x"
+        variant = copy.deepcopy(base["hardware"])
+        variant["variants"][0]["checkpoint_id"] = "x"
+        for change in (
+            {"technique_id": "abc\n"},
+            {"version": "1.0.0\n"},
+            {"hardware": hardware},
+            {"hardware": variant},
+            {"cross_game_review": {"status": [], "reviewed_games": []}},
+        ):
+            with self.subTest(change=change):
+                self.assertNotEqual(tm.validate(dict(base, **change)), [])
+        self.assertEqual(tm.validate(dict(base, applicable_games=["chess", "mahjong"], role="router")), [])
 
 
 if __name__ == "__main__":
