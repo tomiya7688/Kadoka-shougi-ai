@@ -58,6 +58,19 @@ class AlphaBetaSearcher final : public Searcher<shogi::Position, shogi::Move> {
     [[nodiscard]] SearchReport<shogi::Move> search(const shogi::Position& root,
                                                    const SearchSettings& settings) const override;
 
+    // {
+    //   責務: [search_timed: 時間予算モードで探索し、共通の報告に詰め替える],
+    //   処理: [1: AlphaBetaSearch::search_timed で探索する] [2: 止まった理由を StopReason に写す]
+    //   [3: completion_ratio を depth_reached / max_depth にする],
+    //   引数: [root: 探索する局面（変更しない）] [options: 時間予算の設定（回数の予算の SearchSettings とは別の型）],
+    //   戻り値: [report: 探索の結果],
+    //   副作用: [時計を読む],
+    //   エラー: [options が値域外なら invalid_argument],
+    //   補足: [結果は実行時間に依存する。決定性が要る時は search を使う]
+    // }
+    [[nodiscard]] SearchReport<shogi::Move> search_timed(const shogi::Position& root,
+                                                         const alpha_beta::TimeBudgetOptions& options) const;
+
   private:
     alpha_beta::AlphaBetaSearch search_;
 };

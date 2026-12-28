@@ -8,6 +8,7 @@
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -100,6 +101,46 @@ struct SearchResult {
     std::uint64_t nodes = 0;
 };
 
+// 時間予算モードの既定の余裕（ミリ秒）。
+inline constexpr std::int64_t kDefaultTimeMarginMs = 50; // 仮の値（#210・#204）
+
+// {
+//   責務: [TimeBudgetOptions: 出力制限時間から深さを自動で決める「時間予算モード」の設定を保持する（#204 の time モード用）],
+//   フィールド: [time_limit_ms: 出力制限時間（ミリ秒、1以上。必須）]
+//   [margin_ms: 出力の準備に残す余裕（0以上 time_limit_ms 未満）。経過時間 + 余裕が制限時間以上で打ち切る]
+//   [max_depth: 反復深化の深さの上限（1以上）。時間が余ってもこれを超えない]
+//   [node_limit: 探索ノード数の上限（1以上）。時間が余ってもこれを超えない]
+//   [root_extension: SearchOptions の同名の項目と同じ]
+//   [clock: 単調増加する現在時刻を返す関数。空なら std::chrono::steady_clock。試験では固定の時計を渡す],
+//   補足: [結果は実行時間に依存する。決定性が要る探索は、この型を使わず SearchOptions の回数の予算を使う。
+//   con・inf には外部の時間制限が無いので、この型を使わない（#204）]
+// }
+struct TimeBudgetOptions {
+    std::int64_t time_limit_ms = 0;
+    std::int64_t margin_ms = kDefaultTimeMarginMs;
+    int max_depth = 3;                 // 仮の値（#210・#204）
+    std::int64_t node_limit = 1000000; // 仮の値（#210・#204）
+    std::function<int(const shogi::Move&)> root_extension{};
+    std::function<std::chrono::steady_clock::time_point()> clock{};
+};
+
+// {
+//   責務: [TimedStopCause: 時間予算モードの探索が止まった理由を表す],
+//   補足: [Completed: 深さの上限まで完了した。NodeLimit: ノード上限。TimeLimit: 時間予算。NoLegalMove: 合法手が無い]
+// }
+enum class TimedStopCause { Completed, NodeLimit, TimeLimit, NoLegalMove };
+
+// {
+//   責務: [TimedSearchResult: 時間予算モードの探索の結果を保持する],
+//   フィールド: [result: 最後に完了した深さの結果（途中で打ち切った深さは含めない。nodes は途中の分も数える）]
+//   [stop_cause: 止まった理由] [elapsed_ms: 探索の開始から終了までの時間（clock で測ったミリ秒）]
+// }
+struct TimedSearchResult {
+    SearchResult result{};
+    TimedStopCause stop_cause = TimedStopCause::NoLegalMove;
+    std::int64_t elapsed_ms = 0;
+};
+
 // {
 //   責務: [AlphaBetaSearch: 評価関数を受け取り、反復深化のαβ探索で局面の最善手を選ぶ],
 //   処理: [1: 設定を検証する] [2: 深さ1から順に探索する] [3: ノード上限に達したら最後に完了した深さの結果を返す],
@@ -126,6 +167,19 @@ class AlphaBetaSearch {
     //   エラー: [max_depth・node_limit・time_limit_ms（指定時）が0以下ならinvalid_argument]
     // }
     [[nodiscard]] SearchResult search(const shogi::Position& position, const SearchOptions& options) const;
+
+    // {
+    //   責務: [search_timed: 出力制限時間の手前まで深さを1つずつ増やし、最後に完了した深さの最善手を返す],
+    //   処理: [1: 設定を検証する] [2: 時計を読んで開始時刻を決める] [3: ノードごとに時刻を確認しながら反復深化する]
+    //   [4: 時間切れやノード上限で途中になった深さの結果は捨てる] [5: 深さ1が完了しなければ合法手の先頭を返す],
+    //   引数: [position: 探索する局面（変更しない）] [options: 時間予算の設定],
+    //   戻り値: [timed: 探索の結果・止まった理由・経過時間],
+    //   副作用: [時計を読む（局面は変更しない）],
+    //   エラー: [time_limit_ms・max_depth・node_limit が1未満、または margin_ms が0未満か time_limit_ms 以上なら
+    //   invalid_argument]
+    // }
+    [[nodiscard]] TimedSearchResult search_timed(const shogi::Position& position,
+                                                 const TimeBudgetOptions& options) const;
 
   private:
     const Evaluator& evaluator_;

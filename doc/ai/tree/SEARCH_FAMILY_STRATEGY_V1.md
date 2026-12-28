@@ -75,7 +75,8 @@
 - `AlphaBetaSearcher` は、深さ `d` が完了したときに `completion_ratio = d / max_depth` とします。
 - 停止理由は次の順で決めます。(1) 完了した深さが最大で指す手があれば `Completed`。(2) 指す手が無く、合法手も無ければ `NoAction`。(3) それ以外は、ノード数がノード上限以上なら `NodeLimit`、そうでなければ `TimeLimit`。
 - `confidence` は、校正済みの値を出す family だけが入れます。v1 の AlphaBeta は空のままにします。
-- 同じ局面・同じ設定・同じ評価関数なら、結果は一致します（乱数は使いません）。
+- 同じ局面・同じ設定・同じ評価関数で、時間上限が無ければ、結果は一致します（乱数は使いません）。
+- 出力制限時間で深さを決める時は、`AlphaBetaSearcher::search_timed` を使います。予算の型は `SearchSettings` と別で、停止理由は推定せず探索から受け取ります。詳細は[αβ探索 v1](ALPHA_BETA_SEARCH_V1.md)の「時間予算モード」です。
 
 ## 検査
 

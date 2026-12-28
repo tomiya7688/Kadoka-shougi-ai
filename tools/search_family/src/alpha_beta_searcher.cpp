@@ -86,4 +86,41 @@ SearchReport<shogi::Move> AlphaBetaSearcher::search(const shogi::Position& root,
     return report;
 }
 
+// {
+//   責務: [search_timed: 時間予算モードで探索し、共通の報告に詰め替える],
+//   処理: [1: AlphaBetaSearch::search_timed で探索する] [2: 止まった理由を StopReason に写す]
+//   [3: completion_ratio を depth_reached / max_depth にする],
+//   引数: [root: 探索する局面] [options: 時間予算の設定],
+//   戻り値: [report: 探索の結果],
+//   副作用: [時計を読む],
+//   エラー: [options が値域外なら invalid_argument]
+// }
+SearchReport<shogi::Move> AlphaBetaSearcher::search_timed(const shogi::Position& root,
+                                                          const alpha_beta::TimeBudgetOptions& options) const {
+    const alpha_beta::TimedSearchResult timed = search_.search_timed(root, options);
+
+    SearchReport<shogi::Move> report;
+    report.best_action = timed.result.best_move;
+    report.score = static_cast<double>(timed.result.score);
+    report.depth_reached = timed.result.depth_reached;
+    report.nodes = timed.result.nodes;
+    report.completion_ratio = static_cast<double>(timed.result.depth_reached) / static_cast<double>(options.max_depth);
+    report.confidence = std::nullopt;
+    switch (timed.stop_cause) {
+    case alpha_beta::TimedStopCause::Completed:
+        report.stop_reason = StopReason::Completed;
+        break;
+    case alpha_beta::TimedStopCause::NodeLimit:
+        report.stop_reason = StopReason::NodeLimit;
+        break;
+    case alpha_beta::TimedStopCause::TimeLimit:
+        report.stop_reason = StopReason::TimeLimit;
+        break;
+    case alpha_beta::TimedStopCause::NoLegalMove:
+        report.stop_reason = StopReason::NoAction;
+        break;
+    }
+    return report;
+}
+
 } // namespace kadoka::search_family

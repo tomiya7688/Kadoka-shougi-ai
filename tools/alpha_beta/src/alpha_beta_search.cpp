@@ -119,6 +119,7 @@ void order_moves(const Position& position, std::vector<Move>& moves, const std::
 //   責務: [SearchState: 1回の探索で共有するノード数と打ち切りの状態を保持する],
 //   フィールド: [evaluator: 葉の評価関数] [nodes: 訪問したノード数の合計] [node_limit: ノード数の上限]
 //   [aborted: 上限に達して結果を捨てる状態になったか] [deadline: 時間上限の期限（空なら時間制限なし）]
+//   [expired: 時間予算モードの時間切れの判定（空なら使わない。ノードごとに呼ぶ）] [timed_out: 時間で打ち切ったか]
 // }
 struct SearchState {
     const Evaluator& evaluator;
@@ -126,6 +127,8 @@ struct SearchState {
     std::uint64_t node_limit = 0;
     bool aborted = false;
     std::optional<std::chrono::steady_clock::time_point> deadline{};
+    std::function<bool()> expired{};
+    bool timed_out = false;
 };
 
 // 時刻を確認するノード数の間隔（2の冪）。確認の頻度を抑える。
@@ -134,7 +137,8 @@ constexpr std::uint64_t kTimeCheckInterval = 1024;
 // {
 //   責務: [enter_node: 新しいノードを1つ数える。上限に達していれば打ち切りにする],
 //   処理: [1: ノード数が上限以上なら打ち切りの状態にして偽を返す] [2: ノード数を1増やす]
-//   [3: 1024ノードごとに時刻を確認し、期限を過ぎていれば打ち切りにして偽を返す] [4: そうでなければ真を返す],
+//   [3: 1024ノードごとに時刻を確認し、期限を過ぎていれば打ち切りにして偽を返す]
+//   [4: 時間予算の判定があればノードごとに呼び、時間切れなら打ち切りにして偽を返す] [5: そうでなければ真を返す],
 //   引数: [state: 探索の状態（変更される）],
 //   戻り値: [entered: ノードに入れたならtrue],
 //   副作用: [ノード数または打ち切りの状態が変わる],
@@ -150,6 +154,11 @@ bool enter_node(SearchState& state) {
     if (state.deadline && state.nodes % kTimeCheckInterval == 0 &&
         std::chrono::steady_clock::now() >= *state.deadline) {
         state.aborted = true;
+        return false;
+    }
+    if (state.expired && state.expired()) {
+        state.aborted = true;
+        state.timed_out = true;
         return false;
     }
     return true;
@@ -226,6 +235,50 @@ std::optional<IterationResult> search_depth(const Position& position, const std:
             result = IterationResult{move, score};
         alpha = result->score;
     }
+    return result;
+}
+
+// {
+//   責務: [deepen: 深さ1から上限まで反復深化し、最後に完了した深さの結果を返す],
+//   処理: [1: 根を1ノード数える] [2: 合法手が無ければ詰み点を返す] [3: 打ち切りになるまで深さを増やす]
+//   [4: 深さ1が完了しなければ合法手の先頭を返す],
+//   引数: [position: 根の局面] [max_depth: 深さの上限] [root_extension: 根の手ごとの延長手数の関数] [state: 探索の状態],
+//   戻り値: [result: 最善手・評価値・完了した深さ・ノード数],
+//   副作用: [探索状態のノード数や打ち切りの状態が変わる],
+//   エラー: [なし]
+// }
+SearchResult deepen(const Position& position, const int max_depth,
+                    const std::function<int(const Move&)>& root_extension, SearchState& state) {
+    SearchResult result;
+
+    // 根も1ノードとして数える。上限が1以上なのでノード上限には掛からない。
+    enter_node(state);
+
+    const auto root_moves = shogi::generate_legal_moves(position);
+    if (root_moves.empty()) {
+        result.score = -kMateScore;
+        result.nodes = state.nodes;
+        return result;
+    }
+
+    std::optional<Move> pv;
+    for (int depth = 1; depth <= max_depth; ++depth) {
+        const auto iteration = search_depth(position, root_moves, depth, pv, state, root_extension);
+        if (!iteration)
+            break;
+        pv = iteration->best_move;
+        result.best_move = iteration->best_move;
+        result.score = iteration->score;
+        result.depth_reached = depth;
+    }
+
+    // 深さ1が完了しなかった時は、合法手の先頭を返す。
+    if (!result.best_move) {
+        result.best_move = root_moves.front();
+        result.score = state.evaluator.evaluate(position);
+        result.depth_reached = 0;
+    }
+    result.nodes = state.nodes;
     return result;
 }
 
@@ -329,37 +382,40 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
     SearchState state{evaluator_, 0, static_cast<std::uint64_t>(options.node_limit), false};
     if (options.time_limit_ms)
         state.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(*options.time_limit_ms);
-    SearchResult result;
+    return deepen(position, options.max_depth, options.root_extension, state);
+}
 
-    // 根も1ノードとして数える。上限が1以上なので必ず入れる。
-    enter_node(state);
+TimedSearchResult AlphaBetaSearch::search_timed(const Position& position, const TimeBudgetOptions& options) const {
+    if (options.time_limit_ms <= 0)
+        throw std::invalid_argument("time_limit_ms must be 1 or more");
+    if (options.margin_ms < 0 || options.margin_ms >= options.time_limit_ms)
+        throw std::invalid_argument("margin_ms must be 0 or more and less than time_limit_ms");
+    if (options.max_depth <= 0)
+        throw std::invalid_argument("max_depth must be 1 or more");
+    if (options.node_limit <= 0)
+        throw std::invalid_argument("node_limit must be 1 or more");
 
-    const auto root_moves = shogi::generate_legal_moves(position);
-    if (root_moves.empty()) {
-        result.score = -kMateScore;
-        result.nodes = state.nodes;
-        return result;
-    }
+    const auto now = [&options] { return options.clock ? options.clock() : std::chrono::steady_clock::now(); };
+    const auto start = now();
+    // 期限の時刻を作ると大きな制限時間で桁あふれするので、経過ミリ秒で比べる。
+    const auto elapsed_ms = [&now, start] {
+        return static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(now() - start).count());
+    };
+    const std::int64_t usable_ms = options.time_limit_ms - options.margin_ms;
 
-    std::optional<Move> pv;
-    for (int depth = 1; depth <= options.max_depth; ++depth) {
-        const auto iteration = search_depth(position, root_moves, depth, pv, state, options.root_extension);
-        if (!iteration)
-            break;
-        pv = iteration->best_move;
-        result.best_move = iteration->best_move;
-        result.score = iteration->score;
-        result.depth_reached = depth;
-    }
+    SearchState state{evaluator_, 0, static_cast<std::uint64_t>(options.node_limit), false};
+    state.expired = [&elapsed_ms, usable_ms] { return elapsed_ms() >= usable_ms; };
 
-    // 深さ1が完了しなかった時は、合法手の先頭を返す。
-    if (!result.best_move) {
-        result.best_move = root_moves.front();
-        result.score = state.evaluator.evaluate(position);
-        result.depth_reached = 0;
-    }
-    result.nodes = state.nodes;
-    return result;
+    TimedSearchResult timed;
+    timed.result = deepen(position, options.max_depth, options.root_extension, state);
+    if (!timed.result.best_move)
+        timed.stop_cause = TimedStopCause::NoLegalMove;
+    else if (timed.result.depth_reached == options.max_depth)
+        timed.stop_cause = TimedStopCause::Completed;
+    else
+        timed.stop_cause = state.timed_out ? TimedStopCause::TimeLimit : TimedStopCause::NodeLimit;
+    timed.elapsed_ms = elapsed_ms();
+    return timed;
 }
 
 } // namespace kadoka::alpha_beta

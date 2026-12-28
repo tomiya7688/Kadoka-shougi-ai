@@ -2,7 +2,10 @@
 #include "kadoka/movegen.hpp"
 
 #include <chrono>
+#include <cstdint>
+#include <functional>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -15,6 +18,9 @@ using kadoka::alpha_beta::kMateScore;
 using kadoka::alpha_beta::MaterialEvaluator;
 using kadoka::alpha_beta::SearchOptions;
 using kadoka::alpha_beta::SearchResult;
+using kadoka::alpha_beta::TimeBudgetOptions;
+using kadoka::alpha_beta::TimedSearchResult;
+using kadoka::alpha_beta::TimedStopCause;
 using kadoka::shogi::Move;
 using kadoka::shogi::Position;
 
@@ -351,8 +357,125 @@ void test_root_extension() {
 
 } // namespace
 
+// {
+//   責務: [fake_clock: 呼ぶたびに1ミリ秒進む固定の時計を作る],
+//   処理: [1: 呼ばれた回数をミリ秒の時刻として返す],
+//   引数: [なし],
+//   戻り値: [clock: 独立した回数を持つ時計の関数],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::function<std::chrono::steady_clock::time_point()> fake_clock() {
+    return [ticks = std::int64_t{0}]() mutable {
+        return std::chrono::steady_clock::time_point{std::chrono::milliseconds(ticks++)};
+    };
+}
+
+// {
+//   責務: [test_time_budget_keeps_completed_depth: 時間予算の途中で切れた深さを捨て、完了した深さの結果を返すことを確かめる],
+//   処理: [1: 深さ1・2の結果を回数の予算で求める] [2: 深さ2の途中で切れる時間予算で探索し、深さ1の結果と一致することを確かめる]
+//   [3: 深さ1の途中で切れる時は合法手の先頭と深さ0になることを確かめる] [4: 余裕の分だけ早く切れることを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待条件が偽ならruntime_error]
+// }
+void test_time_budget_keeps_completed_depth() {
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearch search(evaluator);
+    const Position position = Position::startpos();
+
+    SearchOptions fixed;
+    fixed.max_depth = 1;
+    const SearchResult depth1 = search.search(position, fixed);
+    fixed.max_depth = 2;
+    const SearchResult depth2 = search.search(position, fixed);
+    require(depth2.nodes > depth1.nodes + 1, "depth 2 must visit more nodes");
+
+    // 時計は1ノードで1ミリ秒進むので、経過ミリ秒は訪問したノードの番号と一致する。
+    TimeBudgetOptions options;
+    options.margin_ms = 0;
+    options.time_limit_ms = static_cast<std::int64_t>(depth1.nodes) + 2;
+    options.clock = fake_clock();
+    const TimedSearchResult cut = search.search_timed(position, options);
+    require(cut.stop_cause == TimedStopCause::TimeLimit, "must stop by time");
+    require(cut.result.depth_reached == 1, "the unfinished depth 2 must be discarded");
+    require(cut.result.best_move && same_move(*cut.result.best_move, *depth1.best_move), "must keep depth 1 move");
+    require(cut.result.score == depth1.score, "must keep depth 1 score");
+
+    options.time_limit_ms = 2;
+    options.clock = fake_clock();
+    const TimedSearchResult none = search.search_timed(position, options);
+    require(none.result.depth_reached == 0 && none.stop_cause == TimedStopCause::TimeLimit, "depth 1 must be cut");
+    require(none.result.best_move && is_legal_move(position, *none.result.best_move), "fallback must be legal");
+
+    options.time_limit_ms = static_cast<std::int64_t>(depth1.nodes) + 102;
+    options.margin_ms = 100;
+    options.clock = fake_clock();
+    const TimedSearchResult margin = search.search_timed(position, options);
+    require(margin.result.nodes == cut.result.nodes, "the margin must shorten the budget");
+}
+
+// {
+//   責務: [test_time_budget_respects_limits: 時間が余っても深さとノード数の上限を超えず、不正な設定と詰みを扱うことを確かめる],
+//   処理: [1: 進まない時計で深さの上限まで完了し、回数の予算の結果と一致することを確かめる] [2: ノード上限で NodeLimit になる]
+//   [3: 詰みの局面で NoLegalMove になる] [4: 不正な時間・余裕・深さ・ノード数が例外になる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待条件が偽ならruntime_error]
+// }
+void test_time_budget_respects_limits() {
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearch search(evaluator);
+    const Position position = Position::startpos();
+
+    TimeBudgetOptions options;
+    options.time_limit_ms = std::numeric_limits<std::int64_t>::max();
+    options.clock = [] { return std::chrono::steady_clock::time_point{}; };
+    const TimedSearchResult full = search.search_timed(position, options);
+    const SearchResult fixed = search.search(position, SearchOptions{});
+    require(full.stop_cause == TimedStopCause::Completed && full.result.depth_reached == 3, "must stop at max_depth");
+    require(full.result.nodes == fixed.nodes && full.result.score == fixed.score, "must match the count budget");
+
+    options.node_limit = 40;
+    const TimedSearchResult nodes = search.search_timed(position, options);
+    require(nodes.stop_cause == TimedStopCause::NodeLimit && nodes.result.nodes == 40, "node limit must hold");
+
+    const Position mated = Position::from_sfen("8k/7G1/7L1/9/9/9/9/9/K8 w - 1");
+    const TimedSearchResult none = search.search_timed(mated, options);
+    require(none.stop_cause == TimedStopCause::NoLegalMove && !none.result.best_move, "mate must have no move");
+
+    const auto rejects = [&](TimeBudgetOptions bad) {
+        try {
+            (void)search.search_timed(position, bad);
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    TimeBudgetOptions valid;
+    valid.time_limit_ms = 1000;
+    TimeBudgetOptions bad = valid;
+    bad.time_limit_ms = 0;
+    require(rejects(bad), "time_limit_ms 0 must throw");
+    bad = valid;
+    bad.margin_ms = -1;
+    require(rejects(bad), "negative margin must throw");
+    bad.margin_ms = bad.time_limit_ms;
+    require(rejects(bad), "margin equal to the limit must throw");
+    bad = valid;
+    bad.max_depth = 0;
+    require(rejects(bad), "max_depth 0 must throw");
+    bad = valid;
+    bad.node_limit = 0;
+    require(rejects(bad), "node_limit 0 must throw");
+}
+
 int main() {
     try {
+        test_time_budget_keeps_completed_depth();
+        test_time_budget_respects_limits();
         test_root_extension();
         test_startpos_returns_legal_move();
         test_mate_has_no_best_move();

@@ -2,6 +2,7 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/search_family/alpha_beta_searcher.hpp"
 
+#include <chrono>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -177,10 +178,40 @@ void test_family_mismatch_and_bad_budget_throw() {
     require(thrown, "node_limit 0 must be rejected by search");
 }
 
+// {
+//   責務: [test_timed_search_reports_stop_reason: 時間予算モードの報告が停止理由と完了率を正しく写すことを確かめる],
+//   処理: [1: 進まない時計では深さの上限まで完了する] [2: 呼ぶたびに進む時計では TimeLimit になる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_timed_search_reports_stop_reason() {
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearcher searcher(evaluator);
+    const Position position = Position::startpos();
+
+    kadoka::alpha_beta::TimeBudgetOptions options;
+    options.time_limit_ms = 1000;
+    options.clock = [] { return std::chrono::steady_clock::time_point{}; };
+    const SearchReport<Move> done = searcher.search_timed(position, options);
+    require(done.stop_reason == StopReason::Completed && done.completion_ratio == 1.0, "must complete");
+
+    options.margin_ms = 0;
+    options.time_limit_ms = 2;
+    options.clock = [ticks = 0]() mutable {
+        return std::chrono::steady_clock::time_point{std::chrono::milliseconds(ticks++)};
+    };
+    const SearchReport<Move> cut = searcher.search_timed(position, options);
+    require(cut.stop_reason == StopReason::TimeLimit, "must report TimeLimit");
+    require(cut.depth_reached == 0 && cut.completion_ratio == 0.0 && cut.best_action.has_value(), "must fall back");
+}
+
 } // namespace
 
 int main() {
     try {
+        test_timed_search_reports_stop_reason();
         test_validate_settings_rejects_out_of_range();
         test_alpha_beta_completes_default_depth();
         test_node_limit_reports_stop_reason();
