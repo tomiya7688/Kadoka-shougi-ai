@@ -2,13 +2,13 @@
 
 - 目的: Issue #369 のシーソー（盤面の左右対称性を追求する公式AI）の仕様と、完了条件ごとの達成状況を定めます。
 - 状態: v1 実装（一部未達あり。達成状況は後述）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-28
 
 ## 要約
 
 シーソーは、盤面の左右対称性を数値化し、合法手のうち手後の対称性が最も高くなる手を選ぶ参照AIです。左右の鏡映（筋だけを 10-f へ写す）を基準にし、駒種・所有者・駒種の抽象化した形・利き・可動手数の5成分を重み付き平均で合成します。着手の価値は手後の合成値で、手前からの改善量を RepairGain として記録します。相手が対称性を崩す手（anti-symmetry exploiter）との対局、mirror-match、ベンチマーク、#323 向けの overlay JSON を備えます。勝率は目的に含めません。
 
-未達は、相手の崩し方の戦術探索、League GUI での描画、Rating によるベンチマークの3点です。理由は「完了条件の達成状況」に書きます。
+相手の崩し方は戦術ごとの短い読みで扱い、左右の偏り（盤面の重心）も測ります。未達は、League GUI での描画（#323 に依存）と、Rating・他の公式AIとの対局によるベンチマークの2点です。理由は「完了条件の達成状況」に書きます。
 
 ## 目的と非目標
 
@@ -45,6 +45,12 @@
 
 既定値は `SeesawPolicyConfig` の初期値です。すべて設定化しており、値の範囲は `validate_seesaw_config` が検査します。
 
+## 左右の偏り（均衡の崩れを測る量）
+
+`measure_balance` は、盤上の玉を除く駒価値を色ごとに 1-4筋と 6-9筋へ分け、`(6-9筋 - 1-4筋) / 和` を偏りとします。`LeftRightImbalance` は2色の絶対値の平均、`BalanceAxis` は両色の駒価値で重み付けした平均の筋（5が中央）です。持駒は筋を持たないため含めません。軌跡、ベンチマーク（`average_left_right_imbalance`）、overlay の `balance` に出します。
+
+この量は観測専用で、着手選択の合成値には加えません。合成値へ加える案は、既存の参照個体の手と登録 hash の意味が変わるため退けました。色を区別せず合算する案は、自分の左の駒と相手の右の駒が打ち消し合うため退けました。
+
 ## 相手の崩し方（anti-symmetry exploiter）
 
 `select_anti_symmetry_move` は、相手の立場で手後の合成値を最も下げる合法手を選びます。`classify_exploit_tactic` は、その手を次の観測ラベルへ分類します（Check > Promotion > Capture > Drop > OneWing > Quiet の順）。
@@ -57,6 +63,23 @@
 | drop      | 持駒を打つ                           |
 | one_wing  | 1・2・3筋または7・8・9筋への手（上のどれにも当たらない） |
 | quiet     | 上のどれにも当たらない手                    |
+
+### 戦術別の探索
+
+`select_exploit_move` は、`ExploiterConfig::strategy` に従って崩す手を選びます。`play_exploiter_match` と `run_seesaw_benchmark` の引数で指定でき、戦術ごとの成績を比較できます。既定の `Immediate` は `select_anti_symmetry_move` と同じです。
+
+| 戦術                  | 候補の条件                                   |
+| ------------------- | --------------------------------------- |
+| Immediate           | 全合法手。手後の合成値が最小の手                        |
+| RepairDenial        | 全合法手                                    |
+| OneWing             | 1-3筋か 7-9筋への手                           |
+| Sacrifice           | 中央以外で、取り返される升へ、取った駒より価値の高い駒を進める手        |
+| ForcedCapture       | シーソーの合法応手がすべて取る手になる手                    |
+| KingSideOverload    | シーソーの玉から2升以内への手（距離2は仮の値、Issue #369）        |
+| AsymmetricPromotion | 中央以外で成る手                                |
+| CheckSequence       | 王手。`check_depth`（1-3、既定2は仮の値、Issue #369）回まで王手を続ける |
+
+`Immediate` 以外の評価値は、シーソーが最善の修復手を指した後の合成値です（小さいほど崩れます）。手後の値で評価する案は、すぐ取り返される手を過大に評価するため退けました。条件に当たる手が無ければ `Immediate` で代替し、`matched` を false にします。同点は生成順で先の手です。千日手は読みません（履歴は #217 の担当）。探索は合法手生成だけで完結するため、Core の探索器には依存しません。
 
 ## 対局実験とベンチマーク
 
@@ -89,7 +112,7 @@
 | 6   | RepairGain                     | 達成        | `repair_gain`・残存非対称度。軌跡に記録                                                                             |
 | 7   | 1-ply selector                 | 達成        | `select_seesaw_move`（depth = 1）。同点の扱いを試験                                                               |
 | 8   | multi-ply symmetry search      | 達成（深さ2まで） | depth = 2、`Expected`・`WorstCase`、割引。3手以上は仕様外                                                           |
-| 9   | anti-symmetry exploiter        | 部分        | 合成値を最も下げる1手の選択と戦術ラベルの記録は達成。one-wing 攻撃・犠牲・強制王手列の探索は未実装（後述）                                             |
+| 9   | anti-symmetry exploiter        | 達成        | 戦術別の8種の選択（one-wing・犠牲・強制取り・玉側集中・非対称成り・王手列）と戦術ラベル。試験あり                                                   |
 | 10  | Pure/Reference registration    | 達成        | 6件の登録表と `ParticipantRegistry` への登録。重複拒否を試験                                                             |
 | 11  | #323 overlay                   | 部分        | overlay JSON（81マス・成分・RepairGain・選んだ手）は達成。描画は #323 の League GUI が未実装のため未達                               |
 | 12  | benchmark                      | 部分        | 対称性・RepairGain・残存非対称度・中央の手・回復手数・強制性・多様性は達成。Rating と anti-exploiter の他AIとの対局成績は、League 対局の実行基盤が必要なため未実装 |
@@ -97,13 +120,12 @@
 
 ### 部分・未達の理由
 
-- 9: 現在の exploiter は1手先の最小化です。犠牲や強制王手の列を読む探索は、探索器（#217 の Core 探索）の上に別途設計が必要です。戦術ラベルで観測できる範囲に留めています。
 - 11: overlay のデータ契約までを本 Issue の範囲とします。描画は #323 の仕様と GUI 実装に従います。
-- 12: Rating とシーソー対他AIの成績は、League の対局結果と Rating 保存（#323 系・`kadoka/league`）を前提にします。本 Issue の対局実験は、その入力を作るための軌跡を出します。
+- 12: Rating とシーソー対他AIの成績は、League の対局実行（#323 系の運用と `kadoka/league`）で得ます。特別対局の相手は #359（ダイナミックマシン）と #360（スタティックマシン）に依存します。本 Issue の対局実験は、その入力を作るための軌跡と指標を出します。
 
 ## 検証
 
-- `kadoka_seesaw_test`（CTest 名 `kadoka_seesaw_test`）: 左右鏡映、成分、RepairGain、1手・2手の選択、preset、exploiter、Objective、登録表、登録の重複拒否、戦術分類、mirror-match、ベンチマーク、overlay を検査します。
+- `kadoka_seesaw_test`（CTest 名 `kadoka_seesaw_test`）: 左右鏡映、成分、RepairGain、1手・2手の選択、preset、exploiter、Objective、登録表、登録の重複拒否、戦術分類、mirror-match、ベンチマーク、overlay、左右の偏り、戦術別の崩し手を検査します。
 - 検査: `python3 tools/check_json_comments.py --files <変更したC++>` で JSON 風コメントを検査します。
 
 ## 関連

@@ -14,6 +14,7 @@
 */
 
 #include "kadoka/position.hpp"
+#include "kadoka/specialty/seesaw_exploiter.hpp"
 #include "kadoka/specialty/seesaw_policy.hpp"
 #include "kadoka/specialty/seesaw_symmetry.hpp"
 #include "kadoka/types.hpp"
@@ -106,6 +107,7 @@ enum class ExploitTactic : std::uint8_t {
     "repair_gains": "各手の RepairGain（手前→手後の合成値の差）",
     "exploiter_plies": "各手が相手（崩す側）の手か",
     "usi_moves": "各手の USI 表記",
+    "imbalances": "各手後の左右の偏り（BalanceReading::imbalance）",
     "exploit_tactics": "各手の分類名（シーソーの手は seesaw、相手の手は ExploitTactic の名前）",
     "seesaw_moves": "シーソーが指した手数",
     "center_file_moves": "シーソーの手のうち5筋へ動かした数",
@@ -123,6 +125,7 @@ struct MatchTrace {
     double start_total{0.0};
     std::vector<double> totals{};
     std::vector<double> repair_gains{};
+    std::vector<double> imbalances{};
     std::vector<bool> exploiter_plies{};
     std::vector<std::string> usi_moves{};
     std::vector<std::string> exploit_tactics{};
@@ -169,7 +172,7 @@ struct MatchTrace {
   },
   "処理": [
     "1: seesaw_color の手番では seesaw の設定で選ぶ",
-    "2: 相手の手番では select_anti_symmetry_move で崩す手を選ぶ",
+    "2: 相手の手番では select_exploit_move で戦術に従い崩す手を選ぶ",
     "3: 軌跡に記録し、終局・合法手なしで止める"
   ],
   "引数": {
@@ -177,7 +180,8 @@ struct MatchTrace {
     "max_plies": "最大手数（0以上）",
     "seesaw": "シーソーの設定",
     "seesaw_color": "シーソーの色",
-    "exploiter_weights": "相手が崩す際に測る成分の重み"
+    "exploiter_weights": "相手が崩す際に測る成分の重み",
+    "exploiter": "崩す側の戦術（既定は Immediate）"
   },
   "戻り値": [
     "対局の軌跡"
@@ -192,7 +196,8 @@ struct MatchTrace {
 */
 [[nodiscard]] MatchTrace play_exploiter_match(const shogi::Position& start, int max_plies,
                                               const SeesawPolicyConfig& seesaw, shogi::Color seesaw_color,
-                                              const SymmetryWeights& exploiter_weights);
+                                              const SymmetryWeights& exploiter_weights,
+                                              const ExploiterConfig& exploiter = {});
 
 /*
 {
@@ -207,6 +212,7 @@ struct MatchTrace {
     "center_file_move_rate": "シーソーの手に占める5筋の手の割合",
     "mean_recovery_plies": "相手の崩しから合成値が崩し前の水準へ戻るまでの手数の平均（戻らなければ残り手数）",
     "exploiter_forcing_rate": "相手の手のうち王手・成り・取る手の割合",
+    "average_left_right_imbalance": "全手後の左右の偏りの平均（左右の活動の釣り合い）",
     "trajectory_diversity": "全局の手（USI）のうち異なる手の割合（手の多様性）"
   },
   "副作用": [
@@ -226,6 +232,7 @@ struct SeesawBenchmark {
     double mean_recovery_plies{0.0};
     double exploiter_forcing_rate{0.0};
     double trajectory_diversity{0.0};
+    double average_left_right_imbalance{0.0};
 };
 
 /*
@@ -242,7 +249,8 @@ struct SeesawBenchmark {
     "starts": "開始局面の列",
     "plies": "1局の最大手数",
     "seesaw": "シーソーの設定",
-    "exploiter_weights": "相手の崩す重み"
+    "exploiter_weights": "相手の崩す重み",
+    "exploiter": "崩す側の戦術（既定は Immediate）"
   },
   "戻り値": [
     "集計結果（局面が無ければ samples は 0）"
@@ -257,7 +265,8 @@ struct SeesawBenchmark {
 */
 [[nodiscard]] SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts, int plies,
                                                    const SeesawPolicyConfig& seesaw,
-                                                   const SymmetryWeights& exploiter_weights);
+                                                   const SymmetryWeights& exploiter_weights,
+                                                   const ExploiterConfig& exploiter = {});
 
 /*
 {
@@ -266,7 +275,7 @@ struct SeesawBenchmark {
   },
   "処理": [
     "1: 81マスの左右対応（駒・一致フラグ）を並べる",
-    "2: 成分・RepairGain・残存非対称度を書く",
+    "2: 成分・左右の偏り・重心の筋・RepairGain・残存非対称度を書く",
     "3: 最も対称な手（選んだ手）・一般最善手・最も非対称にする手（相手視点）を書く"
   ],
   "引数": {

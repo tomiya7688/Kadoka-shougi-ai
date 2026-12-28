@@ -161,6 +161,26 @@ void validate_seesaw_config(const SeesawPolicyConfig& config);
 /*
 {
   "責務": {
+    "piece_value": "駒1枚の価値（歩=1、玉と空は0）を返す"
+  },
+  "処理": [
+    "1: 駒種ごとの固定値を返す"
+  ],
+  "引数": {
+    "type": "駒種"
+  },
+  "戻り値": [
+    "駒の価値"
+  ],
+  "副作用": [],
+  "エラー": []
+}
+*/
+[[nodiscard]] double piece_value(shogi::PieceType type) noexcept;
+
+/*
+{
+  "責務": {
     "material_value": "局面の手番側の材料（盤上と持駒の駒価値の合計）を返す"
   },
   "処理": [

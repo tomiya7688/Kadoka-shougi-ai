@@ -2,6 +2,7 @@
 
 #include "kadoka/attack.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/specialty/seesaw_balance.hpp"
 #include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
 
@@ -184,6 +185,7 @@ MatchTrace run_match(const shogi::Position& start, int max_plies, const Symmetry
         const double total = measure_symmetry(position, weights).total;
         trace.totals.push_back(total);
         trace.repair_gains.push_back(total - previous);
+        trace.imbalances.push_back(measure_balance(position).imbalance);
         trace.exploiter_plies.push_back(turn.exploiter);
         trace.usi_moves.push_back(shogi::move_to_usi(move));
         previous = total;
@@ -396,9 +398,11 @@ MatchTrace play_seesaw_match(const shogi::Position& start, int max_plies, const 
 }
 */
 MatchTrace play_exploiter_match(const shogi::Position& start, int max_plies, const SeesawPolicyConfig& seesaw,
-                                shogi::Color seesaw_color, const SymmetryWeights& exploiter_weights) {
+                                shogi::Color seesaw_color, const SymmetryWeights& exploiter_weights,
+                                const ExploiterConfig& exploiter) {
     validate_seesaw_config(seesaw);
     validate_symmetry_weights(exploiter_weights);
+    validate_exploiter_config(exploiter);
     return run_match(start, max_plies, seesaw.weights, [&](const shogi::Position& position) {
         TurnChoice turn;
         if (position.side_to_move() == seesaw_color) {
@@ -407,7 +411,7 @@ MatchTrace play_exploiter_match(const shogi::Position& start, int max_plies, con
             turn.seesaw = true;
             turn.stop_reason = choice.stop_reason;
         } else {
-            turn.move = select_anti_symmetry_move(position, exploiter_weights);
+            turn.move = select_exploit_move(position, exploiter_weights, exploiter).move;
             turn.exploiter = true;
         }
         return turn;
@@ -442,12 +446,14 @@ MatchTrace play_exploiter_match(const shogi::Position& start, int max_plies, con
 }
 */
 SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts, int plies,
-                                     const SeesawPolicyConfig& seesaw, const SymmetryWeights& exploiter_weights) {
+                                     const SeesawPolicyConfig& seesaw, const SymmetryWeights& exploiter_weights,
+                                     const ExploiterConfig& exploiter) {
     SeesawBenchmark bench;
     bench.samples = static_cast<int>(starts.size());
 
     double total_sum = 0.0;
     double residual_sum = 0.0;
+    double imbalance_sum = 0.0;
     int total_plies = 0;
     double after_exploiter_gain_sum = 0.0;
     int after_exploiter_count = 0;
@@ -462,11 +468,13 @@ SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts,
     std::set<std::string> distinct_moves;
 
     for (const shogi::Position& start : starts) {
-        const MatchTrace trace = play_exploiter_match(start, plies, seesaw, shogi::Color::Black, exploiter_weights);
+        const MatchTrace trace =
+            play_exploiter_match(start, plies, seesaw, shogi::Color::Black, exploiter_weights, exploiter);
         const std::size_t n = trace.totals.size();
         for (std::size_t k = 0; k < n; ++k) {
             total_sum += trace.totals[k];
             residual_sum += 1.0 - trace.totals[k];
+            imbalance_sum += trace.imbalances[k];
             ++total_plies;
             // 手の多様性（全局の USI の種類）と相手の手の強制性（王手・成り・取る）
             distinct_moves.insert(trace.usi_moves[k]);
@@ -503,6 +511,7 @@ SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts,
     if (total_plies > 0) {
         bench.average_symmetry = total_sum / total_plies;
         bench.average_residual_asymmetry = residual_sum / total_plies;
+        bench.average_left_right_imbalance = imbalance_sum / total_plies;
     }
     if (after_exploiter_count > 0)
         bench.average_repair_gain_after_exploiter = after_exploiter_gain_sum / after_exploiter_count;
@@ -556,6 +565,11 @@ std::string build_symmetry_overlay_json(const shogi::Position& position, const S
         << ",\"ownership\":" << json_number(components.ownership) << ",\"shape\":" << json_number(components.shape)
         << ",\"control\":" << json_number(components.control) << ",\"mobility\":" << json_number(components.mobility)
         << ",\"total\":" << json_number(components.total) << "},";
+    const BalanceReading balance = measure_balance(position);
+    out << "\"balance\":{\"black\":" << json_number(balance.black_imbalance)
+        << ",\"white\":" << json_number(balance.white_imbalance)
+        << ",\"left_right_imbalance\":" << json_number(balance.imbalance) << ",\"axis\":" << json_number(balance.axis)
+        << "},";
     out << "\"current_asymmetry\":" << json_number(residual_asymmetry(components)) << ",";
     out << "\"repair_gain\":" << json_number(choice.repair_gain) << ",";
     out << "\"residual_asymmetry\":" << json_number(choice.residual_asymmetry) << ",";

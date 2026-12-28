@@ -2,7 +2,9 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/specialty/objective.hpp"
+#include "kadoka/specialty/seesaw_balance.hpp"
 #include "kadoka/specialty/seesaw_experiment.hpp"
+#include "kadoka/specialty/seesaw_exploiter.hpp"
 #include "kadoka/specialty/seesaw_objective.hpp"
 #include "kadoka/specialty/seesaw_policy.hpp"
 #include "kadoka/specialty/seesaw_registry.hpp"
@@ -600,6 +602,7 @@ void test_match_and_benchmark() {
          pos = json.find("\"mirror_file\"", pos + 1))
         ++count;
     require(count == 81, "overlay must contain 81 mirror pairs");
+    require(json.find("\"left_right_imbalance\":") != std::string::npos, "overlay must contain the balance");
     require(json.find("\"selected_move\":\"") != std::string::npos, "overlay must contain the selected move");
 }
 
@@ -699,6 +702,113 @@ void test_registration() {
     }
 }
 
+/*
+{
+  "責務": {
+    "test_balance": "左右の偏りと重心の筋を、対称局面・片側局面・左右反転で検証する"
+  },
+  "処理": [
+    "1: 左右対称の局面は偏り0・重心5",
+    "2: 低い筋だけの駒は偏り-1",
+    "3: 左右反転で偏りの符号と重心が反転する"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検査失敗で std::runtime_error"
+  ]
+}
+*/
+void test_balance() {
+    using kadoka::specialty::seesaw::measure_balance;
+    using kadoka::specialty::seesaw::mirror_lr;
+
+    const auto even = measure_balance(symmetric_base());
+    require(near(even.imbalance, 0.0) && near(even.axis, 5.0), "symmetric base must be balanced");
+    const Position tilted = Position::from_sfen("4k4/9/9/9/9/9/9/8R/4K4 b - 1");
+    const auto reading = measure_balance(tilted);
+    require(near(reading.black_imbalance, -1.0) && near(reading.axis, 1.0), "rook on file 1 must tilt to low files");
+    const auto mirrored = measure_balance(mirror_lr(tilted));
+    require(near(mirrored.black_imbalance, 1.0) && near(mirrored.axis, 9.0), "mirror must flip the tilt");
+    require(near(mirrored.imbalance, reading.imbalance), "imbalance magnitude must be mirror invariant");
+}
+
+/*
+{
+  "責務": {
+    "test_exploit_strategies": "戦術別の崩し手が条件に従い、代替・王手列・設定検査・対局が働くことを検証する"
+  },
+  "処理": [
+    "1: Immediate は従来の崩し手と一致する",
+    "2: RepairDenial の評価値が全手の最小の修復後対称度になる",
+    "3: 条件に当たらない局面は matched=false で代替する",
+    "4: 王手できる局面で CheckSequence が王手を選ぶ",
+    "5: 後手番の局面でも合法手を返し、設定の範囲外は拒否する"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検査失敗で std::runtime_error"
+  ]
+}
+*/
+void test_exploit_strategies() {
+    using namespace kadoka::specialty::seesaw;
+
+    const SymmetryWeights weights{};
+    const Position start = Position::startpos();
+    const auto immediate = select_exploit_move(start, weights, ExploiterConfig{});
+    const auto greedy = select_anti_symmetry_move(start, weights);
+    require(immediate.move->from == greedy->from && immediate.move->to == greedy->to,
+            "immediate must equal the existing exploiter");
+
+    const Position small = Position::from_sfen("8k/9/9/9/9/9/9/9/4K4 b G 1");
+    const auto denial = select_exploit_move(small, weights, ExploiterConfig{ExploitStrategy::RepairDenial});
+    double lowest = 2.0;
+    for (const Move& move : kadoka::shogi::generate_legal_moves(small)) {
+        const Position after = small.after_move(move);
+        const auto replies = kadoka::shogi::generate_legal_moves(after);
+        double repaired = replies.empty() ? measure_symmetry(after, weights).total : 0.0;
+        for (const Move& reply : replies)
+            repaired = std::max(repaired, measure_symmetry(after.after_move(reply), weights).total);
+        lowest = std::min(lowest, repaired);
+    }
+    require(near(denial.value, lowest), "repair denial must minimize the best repair");
+
+    const auto none = select_exploit_move(start, weights, ExploiterConfig{ExploitStrategy::AsymmetricPromotion});
+    require(!none.matched && none.move.has_value() && none.move->to == greedy->to,
+            "missing candidates must fall back to immediate");
+
+    for (const int depth : {1, 2}) {
+        const auto check = select_exploit_move(small, weights, ExploiterConfig{ExploitStrategy::CheckSequence, depth});
+        require(check.matched && classify_exploit_tactic(small, *check.move) == ExploitTactic::Check,
+                "check sequence must choose a check");
+    }
+
+    const Position white = after_usi(start, "7g7f");
+    for (const ExploitStrategy strategy : {ExploitStrategy::OneWing, ExploitStrategy::Sacrifice,
+                                           ExploitStrategy::ForcedCapture, ExploitStrategy::KingSideOverload}) {
+        require(select_exploit_move(white, weights, ExploiterConfig{strategy}).move.has_value(),
+                "every strategy must return a move for white");
+    }
+
+    bool rejected = false;
+    try {
+        validate_exploiter_config(ExploiterConfig{ExploitStrategy::CheckSequence, 4});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "check depth 4 must be rejected");
+
+    const auto bench =
+        run_seesaw_benchmark({start}, 4, SeesawPolicyConfig{}, weights, ExploiterConfig{ExploitStrategy::OneWing});
+    require(bench.samples == 1 && bench.average_left_right_imbalance >= 0.0 &&
+                bench.average_left_right_imbalance <= 1.0,
+            "strategy benchmark must report imbalance");
+}
+
 } // namespace
 
 int main() {
@@ -726,6 +836,10 @@ int main() {
         test_exploit_tactics();
         current = "registration";
         test_registration();
+        current = "balance";
+        test_balance();
+        current = "strategies";
+        test_exploit_strategies();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_seesaw_test failed in " << current << ": " << error.what() << "\n";
         return 1;

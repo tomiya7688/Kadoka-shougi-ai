@@ -21,53 +21,6 @@ constexpr std::array<shogi::PieceType, 7> kHandTypes{
 /*
 {
   "責務": {
-    "piece_value": "駒種の材料価値（歩=1）を返す（生存条件の目安。成駒は元の駒より高く数える）"
-  },
-  "引数": {
-    "type": "駒種"
-  },
-  "戻り値": [
-    "価値（王は0。成駒は金相当か馬・龍の値）"
-  ],
-  "副作用": [
-    "なし"
-  ],
-  "エラー": [
-    "なし"
-  ]
-}
-*/
-double piece_value(shogi::PieceType type) {
-    switch (type) {
-    case shogi::PieceType::Pawn:
-        return 1.0;
-    case shogi::PieceType::Lance:
-    case shogi::PieceType::Knight:
-        return 3.0;
-    case shogi::PieceType::Silver:
-        return 5.0;
-    case shogi::PieceType::Gold:
-    case shogi::PieceType::ProPawn:
-    case shogi::PieceType::ProLance:
-    case shogi::PieceType::ProKnight:
-    case shogi::PieceType::ProSilver:
-        return 6.0;
-    case shogi::PieceType::Bishop:
-        return 8.0;
-    case shogi::PieceType::Rook:
-        return 10.0;
-    case shogi::PieceType::Horse:
-        return 10.0;
-    case shogi::PieceType::Dragon:
-        return 12.0;
-    default:
-        return 0.0;
-    }
-}
-
-/*
-{
-  "責務": {
     "ReplyStats": "手後の局面で相手の応手を集計した結果を表す"
   },
   "フィールド": {
@@ -168,6 +121,51 @@ struct SearchCandidate {
 };
 
 } // namespace
+
+/*
+{
+  "責務": {
+    "piece_value": "駒1枚の価値（歩=1、玉と空は0）を返す"
+  },
+  "処理": [
+    "1: 駒種ごとの固定値を返す"
+  ],
+  "引数": {
+    "type": "駒種"
+  },
+  "戻り値": [
+    "駒の価値"
+  ],
+  "副作用": [],
+  "エラー": []
+}
+*/
+double piece_value(shogi::PieceType type) noexcept {
+    switch (type) {
+    case shogi::PieceType::Pawn:
+        return 1.0;
+    case shogi::PieceType::Lance:
+    case shogi::PieceType::Knight:
+        return 3.0;
+    case shogi::PieceType::Silver:
+        return 5.0;
+    case shogi::PieceType::Gold:
+    case shogi::PieceType::ProPawn:
+    case shogi::PieceType::ProLance:
+    case shogi::PieceType::ProKnight:
+    case shogi::PieceType::ProSilver:
+        return 6.0;
+    case shogi::PieceType::Bishop:
+        return 8.0;
+    case shogi::PieceType::Rook:
+    case shogi::PieceType::Horse:
+        return 10.0;
+    case shogi::PieceType::Dragon:
+        return 12.0;
+    default:
+        return 0.0;
+    }
+}
 
 /*
 {

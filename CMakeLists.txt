@@ -677,7 +677,8 @@ add_library(
   kadoka_shogi_seesaw
   tools/specialty/src/seesaw_symmetry.cpp tools/specialty/src/seesaw_policy.cpp
   tools/specialty/src/seesaw_objective.cpp tools/specialty/src/seesaw_experiment.cpp
-  tools/specialty/src/seesaw_registry.cpp)
+  tools/specialty/src/seesaw_registry.cpp tools/specialty/src/seesaw_balance.cpp
+  tools/specialty/src/seesaw_exploiter.cpp)
 
 target_include_directories(kadoka_shogi_seesaw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/specialty/include)
 
