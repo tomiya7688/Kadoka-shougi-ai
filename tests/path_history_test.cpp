@@ -106,6 +106,47 @@ int main() {
 
     /*
     {
+      責務: [直近N手の境界検証: 上限ちょうど・超過・上限1・復元後の追記を確認する]
+      処理: [保持数の境目で最古の着手が除かれることを比較する]
+    }
+    */
+    LastNMovePathHistory boundary{2, kStartSfen};
+    boundary.record("7g7f", kAfterFirstMove);
+    boundary.record("3c3d", kAfterSecondMove);
+    check((boundary.moves_usi() == std::vector<std::string>{"7g7f", "3c3d"}));
+    const auto continued = deserialize_path_history(boundary.serialize());
+    continued->record("8h2b+", kAfterThirdMove);
+    check(continued->identity() == recent.identity());
+    LastNMovePathHistory single{1, kStartSfen};
+    single.record("7g7f", kAfterFirstMove);
+    single.record("3c3d", kAfterSecondMove);
+    check((single.moves_usi() == std::vector<std::string>{"3c3d"}));
+    assert_invalid([&] { (void)deserialize_full_move_path_history(single.serialize()); });
+
+    /*
+    {
+      責務: [開始SFEN照合検証: 一致・不一致・非合法手・解析不能を区別する]
+      処理: [全手・直近N手・空履歴を開始局面から再生して照合する]
+    }
+    */
+    check(path_history_matches_start(full, kStartSfen));
+    // different_pathは着手と局面が食い違う記録なので、再生照合では不一致になる
+    check(!path_history_matches_start(different_path, kStartSfen));
+    FullMovePathHistory illegal{kStartSfen};
+    illegal.record("7g7e", kAfterFirstMove);
+    check(!path_history_matches_start(illegal, kStartSfen));
+    check(path_history_matches_start(single, kAfterFirstMove));
+    check(!path_history_matches_start(single, kStartSfen));
+    check(!path_history_matches_start(full, kAfterSecondMove));
+    // 手番が同じでも盤面が違う開始局面は、手数の偶奇では見分けられないため再生で拒否する
+    constexpr const char* kOtherStartSfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSN1 b L 1";
+    check(!path_history_matches_start(full, kOtherStartSfen));
+    check(path_history_matches_start(FullMovePathHistory{kStartSfen}, kStartSfen));
+    check(!path_history_matches_start(FullMovePathHistory{kStartSfen}, kAfterFirstMove));
+    assert_invalid([&] { (void)path_history_matches_start(full, "broken"); });
+
+    /*
+    {
       責務: [破損データ検証: version・形式・保持数・切り詰め・余剰byteを拒否する]
       処理: [正規の保存bytesの各header項目を個別に改変して復元する]
     }

@@ -245,4 +245,16 @@ class LastNMovePathHistory final : public PathHistory {
 */
 [[nodiscard]] std::unique_ptr<PathHistory> deserialize_path_history(std::string_view serialized);
 
+/*
+{
+  責務: [path_history_matches_start: 呼出側が保持する開始局面と履歴の整合を着手の再生で確認する]
+  処理: [1: 開始局面から保持着手を合法手として順に適用する 2: 盤面・持ち駒・手番を現在局面と比較する]
+  引数: [history: 確認する履歴, start_sfen: 開始局面。直近N手形式では保持している最初の着手の直前の局面]
+  戻り値: [全着手が合法で現在局面に一致すればtrue。非合法手または不一致ならfalse]
+  エラー: [開始局面または現在局面のSFENが解析できなければstd::invalid_argument]
+  補足: [手数の欄は比較しない。千日手などの終局判定はしない]
+}
+*/
+[[nodiscard]] bool path_history_matches_start(const PathHistory& history, std::string_view start_sfen);
+
 } // namespace kadoka::shogi::ai_package

@@ -1,5 +1,8 @@
 #include "kadoka/ai_package/path_history.hpp"
 
+#include "kadoka/engine.hpp"
+#include "kadoka/usi.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -409,6 +412,28 @@ std::unique_ptr<PathHistory> deserialize_path_history(std::string_view serialize
     auto history = std::make_unique<LastNMovePathHistory>(static_cast<std::size_t>(capacity), std::move(current_sfen));
     history->moves_usi_ = std::move(moves);
     return history;
+}
+
+/*
+{
+  責務: [path_history_matches_start: 開始局面から着手列を再生して現在局面と照合する]
+  処理: [1: 両SFENを解析する 2: 各着手を合法手から引いて適用する 3: 手数を除いて比較する]
+  引数: [history: 確認する履歴, start_sfen: 呼出側が保持する開始局面]
+  戻り値: [整合すればtrue]
+  エラー: [SFENが解析できなければstd::invalid_argument]
+}
+*/
+bool path_history_matches_start(const PathHistory& history, std::string_view start_sfen) {
+    Position position = Position::from_sfen(start_sfen);
+    const Position current = Position::from_sfen(history.current_position_sfen());
+    for (const std::string& move_usi : history.moves_usi()) {
+        const auto move = move_from_usi(position, move_usi);
+        if (!move) {
+            return false;
+        }
+        position = position.after_move(*move);
+    }
+    return detail::same_position(position, current);
 }
 
 } // namespace kadoka::shogi::ai_package
