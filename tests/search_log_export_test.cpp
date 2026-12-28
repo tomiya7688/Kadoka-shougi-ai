@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -352,6 +353,50 @@ void test_jsonl_all_or_nothing() {
 
 /*
 {
+  "責務": "test_missing_prior_is_null: 事前確率が無い候補は null と出力し、0 の候補と区別することを確認する",
+  "処理": ["未設定の候補と0の候補を変換し、値の種類を比べる"],
+  "引数": {},
+  "戻り値": { "なし": "返り値は無い" },
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "未設定と0が区別されない場合" }
+}
+*/
+void test_missing_prior_is_null() {
+    SearchLogRecord record = make_record();
+    record.candidates = {
+        SearchLogCandidate{"7g7f", 2, std::nullopt, 0.0},
+        SearchLogCandidate{"2g2f", 1, 0.0, 0.0},
+    };
+    const Node root = parse_line(kadoka::shogi::search_log::to_teacher_json_line(record));
+    const auto& candidates = root.find("candidates")->values;
+    check(candidates[0].find("prior")->kind == Kind::Null, "未設定の事前確率が null ではありません");
+    check(candidates[1].find("prior")->kind == Kind::Number, "0の事前確率が数値ではありません");
+}
+
+/*
+{
+  "責務": "test_write_failure: 書き込めないストリームへの出力が例外になることを確認する",
+  "処理": ["失敗状態のストリームへ1件書き、runtime_error を確認する"],
+  "引数": {},
+  "戻り値": { "なし": "返り値は無い" },
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "失敗が通知されない場合" }
+}
+*/
+void test_write_failure() {
+    std::ostringstream broken;
+    broken.setstate(std::ios::badbit);
+    bool rejected = false;
+    try {
+        kadoka::shogi::search_log::write_teacher_jsonl(broken, {make_record()});
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    check(rejected, "書き込み失敗が通知されません");
+}
+
+/*
+{
   "責務": "test_result_names: 探索結果の名前が仕様どおりであることを確認する",
   "処理": ["4つの結果の名前を比べる"],
   "引数": {},
@@ -383,6 +428,8 @@ int main() {
         test_rejects_invalid_records();
         test_jsonl_all_or_nothing();
         test_result_names();
+        test_missing_prior_is_null();
+        test_write_failure();
     } catch (const std::exception& error) {
         std::cerr << "search_log_export_test: " << error.what() << '\n';
         return 1;

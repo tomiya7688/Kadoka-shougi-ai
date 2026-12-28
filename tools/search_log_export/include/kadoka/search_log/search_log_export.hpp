@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,7 +50,7 @@ struct SearchLogPosition {
   "フィールド": {
     "move_usi": "USI形式の着手（通常・成り・駒打ちのみ受け付ける）",
     "visits": "この手の訪問回数",
-    "prior": "事前確率（有限で0以上1以下）",
+    "prior": "事前確率（有限で0以上1以下。探索が持たない場合は未設定とし、出力は null）",
     "post_search_value": "探索後の評価値（有限で-1以上1以下。手番側の視点）"
   }
 }
@@ -57,7 +58,7 @@ struct SearchLogPosition {
 struct SearchLogCandidate {
     std::string move_usi{};
     std::uint64_t visits{0};
-    double prior{0.0};
+    std::optional<double> prior{};
     double post_search_value{0.0};
 };
 
@@ -134,7 +135,7 @@ struct SearchLogRecord {
     "局面・方式・由来の文字列が空でなく、UTF-8の正しい文字列で制御文字を含まないことを確認する",
     "由来の出所が定められた名前のいずれかであることを確認する",
     "評価値が有限かつ-1以上1以下であることを確認する",
-    "候補が1件以上あり、着手がUSI形式で重複しないことを確認し、事前確率が有限かつ0以上1以下であることを確認する"
+    "候補が1件以上あり、着手がUSI形式で重複しないことを確認し、事前確率がある場合は有限かつ0以上1以下であることを確認する"
   ],
   "引数": { "record": "検査する記録" },
   "戻り値": { "なし": "問題が無ければ何も返さない" },
@@ -166,12 +167,16 @@ void validate_search_log_record(const SearchLogRecord& record);
   "責務": "write_teacher_jsonl: 記録の一覧を JSON Lines として出力ストリームへ書く",
   "処理": [
     "全記録を先に1行ずつ変換し、どれか1件でも検査に通らなければ何も書かない",
-    "変換した行を入力の順に、1行ずつ改行付きで書く"
+    "変換した行を入力の順に、1行ずつ改行付きで書く",
+    "最後にフラッシュし、ストリームの状態で書き込みの成否を確認する"
   ],
   "引数": { "output": "書き込み先", "records": "出力する記録の一覧（空でもよい）" },
   "戻り値": { "なし": "返り値は無い" },
   "副作用": "output へ行を書き込む",
-  "エラー": { "std::invalid_argument": "いずれかの記録が検査に通らない場合（この時は書き込まない）" }
+  "エラー": {
+    "std::invalid_argument": "いずれかの記録が検査に通らない場合（この時は書き込まない）",
+    "std::runtime_error": "書き込みに失敗した場合（途中まで書かれていることがある）"
+  }
 }
 */
 void write_teacher_jsonl(std::ostream& output, const std::vector<SearchLogRecord>& records);

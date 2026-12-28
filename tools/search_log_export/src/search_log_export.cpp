@@ -269,7 +269,9 @@ void validate_search_log_record(const SearchLogRecord& record) {
             throw std::invalid_argument("candidates に同じ着手が重複しています");
         }
         moves.push_back(candidate.move_usi);
-        check_unit_value("candidates.prior", candidate.prior, 0.0, 1.0);
+        if (candidate.prior) {
+            check_unit_value("candidates.prior", *candidate.prior, 0.0, 1.0);
+        }
         check_unit_value("candidates.post_search_value", candidate.post_search_value, -1.0, 1.0);
     }
 }
@@ -311,7 +313,9 @@ std::string to_teacher_json_line(const SearchLogRecord& record) {
         line += "{\"move_usi\":";
         append_json_string(line, candidate.move_usi);
         line += ",\"visits\":" + std::to_string(candidate.visits);
-        line += ",\"prior\":" + format_double(candidate.prior);
+        // 事前確率が無い場合は 0 と区別できるように null と書く
+        line += ",\"prior\":";
+        line += candidate.prior ? format_double(*candidate.prior) : std::string("null");
         line += ",\"post_search_value\":" + format_double(candidate.post_search_value);
         line += '}';
     }
@@ -336,6 +340,11 @@ void write_teacher_jsonl(std::ostream& output, const std::vector<SearchLogRecord
     }
     for (const auto& line : lines) {
         output << line << '\n';
+    }
+    // 保存の失敗を黙って見逃さないように、フラッシュしてから状態を確かめる
+    output.flush();
+    if (!output) {
+        throw std::runtime_error("教師候補の書き込みに失敗しました");
     }
 }
 
