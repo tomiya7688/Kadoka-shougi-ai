@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -98,6 +99,95 @@ struct CatPawOutcome {
 }
 */
 [[nodiscard]] std::vector<std::size_t> sample_uniform_subset(std::size_t total, std::size_t k, std::uint64_t seed);
+
+/*
+{
+  "責務": { "IndexSource": "注入する乱数源。呼ぶたびに [0, count) の添字を 1 つ返す（#353）" },
+  "引数": { "count": "添字の個数。1 以上" },
+  "戻り値": { "index": "0 以上 count 未満の添字" }
+}
+*/
+using IndexSource = std::function<std::size_t(std::size_t count)>;
+
+/*
+{
+  "責務": { "make_seeded_index_source": "seed から決まる一様な乱数源を作る（seed 版の抽出と同じ乱数列、#353）" },
+  "引数": { "seed": "乱数の種" },
+  "戻り値": { "source": "呼び出しごとに乱数列を進める乱数源" }
+}
+*/
+[[nodiscard]] IndexSource make_seeded_index_source(std::uint64_t seed);
+
+/*
+{
+  "責務": { "sample_uniform_subset": "注入した乱数源で [0, total) から重複なしで min(k, total) 個を抽出する（#353）" },
+  "処理": [
+    "k が total 以上なら恒等列を返し、乱数源は呼ばない",
+    "それ以外は部分 Fisher-Yates 法で、乱数源を k 回だけ呼ぶ"
+  ],
+  "引数": { "total": "母集団の大きさ", "k": "抽出数 K", "source": "乱数源。一様なら抽出も一様になる" },
+  "戻り値": { "indices": "抽出順の添字列" },
+  "エラー": {
+    "std::invalid_argument": "k が 0、または source が空",
+    "std::out_of_range": "source が count 以上の値を返した"
+  }
+}
+*/
+[[nodiscard]] std::vector<std::size_t> sample_uniform_subset(std::size_t total, std::size_t k,
+                                                             const IndexSource& source);
+
+/*
+{
+  "責務": { "CandidateValue": "抽出した候補 1 手の評価値を返す評価器。強い探索器（#210・#208）はこの形で接続する" },
+  "引数": { "index": "合法手列内の添字" },
+  "戻り値": { "value": "根の手番から見た値（大きいほど良い）。予算切れなどで未評価なら空" }
+}
+*/
+using CandidateValue = std::function<std::optional<double>(std::size_t index)>;
+
+/*
+{
+  "責務": { "BestOfSample": "Best-of-Random-K の抽出と選択の記録を保持する（#353）" },
+  "フィールド": {
+    "candidates": "抽出した添字。抽出順（必須枠は先頭）",
+    "values": "candidates と同じ順の評価値。未評価は空",
+    "selected": "選んだ添字。total が 0 のときだけ空",
+    "evaluated": "評価値が得られた候補の数。0 なら selected は先頭候補への fallback"
+  }
+}
+*/
+struct BestOfSample {
+    std::vector<std::size_t> candidates;
+    std::vector<std::optional<double>> values;
+    std::optional<std::size_t> selected;
+    std::size_t evaluated{0};
+};
+
+/*
+{
+  "責務": { "best_of_random_k": "合法手の添字から K 個を拾い、拾った候補だけを評価して最大の 1 つを選ぶ（#353）" },
+  "処理": [
+    "必須枠があれば先頭に置き、残りの K-1 個を必須枠以外から一様に抽出する。K が total 以上なら全件を候補にする",
+    "候補を抽出順に 1 回ずつ評価する。抽出外の添字は評価器に渡さない",
+    "値が最大の候補を選ぶ。同点は抽出順の先頭。評価済みが無ければ先頭候補を返す"
+  ],
+  "引数": {
+    "total": "合法手の数 |L|",
+    "k": "拾う数 K",
+    "source": "乱数源",
+    "value": "候補の評価器",
+    "required": "必ず候補に入れる添字（Safe Paw の研究用。公式既定は空）"
+  },
+  "戻り値": { "sample": "候補・評価値・選んだ添字" },
+  "エラー": {
+    "std::invalid_argument": "k が 0、source か value が空、required が total 以上、または評価値が NaN",
+    "std::out_of_range": "source が範囲外の値を返した"
+  }
+}
+*/
+[[nodiscard]] BestOfSample best_of_random_k(std::size_t total, std::size_t k, const IndexSource& source,
+                                            const CandidateValue& value,
+                                            std::optional<std::size_t> required = std::nullopt);
 
 /*
 {

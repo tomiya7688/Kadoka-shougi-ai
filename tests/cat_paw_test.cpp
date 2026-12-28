@@ -10,6 +10,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <functional>
+#include <limits>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -643,11 +646,111 @@ void test_ties_choose_first() {
 
 /*
 {
+  "責務": { "test_injected_source": "注入した乱数源の呼び出し順で抽出が決まり、seed 版と一致し、異常な乱数源を拒むことを確かめる（#353）" }
+}
+*/
+void test_injected_source() {
+    std::vector<std::size_t> counts;
+    const IndexSource last = [&counts](std::size_t count) {
+        counts.push_back(count);
+        return count - 1;
+    };
+    assert((sample_uniform_subset(5, 2, last) == std::vector<std::size_t>{4, 0}));
+    assert((counts == std::vector<std::size_t>{5, 4}));
+    counts.clear();
+    assert((sample_uniform_subset(3, 8, last) == std::vector<std::size_t>{0, 1, 2}));
+    assert(counts.empty());
+    assert(sample_uniform_subset(30, 5, make_seeded_index_source(7)) == sample_uniform_subset(30, 5, 7ULL));
+
+    bool empty_rejected = false;
+    try {
+        static_cast<void>(sample_uniform_subset(5, 2, IndexSource{}));
+    } catch (const std::invalid_argument&) {
+        empty_rejected = true;
+    }
+    assert(empty_rejected);
+    bool range_rejected = false;
+    try {
+        static_cast<void>(sample_uniform_subset(5, 2, [](std::size_t count) { return count; }));
+    } catch (const std::out_of_range&) {
+        range_rejected = true;
+    }
+    assert(range_rejected);
+}
+
+/*
+{
+  "責務": { "test_best_of_random_k": "拾った候補だけを評価して最善を選ぶこと、同点・未評価・必須枠・空・NaN の扱いを確かめる（#353）" }
+}
+*/
+void test_best_of_random_k() {
+    /* 全体の最善（添字 9）は抽出外なので、評価もされず選ばれもしない */
+    const IndexSource front = [](std::size_t) { return std::size_t{0}; };
+    std::vector<std::size_t> asked;
+    const CandidateValue rising = [&asked](std::size_t index) -> std::optional<double> {
+        asked.push_back(index);
+        return static_cast<double>(index);
+    };
+    const BestOfSample best = best_of_random_k(10, 3, front, rising);
+    assert((best.candidates == std::vector<std::size_t>{0, 1, 2}));
+    assert(asked == best.candidates);
+    assert(best.selected == 2U && best.evaluated == 3U);
+
+    /* seed の再現と、K が全件以上なら全体の最善になること */
+    const BestOfSample first = best_of_random_k(20, 4, make_seeded_index_source(3), rising);
+    const BestOfSample again = best_of_random_k(20, 4, make_seeded_index_source(3), rising);
+    assert(first.candidates == again.candidates && first.selected == again.selected);
+    assert(best_of_random_k(10, 16, front, rising).selected == 9U);
+
+    /* 同点は抽出順の先頭。未評価は飛ばし、全て未評価なら先頭へ戻る */
+    const IndexSource last = [](std::size_t count) { return count - 1; };
+    const CandidateValue flat = [](std::size_t) -> std::optional<double> { return 1.0; };
+    assert(best_of_random_k(5, 2, last, flat).selected == 4U);
+    const CandidateValue only_zero = [](std::size_t index) -> std::optional<double> {
+        return index == 0 ? std::optional<double>{-5.0} : std::nullopt;
+    };
+    const BestOfSample partial = best_of_random_k(5, 2, last, only_zero);
+    assert(partial.selected == 0U && partial.evaluated == 1U);
+    const BestOfSample none =
+        best_of_random_k(5, 2, last, [](std::size_t) -> std::optional<double> { return std::nullopt; });
+    assert(none.selected == 4U && none.evaluated == 0U);
+
+    /* 必須枠は先頭に入り、重複しない */
+    const BestOfSample safe = best_of_random_k(6, 3, front, flat, 1U);
+    assert((safe.candidates == std::vector<std::size_t>{1, 0, 2}));
+    assert(best_of_random_k(6, 1, front, flat, 5U).candidates == std::vector<std::size_t>{5});
+
+    /* 合法手が無ければ選ばない */
+    const BestOfSample empty = best_of_random_k(0, 3, front, flat);
+    assert(empty.candidates.empty() && !empty.selected);
+
+    int rejected = 0;
+    const CandidateValue nan_value = [](std::size_t) -> std::optional<double> {
+        return std::numeric_limits<double>::quiet_NaN();
+    };
+    for (const auto& call :
+         std::vector<std::function<void()>>{[&] { static_cast<void>(best_of_random_k(5, 0, front, flat)); },
+                                            [&] { static_cast<void>(best_of_random_k(5, 2, front, CandidateValue{})); },
+                                            [&] { static_cast<void>(best_of_random_k(5, 2, front, flat, 5U)); },
+                                            [&] { static_cast<void>(best_of_random_k(5, 2, front, nan_value)); }}) {
+        try {
+            call();
+        } catch (const std::invalid_argument&) {
+            ++rejected;
+        }
+    }
+    assert(rejected == 4);
+}
+
+/*
+{
   "責務": { "main": "猫の手の各試験を順に実行し、失敗があれば assert で止まる" },
   "戻り値": { "exit_code": "全試験が通れば 0" }
 }
 */
 int main() {
+    test_injected_source();
+    test_best_of_random_k();
     test_sample_uniform_subset();
     test_sample_is_uniform();
     test_candidates_all_when_few_moves();

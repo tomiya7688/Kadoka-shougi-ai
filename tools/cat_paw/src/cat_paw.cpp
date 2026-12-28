@@ -223,24 +223,47 @@ double log_binomial(std::size_t n, std::size_t k) {
 
 /*
 {
-  "責務": { "sample_uniform_subset": "[0, total) から重複なしで k 個を一様に抽出し、抽出順の添字列を返す" },
-  "処理": [
-    "k が 0 なら設定エラーとして例外を投げる",
-    "k と total の小さい方の数だけ、部分 Fisher-Yates 法で先頭を決める",
-    "乱数は seed から作る RolloutRng を使う"
-  ],
-  "引数": {
-    "total": "母集団の大きさ（合法手数 |L|）",
-    "k": "抽出数 K",
-    "seed": "乱数の種"
-  },
-  "戻り値": { "indices": "抽出した添字の列。長さは min(k, total)" },
+  "責務": { "make_seeded_index_source": "seed から決まる一様な乱数源を作る（#353）" },
+  "処理": ["RolloutRng を値で抱える関数を返す"],
+  "引数": { "seed": "乱数の種" },
+  "戻り値": { "source": "乱数源" }
+}
+*/
+IndexSource make_seeded_index_source(std::uint64_t seed) {
+    return [rng = RolloutRng(seed)](std::size_t count) mutable { return rng.next_index(count); };
+}
+
+/*
+{
+  "責務": { "sample_uniform_subset": "seed 版の抽出。seed から作った乱数源を注入版へ渡す" },
+  "引数": { "total": "母集団の大きさ", "k": "抽出数 K", "seed": "乱数の種" },
+  "戻り値": { "indices": "抽出順の添字列。長さは min(k, total)" },
   "エラー": { "std::invalid_argument": "k が 0" }
 }
 */
 std::vector<std::size_t> sample_uniform_subset(std::size_t total, std::size_t k, std::uint64_t seed) {
+    return sample_uniform_subset(total, k, make_seeded_index_source(seed));
+}
+
+/*
+{
+  "責務": { "sample_uniform_subset": "注入した乱数源で重複なしの抽出を行う（#353）" },
+  "処理": [
+    "k と source を検証する",
+    "k が total 以上なら恒等列を返す",
+    "部分 Fisher-Yates 法で先頭 k 個を決める"
+  ],
+  "引数": { "total": "母集団の大きさ", "k": "抽出数 K", "source": "乱数源" },
+  "戻り値": { "indices": "抽出順の添字列" },
+  "エラー": { "std::invalid_argument": "k が 0、または source が空", "std::out_of_range": "source の値が範囲外" }
+}
+*/
+std::vector<std::size_t> sample_uniform_subset(std::size_t total, std::size_t k, const IndexSource& source) {
     if (k == 0) {
         throw std::invalid_argument("cat paw candidate count K must be at least 1");
+    }
+    if (!source) {
+        throw std::invalid_argument("cat paw index source is empty");
     }
     std::vector<std::size_t> pool(total);
     std::iota(pool.begin(), pool.end(), std::size_t{0});
@@ -248,14 +271,79 @@ std::vector<std::size_t> sample_uniform_subset(std::size_t total, std::size_t k,
     if (k >= total) {
         return pool;
     }
-    const std::size_t take = k;
-    RolloutRng rng(seed);
-    for (std::size_t i = 0; i < take; ++i) {
-        const std::size_t j = i + rng.next_index(total - i);
-        std::swap(pool[i], pool[j]);
+    for (std::size_t i = 0; i < k; ++i) {
+        const std::size_t offset = source(total - i);
+        if (offset >= total - i) {
+            throw std::out_of_range("cat paw index source returned an out of range value");
+        }
+        std::swap(pool[i], pool[i + offset]);
     }
-    pool.resize(take);
+    pool.resize(k);
     return pool;
+}
+
+/*
+{
+  "責務": { "best_of_random_k": "拾った候補だけを評価して最大の 1 つを選ぶ（#353）" },
+  "処理": [
+    "入力を検証する",
+    "必須枠があれば、それを除いた集合から K-1 個を抽出して後ろに並べる",
+    "候補を抽出順に評価し、厳密に大きい値だけで最善を更新する（同点は先頭）"
+  ],
+  "引数": {
+    "total": "合法手の数",
+    "k": "拾う数 K",
+    "source": "乱数源",
+    "value": "候補の評価器",
+    "required": "必ず候補に入れる添字"
+  },
+  "戻り値": { "sample": "候補・評価値・選んだ添字" },
+  "エラー": {
+    "std::invalid_argument": "k が 0、source か value が空、required が範囲外、または評価値が NaN",
+    "std::out_of_range": "source の値が範囲外"
+  }
+}
+*/
+BestOfSample best_of_random_k(std::size_t total, std::size_t k, const IndexSource& source, const CandidateValue& value,
+                              std::optional<std::size_t> required) {
+    if (k == 0 || !source || !value) {
+        throw std::invalid_argument("cat paw best-of-random-k needs K >= 1, a source and an evaluator");
+    }
+    if (required && *required >= total) {
+        throw std::invalid_argument("cat paw required candidate is out of range");
+    }
+    BestOfSample sample;
+    if (!required || k >= total) {
+        sample.candidates = sample_uniform_subset(total, k, source);
+    } else {
+        sample.candidates.push_back(*required);
+        if (k > 1) {
+            for (std::size_t rest : sample_uniform_subset(total - 1, k - 1, source)) {
+                /* 必須枠を飛ばした添字へ戻す */
+                sample.candidates.push_back(rest < *required ? rest : rest + 1);
+            }
+        }
+    }
+    double best = 0.0;
+    for (std::size_t index : sample.candidates) {
+        const std::optional<double> score = value(index);
+        sample.values.push_back(score);
+        if (!score) {
+            continue;
+        }
+        if (std::isnan(*score)) {
+            throw std::invalid_argument("cat paw candidate value is NaN");
+        }
+        if (sample.evaluated == 0 || *score > best) {
+            best = *score;
+            sample.selected = index;
+        }
+        ++sample.evaluated;
+    }
+    if (!sample.selected && !sample.candidates.empty()) {
+        sample.selected = sample.candidates.front();
+    }
+    return sample;
 }
 
 /*
