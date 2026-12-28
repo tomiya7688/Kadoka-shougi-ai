@@ -36,16 +36,17 @@ participant の同一性は `participantKey` が、ai_id・checkpoint・config h
 | 順位表・Rating 不確実性 | Ranking タブ。`buildRanking`（Rating・RD・W/L/D・直近・vs Prev・平均手時間・失敗率・並べ替え・絞り込み） |
 | AI 詳細・checkpoint 履歴・来歴 | AI Detail タブ。`aiDetail` |
 | latest と best の分離 | `bestAndLatest`。best は promoted のうち Rating 最大で、最新を自動で最強扱いしません |
-| 版比較・直接対戦 | Versions タブ。`versionTable` と、Builder の latest+previous。2 版だけの直接対戦は `buildDirectMatchConfig`（対局の実行は #302 待ち） |
+| 版比較・直接対戦 | Versions タブ。`versionTable` と、Builder の latest+previous。Versions タブの「直接対戦」欄で 2 版（A・B）を選ぶと `buildDirectMatchConfig` で設定と検査結果を表示します（対局の実行は #302 待ち） |
 | Rating グラフ | `ratingGraph`（95% 区間・損失・昇格/ロールバック印） |
 | 対戦表・版行列 | `headToHead`（checkpoint 単位と AI 名単位）、`versionMatrix`（退行と 3 すくみ） |
 | Match Explorer・来歴 | `listMatches`・`matchDetail`・`matchProvenance` |
 | Live・pause/resume | `liveStatus`・`applyControl`（制御要求 `kadoka.league_control.v1` を作る。Engine が受け取る部分は #302 に依存） |
 | 公平性 | `generatePairings`・`checkFairness`（先後均等・同一持ち時間・シード固定・鏡像対局）。ハードウェア比較は benchmark_mode（same_hardware・native_hardware・same_wallclock・cost_normalized）を分け、混在は拒否します |
-| 退行検出・昇格 | `detectRegressions`（全体・相手別・持ち時間別・旧失敗スイート）、`promotionWorkflow`（ゲート結果と閾値設定、自動昇格は `auto_promote` 設定時のみ） |
-| Hall of Fame | `hallOfFame`。Builder の Historical Champions で再投入 |
+| 退行検出・昇格 | Versions タブの「退行検出（latest 対 best）」で `detectRegressions`（全体・相手別・持ち時間別・旧失敗スイート）を表示。Promotion タブで `promotionWorkflow`（ゲート結果と閾値設定、自動昇格は `auto_promote` 設定時のみ） |
+| Hall of Fame | `hallOfFame`。Builder の「Historical Champions（Hall of Fame のみ）」絞り込みで `buildLeagueConfig` の `hall_of_fame` を使って再投入 |
 | プリセット | `BUILTIN_PRESETS`（9 種）と `savePreset`/`loadPreset`（`kadoka.league_preset.v1`） |
-| CLI/headless 取り込み | `parseMatchJsonl`・`importHeadlessResult` |
+| CLI/headless 取り込み | 対局 JSONL は `parseMatchJsonl` で読み、参加者は対局から作ります（設定は無し）。`importHeadlessResult` は participants JSON 付きの取り込み関数で、画面からはまだ使っていません（参加者 JSON の入力欄は未定。#323） |
+| プリセットの保存・読込 | 現在の設定を `kadoka.league_preset.v1` の JSON ファイルへ書き出し、同じ形式のファイルを読み込みます（画面内の一時保存は同じ画面の中だけ有効） |
 
 ## 統計
 
@@ -71,4 +72,4 @@ Rating の既定は Glicko-1 形式で、[Rating Store](../ai/LEAGUE_RATING_STOR
 
 ## 検査
 
-`tests/ui_league_dashboard_js_test.js`（model.js の関数）と `tests/ui_league_dashboard_test.py`（画面ファイル・サーバー・JS テストの呼び出し）を、CTest の `ui_league_dashboard_test` から実行します。
+`tests/ui_league_dashboard_js_test.js`（model.js の関数）と `tests/ui_league_dashboard_test.py`（画面ファイル・サーバー・JS テストの呼び出し、app.js の配線の確認）を、CTest の `ui_league_dashboard_test` から実行します。app.js の操作そのものは DOM を使わないため、配線は文字列の検査までです（画面の実操作の試験は #103 の対象）。
