@@ -39,7 +39,8 @@ struct DatasetRecipeFilter {
     "expected_digest": "固定したい内容digest。空文字は固定しないことを表す",
     "role": "recipeがこのDatasetに期待する用途",
     "weight": "混合比。有限かつ正の値である必要がある",
-    "filter": "件数範囲による採用条件"
+    "filter": "件数範囲による採用条件",
+    "max_share": "このsourceに許す正規化重みの上限。0より大きく1以下で、1は上限なしを表す"
   }
 }
 */
@@ -49,6 +50,7 @@ struct DatasetRecipeSource {
     DatasetRole role{DatasetRole::training};
     double weight{1.0};
     DatasetRecipeFilter filter{};
+    double max_share{1.0};
 };
 
 /*
@@ -122,7 +124,9 @@ struct DatasetCatalogEntry {
     "digest_unpinnedは固定方針なのにdigestが無い",
     "filter_rejectedは件数範囲の条件違反",
     "duplicate_catalog_entryはpoolに同じdataset_idが複数ある",
-    "record_count_overflowは合計件数が上限超え"
+    "record_count_overflowは合計件数が上限超え",
+    "invalid_source_limitはmax_shareが0より大きく1以下でない",
+    "source_limit_exceededは正規化重みがmax_shareを超える"
   ]
 }
 */
@@ -139,6 +143,8 @@ enum class DatasetResolveErrorCode : std::uint8_t {
     filter_rejected,
     duplicate_catalog_entry,
     record_count_overflow,
+    invalid_source_limit,
+    source_limit_exceeded,
 };
 
 /*
@@ -295,6 +301,7 @@ struct DatasetResolveResult {
     "dataset_idで並べ替えて重複sourceを検出する",
     "重みの有限性・正値と合計の有限性を検査する",
     "用途、固定digest、件数範囲、poolの有無を順に照合する",
+    "sourceごとの正規化重みの上限(max_share)を照合し、超過は重みを丸めず拒否する",
     "エラーが無い場合だけ正規化重みと合計を付けて計画を作る",
     "エラーをdataset_idと種別の昇順に並べる"
   ],
@@ -444,7 +451,7 @@ inline constexpr std::uint32_t kResolvedPlanSchemaVersion = 1;
   },
   "補足": [
     "学習の再現性の記録に使い、宣言順を変えても同じ値になる",
-    "recipeの内容が1つでも変われば値が変わる（重み・件数範囲・固定digestを含む）"
+    "recipeの内容が1つでも変われば値が変わる（重み・件数範囲・固定digest・max_shareを含む）"
   ]
 }
 */

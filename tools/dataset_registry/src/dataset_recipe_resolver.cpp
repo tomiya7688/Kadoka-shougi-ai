@@ -19,6 +19,9 @@
 namespace kadoka::dataset {
 namespace {
 
+/* { "責務": { "kShareTolerance": "正規化重みの照合と上限判定で許す丸め誤差" } } */
+constexpr double kShareTolerance = 1e-9;
+
 /* { "責務": { "is_positive_finite": "値が有限かつ0より大きいかを判定する" }, "戻り値": { "result": "有限かつ正ならtrue"
  } } */
 bool is_positive_finite(double value) noexcept {
@@ -93,16 +96,15 @@ void validate_plan(const ResolvedDatasetPlan& plan) {
 
     // 正規化重みは weight / total_weight と一致し、全体の合計が1になる必要がある。
     // 改ざんされた重みを通さないため、各値を再計算して許容誤差1e-9で照合する
-    constexpr double kNormalizedWeightTolerance = 1e-9;
     double normalized_sum = 0.0;
     for (const auto& entry : plan.entries) {
         const double expected = entry.weight / plan.total_weight;
-        if (!(std::fabs(entry.normalized_weight - expected) <= kNormalizedWeightTolerance)) {
+        if (!(std::fabs(entry.normalized_weight - expected) <= kShareTolerance)) {
             throw std::invalid_argument("正規化重みがweight/total_weightと一致しません");
         }
         normalized_sum += entry.normalized_weight;
     }
-    if (!(std::fabs(normalized_sum - 1.0) <= kNormalizedWeightTolerance)) {
+    if (!(std::fabs(normalized_sum - 1.0) <= kShareTolerance)) {
         throw std::invalid_argument("正規化重みの合計が1になりません");
     }
 }
@@ -348,6 +350,8 @@ std::optional<DatasetRole> parse_dataset_role(std::string_view name) noexcept {
     return std::nullopt;
 }
 
+/* { "責務": { "dataset_resolve_error_name": "エラー種別を安定した名前に変換する" }, "引数": { "code": "エラー種別" },
+ "戻り値": { "name": "snake_caseの名前" } } */
 std::string_view dataset_resolve_error_name(DatasetResolveErrorCode code) noexcept {
     switch (code) {
     case DatasetResolveErrorCode::empty_recipe:
@@ -374,10 +378,22 @@ std::string_view dataset_resolve_error_name(DatasetResolveErrorCode code) noexce
         return "duplicate_catalog_entry";
     case DatasetResolveErrorCode::record_count_overflow:
         return "record_count_overflow";
+    case DatasetResolveErrorCode::invalid_source_limit:
+        return "invalid_source_limit";
+    case DatasetResolveErrorCode::source_limit_exceeded:
+        return "source_limit_exceeded";
     }
     return "unknown";
 }
 
+/*
+{
+  "責務": { "resolve_dataset_recipe": "recipeをcatalogと照合し決定的な解決済み計画を作る" },
+  "処理": ["識別子・重複・重みを検査する", "用途・digest・件数範囲・上限を照合する", "エラーが無ければ計画を作る"],
+  "引数": { "recipe": "解決対象", "catalog": "dataset pool上の一覧" },
+  "戻り値": { "result": "計画またはエラー一覧" }
+}
+*/
 DatasetResolveResult resolve_dataset_recipe(const DatasetRecipe& recipe, std::span<const DatasetCatalogEntry> catalog) {
     std::vector<DatasetResolveError> errors;
     const auto add_error = [&errors](DatasetResolveErrorCode code, const std::string& id, const char* message) {
@@ -449,6 +465,7 @@ DatasetResolveResult resolve_dataset_recipe(const DatasetRecipe& recipe, std::sp
             weights_valid = false;
         }
     }
+    double weight_sum = 0.0;
     if (weights_valid && !representatives.empty()) {
         double sum = 0.0;
         for (const auto* source : representatives) {
@@ -456,6 +473,9 @@ DatasetResolveResult resolve_dataset_recipe(const DatasetRecipe& recipe, std::sp
         }
         if (!std::isfinite(sum) || !(sum > 0.0)) {
             add_error(DatasetResolveErrorCode::invalid_weight_sum, "", "重み合計は有限かつ正である必要があります");
+        } else if (representatives.size() == recipe.sources.size()) {
+            // 上限の比率は全宣言が有効な場合だけ定まる。重複などがあれば超過判定をしない
+            weight_sum = sum;
         }
     }
 
@@ -467,11 +487,18 @@ DatasetResolveResult resolve_dataset_recipe(const DatasetRecipe& recipe, std::sp
         if (!is_positive_finite(source->weight)) {
             continue; // 重みの誤りは上で報告済み
         }
+        const std::size_t before = errors.size();
         if (source->role != recipe.split_policy.role) {
             add_error(DatasetResolveErrorCode::role_mismatch, id, "recipeの用途が分割方針と一致しません");
         }
         if (recipe.split_policy.require_pinned_digest && source->expected_digest.empty()) {
             add_error(DatasetResolveErrorCode::digest_unpinned, id, "分割方針によりdigestの固定が必要です");
+        }
+        // 上限はrecipeだけで決まるため、poolの有無に関係なく検査する
+        if (!(source->max_share > 0.0 && source->max_share <= 1.0)) {
+            add_error(DatasetResolveErrorCode::invalid_source_limit, id, "max_shareは0より大きく1以下が必要です");
+        } else if (weight_sum > 0.0 && source->weight / weight_sum > source->max_share + kShareTolerance) {
+            add_error(DatasetResolveErrorCode::source_limit_exceeded, id, "正規化重みがsourceの上限を超えています");
         }
         if (ambiguous.contains(id)) {
             continue; // poolの重複は上で報告済み
@@ -482,7 +509,6 @@ DatasetResolveResult resolve_dataset_recipe(const DatasetRecipe& recipe, std::sp
             continue;
         }
         const DatasetCatalogEntry& entry = *found->second;
-        const std::size_t before = errors.size();
         if (entry.role != source->role) {
             add_error(DatasetResolveErrorCode::role_mismatch, id, "poolの用途がrecipeの用途と一致しません");
         }
@@ -609,6 +635,8 @@ ResolvedDatasetPlan deserialize_dataset_resolved_plan(std::string_view json) {
     return plan;
 }
 
+/* { "責務": { "canonical_dataset_recipe_json": "recipeを宣言順に依存しないJSONにする" }, "引数": { "recipe": "直列化する宣言" },
+ "戻り値": { "json": "max_shareを含む正準形" } } */
 std::string canonical_dataset_recipe_json(const DatasetRecipe& recipe) {
     // 各sourceを固定キー順の断片にし、断片の文字列順に並べて宣言順の影響を消す
     std::vector<std::string> fragments;
@@ -619,7 +647,8 @@ std::string canonical_dataset_recipe_json(const DatasetRecipe& recipe) {
                                ",\"role\":" + json_quote(dataset_role_name(source.role)) +
                                ",\"weight\":" + format_double(source.weight) +
                                ",\"filter\":{\"min_record_count\":" + std::to_string(source.filter.min_record_count) +
-                               ",\"max_record_count\":" + std::to_string(source.filter.max_record_count) + "}}";
+                               ",\"max_record_count\":" + std::to_string(source.filter.max_record_count) +
+                               "},\"max_share\":" + format_double(source.max_share) + "}";
         fragments.push_back(std::move(fragment));
     }
     std::sort(fragments.begin(), fragments.end());

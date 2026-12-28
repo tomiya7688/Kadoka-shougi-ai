@@ -176,6 +176,7 @@ ResolvedDatasetPlan resolved_ab() {
 
 } // namespace
 
+/* { "責務": { "main": "resolverの各検査を実行し失敗件数を終了コードにする" }, "戻り値": { "code": "失敗が無ければ0" } } */
 int main() {
     const auto catalog = standard_catalog();
 
@@ -266,6 +267,34 @@ int main() {
         DatasetRecipeSource unlimited = source("b", 1.0);
         unlimited.filter = {300, 0};
         CHECK(resolve_dataset_recipe(recipe_of({unlimited}), catalog).ok());
+    }
+
+    // sourceごとの上限: a=0.25、b=0.75。超過は拒否し、境界の一致は許す
+    {
+        DatasetRecipeSource capped = source("b", 3.0);
+        capped.max_share = 0.75;
+        CHECK(resolve_dataset_recipe(recipe_of({source("a", 1.0), capped}), catalog).ok());
+        capped.max_share = 0.5;
+        const auto exceeded = resolve_dataset_recipe(recipe_of({source("a", 1.0), capped}), catalog);
+        CHECK(!exceeded.plan.has_value() && exceeded.errors.size() == 1);
+        CHECK(has_error(exceeded, DatasetResolveErrorCode::source_limit_exceeded, "b"));
+        CHECK(dataset_recipe_hash(recipe_of({source("a", 1.0), capped})) !=
+              dataset_recipe_hash(recipe_of({source("a", 1.0), source("b", 3.0)})));
+
+        for (const double bad : {0.0, -0.1, 1.5, std::numeric_limits<double>::quiet_NaN()}) {
+            DatasetRecipeSource invalid = source("a", 1.0);
+            invalid.max_share = bad;
+            const auto result = resolve_dataset_recipe(recipe_of({invalid}), catalog);
+            CHECK(!result.plan.has_value() && has_error(result, DatasetResolveErrorCode::invalid_source_limit, "a"));
+        }
+
+        // poolに無いsourceの重みも比率の分母に含める
+        DatasetRecipeSource half = source("a", 1.0);
+        half.max_share = 0.5;
+        const auto with_missing = resolve_dataset_recipe(recipe_of({half, source("zz", 1.0)}), catalog);
+        CHECK(!has_error(with_missing, DatasetResolveErrorCode::source_limit_exceeded));
+        CHECK(dataset_resolve_error_name(DatasetResolveErrorCode::source_limit_exceeded) == "source_limit_exceeded");
+        CHECK(dataset_resolve_error_name(DatasetResolveErrorCode::invalid_source_limit) == "invalid_source_limit");
     }
 
     // recipe全体・pool側の異常
@@ -455,14 +484,15 @@ int main() {
         const std::string golden_canonical =
             "{\"schema\":\"kadoka.dataset_recipe\",\"schema_version\":1,\"split_policy\":{\"role\":\"training\","
             "\"require_pinned_digest\":false},\"sources\":[{\"dataset_id\":\"a\",\"expected_digest\":\"\","
-            "\"role\":\"training\",\"weight\":1,\"filter\":{\"min_record_count\":0,\"max_record_count\":0}},"
+            "\"role\":\"training\",\"weight\":1,\"filter\":{\"min_record_count\":0,\"max_record_count\":0},\"max_"
+            "share\":1},"
             "{\"dataset_id\":\"b\",\"expected_digest\":\"digest-b\",\"role\":\"training\",\"weight\":3,"
-            "\"filter\":{\"min_record_count\":0,\"max_record_count\":0}}]}";
+            "\"filter\":{\"min_record_count\":0,\"max_record_count\":0},\"max_share\":1}]}";
         const auto forward = recipe_of({source("a", 1.0), source("b", 3.0, DatasetRole::training, "digest-b")});
         const auto backward = recipe_of({source("b", 3.0, DatasetRole::training, "digest-b"), source("a", 1.0)});
         CHECK(canonical_dataset_recipe_json(forward) == golden_canonical);
         CHECK(canonical_dataset_recipe_json(backward) == golden_canonical);
-        CHECK(dataset_recipe_hash(forward) == "899f284aab06adcf9318518200b44bf02dd40ba4210e65ebc364f1e69f994b50");
+        CHECK(dataset_recipe_hash(forward) == "5adfcbcf8a1642d745eb985864b81fa7ac60aefb86bc12fafb8df51397ecdf3a");
         CHECK(dataset_recipe_hash(backward) == dataset_recipe_hash(forward));
 
         // 重み・固定digest・件数範囲・用途・分割方針の変更は値を変える
