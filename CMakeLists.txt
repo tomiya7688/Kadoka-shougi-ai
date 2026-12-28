@@ -359,6 +359,13 @@ add_library(kadoka_shogi_latent_jepa tools/latent_jepa/src/jepa_core.cpp)
 
 target_include_directories(kadoka_shogi_latent_jepa PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
 
+# { 責務: [kadoka_shogi_latent_jepa_engine: 潜在予測器を Core の局面・合法手、WDL・Policy、探索 Engine、Registry、先後交換対局に接続する], 依存: [kadoka_shogi_latent_jepa] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_latent_jepa_engine tools/latent_jepa/src/jepa_engine.cpp
+                                            tools/latent_jepa/src/jepa_match.cpp)
+
+target_link_libraries(kadoka_shogi_latent_jepa_engine PUBLIC kadoka_shogi_latent_jepa kadoka_shogi_core
+                                                             kadoka_shogi_runtime kadoka_shogi_best_manifest)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -472,6 +479,11 @@ if(BUILD_TESTING)
   add_executable(latent_jepa_test tests/latent_jepa_test.cpp)
   target_link_libraries(latent_jepa_test PRIVATE kadoka_shogi_latent_jepa)
   add_test(NAME latent_jepa_test COMMAND latent_jepa_test)
+
+  # { 責務: [latent_jepa_engine_test: 特徴量・recipe・Policy/WDL・停止遵守・Registry・ablation と先後交換対局を検証する], 依存: [kadoka_shogi_latent_jepa_engine] [kadoka_shogi_alpha_beta] }
+  add_executable(latent_jepa_engine_test tests/latent_jepa_engine_test.cpp)
+  target_link_libraries(latent_jepa_engine_test PRIVATE kadoka_shogi_latent_jepa_engine kadoka_shogi_alpha_beta)
+  add_test(NAME latent_jepa_engine_test COMMAND latent_jepa_engine_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
