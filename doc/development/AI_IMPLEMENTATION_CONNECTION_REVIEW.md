@@ -2,7 +2,7 @@
 
 - 目的: 全公式AI（名前付き103体、名前なし手法単体59体）を、既存の Engine・ParticipantRegistry・[AI 構築キュー](AI_BUILD_QUEUE.md) の契約に接続するための共通仕様と、設計欠落の一覧を示します。
 - 状態: 下書き（全体未承認）
-- 最終確認日: 2026-12-21
+- 最終確認日: 2026-12-28
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。承認欄は空のままです。承認は主担当が行います。
 
@@ -13,6 +13,8 @@
 設計欠落は、共通の欠落が13件（K-01〜K-13）、AI ごとの欠落が162行です。AI ごとの欠落のうち、欠落リストがあるのは先頭10体だけで、残りは欠落リストが未作成です。本レビューでは、名前付きAIの Issue 本文を個別には読んでいません。そのため、各 AI の欠落の中身は未確認のままです。中身は、各 AI の担当が欠落リストを作る時に確定します。
 
 「未確認」は、設計書や Issue 本文を読めなかったものです。実装の有無ではありません。
+
+AI ごとの接続計画と欠落表（162行）は、[全公式AIの接続計画](AI_CONNECTION_PLAN.md) にあります。第3章と第4章は作成前の調査の記録です。解消の状況は3.4節に示します。
 
 ## 1. 確認した既存契約
 
@@ -30,11 +32,11 @@
 全 AI は、次の共通仕様に従って接続します。個別の AI で違う方針を取る時は、欠落リストに理由を書き、主担当が承認します。
 
 1. **Engine 接続**: 各 AI は、既存の `Engine` 派生、または既存の外部エンジン adapter を使います。AI 独自の評価値は、`score_cp` と混同しません。校正できる場合だけ `score_cp` へ変換します。固有の目的値は、別の trace に残します。`SearchResult` に存在しない seed・cancel・version は、勝手に追加しません。設定と実行 context で管理します。共通の変更は、別 Issue で承認を得ます（K-04）。
-2. **履歴の扱い**: `SearchRequest` の参照・span を、対局の後に保存しません。永続化するのは、所有する局面表現と履歴 key です。履歴が必要な AI は、legacy overload で偽の履歴を作りません。対応可否を明示します（K-02、K-03）。
-3. **終局と合法手**: 終局時は、既存の `EngineAction` と対局側の規約を使います。合法手が無い時に `Move{}` を返すことを、合法な fallback とみなしません。通常の局面では、予算の開始前に合法な fallback を確保します。意図的な誤ルールの AI は、既存の候補拒否の契約を優先します。隠れた合法手の選択で、キャラクターを変えません。
-4. **学習型**: 学習型は、固有の目的・データ選択・採用 gate を設定します。非学習型に、学習を強制しません。悪手ラベルは、判定元を付けた教師候補です。共通の正解とはみなしません（[#52](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/52)・[#297](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/297)）。
-5. **欠落リスト**: 各 AI の欠落リストには、既存のファイルと型、追加予定のモジュール、依存、固有アルゴリズムの fixture、データ形式、予算停止、リーグ登録、学習の有無を書きます。既存設計の省略は、承認なしに行いません。
-6. **ParticipantRegistry 登録**: 登録は、family、`kind`、`layer`、`model_id`、`model_version`、`search_config_hash`、`orchestrator_config_hash`、`time_control_config_hash` を既存仕様に従って設定します。participant ID は、8 field からの sha256 で作ります。
+1. **履歴の扱い**: `SearchRequest` の参照・span を、対局の後に保存しません。永続化するのは、所有する局面表現と履歴 key です。履歴が必要な AI は、legacy overload で偽の履歴を作りません。対応可否を明示します（K-02、K-03）。
+1. **終局と合法手**: 終局時は、既存の `EngineAction` と対局側の規約を使います。合法手が無い時に `Move{}` を返すことを、合法な fallback とみなしません。通常の局面では、予算の開始前に合法な fallback を確保します。意図的な誤ルールの AI は、既存の候補拒否の契約を優先します。隠れた合法手の選択で、キャラクターを変えません。
+1. **学習型**: 学習型は、固有の目的・データ選択・採用 gate を設定します。非学習型に、学習を強制しません。悪手ラベルは、判定元を付けた教師候補です。共通の正解とはみなしません（[#52](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/52)・[#297](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/297)）。
+1. **欠落リスト**: 各 AI の欠落リストには、既存のファイルと型、追加予定のモジュール、依存、固有アルゴリズムの fixture、データ形式、予算停止、リーグ登録、学習の有無を書きます。既存設計の省略は、承認なしに行いません。
+1. **ParticipantRegistry 登録**: 登録は、family、`kind`、`layer`、`model_id`、`model_version`、`search_config_hash`、`orchestrator_config_hash`、`time_control_config_hash` を既存仕様に従って設定します。participant ID は、8 field からの sha256 で作ります。
 
 ## 3. 設計欠落一覧
 
@@ -126,6 +128,17 @@
 | `pure_thompson_test`               |
 | `pure_tree_test`                   |
 
+### 3.4 解消の状況
+
+| 番号                  | 状況                                                     |
+| ------------------- | ------------------------------------------------------ |
+| K-01                | 未解消です。[AI 構築キュー](AI_BUILD_QUEUE.md) の共通部分で扱います。        |
+| K-02・K-03・K-06・K-07 | [接続計画](AI_CONNECTION_PLAN.md) で AI ごとの値と方針を定めました（未承認）。 |
+| K-04・K-05           | 方針を定めました。共通部品は分離案 A・C で、起票前です。                         |
+| K-08・K-09・K-10      | 解消しました。目次の件数を59件に直し、43候補の個別設計を照合しました。                  |
+| K-11                | 依存列に部品の Issue を書きました。接続は未接続です。                         |
+| K-13                | 全162行の欠落表を作りました。名前付き AI の完了条件ごとの照合は未完了です。              |
+
 ## 4. AI 別の接続と欠落
 
 接続の既定案は、AI の種別から決めた案です。未選定の AI は、各 AI の担当が欠落リストで確定します。「未確認」は、Issue 本文や設計書を本レビューで読めなかったものです。
@@ -142,157 +155,157 @@
 | 8   | まだない世界                                  | 名前付き | #301    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リストあり: 未確認5件・未実装11件（gap_lists/mada-nai.md）      |
 | 9   | 砂漠のおてんば姫                                | 名前付き | #304    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リストあり: 未確認8件・未実装7件（gap_lists/sabaku.md）         |
 | 10  | 雪の村の死神ユキムラ                              | 名前付き | #305    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リストあり: 未確認4件・未実装21件（gap_lists/yuki.md）          |
-| 11  | トラップネズミ                                 | 名前付き | #307    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 12  | 真昼のほうき星                                 | 名前付き | #308    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 13  | 涙のハートゴーレム                               | 名前付き | #309    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 14  | トレーニングセンターのライムちゃん                       | 名前付き | #310    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 15  | エゴギターマシーン                               | 名前付き | #312    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 16  | だから僕は将棋をやめた                             | 名前付き | #313    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 17  | ピピ、ガガガ...ポカン                            | 名前付き | #314    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 18  | ヒトモドキ                                   | 名前付き | #315    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 19  | 神意ゼミの劣等生 ユナ                             | 名前付き | #316    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 20  | タダシサノウタ                                 | 名前付き | #318    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 21  | 不気味な種                                   | 名前付き | #319    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 22  | Doorsへようこそ                              | 名前付き | #320    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 23  | あなたはhejkrfikfですか？                       | 名前付き | #322    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 24  | アリの巣                                    | 名前付き | #324    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 25  | 酒酔いアメーバ                                 | 名前付き | #325    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 26  | 迷宮の入口                                   | 名前付き | #326    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 27  | 新幹線トビウオ                                 | 名前付き | #327    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 28  | 愉快なヒーロー                                 | 名前付き | #330    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 29  | 危ない筋肉                                   | 名前付き | #331    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 30  | 司法裁判所                                   | 名前付き | #333    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 31  | 探索者                                     | 名前付き | #335    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 32  | たつまき                                    | 名前付き | #337    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 33  | 地下鉄言霊線                                  | 名前付き | #338    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 34  | 炭素呼吸                                    | 名前付き | #339    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 35  | 隣の席の秋沢愛菜                                | 名前付き | #340    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 36  | 夕焼けガニ                                   | 名前付き | #341    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 37  | フンコロガシ                                  | 名前付き | #342    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 38  | 特急レモン号                                  | 名前付き | #343    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 39  | ゆっくりこっくりカタツムリ                           | 名前付き | #344    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 40  | リーグデータベースゴー                             | 名前付き | #345    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 41  | リーグデータベースインデックス                         | 名前付き | #346    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 42  | 今年は不作だなあ                                | 名前付き | #347    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 43  | ハイパーアルコール                               | 名前付き | #348    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 44  | 空中庭園ロールランド                              | 名前付き | #349    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 45  | 最後の生娘                                   | 名前付き | #350    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 46  | リーグデータベースマイナー                           | 名前付き | #351    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 47  | 猫の手                                     | 名前付き | #353    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 48  | 一揆千日                                    | 名前付き | #356    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 49  | 鳴                                       | 名前付き | #357    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 50  | ノットマイナス                                 | 名前付き | #358    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 51  | ダイナミックマシン                               | 名前付き | #359    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 52  | スタティックマシン                               | 名前付き | #360    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
+| 11  | トラップネズミ                                 | 名前付き | #307    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 12  | 真昼のほうき星                                 | 名前付き | #308    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 13  | 涙のハートゴーレム                               | 名前付き | #309    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 14  | トレーニングセンターのライムちゃん                       | 名前付き | #310    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 15  | エゴギターマシーン                               | 名前付き | #312    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 16  | だから僕は将棋をやめた                             | 名前付き | #313    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 17  | ピピ、ガガガ...ポカン                            | 名前付き | #314    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 18  | ヒトモドキ                                   | 名前付き | #315    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 19  | 神意ゼミの劣等生 ユナ                             | 名前付き | #316    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 20  | タダシサノウタ                                 | 名前付き | #318    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 21  | 不気味な種                                   | 名前付き | #319    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 22  | Doorsへようこそ                              | 名前付き | #320    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 23  | あなたはhejkrfikfですか？                       | 名前付き | #322    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 24  | アリの巣                                    | 名前付き | #324    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 25  | 酒酔いアメーバ                                 | 名前付き | #325    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 26  | 迷宮の入口                                   | 名前付き | #326    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 27  | 新幹線トビウオ                                 | 名前付き | #327    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 28  | 愉快なヒーロー                                 | 名前付き | #330    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 29  | 危ない筋肉                                   | 名前付き | #331    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 30  | 司法裁判所                                   | 名前付き | #333    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 31  | 探索者                                     | 名前付き | #335    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 32  | たつまき                                    | 名前付き | #337    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 33  | 地下鉄言霊線                                  | 名前付き | #338    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 34  | 炭素呼吸                                    | 名前付き | #339    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 35  | 隣の席の秋沢愛菜                                | 名前付き | #340    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 36  | 夕焼けガニ                                   | 名前付き | #341    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 37  | フンコロガシ                                  | 名前付き | #342    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 38  | 特急レモン号                                  | 名前付き | #343    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 39  | ゆっくりこっくりカタツムリ                           | 名前付き | #344    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 40  | リーグデータベースゴー                             | 名前付き | #345    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 41  | リーグデータベースインデックス                         | 名前付き | #346    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 42  | 今年は不作だなあ                                | 名前付き | #347    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 43  | ハイパーアルコール                               | 名前付き | #348    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 44  | 空中庭園ロールランド                              | 名前付き | #349    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 45  | 最後の生娘                                   | 名前付き | #350    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 46  | リーグデータベースマイナー                           | 名前付き | #351    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 47  | 猫の手                                     | 名前付き | #353    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 48  | 一揆千日                                    | 名前付き | #356    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 49  | 鳴                                       | 名前付き | #357    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 50  | ノットマイナス                                 | 名前付き | #358    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 51  | ダイナミックマシン                               | 名前付き | #359    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 52  | スタティックマシン                               | 名前付き | #360    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
 | 53  | Shougi man Lv1                          | 名前付き | #361    | 既存Engine派生か外部adapterを選定（未選定）                                       | #361 内のLv別設計が未分割。欠落リスト未作成                         |
 | 54  | Shougi man Lv2                          | 名前付き | #361    | 既存Engine派生か外部adapterを選定（未選定）                                       | #361 内のLv別設計が未分割。欠落リスト未作成                         |
 | 55  | Shougi man Lv3                          | 名前付き | #361    | 既存Engine派生か外部adapterを選定（未選定）                                       | #361 内のLv別設計が未分割。欠落リスト未作成                         |
 | 56  | Shougi man Lv4                          | 名前付き | #361    | 既存Engine派生か外部adapterを選定（未選定）                                       | #361 内のLv別設計が未分割。欠落リスト未作成                         |
-| 57  | 音楽AI                                    | 名前付き | #362    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 58  | シーソー                                    | 名前付き | #369    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 59  | Gaka                                    | 名前付き | #370    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 60  | 未来人                                     | 名前付き | #371    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 61  | 流砂の番人                                   | 名前付き | #372    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 62  | 若者よ、前だけ向いて歩け                            | 名前付き | #374    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 63  | 諸葛亮二世                                   | 名前付き | #375    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 64  | 逃げるは恥だが役に立つ                             | 名前付き | #376    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 65  | 大工の血税                                   | 名前付き | #377    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 66  | 運命の案内人                                  | 名前付き | #387    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 67  | 十字架のロザリオ                                | 名前付き | #388    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 68  | エッグラ銀行                                  | 名前付き | #389    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 69  | 震度レーダー                                  | 名前付き | #390    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 70  | 命絆                                      | 名前付き | #391    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 71  | あの日見た灯火はもうここにはない                        | 名前付き | #392    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 72  | Who is your father？                     | 名前付き | #393    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 73  | ボウケンシャA                                 | 名前付き | #394    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 74  | メタルスライムのロム                              | 名前付き | #395    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 75  | 泉のクリスタルスライム                             | 名前付き | #397    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 76  | ウィードスライム                                | 名前付き | #398    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 77  | 山の上のプロペラスライム                            | 名前付き | #399    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 78  | リリカルスライム                                | 名前付き | #400    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 79  | おばけのゆゆる君                                | 名前付き | #401    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 80  | 魔女ヒヒル                                   | 名前付き | #402    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 81  | 熊のリン                                    | 名前付き | #403    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 82  | 案山子のユキナ                                 | 名前付き | #404    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 83  | ブザービーター                                 | 名前付き | #405    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 84  | 図書委員のリンネ                                | 名前付き | #406    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 85  | 私だけの王子様                                 | 名前付き | #410    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 86  | 将棋打ちのJS                                 | 名前付き | #412    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 87  | ちょっといい頭脳                                | 名前付き | #414    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 88  | トレンド-マシン                                | 名前付き | #415    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 89  | 地底探索機                                   | 名前付き | #416    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 90  | どこか物憂げな少女                               | 名前付き | #418    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 91  | 松本陽菜生徒会長                                | 名前付き | #419    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 92  | 永遠に伸びるじゃがいもの芽                           | 名前付き | #433    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 93  | 龍門の三姉妹                                  | 名前付き | #435    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 94  | 数学者エレメンダール                              | 名前付き | #436    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 95  | 桐川南                                     | 名前付き | #439    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 96  | 長老ピヨル                                   | 名前付き | #440    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 97  | 誰かのメモ帳                                  | 名前付き | #441    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 98  | 誰も知らないせかい                               | 名前付き | #444    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 99  | 言霊の毒の沼                                  | 名前付き | #445    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 100 | 夜のおばけ なな                                | 名前付き | #467    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 101 | 川のおばけ きらりちゃん                            | 名前付き | #469    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 102 | おばけのヒイラギ                                | 名前付き | #470    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落リスト未作成（Issue本文の照合が必要）                           |
-| 103 | Tomiya continual learning AI            | 手法単体 | #473 台帳 | family候補 `pure_continual_learning`。Engine派生を基本案とする（未承認）            | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 104 | Tomiya decision transformer AI          | 手法単体 | #473 台帳 | family候補 `pure_decision_transformer`。Engine派生を基本案とする（未承認）          | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 105 | Tomiya trajectory transformer AI        | 手法単体 | #473 台帳 | family候補 `pure_trajectory_transformer`。Engine派生を基本案とする（未承認）        | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 106 | Tomiya episodic memory AI               | 手法単体 | #473 台帳 | family候補 `pure_episodic_memory`。Engine派生を基本案とする（未承認）               | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 107 | Tomiya information gain search AI       | 手法単体 | #473 台帳 | family候補 `pure_information_gain_search`。Engine派生を基本案とする（未承認）       | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 108 | Tomiya meta learning AI                 | 手法単体 | #473 台帳 | family候補 `pure_meta_learning`。Engine派生を基本案とする（未承認）                 | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 109 | Tomiya novelty search AI                | 手法単体 | #473 台帳 | family候補 `pure_novelty_search`。Engine派生を基本案とする（未承認）                | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 110 | Tomiya quality diversity AI             | 手法単体 | #473 台帳 | family候補 `pure_quality_diversity`。Engine派生を基本案とする（未承認）             | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 111 | Tomiya successor features gpi AI        | 手法単体 | #473 台帳 | family候補 `pure_successor_features_gpi`。Engine派生を基本案とする（未承認）        | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 112 | Tomiya uniform random AI                | 手法単体 | #473 台帳 | family候補 `pure_uniform_random`。Engine派生を基本案とする（未承認）                | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 113 | Tomiya softmax move sampling AI         | 手法単体 | #473 台帳 | family候補 `pure_softmax_move_sampling`。Engine派生を基本案とする（未承認）         | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 114 | Tomiya epsilon greedy AI                | 手法単体 | #473 台帳 | family候補 `pure_epsilon_greedy`。Engine派生を基本案とする（未承認）                | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 115 | Tomiya genetic programming evaluator AI | 手法単体 | #473 台帳 | family候補 `pure_genetic_programming_evaluator`。Engine派生を基本案とする（未承認） | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 116 | Tomiya minimax AI                       | 手法単体 | #473 台帳 | family候補 `pure_minimax`。Engine派生を基本案とする（未承認）                       | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 117 | Tomiya alpha beta AI                    | 手法単体 | #473 台帳 | family候補 `pure_alpha_beta`。Engine派生を基本案とする（未承認）                    | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 118 | Tomiya mcts uct AI                      | 手法単体 | #473 台帳 | family候補 `pure_mcts_uct`。Engine派生を基本案とする（未承認）                      | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 119 | Tomiya mcts puct AI                     | 手法単体 | #473 台帳 | family候補 `pure_mcts_puct`。Engine派生を基本案とする（未承認）                     | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 120 | Tomiya proof number search AI           | 手法単体 | #473 台帳 | family候補 `pure_proof_number_search`。Engine派生を基本案とする（未承認）           | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 121 | Tomiya evaluation AI                    | 手法単体 | #473 台帳 | family候補 `pure_evaluation`。Engine派生を基本案とする（未承認）                    | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 122 | Tomiya policy AI                        | 手法単体 | #473 台帳 | family候補 `pure_policy`。Engine派生を基本案とする（未承認）                        | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 123 | Tomiya value AI                         | 手法単体 | #473 台帳 | family候補 `pure_value`。Engine派生を基本案とする（未承認）                         | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 124 | Tomiya policy value AI                  | 手法単体 | #473 台帳 | family候補 `pure_policy_value`。Engine派生を基本案とする（未承認）                  | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 125 | Tomiya tree AI                          | 手法単体 | #473 台帳 | family候補 `pure_tree`。Engine派生を基本案とする（未承認）                          | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 126 | Tomiya random avoid AI                  | 手法単体 | #473 台帳 | family候補 `pure_random_avoid`。Engine派生を基本案とする（未承認）                  | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 127 | Tomiya td lambda AI                     | 手法単体 | #473 台帳 | family候補 `pure_td_lambda`。Engine派生を基本案とする（未承認）                     | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 128 | Tomiya q learning AI                    | 手法単体 | #473 台帳 | family候補 `pure_q_learning`。Engine派生を基本案とする（未承認）                    | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 129 | Tomiya sarsa AI                         | 手法単体 | #473 台帳 | family候補 `pure_sarsa`。Engine派生を基本案とする（未承認）                         | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 130 | Tomiya dqn AI                           | 手法単体 | #473 台帳 | family候補 `pure_dqn`。Engine派生を基本案とする（未承認）                           | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 131 | Tomiya reinforce AI                     | 手法単体 | #473 台帳 | family候補 `pure_reinforce`。Engine派生を基本案とする（未承認）                     | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 132 | Tomiya actor critic AI                  | 手法単体 | #473 台帳 | family候補 `pure_actor_critic`。Engine派生を基本案とする（未承認）                  | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 133 | Tomiya ppo AI                           | 手法単体 | #473 台帳 | family候補 `pure_ppo`。Engine派生を基本案とする（未承認）                           | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 134 | Tomiya supervised policy AI             | 手法単体 | #473 台帳 | family候補 `pure_supervised_policy`。Engine派生を基本案とする（未承認）             | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 135 | Tomiya cfr AI                           | 手法単体 | #473 台帳 | family候補 `pure_cfr`。Engine派生を基本案とする（未承認）                           | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 136 | Tomiya muzero AI                        | 手法単体 | #473 台帳 | family候補 `pure_muzero`。Engine派生を基本案とする（未承認）                        | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 137 | Tomiya alphazero AI                     | 手法単体 | #473 台帳 | family候補 `pure_alphazero`。Engine派生を基本案とする（未承認）                     | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 138 | Tomiya expert iteration AI              | 手法単体 | #473 台帳 | family候補 `pure_expert_iteration`。Engine派生を基本案とする（未承認）              | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 139 | Tomiya nnue AI                          | 手法単体 | #473 台帳 | family候補 `pure_nnue`。Engine派生を基本案とする（未承認）                          | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 140 | Tomiya median rank random AI            | 手法単体 | #473 台帳 | family候補 `pure_median_rank_random`。Engine派生を基本案とする（未承認）            | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 141 | Tomiya median score random AI           | 手法単体 | #473 台帳 | family候補 `pure_median_score_random`。Engine派生を基本案とする（未承認）           | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 142 | Tomiya topk random AI                   | 手法単体 | #473 台帳 | family候補 `pure_topk_random`。Engine派生を基本案とする（未承認）                   | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 143 | Tomiya rank sampling AI                 | 手法単体 | #473 台帳 | family候補 `pure_rank_sampling`。Engine派生を基本案とする（未承認）                 | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 144 | Tomiya uncertainty random AI            | 手法単体 | #473 台帳 | family候補 `pure_uncertainty_random`。Engine派生を基本案とする（未承認）            | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 145 | Tomiya random branch point AI           | 手法単体 | #473 台帳 | family候補 `pure_random_branch_point`。Engine派生を基本案とする（未承認）           | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 146 | Tomiya beam search AI                   | 手法単体 | #473 台帳 | family候補 `pure_beam_search`。Engine派生を基本案とする（未承認）                   | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 147 | Tomiya flat monte carlo AI              | 手法単体 | #473 台帳 | family候補 `pure_flat_monte_carlo`。Engine派生を基本案とする（未承認）              | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 148 | Tomiya decision tree AI                 | 手法単体 | #473 台帳 | family候補 `pure_decision_tree`。Engine派生を基本案とする（未承認）                 | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 149 | Tomiya random forest AI                 | 手法単体 | #473 台帳 | family候補 `pure_random_forest`。Engine派生を基本案とする（未承認）                 | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 150 | Tomiya gradient boosting AI             | 手法単体 | #473 台帳 | family候補 `pure_gradient_boosting`。Engine派生を基本案とする（未承認）             | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 151 | Tomiya svm AI                           | 手法単体 | #473 台帳 | family候補 `pure_svm`。Engine派生を基本案とする（未承認）                           | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 152 | Tomiya knn AI                           | 手法単体 | #473 台帳 | family候補 `pure_knn`。Engine派生を基本案とする（未承認）                           | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 153 | Tomiya naive bayes AI                   | 手法単体 | #473 台帳 | family候補 `pure_naive_bayes`。Engine派生を基本案とする（未承認）                   | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 154 | Tomiya best first search AI             | 手法単体 | #473 台帳 | family候補 `pure_best_first_search`。Engine派生を基本案とする（未承認）             | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 155 | Tomiya ssstar AI                        | 手法単体 | #473 台帳 | family候補 `pure_ssstar`。Engine派生を基本案とする（未承認）                        | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 156 | Tomiya simulated annealing AI           | 手法単体 | #473 台帳 | family候補 `pure_simulated_annealing`。Engine派生を基本案とする（未承認）           | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 157 | Tomiya tabu search AI                   | 手法単体 | #473 台帳 | family候補 `pure_tabu_search`。Engine派生を基本案とする（未承認）                   | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 158 | Tomiya cma es AI                        | 手法単体 | #473 台帳 | family候補 `pure_cma_es`。Engine派生を基本案とする（未承認）                        | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 159 | Tomiya cross entropy method AI          | 手法単体 | #473 台帳 | family候補 `pure_cross_entropy_method`。Engine派生を基本案とする（未承認）          | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 160 | Tomiya thompson sampling AI             | 手法単体 | #473 台帳 | family候補 `pure_thompson_sampling`。Engine派生を基本案とする（未承認）             | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
-| 161 | Tomiya exp3 AI                          | 手法単体 | #473 台帳 | family候補 `pure_exp3`。Engine派生を基本案とする（未承認）                          | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
+| 57  | 音楽AI                                    | 名前付き | #362    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 58  | シーソー                                    | 名前付き | #369    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 59  | Gaka                                    | 名前付き | #370    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 60  | 未来人                                     | 名前付き | #371    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 61  | 流砂の番人                                   | 名前付き | #372    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 62  | 若者よ、前だけ向いて歩け                            | 名前付き | #374    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 63  | 諸葛亮二世                                   | 名前付き | #375    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 64  | 逃げるは恥だが役に立つ                             | 名前付き | #376    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 65  | 大工の血税                                   | 名前付き | #377    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 66  | 運命の案内人                                  | 名前付き | #387    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 67  | 十字架のロザリオ                                | 名前付き | #388    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 68  | エッグラ銀行                                  | 名前付き | #389    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 69  | 震度レーダー                                  | 名前付き | #390    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 70  | 命絆                                      | 名前付き | #391    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 71  | あの日見た灯火はもうここにはない                        | 名前付き | #392    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 72  | Who is your father？                     | 名前付き | #393    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 73  | ボウケンシャA                                 | 名前付き | #394    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 74  | メタルスライムのロム                              | 名前付き | #395    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 75  | 泉のクリスタルスライム                             | 名前付き | #397    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 76  | ウィードスライム                                | 名前付き | #398    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 77  | 山の上のプロペラスライム                            | 名前付き | #399    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 78  | リリカルスライム                                | 名前付き | #400    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 79  | おばけのゆゆる君                                | 名前付き | #401    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 80  | 魔女ヒヒル                                   | 名前付き | #402    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 81  | 熊のリン                                    | 名前付き | #403    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 82  | 案山子のユキナ                                 | 名前付き | #404    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 83  | ブザービーター                                 | 名前付き | #405    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 84  | 図書委員のリンネ                                | 名前付き | #406    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 85  | 私だけの王子様                                 | 名前付き | #410    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 86  | 将棋打ちのJS                                 | 名前付き | #412    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 87  | ちょっといい頭脳                                | 名前付き | #414    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 88  | トレンド-マシン                                | 名前付き | #415    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 89  | 地底探索機                                   | 名前付き | #416    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 90  | どこか物憂げな少女                               | 名前付き | #418    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 91  | 松本陽菜生徒会長                                | 名前付き | #419    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 92  | 永遠に伸びるじゃがいもの芽                           | 名前付き | #433    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 93  | 龍門の三姉妹                                  | 名前付き | #435    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 94  | 数学者エレメンダール                              | 名前付き | #436    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 95  | 桐川南                                     | 名前付き | #439    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 96  | 長老ピヨル                                   | 名前付き | #440    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 97  | 誰かのメモ帳                                  | 名前付き | #441    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 98  | 誰も知らないせかい                               | 名前付き | #444    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 99  | 言霊の毒の沼                                  | 名前付き | #445    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 100 | 夜のおばけ なな                                | 名前付き | #467    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 101 | 川のおばけ きらりちゃん                            | 名前付き | #469    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 102 | おばけのヒイラギ                                | 名前付き | #470    | 既存Engine派生か外部adapterを選定（未選定）                                       | 欠落表は接続計画（完了条件ごとの照合は未完了）                           |
+| 103 | Tomiya continual learning AI            | 手法単体 | #473 台帳 | family候補 `pure_continual_learning`。Engine派生を基本案とする（未承認）            | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 104 | Tomiya decision transformer AI          | 手法単体 | #473 台帳 | family候補 `pure_decision_transformer`。Engine派生を基本案とする（未承認）          | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 105 | Tomiya trajectory transformer AI        | 手法単体 | #473 台帳 | family候補 `pure_trajectory_transformer`。Engine派生を基本案とする（未承認）        | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 106 | Tomiya episodic memory AI               | 手法単体 | #473 台帳 | family候補 `pure_episodic_memory`。Engine派生を基本案とする（未承認）               | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 107 | Tomiya information gain search AI       | 手法単体 | #473 台帳 | family候補 `pure_information_gain_search`。Engine派生を基本案とする（未承認）       | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 108 | Tomiya meta learning AI                 | 手法単体 | #473 台帳 | family候補 `pure_meta_learning`。Engine派生を基本案とする（未承認）                 | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 109 | Tomiya novelty search AI                | 手法単体 | #473 台帳 | family候補 `pure_novelty_search`。Engine派生を基本案とする（未承認）                | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 110 | Tomiya quality diversity AI             | 手法単体 | #473 台帳 | family候補 `pure_quality_diversity`。Engine派生を基本案とする（未承認）             | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 111 | Tomiya successor features gpi AI        | 手法単体 | #473 台帳 | family候補 `pure_successor_features_gpi`。Engine派生を基本案とする（未承認）        | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 112 | Tomiya uniform random AI                | 手法単体 | #473 台帳 | family候補 `pure_uniform_random`。Engine派生を基本案とする（未承認）                | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 113 | Tomiya softmax move sampling AI         | 手法単体 | #473 台帳 | family候補 `pure_softmax_move_sampling`。Engine派生を基本案とする（未承認）         | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 114 | Tomiya epsilon greedy AI                | 手法単体 | #473 台帳 | family候補 `pure_epsilon_greedy`。Engine派生を基本案とする（未承認）                | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 115 | Tomiya genetic programming evaluator AI | 手法単体 | #473 台帳 | family候補 `pure_genetic_programming_evaluator`。Engine派生を基本案とする（未承認） | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 116 | Tomiya minimax AI                       | 手法単体 | #473 台帳 | family候補 `pure_minimax`。Engine派生を基本案とする（未承認）                       | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 117 | Tomiya alpha beta AI                    | 手法単体 | #473 台帳 | family候補 `pure_alpha_beta`。Engine派生を基本案とする（未承認）                    | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 118 | Tomiya mcts uct AI                      | 手法単体 | #473 台帳 | family候補 `pure_mcts_uct`。Engine派生を基本案とする（未承認）                      | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 119 | Tomiya mcts puct AI                     | 手法単体 | #473 台帳 | family候補 `pure_mcts_puct`。Engine派生を基本案とする（未承認）                     | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 120 | Tomiya proof number search AI           | 手法単体 | #473 台帳 | family候補 `pure_proof_number_search`。Engine派生を基本案とする（未承認）           | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 121 | Tomiya evaluation AI                    | 手法単体 | #473 台帳 | family候補 `pure_evaluation`。Engine派生を基本案とする（未承認）                    | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 122 | Tomiya policy AI                        | 手法単体 | #473 台帳 | family候補 `pure_policy`。Engine派生を基本案とする（未承認）                        | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 123 | Tomiya value AI                         | 手法単体 | #473 台帳 | family候補 `pure_value`。Engine派生を基本案とする（未承認）                         | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 124 | Tomiya policy value AI                  | 手法単体 | #473 台帳 | family候補 `pure_policy_value`。Engine派生を基本案とする（未承認）                  | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 125 | Tomiya tree AI                          | 手法単体 | #473 台帳 | family候補 `pure_tree`。Engine派生を基本案とする（未承認）                          | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 126 | Tomiya random avoid AI                  | 手法単体 | #473 台帳 | family候補 `pure_random_avoid`。Engine派生を基本案とする（未承認）                  | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 127 | Tomiya td lambda AI                     | 手法単体 | #473 台帳 | family候補 `pure_td_lambda`。Engine派生を基本案とする（未承認）                     | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 128 | Tomiya q learning AI                    | 手法単体 | #473 台帳 | family候補 `pure_q_learning`。Engine派生を基本案とする（未承認）                    | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 129 | Tomiya sarsa AI                         | 手法単体 | #473 台帳 | family候補 `pure_sarsa`。Engine派生を基本案とする（未承認）                         | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 130 | Tomiya dqn AI                           | 手法単体 | #473 台帳 | family候補 `pure_dqn`。Engine派生を基本案とする（未承認）                           | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 131 | Tomiya reinforce AI                     | 手法単体 | #473 台帳 | family候補 `pure_reinforce`。Engine派生を基本案とする（未承認）                     | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 132 | Tomiya actor critic AI                  | 手法単体 | #473 台帳 | family候補 `pure_actor_critic`。Engine派生を基本案とする（未承認）                  | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 133 | Tomiya ppo AI                           | 手法単体 | #473 台帳 | family候補 `pure_ppo`。Engine派生を基本案とする（未承認）                           | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 134 | Tomiya supervised policy AI             | 手法単体 | #473 台帳 | family候補 `pure_supervised_policy`。Engine派生を基本案とする（未承認）             | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 135 | Tomiya cfr AI                           | 手法単体 | #473 台帳 | family候補 `pure_cfr`。Engine派生を基本案とする（未承認）                           | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 136 | Tomiya muzero AI                        | 手法単体 | #473 台帳 | family候補 `pure_muzero`。Engine派生を基本案とする（未承認）                        | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 137 | Tomiya alphazero AI                     | 手法単体 | #473 台帳 | family候補 `pure_alphazero`。Engine派生を基本案とする（未承認）                     | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 138 | Tomiya expert iteration AI              | 手法単体 | #473 台帳 | family候補 `pure_expert_iteration`。Engine派生を基本案とする（未承認）              | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 139 | Tomiya nnue AI                          | 手法単体 | #473 台帳 | family候補 `pure_nnue`。Engine派生を基本案とする（未承認）                          | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 140 | Tomiya median rank random AI            | 手法単体 | #473 台帳 | family候補 `pure_median_rank_random`。Engine派生を基本案とする（未承認）            | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 141 | Tomiya median score random AI           | 手法単体 | #473 台帳 | family候補 `pure_median_score_random`。Engine派生を基本案とする（未承認）           | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 142 | Tomiya topk random AI                   | 手法単体 | #473 台帳 | family候補 `pure_topk_random`。Engine派生を基本案とする（未承認）                   | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 143 | Tomiya rank sampling AI                 | 手法単体 | #473 台帳 | family候補 `pure_rank_sampling`。Engine派生を基本案とする（未承認）                 | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 144 | Tomiya uncertainty random AI            | 手法単体 | #473 台帳 | family候補 `pure_uncertainty_random`。Engine派生を基本案とする（未承認）            | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 145 | Tomiya random branch point AI           | 手法単体 | #473 台帳 | family候補 `pure_random_branch_point`。Engine派生を基本案とする（未承認）           | 個別設計有（PURE_43_CANDIDATE_SPEC.md、未承認）。欠落表は接続計画     |
+| 146 | Tomiya beam search AI                   | 手法単体 | #473 台帳 | family候補 `pure_beam_search`。Engine派生を基本案とする（未承認）                   | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 147 | Tomiya flat monte carlo AI              | 手法単体 | #473 台帳 | family候補 `pure_flat_monte_carlo`。Engine派生を基本案とする（未承認）              | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 148 | Tomiya decision tree AI                 | 手法単体 | #473 台帳 | family候補 `pure_decision_tree`。Engine派生を基本案とする（未承認）                 | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 149 | Tomiya random forest AI                 | 手法単体 | #473 台帳 | family候補 `pure_random_forest`。Engine派生を基本案とする（未承認）                 | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 150 | Tomiya gradient boosting AI             | 手法単体 | #473 台帳 | family候補 `pure_gradient_boosting`。Engine派生を基本案とする（未承認）             | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 151 | Tomiya svm AI                           | 手法単体 | #473 台帳 | family候補 `pure_svm`。Engine派生を基本案とする（未承認）                           | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 152 | Tomiya knn AI                           | 手法単体 | #473 台帳 | family候補 `pure_knn`。Engine派生を基本案とする（未承認）                           | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 153 | Tomiya naive bayes AI                   | 手法単体 | #473 台帳 | family候補 `pure_naive_bayes`。Engine派生を基本案とする（未承認）                   | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 154 | Tomiya best first search AI             | 手法単体 | #473 台帳 | family候補 `pure_best_first_search`。Engine派生を基本案とする（未承認）             | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 155 | Tomiya ssstar AI                        | 手法単体 | #473 台帳 | family候補 `pure_ssstar`。Engine派生を基本案とする（未承認）                        | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 156 | Tomiya simulated annealing AI           | 手法単体 | #473 台帳 | family候補 `pure_simulated_annealing`。Engine派生を基本案とする（未承認）           | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 157 | Tomiya tabu search AI                   | 手法単体 | #473 台帳 | family候補 `pure_tabu_search`。Engine派生を基本案とする（未承認）                   | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 158 | Tomiya cma es AI                        | 手法単体 | #473 台帳 | family候補 `pure_cma_es`。Engine派生を基本案とする（未承認）                        | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 159 | Tomiya cross entropy method AI          | 手法単体 | #473 台帳 | family候補 `pure_cross_entropy_method`。Engine派生を基本案とする（未承認）          | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 160 | Tomiya thompson sampling AI             | 手法単体 | #473 台帳 | family候補 `pure_thompson_sampling`。Engine派生を基本案とする（未承認）             | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
+| 161 | Tomiya exp3 AI                          | 手法単体 | #473 台帳 | family候補 `pure_exp3`。Engine派生を基本案とする（未承認）                          | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落表は接続計画   |
 | 162 | 賢者メリースライム                               | 名前付き | #443    | 依存先の確定後に選定（未選定）                                                    | 欠落リスト未作成。他AIの部品に依存（依存先は未記載）                       |
 
 ## 5. 検査と関連
