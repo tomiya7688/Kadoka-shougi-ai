@@ -2,6 +2,7 @@
 
 #include "kadoka/movegen.hpp"
 #include "kadoka/repetition.hpp"
+#include "kadoka/yukimura/search.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -542,18 +543,30 @@ TimeProfile profile_for_time(std::int64_t time_limit_ms) {
     return TimeProfile{"long", time_limit_ms, 6};
 }
 
+// {
+//   責務: [band_config: 応答時間の帯から探索の設定を作る],
+//   処理: [1: 帯の深さを使う] [2: 時間上限を締切にする] [3: 締切の6割を次の深さを始めない目安にする（仮値 #305）],
+//   引数: [profile: 帯],
+//   戻り値: [config: 探索の設定]
+// }
+static SearchConfig band_config(const TimeProfile& profile) {
+    SearchConfig config;
+    config.max_depth = profile.max_depth;
+    config.hard_time_ms = profile.time_limit_ms;
+    config.soft_time_ms = std::max<std::int64_t>(1, profile.time_limit_ms * 6 / 10); // 仮値 #305
+    return config;
+}
+
 ChoiceResult choose_move(const Network& network, const Position& position, std::int64_t time_limit_ms,
-                         std::optional<std::int64_t> node_limit) {
+                         std::optional<std::int64_t> node_limit, const std::atomic<bool>* cancel) {
     const TimeProfile profile = profile_for_time(time_limit_ms);
-    const NnueEvaluator evaluator(network);
-    const alpha_beta::AlphaBetaSearch search(evaluator);
-    alpha_beta::SearchOptions options;
-    options.max_depth = profile.max_depth;
-    options.time_limit_ms = profile.time_limit_ms;
+    SearchConfig config = band_config(profile);
+    config.cancel = cancel;
     if (node_limit)
-        options.node_limit = *node_limit;
-    const alpha_beta::SearchResult result = search.search(position, options);
-    return ChoiceResult{result.best_move, result.score, result.depth_reached, result.nodes, profile.name};
+        config.node_limit = *node_limit;
+    ChoiceResult result = search_move(network, position, config);
+    result.profile = profile.name;
+    return result;
 }
 
 std::vector<Position> make_fixed_positions(std::uint32_t seed, int count, int plies) {
@@ -778,9 +791,16 @@ MatchTally play_same_compute_match(const Network& new_network, const Network& ol
                 }
                 if (ply == options.max_plies)
                     break;
-                const Network& network = position.side_to_move() == new_color ? new_network : old_network;
-                const ChoiceResult choice = choose_move(network, position, options.time_limit_ms, options.node_limit);
-                // 合法手がある局面では choose_move は必ず手を返す。
+                const bool new_side = position.side_to_move() == new_color;
+                SearchConfig config = band_config(profile_for_time(options.time_limit_ms));
+                config.node_limit = options.node_limit;
+                config.features = new_side ? options.new_features : options.old_features;
+                config.cancel = options.cancel;
+                config.history.assign(history.begin(), history.end() - 1);
+                const ChoiceResult choice = search_move(new_side ? new_network : old_network, position, config);
+                if (options.cancel != nullptr && options.cancel->load())
+                    return tally;
+                // 合法手がある局面では search_move は必ず手を返す。
                 Position next = position.after_move(*choice.best_move);
                 history.push_back(std::move(next));
                 const shogi::RepetitionStatus status = shogi::adjudicate_repetition(history).status;

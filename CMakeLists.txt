@@ -485,11 +485,16 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_yukimura: 雪の村の死神ユキムラ（Issue #305）の疎特徴NNUE（差分更新・整数推論）、時間帯別αβ選択、第0世代の学習、公式 manifest を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
-add_library(kadoka_shogi_yukimura tools/yukimura/src/yukimura.cpp tools/yukimura/src/expert.cpp)
+add_library(kadoka_shogi_yukimura tools/yukimura/src/yukimura.cpp tools/yukimura/src/expert.cpp
+                                  tools/yukimura/src/search.cpp tools/yukimura/src/learning.cpp)
 
 target_include_directories(kadoka_shogi_yukimura PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/yukimura/include)
 
 target_link_libraries(kadoka_shogi_yukimura PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_yukimura_learn: ユキムラの学習ジョブの start・status・stop・result・trigger を提供する], 依存: [kadoka_shogi_yukimura] }
+add_executable(kadoka_yukimura_learn tools/yukimura/app/yukimura_learn_main.cpp)
+target_link_libraries(kadoka_yukimura_learn PRIVATE kadoka_shogi_yukimura)
 
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
@@ -552,6 +557,18 @@ if(BUILD_TESTING)
   add_executable(kadoka_yukimura_expert_test tests/yukimura_expert_test.cpp)
   target_link_libraries(kadoka_yukimura_expert_test PRIVATE kadoka_shogi_yukimura)
   add_test(NAME kadoka_yukimura_expert_test COMMAND kadoka_yukimura_expert_test)
+
+  # { 責務: [kadoka_yukimura_learning_test: 探索の停止条件と要素、教師の混合、学習ジョブの入口を検証する], 依存: [kadoka_shogi_yukimura] }
+  add_executable(kadoka_yukimura_learning_test tests/yukimura_learning_test.cpp)
+  target_link_libraries(kadoka_yukimura_learning_test PRIVATE kadoka_shogi_yukimura)
+  add_test(NAME kadoka_yukimura_learning_test COMMAND kadoka_yukimura_learning_test)
+
+  # { 責務: [kadoka_yukimura_separation_test: 汎用の探索と Preset がユキムラに依存しないことを検証する], 依存: [Python3] }
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME kadoka_yukimura_separation_test COMMAND ${Python3_EXECUTABLE}
+                                                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/yukimura_separation_test.py)
+  endif()
 
   # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)

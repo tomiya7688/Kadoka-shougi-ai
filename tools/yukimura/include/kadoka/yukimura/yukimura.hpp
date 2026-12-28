@@ -10,6 +10,7 @@
 #include "kadoka/types.hpp"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <iosfwd>
 #include <optional>
@@ -163,7 +164,7 @@ void save_network(std::ostream& out, const Network& network);
 // {
 //   責務: [NnueEvaluator: ユキムラの重みで局面を評価する alpha_beta::Evaluator の実装],
 //   フィールド: [network_: 重みの参照（寿命は呼び出し側が保つ）]
-//   補足: [探索の葉ごとに全再計算する。差分更新の探索への接続は残件（#305）]
+//   補足: [汎用αβへ繋ぐ口で、葉ごとに全再計算する。実戦の手は差分更新の search_move（search.hpp）で選ぶ（#305）]
 // }
 class NnueEvaluator final : public alpha_beta::Evaluator {
   public:
@@ -211,9 +212,29 @@ struct TimeProfile {
 [[nodiscard]] TimeProfile profile_for_time(std::int64_t time_limit_ms);
 
 // {
+//   責務: [StopReason: 探索が終わった理由（深さ完了・ノード上限・締切・次の深さの見送り・取消・合法手なし）]
+// }
+enum class StopReason : std::uint8_t { depth, node_limit, hard_deadline, soft_budget, cancelled, no_legal_move };
+
+// {
+//   責務: [SearchFeatures: 個別に A/B する探索要素の有効・無効を保持する],
+//   フィールド: [transposition_table: 置換表] [quiescence: 静止探索] [pvs: PVS] [aspiration: 狭い窓]
+//   [late_move_reduction: 後ろの静かな手を浅く読む] [check_extension: 王手を1手延ばす],
+//   補足: [LMR と王手延長は、同一計算量の A/B で勝ち越すまで既定で無効にする（#305）]
+// }
+struct SearchFeatures {
+    bool transposition_table = true;
+    bool quiescence = true;
+    bool pvs = true;
+    bool aspiration = true;
+    bool late_move_reduction = false;
+    bool check_extension = false;
+};
+
+// {
 //   責務: [ChoiceResult: 1手の選択結果（手・評価値・完了した深さ・ノード数・選んだ帯）を保持する],
 //   フィールド: [best_move: 最善手（合法手が無ければ空）] [score: 評価値（手番側の視点）] [depth_reached: 完了した深さ]
-//   [nodes: 探索ノード数] [profile: 選んだ帯の名前]
+//   [nodes: 探索ノード数] [profile: 選んだ帯の名前] [stop_reason: 探索が終わった理由]
 // }
 struct ChoiceResult {
     std::optional<shogi::Move> best_move{};
@@ -221,20 +242,23 @@ struct ChoiceResult {
     int depth_reached = 0;
     std::uint64_t nodes = 0;
     std::string_view profile{};
+    StopReason stop_reason = StopReason::depth;
 };
 
 // {
 //   責務: [choose_move: 応答時間の帯に応じたαβ探索で、ユキムラの1手を選ぶ],
-//   処理: [1: 時間から帯を選ぶ] [2: NnueEvaluator で反復深化のαβ探索を行う] [3: 完了した最大深さの結果を返す],
+//   処理: [1: 時間から帯を選ぶ] [2: search_move（差分更新の PVS）を帯の深さと締切で行う] [3: 完了した最大深さの結果を返す],
 //   引数: [network: 重み] [position: 局面（変更しない）] [time_limit_ms: 応答時間（ミリ秒、1以上）]
-//   [node_limit: 探索ノード数の上限（1以上。空なら汎用αβの既定の上限）。同一計算量の比較で指定する],
+//   [node_limit: 探索ノード数の上限（1以上。空なら SearchConfig の既定の上限）。同一計算量の比較で指定する]
+//   [cancel: 取消の旗（nullptr 可）],
 //   戻り値: [result: 選択結果],
 //   副作用: [なし],
 //   エラー: [time_limit_ms または指定した node_limit が 0 以下なら std::invalid_argument]
 // }
 [[nodiscard]] ChoiceResult choose_move(const Network& network, const shogi::Position& position,
                                        std::int64_t time_limit_ms,
-                                       std::optional<std::int64_t> node_limit = std::nullopt);
+                                       std::optional<std::int64_t> node_limit = std::nullopt,
+                                       const std::atomic<bool>* cancel = nullptr);
 
 // {
 //   責務: [BenchmarkEntry: 固定局面1件の探索結果（完了した深さ・ノード数・経過時間）を保持する],
@@ -384,7 +408,9 @@ struct ComparisonJudgement {
 //   責務: [MatchOptions: 同一計算量の A/B 対局の条件を保持する],
 //   フィールド: [games: 対局数（2以上の偶数。同じ開始局面を先後入れ替えて2局指す）] [seed: 開始局面の乱数の種]
 //   [opening_plies: 開始局面まで進める手数（1以上）] [max_plies: 開始局面からの手数の上限（1以上。達したら引き分け）]
-//   [time_limit_ms: 1手の時間上限（帯と深さの上限を決める）] [node_limit: 1手のノード数の上限],
+//   [time_limit_ms: 1手の時間上限（帯と深さの上限を決める）] [node_limit: 1手のノード数の上限]
+//   [new_features・old_features: 新版側と旧版側の探索要素（探索要素の A/B に使う）]
+//   [cancel: 取消の旗（nullptr 可。true になったら残りの対局を打ち切る）],
 //   補足: [既定の 0 は未指定で、拒否する。呼び出し側が全ての値を決める。時間上限より先にノード上限で打ち切られる値にすると結果が再現する]
 // }
 struct MatchOptions {
@@ -394,6 +420,9 @@ struct MatchOptions {
     int max_plies = 0;
     std::int64_t time_limit_ms = 0;
     std::int64_t node_limit = 0;
+    SearchFeatures new_features{};
+    SearchFeatures old_features{};
+    const std::atomic<bool>* cancel = nullptr;
 };
 
 // {
@@ -414,7 +443,7 @@ struct MatchTally {
 //   戻り値: [tally: 新版から見た集計（judge_comparison に渡せる）],
 //   副作用: [なし],
 //   エラー: [games が2未満か奇数、その他の条件が 0 以下なら std::invalid_argument],
-//   補足: [持将棋は判定せず、手数上限の引き分けに含める（#305）。League への登録と実対局は #517]
+//   補足: [持将棋は判定せず、手数上限の引き分けに含める（#305）。取消した対局は数えない。League への登録と実対局は #517]
 // }
 [[nodiscard]] MatchTally play_same_compute_match(const Network& new_network, const Network& old_network,
                                                  const MatchOptions& options);
