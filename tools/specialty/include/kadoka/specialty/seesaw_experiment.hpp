@@ -13,12 +13,15 @@
 }
 */
 
+#include "kadoka/league/rating_store.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/specialty/seesaw_exploiter.hpp"
 #include "kadoka/specialty/seesaw_policy.hpp"
 #include "kadoka/specialty/seesaw_symmetry.hpp"
 #include "kadoka/types.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -109,7 +112,9 @@ enum class ExploitTactic : std::uint8_t {
     "exploit_tactics": "各手の分類名（シーソーの手は seesaw、相手の手は ExploitTactic の名前）",
     "seesaw_moves": "シーソーが指した手数",
     "center_file_moves": "シーソーの手のうち5筋へ動かした数",
-    "stop_reason": "終了理由（max_plies・terminal・no_legal_moves）"
+    "stop_reason": "終了理由（max_plies・terminal・no_legal_moves）",
+    "winner": "詰みなどで決着した場合の勝者（未決着は nullopt）",
+    "exploiter_fallbacks": "戦術に合う手が無く1手読みへ退避した回数"
   },
   "副作用": [
     "なし"
@@ -129,6 +134,8 @@ struct MatchTrace {
     int seesaw_moves{0};
     int center_file_moves{0};
     std::string stop_reason{};
+    std::optional<shogi::Color> winner{};
+    int exploiter_fallbacks{0};
 };
 
 /*
@@ -169,7 +176,7 @@ struct MatchTrace {
   },
   "処理": [
     "1: seesaw_color の手番では seesaw の設定で選ぶ",
-    "2: 相手の手番では select_anti_symmetry_move で崩す手を選ぶ",
+    "2: 相手の手番では strategy に従い select_exploiter_move で崩す手を選ぶ",
     "3: 軌跡に記録し、終局・合法手なしで止める"
   ],
   "引数": {
@@ -177,7 +184,8 @@ struct MatchTrace {
     "max_plies": "最大手数（0以上）",
     "seesaw": "シーソーの設定",
     "seesaw_color": "シーソーの色",
-    "exploiter_weights": "相手が崩す際に測る成分の重み"
+    "exploiter_weights": "相手が崩す際に測る成分の重み",
+    "strategy": "相手の戦術（既定は1手読み）"
   },
   "戻り値": [
     "対局の軌跡"
@@ -192,7 +200,8 @@ struct MatchTrace {
 */
 [[nodiscard]] MatchTrace play_exploiter_match(const shogi::Position& start, int max_plies,
                                               const SeesawPolicyConfig& seesaw, shogi::Color seesaw_color,
-                                              const SymmetryWeights& exploiter_weights);
+                                              const SymmetryWeights& exploiter_weights,
+                                              ExploiterStrategy strategy = ExploiterStrategy::Greedy);
 
 /*
 {
@@ -207,7 +216,9 @@ struct MatchTrace {
     "center_file_move_rate": "シーソーの手に占める5筋の手の割合",
     "mean_recovery_plies": "相手の崩しから合成値が崩し前の水準へ戻るまでの手数の平均（戻らなければ残り手数）",
     "exploiter_forcing_rate": "相手の手のうち王手・成り・取る手の割合",
-    "trajectory_diversity": "全局の手（USI）のうち異なる手の割合（手の多様性）"
+    "trajectory_diversity": "全局の手（USI）のうち異なる手の割合（手の多様性）",
+    "seesaw_wins・seesaw_losses・unfinished_games": "exploiter に対する成績（手数上限などの未決着は勝敗に数えない）",
+    "exploiter_fallbacks": "相手の戦術が使えず1手読みへ退避した回数"
   },
   "副作用": [
     "なし"
@@ -226,6 +237,10 @@ struct SeesawBenchmark {
     double mean_recovery_plies{0.0};
     double exploiter_forcing_rate{0.0};
     double trajectory_diversity{0.0};
+    int seesaw_wins{0};
+    int seesaw_losses{0};
+    int unfinished_games{0};
+    int exploiter_fallbacks{0};
 };
 
 /*
@@ -242,7 +257,8 @@ struct SeesawBenchmark {
     "starts": "開始局面の列",
     "plies": "1局の最大手数",
     "seesaw": "シーソーの設定",
-    "exploiter_weights": "相手の崩す重み"
+    "exploiter_weights": "相手の崩す重み",
+    "strategy": "相手の戦術（既定は1手読み）"
   },
   "戻り値": [
     "集計結果（局面が無ければ samples は 0）"
@@ -257,7 +273,107 @@ struct SeesawBenchmark {
 */
 [[nodiscard]] SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts, int plies,
                                                    const SeesawPolicyConfig& seesaw,
-                                                   const SymmetryWeights& exploiter_weights);
+                                                   const SymmetryWeights& exploiter_weights,
+                                                   ExploiterStrategy strategy = ExploiterStrategy::Greedy);
+
+/*
+{
+  "責務": {
+    "MoveProvider": "相手AIの着手を返す接続口（ダイナミックマシン #359、スタティックマシン #360 などを渡す）"
+  },
+  "引数": {
+    "position": "相手の手番の局面"
+  },
+  "戻り値": [
+    "合法手（指せなければ nullopt）"
+  ]
+}
+*/
+using MoveProvider = std::function<std::optional<shogi::Move>(const shogi::Position&)>;
+
+/*
+{
+  "責務": {
+    "play_opponent_match": "シーソーと任意の相手AIの対局を行う"
+  },
+  "処理": [
+    "1: 手番に応じてシーソーか opponent に着手させる",
+    "2: 軌跡と勝者を記録する"
+  ],
+  "引数": {
+    "start": "開始局面",
+    "max_plies": "最大手数（0以上）",
+    "seesaw": "シーソーの設定",
+    "seesaw_color": "シーソーの色",
+    "opponent": "相手の着手"
+  },
+  "戻り値": [
+    "対局の軌跡"
+  ],
+  "副作用": [
+    "opponent を呼ぶ"
+  ],
+  "エラー": [
+    "設定が不正、または opponent が非合法手を返せば invalid_argument"
+  ]
+}
+*/
+[[nodiscard]] MatchTrace play_opponent_match(const shogi::Position& start, int max_plies,
+                                             const SeesawPolicyConfig& seesaw, shogi::Color seesaw_color,
+                                             const MoveProvider& opponent);
+
+/*
+{
+  "責務": {
+    "SeesawRecord": "相手AIに対するシーソーの成績を表す"
+  },
+  "フィールド": {
+    "wins": "勝ち",
+    "losses": "負け",
+    "unfinished": "未決着（rating に反映しない）"
+  }
+}
+*/
+struct SeesawRecord {
+    int wins{0};
+    int losses{0};
+    int unfinished{0};
+};
+
+/*
+{
+  "責務": {
+    "rate_seesaw_matches": "各開始局面で先後を入れ替えて対局し、決着した局を RatingStore へ反映する"
+  },
+  "処理": [
+    "1: シーソーを先手・後手にして対局する",
+    "2: 勝者がいる局だけ record_result する",
+    "3: 成績を集計する"
+  ],
+  "引数": {
+    "starts": "開始局面の列",
+    "max_plies": "最大手数",
+    "seesaw": "シーソーの設定",
+    "seesaw_id": "シーソーの個体ID",
+    "opponent": "相手の着手",
+    "opponent_id": "相手の個体ID",
+    "store": "両個体を登録済みの RatingStore"
+  },
+  "戻り値": [
+    "成績"
+  ],
+  "副作用": [
+    "store の rating と履歴を更新する"
+  ],
+  "エラー": [
+    "設定・非合法手・未登録IDは例外"
+  ]
+}
+*/
+SeesawRecord rate_seesaw_matches(const std::vector<shogi::Position>& starts, int max_plies,
+                                 const SeesawPolicyConfig& seesaw, const best::ParticipantId& seesaw_id,
+                                 const MoveProvider& opponent, const best::ParticipantId& opponent_id,
+                                 league::RatingStore& store);
 
 /*
 {
@@ -266,7 +382,8 @@ struct SeesawBenchmark {
   },
   "処理": [
     "1: 81マスの左右対応（駒・一致フラグ）を並べる",
-    "2: 成分・RepairGain・残存非対称度を書く",
+    "2: 成分・RepairGain・残存非対称度と、利きの非対称度・1-4筋と6-9筋の利き数を書く",
+    "4: 選んだ手・一般最善手・最も非対称な手の手後の合成値を比べて書く",
     "3: 最も対称な手（選んだ手）・一般最善手・最も非対称にする手（相手視点）を書く"
   ],
   "引数": {

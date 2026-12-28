@@ -5,6 +5,7 @@
 #include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -119,6 +120,7 @@ struct TurnChoice {
     bool exploiter{false};
     bool seesaw{false};
     std::string stop_reason{};
+    bool fallback{false};
 };
 
 /*
@@ -185,8 +187,15 @@ MatchTrace run_match(const shogi::Position& start, int max_plies, const Symmetry
         trace.totals.push_back(total);
         trace.repair_gains.push_back(total - previous);
         trace.exploiter_plies.push_back(turn.exploiter);
+        if (turn.fallback)
+            ++trace.exploiter_fallbacks;
         trace.usi_moves.push_back(shogi::move_to_usi(move));
         previous = total;
+    }
+    const shogi::TerminalPositionResult result = shogi::adjudicate_terminal_position(position);
+    if (result.status != shogi::TerminalPositionStatus::Ongoing) {
+        trace.stop_reason = "terminal";
+        trace.winner = result.winner;
     }
     return trace;
 }
@@ -321,6 +330,83 @@ std::string json_move(const std::optional<shogi::Move>& move) {
     return move.has_value() ? "\"" + shogi::move_to_usi(*move) + "\"" : "null";
 }
 
+/*
+{
+  "責務": {
+    "json_total_after": "手後の合成値を JSON の数値にする"
+  },
+  "引数": {
+    "position": "局面",
+    "move": "手（無ければ nullopt）",
+    "weights": "重み"
+  },
+  "戻り値": [
+    "数値文字列か null"
+  ],
+  "副作用": [],
+  "エラー": []
+}
+*/
+std::string json_total_after(const shogi::Position& position, const std::optional<shogi::Move>& move,
+                             const SymmetryWeights& weights) {
+    return move.has_value() ? json_number(measure_symmetry(position.after_move(*move), weights).total) : "null";
+}
+
+/*
+{
+  "責務": {
+    "control_asymmetry": "升と鏡映先で利きの有無が違う色の割合を返す"
+  },
+  "引数": {
+    "position": "局面",
+    "left": "升",
+    "right": "鏡映先"
+  },
+  "戻り値": [
+    "0・0.5・1"
+  ],
+  "副作用": [],
+  "エラー": []
+}
+*/
+double control_asymmetry(const shogi::Position& position, shogi::Square left, shogi::Square right) {
+    double different = 0.0;
+    for (const shogi::Color color : {shogi::Color::Black, shogi::Color::White}) {
+        if (shogi::is_square_attacked(position, left, color) != shogi::is_square_attacked(position, right, color))
+            different += 0.5;
+    }
+    return different;
+}
+
+/*
+{
+  "責務": {
+    "attacked_count": "指定した色が利かせている升を4筋分数える"
+  },
+  "引数": {
+    "position": "局面",
+    "color": "色",
+    "first_file": "数え始める筋（1 か 6）"
+  },
+  "戻り値": [
+    "升の数（0..36）"
+  ],
+  "副作用": [],
+  "エラー": []
+}
+*/
+int attacked_count(const shogi::Position& position, shogi::Color color, int first_file) {
+    int count = 0;
+    for (int rank = 1; rank <= 9; ++rank) {
+        for (int file = first_file; file < first_file + 4; ++file) {
+            const shogi::Square square{static_cast<std::uint8_t>(file), static_cast<std::uint8_t>(rank)};
+            if (shogi::is_square_attacked(position, square, color))
+                ++count;
+        }
+    }
+    return count;
+}
+
 } // namespace
 
 /*
@@ -396,7 +482,8 @@ MatchTrace play_seesaw_match(const shogi::Position& start, int max_plies, const 
 }
 */
 MatchTrace play_exploiter_match(const shogi::Position& start, int max_plies, const SeesawPolicyConfig& seesaw,
-                                shogi::Color seesaw_color, const SymmetryWeights& exploiter_weights) {
+                                shogi::Color seesaw_color, const SymmetryWeights& exploiter_weights,
+                                ExploiterStrategy strategy) {
     validate_seesaw_config(seesaw);
     validate_symmetry_weights(exploiter_weights);
     return run_match(start, max_plies, seesaw.weights, [&](const shogi::Position& position) {
@@ -407,11 +494,119 @@ MatchTrace play_exploiter_match(const shogi::Position& start, int max_plies, con
             turn.seesaw = true;
             turn.stop_reason = choice.stop_reason;
         } else {
-            turn.move = select_anti_symmetry_move(position, exploiter_weights);
+            const ExploiterChoice choice = select_exploiter_move(position, strategy, exploiter_weights);
+            turn.move = choice.move;
+            turn.fallback = choice.fallback;
             turn.exploiter = true;
         }
         return turn;
     });
+}
+
+/*
+{
+  "責務": {
+    "play_opponent_match": "シーソーと任意の相手AIの対局"
+  },
+  "処理": [
+    "1: 手番に応じて着手を得る",
+    "2: 相手の手は合法性を確かめる"
+  ],
+  "引数": {
+    "start": "開始局面",
+    "max_plies": "最大手数",
+    "seesaw": "設定",
+    "seesaw_color": "シーソーの色",
+    "opponent": "相手の着手"
+  },
+  "戻り値": [
+    "軌跡"
+  ],
+  "副作用": [
+    "opponent を呼ぶ"
+  ],
+  "エラー": [
+    "不正な設定・非合法手は invalid_argument"
+  ]
+}
+*/
+MatchTrace play_opponent_match(const shogi::Position& start, int max_plies, const SeesawPolicyConfig& seesaw,
+                               shogi::Color seesaw_color, const MoveProvider& opponent) {
+    validate_seesaw_config(seesaw);
+    return run_match(start, max_plies, seesaw.weights, [&](const shogi::Position& position) {
+        TurnChoice turn;
+        if (position.side_to_move() == seesaw_color) {
+            const SeesawChoice choice = select_seesaw_move(position, seesaw);
+            turn.move = choice.move;
+            turn.seesaw = true;
+            turn.stop_reason = choice.stop_reason;
+        } else {
+            turn.move = opponent(position);
+            turn.exploiter = true;
+            if (turn.move.has_value()) {
+                const std::string usi = shogi::move_to_usi(*turn.move);
+                const std::vector<shogi::Move> legal = shogi::generate_legal_moves(position);
+                if (std::none_of(legal.begin(), legal.end(),
+                                 [&](const shogi::Move& move) { return shogi::move_to_usi(move) == usi; }))
+                    throw std::invalid_argument("seesaw: opponent returned an illegal move");
+            }
+        }
+        return turn;
+    });
+}
+
+/*
+{
+  "責務": {
+    "rate_seesaw_matches": "先後を入れ替えた対局を rating へ反映する"
+  },
+  "処理": [
+    "1: 両色で対局する",
+    "2: 決着した局だけ記録する"
+  ],
+  "引数": {
+    "starts": "開始局面",
+    "max_plies": "最大手数",
+    "seesaw": "設定",
+    "seesaw_id": "個体ID",
+    "opponent": "相手の着手",
+    "opponent_id": "相手ID",
+    "store": "rating 保存先"
+  },
+  "戻り値": [
+    "成績"
+  ],
+  "副作用": [
+    "store を更新する"
+  ],
+  "エラー": [
+    "設定・非合法手・未登録IDは例外"
+  ]
+}
+*/
+SeesawRecord rate_seesaw_matches(const std::vector<shogi::Position>& starts, int max_plies,
+                                 const SeesawPolicyConfig& seesaw, const best::ParticipantId& seesaw_id,
+                                 const MoveProvider& opponent, const best::ParticipantId& opponent_id,
+                                 league::RatingStore& store) {
+    SeesawRecord record;
+    for (const shogi::Position& start : starts) {
+        for (const shogi::Color color : {shogi::Color::Black, shogi::Color::White}) {
+            const MatchTrace trace = play_opponent_match(start, max_plies, seesaw, color, opponent);
+            if (!trace.winner.has_value()) {
+                ++record.unfinished;
+                continue;
+            }
+            const bool black_won = *trace.winner == shogi::Color::Black;
+            const bool seesaw_black = color == shogi::Color::Black;
+            store.record_result(seesaw_black ? seesaw_id : opponent_id, seesaw_black ? opponent_id : seesaw_id,
+                                black_won ? league::GameResult::black_win : league::GameResult::white_win);
+            if (*trace.winner == color)
+                ++record.wins;
+            else
+                ++record.losses;
+        }
+    }
+    return record;
 }
 
 /*
@@ -442,7 +637,8 @@ MatchTrace play_exploiter_match(const shogi::Position& start, int max_plies, con
 }
 */
 SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts, int plies,
-                                     const SeesawPolicyConfig& seesaw, const SymmetryWeights& exploiter_weights) {
+                                     const SeesawPolicyConfig& seesaw, const SymmetryWeights& exploiter_weights,
+                                     ExploiterStrategy strategy) {
     SeesawBenchmark bench;
     bench.samples = static_cast<int>(starts.size());
 
@@ -462,7 +658,15 @@ SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts,
     std::set<std::string> distinct_moves;
 
     for (const shogi::Position& start : starts) {
-        const MatchTrace trace = play_exploiter_match(start, plies, seesaw, shogi::Color::Black, exploiter_weights);
+        const MatchTrace trace =
+            play_exploiter_match(start, plies, seesaw, shogi::Color::Black, exploiter_weights, strategy);
+        if (!trace.winner.has_value())
+            ++bench.unfinished_games;
+        else if (*trace.winner == shogi::Color::Black)
+            ++bench.seesaw_wins;
+        else
+            ++bench.seesaw_losses;
+        bench.exploiter_fallbacks += trace.exploiter_fallbacks;
         const std::size_t n = trace.totals.size();
         for (std::size_t k = 0; k < n; ++k) {
             total_sum += trace.totals[k];
@@ -562,6 +766,13 @@ std::string build_symmetry_overlay_json(const shogi::Position& position, const S
     out << "\"selected_move\":" << json_move(choice.move) << ",";
     out << "\"general_best_move\":" << json_move(general_best) << ",";
     out << "\"most_asymmetric_move\":" << json_move(most_asymmetric) << ",";
+    out << "\"attacked_squares\":{\"black_file_1_4\":" << attacked_count(position, shogi::Color::Black, 1)
+        << ",\"black_file_6_9\":" << attacked_count(position, shogi::Color::Black, 6)
+        << ",\"white_file_1_4\":" << attacked_count(position, shogi::Color::White, 1)
+        << ",\"white_file_6_9\":" << attacked_count(position, shogi::Color::White, 6) << "},";
+    out << "\"candidate_totals\":{\"selected\":" << json_total_after(position, choice.move, weights)
+        << ",\"general_best\":" << json_total_after(position, general_best, weights)
+        << ",\"most_asymmetric\":" << json_total_after(position, most_asymmetric, weights) << "},";
     out << "\"pairs\":[";
     bool first = true;
     for (int rank = 1; rank <= 9; ++rank) {
@@ -576,7 +787,8 @@ std::string build_symmetry_overlay_json(const shogi::Position& position, const S
             first = false;
             out << "{\"file\":" << file << ",\"rank\":" << rank << ",\"mirror_file\":" << right.file << ",\"left\":\""
                 << piece_label(left_piece) << "\",\"right\":\"" << piece_label(right_piece)
-                << "\",\"match\":" << (match ? "true" : "false") << "}";
+                << "\",\"match\":" << (match ? "true" : "false")
+                << ",\"control_asymmetry\":" << json_number(control_asymmetry(position, left, right)) << "}";
         }
     }
     out << "]}";

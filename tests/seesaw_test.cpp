@@ -1,4 +1,5 @@
 #include "kadoka/best/participant_registry.hpp"
+#include "kadoka/dynamic_machine/dynamic_machine.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/specialty/objective.hpp"
@@ -768,6 +769,125 @@ void test_registration() {
     }
 }
 
+/*
+{
+  "責務": {
+    "test_exploiter_strategies": "戦術別 exploiter の選択と退避、対局・ベンチマークへの接続を検証する"
+  },
+  "処理": [
+    "1: 全戦術が合法手を返し、退避時は1手読みと一致することを確かめる",
+    "2: 成り・王手の局面で戦術どおりの手を選ぶことを確かめる",
+    "3: 全戦術でベンチマークを実行し値を出力する"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [
+    "標準出力へ実測値を書く"
+  ],
+  "エラー": [
+    "検査失敗で std::runtime_error"
+  ]
+}
+*/
+void test_exploiter_strategies() {
+    using namespace kadoka::specialty::seesaw;
+    const std::vector<ExploiterStrategy> strategies{ExploiterStrategy::Greedy,        ExploiterStrategy::Lookahead,
+                                                    ExploiterStrategy::OneWing,       ExploiterStrategy::Sacrifice,
+                                                    ExploiterStrategy::ForcedCapture, ExploiterStrategy::KingOverload,
+                                                    ExploiterStrategy::Promotion,     ExploiterStrategy::CheckSequence};
+    const SymmetryWeights weights{};
+    const Position start = Position::startpos();
+
+    const auto no_promotion = select_exploiter_move(start, ExploiterStrategy::Promotion, weights);
+    require(no_promotion.fallback && no_promotion.move.has_value(), "promotion must fall back at startpos");
+    require(kadoka::shogi::move_to_usi(*no_promotion.move) ==
+                kadoka::shogi::move_to_usi(*select_anti_symmetry_move(start, weights)),
+            "fallback must match the greedy move");
+
+    const Position promotion = Position::from_sfen("8k/9/P8/9/9/9/9/9/K8 b - 1");
+    const auto promoted = select_exploiter_move(promotion, ExploiterStrategy::Promotion, weights);
+    require(!promoted.fallback && promoted.move->promote, "promotion strategy must promote");
+
+    const Position check = Position::from_sfen("8k/9/8P/9/9/9/9/9/K8 b G 1");
+    const auto checking = select_exploiter_move(check, ExploiterStrategy::CheckSequence, weights);
+    require(!checking.fallback && classify_exploit_tactic(check, *checking.move) == ExploitTactic::Check,
+            "check sequence strategy must give check");
+
+    const auto wing = select_exploiter_move(start, ExploiterStrategy::OneWing, weights);
+    require(!wing.fallback && (wing.move->to.file <= 3 || wing.move->to.file >= 7), "one wing move expected");
+
+    for (const ExploiterStrategy strategy : strategies) {
+        const SeesawBenchmark bench = run_seesaw_benchmark({start}, 12, {}, weights, strategy);
+        require(bench.unfinished_games + bench.seesaw_wins + bench.seesaw_losses == 1, "game must be counted");
+        std::cout << "exploiter " << exploiter_strategy_name(strategy) << ": avg_symmetry=" << bench.average_symmetry
+                  << " recovery_plies=" << bench.mean_recovery_plies << " fallbacks=" << bench.exploiter_fallbacks
+                  << "\n";
+    }
+}
+
+/*
+{
+  "責務": {
+    "test_opponent_rating": "相手AIとの対局と rating 反映、overlay の追加項目を検証する"
+  },
+  "処理": [
+    "1: ダイナミックマシンと先後を入れ替えて対局する",
+    "2: 決着局が rating に反映されることを確かめる",
+    "3: 非合法手の拒否と overlay の追加キーを確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [
+    "標準出力へ成績を書く"
+  ],
+  "エラー": [
+    "検査失敗で std::runtime_error"
+  ]
+}
+*/
+void test_opponent_rating() {
+    using namespace kadoka::specialty::seesaw;
+    const kadoka::best::ParticipantId seesaw_id = make_seesaw_participant(seesaw_references()[0]).id;
+    const kadoka::best::ParticipantId other_id = make_seesaw_participant(seesaw_references()[1]).id;
+
+    const kadoka::dynamic_machine::DynamicMachine dynamic;
+    const MoveProvider opponent = [&](const Position& position) -> std::optional<Move> {
+        return dynamic.choose(position).move;
+    };
+    kadoka::league::RatingStore store(std::vector<kadoka::best::ParticipantId>{seesaw_id, other_id});
+    const SeesawRecord record =
+        rate_seesaw_matches({Position::startpos()}, 12, {}, seesaw_id, opponent, other_id, store);
+    require(record.wins + record.losses + record.unfinished == 2, "both colors must be played");
+    require(store.history().size() == static_cast<std::size_t>(record.wins + record.losses),
+            "only decided games are rated");
+    std::cout << "vs dynamic: wins=" << record.wins << " losses=" << record.losses
+              << " unfinished=" << record.unfinished << "\n";
+
+    // 1手詰めの局面: 先手番の側が必ず決着させる
+    const Position mate = Position::from_sfen("8k/9/8P/9/9/9/9/9/K8 b G 1");
+    const MoveProvider mating = [](const Position& position) -> std::optional<Move> {
+        return kadoka::shogi::move_from_usi(position, "G*1b");
+    };
+    const MatchTrace mated = play_opponent_match(mate, 1, {}, kadoka::shogi::Color::White, mating);
+    require(mated.winner == kadoka::shogi::Color::Black && mated.stop_reason == "terminal", "mate must be decided");
+
+    const Move illegal = *kadoka::shogi::move_from_usi(mate, "G*1b");
+    const MoveProvider cheating = [&](const Position&) -> std::optional<Move> { return illegal; };
+    bool rejected = false;
+    try {
+        (void)play_opponent_match(Position::startpos(), 2, {}, kadoka::shogi::Color::White, cheating);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "illegal opponent move must be rejected");
+
+    const SeesawChoice choice = select_seesaw_move(Position::startpos(), {});
+    const std::string json = build_symmetry_overlay_json(Position::startpos(), choice, std::nullopt, {});
+    require(json.find("\"control_asymmetry\":") != std::string::npos, "overlay must contain control heatmap");
+    require(json.find("\"attacked_squares\":") != std::string::npos, "overlay must contain activity balance");
+    require(json.find("\"general_best\":null") != std::string::npos, "missing general best must be null");
+}
+
 } // namespace
 
 int main() {
@@ -797,6 +917,10 @@ int main() {
         test_exploit_tactics();
         current = "registration";
         test_registration();
+        current = "strategies";
+        test_exploiter_strategies();
+        current = "rating";
+        test_opponent_rating();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_seesaw_test failed in " << current << ": " << error.what() << "\n";
         return 1;
