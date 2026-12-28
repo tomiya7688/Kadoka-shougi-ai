@@ -46,7 +46,7 @@ struct LeagueEvaluationConfig {
     "league::GameResult": "先手視点の結果（black_win・draw・white_win）"
   },
   "副作用": {
-    "対局の実行や学習の実行は、この処理の中で行われる（探索器自身は行わない）"
+    "処理": "対局の実行や学習の実行は、この処理の中で行われる（探索器自身は行わない）"
   },
   "エラー": {},
   "補足": [
@@ -76,7 +76,7 @@ using LeagueMatchPlayer =
     "TemplateScoreFunction": "候補の得点率（0以上1以下、大きいほど良い）を返す評価関数"
   },
   "副作用": {
-    "評価関数を呼ぶと play が候補の対局数だけ呼ばれる"
+    "play": "評価関数を呼ぶと候補の対局数だけ呼ばれる"
   },
   "エラー": {
     "std::invalid_argument": "候補が空または未登録、個体が2名未満、play が空の時。返す評価関数は候補の対局が0局の時も同じ例外を送出する（Issue #66）"
