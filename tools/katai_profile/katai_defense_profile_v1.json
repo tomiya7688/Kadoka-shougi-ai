@@ -1,0 +1,23 @@
+{
+  "format": "kadoka.katai_evaluation_profile",
+  "version": 1,
+  "profile_id": "katai-defense-v1-provisional-issue201",
+  "benchmark_set_id": "katai-bench-v1",
+  "thresholds": { "major_cp": 300, "catastrophic_cp": 1000, "winning_cp": 600 },
+  "min_games": 200,
+  "safety_rules": [
+    { "metric": "loss_rate", "max_worsening": 0.0 },
+    { "metric": "major_blunder_rate", "max_worsening": 0.0 },
+    { "metric": "catastrophic_rate", "max_worsening": 0.0 },
+    { "metric": "catastrophic_false_negative_rate", "max_worsening": 0.0 },
+    { "metric": "eval_collapse_rate", "max_worsening": 0.0 },
+    { "metric": "losing_collapse_rate", "max_worsening": 0.0 },
+    { "metric": "king_safety_collapse_rate", "max_worsening": 0.0 },
+    { "metric": "material_blunder_rate", "max_worsening": 0.0 },
+    { "metric": "forced_loss_entry_rate", "max_worsening": 0.0 }
+  ],
+  "ceilings": { "over_defense_rate": 0.2, "draw_rate": 0.2 },
+  "improvement": {
+    "min_gains": { "loss_rate": 0.05, "safe_conversion_rate": 0.05, "elo": 35.0, "survival_length": 5.0 }
+  }
+}

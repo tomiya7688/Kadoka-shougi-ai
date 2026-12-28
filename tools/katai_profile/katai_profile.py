@@ -57,6 +57,8 @@ SAFETY_METRICS = (
     "king_safety_collapse_rate",
     "material_blunder_rate",
     "forced_loss_entry_rate",
+    "losing_collapse_rate",
+    "loss_rate",
 )
 # 上限を超えてはいけない指標（過剰防御・千日手）
 CEILING_METRICS = ("over_defense_rate", "draw_rate")
@@ -68,14 +70,21 @@ LABEL_METRICS = (
     "material_blunder_rate",
     "forced_loss_entry_rate",
     "over_defense_rate",
+    "losing_collapse_rate",
 )
 # 昇格の根拠にできる指標。勝率は単独では根拠にしない
-IMPROVEMENT_METRICS = ("elo", "survival_length")
+IMPROVEMENT_METRICS = ("elo", "survival_length", "loss_rate", "safe_conversion_rate")
+# 値が小さいほど改善となる指標（改善量は公式 - 候補）
+LOWER_IS_BETTER_IMPROVEMENTS = ("loss_rate",)
+# 生存手数を改善と認めるために、どれかが実際に下がっている必要がある指標（引き延ばしだけの昇格を防ぐ）
+SURVIVAL_EVIDENCE_METRICS = ("loss_rate", "major_blunder_rate", "catastrophic_rate")
+# 対象が無いと値を定義できず None になる改善指標（改善なしとして扱う）
+OPTIONAL_IMPROVEMENTS = ("survival_length", "safe_conversion_rate")
 # league の rating store 文書の形式名と、参加者の初期 Rating（tools/ai_league の RatingStore と同じ値）
 LEAGUE_RATING_FORMAT = "kadoka.rating_store.v1"
 LEAGUE_INITIAL_RATING = 1500.0
-# 安全規則に必ず含める指標（重大悪手の増加と catastrophic の増加を昇格させない）
-REQUIRED_SAFETY_RULES = ("major_blunder_rate", "catastrophic_rate")
+# 安全規則に必ず含める指標（敗率・重大悪手・catastrophic の増加を昇格させない。「負けないことを最優先」）
+REQUIRED_SAFETY_RULES = ("loss_rate", "major_blunder_rate", "catastrophic_rate")
 
 PROFILE_KEYS = (
     "format",
@@ -141,8 +150,8 @@ def load_profile(doc: Any) -> dict[str, Any]:
         raise ValueError("benchmark_set_id は空でない文字列である必要があります")
 
     thresholds = doc["thresholds"]
-    _check_exact_keys(thresholds, ("major_cp", "catastrophic_cp"), "thresholds")
-    for key in ("major_cp", "catastrophic_cp"):
+    _check_exact_keys(thresholds, ("major_cp", "catastrophic_cp", "winning_cp"), "thresholds")
+    for key in ("major_cp", "catastrophic_cp", "winning_cp"):
         value = thresholds[key]
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             raise ValueError(f"thresholds.{key} は 1 以上の整数である必要があります: {value!r}")
@@ -238,24 +247,59 @@ def load_benchmark_set(doc: Any) -> tuple[dict[str, Any], str]:
 
 
 # {
-#   "責務": "対局記録から Profile の指標（防御 4 指標・勝率・対局数）を求める",
+#   "責務": "対局記録から Profile の指標（防御指標・勝敗率・下位分位・勝機変換率・推論時間とメモリ）を求める",
 #   "処理": ["defense_metrics で major_blunder_rate・catastrophic_rate・survival_length・draw_rate を求める",
-#           "勝ちの割合を win_rate として求める"],
+#           "勝ちと負けの割合を win_rate と loss_rate として求める",
+#           "負けた対局の手数の下位10%点（最近順位法）を survival_p10 とする",
+#           "winning_cp 以上の評価値が現れた対局のうち勝った割合を safe_conversion_rate とする",
+#           "記録にある推論時間の平均と最大メモリを求める"],
 #   "引数": {
-#     "games": "対局記録の list",
+#     "games": "対局記録の list（任意キー evals: 自分視点の評価値 list、ms_per_move: 手ごとの推論時間 list、peak_memory_mb: 数値）",
 #     "major_cp": "major blunder とみなす悪化量の下限（Profile の thresholds.major_cp）",
-#     "catastrophic_cp": "catastrophic とみなす悪化量の下限（Profile の thresholds.catastrophic_cp）"
+#     "catastrophic_cp": "catastrophic とみなす悪化量の下限（Profile の thresholds.catastrophic_cp）",
+#     "winning_cp": "勝機とみなす評価値の下限（Profile の thresholds.winning_cp）。None なら勝機変換率を求めない"
 #   },
-#   "戻り値": "n_games, win_rate と defense_metrics の指標を含む dict",
-#   "エラー": "入力や引数が不正な場合 ValueError（defense_metrics から伝播する）",
-#   "補足": ["false_negative・collapse・over_defense などはラベルが必要なため含まない（依存: #15 BadMoveEvaluator）"]
+#   "戻り値": "指標の dict。対象が無い指標は None",
+#   "エラー": "入力や引数が不正な場合 ValueError",
+#   "補足": ["勝機変換率は1局でも evals が欠けると None とする（欠損を勝機なしと見なさない）",
+#           "ラベルを要する指標は katai_gate.position_metrics が求める"]
 # }
-def katai_metrics(games: list[dict[str, Any]], major_cp: int, catastrophic_cp: int) -> dict[str, Any]:
+def katai_metrics(
+    games: list[dict[str, Any]], major_cp: int, catastrophic_cp: int, winning_cp: int | None = None
+) -> dict[str, Any]:
     metrics = defense_metrics(games, major_cp=major_cp, catastrophic_cp=catastrophic_cp)
-    wins = sum(1 for g in games if isinstance(g, dict) and g.get("result") == "win")
     n_games = metrics["n_games"]
+    wins = sum(1 for g in games if g["result"] == "win")
+    losses = sorted(g["plies"] for g in games if g["result"] == "loss")
     metrics["win_rate"] = wins / n_games if n_games else 0.0
+    metrics["loss_rate"] = len(losses) / n_games if n_games else 0.0
+    # 下位分位は最近順位法（切り上げ）で求める
+    metrics["survival_p10"] = losses[math.ceil(len(losses) / 10) - 1] if losses else None
+
+    metrics["safe_conversion_rate"] = None
+    if winning_cp is not None and games and all("evals" in g for g in games):
+        chances = [g for g in games if any(v >= winning_cp for v in _number_list(g["evals"], "evals"))]
+        if chances:
+            metrics["safe_conversion_rate"] = sum(1 for g in chances if g["result"] == "win") / len(chances)
+
+    times = [v for g in games if "ms_per_move" in g for v in _number_list(g["ms_per_move"], "ms_per_move")]
+    memory = _number_list([g["peak_memory_mb"] for g in games if "peak_memory_mb" in g], "peak_memory_mb")
+    metrics["inference_ms_mean"] = sum(times) / len(times) if times else None
+    metrics["peak_memory_mb"] = max(memory) if memory else None
     return metrics
+
+
+# {
+#   "責務": "有限な数値だけを持つ list であることを確認して返す",
+#   "処理": ["list であることを確認する", "各要素が有限の数値であることを確認する"],
+#   "引数": {"values": "検査する値", "name": "エラー文に使う名前"},
+#   "戻り値": "検査済みの list",
+#   "エラー": "list でない、または数値でない要素がある場合 ValueError"
+# }
+def _number_list(values: Any, name: str) -> list[float]:
+    if not isinstance(values, list) or not all(_is_finite_number(v) for v in values):
+        raise ValueError(f"{name} は有限の数値の list である必要があります: {values!r}")
+    return values
 
 
 # {
@@ -364,7 +408,9 @@ def league_elo(serialized: str, participant_id: str) -> float:
 #   "処理": ["両者の対局数が min_games 以上か確認する（不足は needs_more_games）",
 #           "安全規則ごとに悪化幅（候補 - 公式）が max_worsening 以下か確認する",
 #           "上限指標（過剰防御率・千日手率）が上限以下か確認する",
-#           "改善指標のどれかが min_gains 以上に改善したか確認する",
+#           "両者に benchmark_sha256 があれば同じ固定局面集合かを確認する",
+#           "改善指標のどれかが min_gains 以上かつ 0 より大きく改善したか確認する（loss_rate は低下が改善）",
+#           "生存手数の改善は敗率・重大悪手率・catastrophic 率のどれかが下がった時だけ認める",
 #           "全部満たせば promote、それ以外は keep_champion とする"],
 #   "引数": {
 #     "champion": "公式の指標 dict（katai_metrics と入力の指標を含む）",
@@ -377,6 +423,10 @@ def league_elo(serialized: str, participant_id: str) -> float:
 # }
 def judge_candidate(champion: dict[str, Any], candidate: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
     checks: list[dict[str, Any]] = []
+
+    # 固定局面集合が異なる指標どうしは比べない
+    if champion.get("benchmark_sha256") != candidate.get("benchmark_sha256"):
+        raise ValueError("公式と候補の固定ベンチマーク局面集合（benchmark_sha256）が一致しません")
 
     # 対局数が両者とも下限以上か確認する
     games_ok = min(champion["n_games"], candidate["n_games"]) >= profile["min_games"]
@@ -409,11 +459,24 @@ def judge_candidate(champion: dict[str, Any], candidate: dict[str, Any], profile
         value = _metric_value(candidate, name)
         checks.append({"name": f"ceiling:{name}", "passed": value <= limit, "value": value, "limit": limit})
 
-    # 改善指標のどれかが下限以上に改善したか確認する（候補 - 公式）
+    # 改善指標のどれかが下限以上に改善したか確認する
     improved = []
     for name, min_gain in profile["improvement"]["min_gains"].items():
+        # 負けや勝機が無く値を定義できない指標は、改善なしとして扱う
+        if name in OPTIONAL_IMPROVEMENTS and any(
+            name in side and side[name] is None for side in (champion, candidate)
+        ):
+            checks.append({"name": f"improve:{name}", "passed": False, "value": None, "limit": min_gain})
+            continue
         gain = _metric_value(candidate, name) - _metric_value(champion, name)
-        ok = gain >= min_gain
+        if name in LOWER_IS_BETTER_IMPROVEMENTS:
+            gain = -gain
+        ok = gain > 0 and gain >= min_gain
+        # 生存手数だけが伸びた（引き延ばし）場合は改善と認めない
+        if ok and name == "survival_length":
+            ok = any(
+                _metric_value(candidate, m) < _metric_value(champion, m) for m in SURVIVAL_EVIDENCE_METRICS
+            )
         if ok:
             improved.append(name)
         checks.append({"name": f"improve:{name}", "passed": ok, "value": gain, "limit": min_gain})
@@ -448,7 +511,8 @@ def _metric_value(metrics: dict[str, Any], name: str) -> float:
 
 # {
 #   "責務": "Champion と Candidate の比較結果を見出し付きの Markdown 表にする",
-#   "処理": ["判定結果の decision と checks を表にする", "ベンチマーク局面集合の SHA-256 を見出しに書く"],
+#   "処理": ["判定結果の decision と checks を表にする", "ベンチマーク局面集合の SHA-256 を見出しに書く",
+#           "公式と候補の全指標を並べた表を足す（推論時間・メモリなど判定に使わない指標も含む）"],
 #   "引数": {
 #     "champion": "公式の指標 dict",
 #     "candidate": "候補の指標 dict",
@@ -475,6 +539,20 @@ def regression_report(
     ]
     for check in result["checks"]:
         mark = "合格" if check["passed"] else "不合格"
-        lines.append(f"| {check['name']} | {check['value']:.4f} | {check['limit']} | {mark} |")
+        lines.append(f"| {check['name']} | {_cell(check['value'])} | {check['limit']} | {mark} |")
+    lines += ["", "| 指標 | 公式 | 候補 |", "| --- | --- | --- |"]
+    for name in sorted((set(champion) | set(candidate)) - {"benchmark_sha256"}):
+        lines.append(f"| {name} | {_cell(champion.get(name))} | {_cell(candidate.get(name))} |")
     lines.append("")
     return "\n".join(lines)
+
+
+# {
+#   "責務": "レポートの表に書く値を整形する",
+#   "処理": ["数値は小数4桁にする", "数値でない値（None など）は「-」にする"],
+#   "引数": {"value": "整形する値"},
+#   "戻り値": "表のセル文字列",
+#   "エラー": "なし"
+# }
+def _cell(value: Any) -> str:
+    return f"{value:.4f}" if _is_finite_number(value) else "-"

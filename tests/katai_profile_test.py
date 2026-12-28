@@ -5,14 +5,19 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools" / "katai_profile"))
 
+import katai_gate as kg  # noqa: E402
 import katai_profile as kp  # noqa: E402
 
 
@@ -34,9 +39,10 @@ class KataiProfileTest(unittest.TestCase):
             "version": 1,
             "profile_id": "katai-defense-test",
             "benchmark_set_id": "katai-bench-test",
-            "thresholds": {"major_cp": 300, "catastrophic_cp": 1000},
+            "thresholds": {"major_cp": 300, "catastrophic_cp": 1000, "winning_cp": 600},
             "min_games": 2,
             "safety_rules": [
+                {"metric": "loss_rate", "max_worsening": 0.0},
                 {"metric": "major_blunder_rate", "max_worsening": 0.0},
                 {"metric": "catastrophic_rate", "max_worsening": 0.0},
             ],
@@ -80,6 +86,7 @@ class KataiProfileTest(unittest.TestCase):
         return {
             "n_games": n_games,
             "win_rate": win_rate,
+            "loss_rate": 0.3,
             "major_blunder_rate": major,
             "catastrophic_rate": catastrophic,
             "survival_length": survival,
@@ -97,6 +104,7 @@ class KataiProfileTest(unittest.TestCase):
     def test_profile_rejects_invalid_values(self) -> None:
         cases = {
             "missing_required_rule": lambda d: d["safety_rules"].pop(0),
+            "missing_winning_cp": lambda d: d["thresholds"].pop("winning_cp"),
             "unknown_metric": lambda d: d["safety_rules"].append({"metric": "x", "max_worsening": 0.0}),
             "win_rate_as_improvement": lambda d: d["improvement"]["min_gains"].update({"win_rate": 0.0}),
             "catastrophic_below_major": lambda d: d["thresholds"].update({"catastrophic_cp": 100}),
@@ -291,6 +299,108 @@ class KataiProfileTest(unittest.TestCase):
         # 参加者が文書に無い場合も既定値にせず拒否する
         with self.assertRaises(ValueError):
             kp.league_elo("kadoka.rating_store.v1\nP\tkatai\n" + good_line, "missing")
+
+    # {
+    #   "責務": "勝敗率・下位分位・勝機変換率・推論時間の算出を確かめる",
+    #   "補足": ["手計算できる2局の合成データを使う"]
+    # }
+    def test_katai_metrics_extended(self) -> None:
+        games = [
+            {"result": "win", "plies": 10, "eval_drops": [], "evals": [700], "ms_per_move": [10, 20]},
+            {"result": "loss", "plies": 40, "eval_drops": [], "evals": [650], "peak_memory_mb": 64},
+        ]
+        metrics = kp.katai_metrics(games, 300, 1000, 600)
+        self.assertEqual(metrics["loss_rate"], 0.5)
+        self.assertEqual(metrics["survival_p10"], 40)
+        self.assertEqual(metrics["safe_conversion_rate"], 0.5)
+        self.assertEqual(metrics["inference_ms_mean"], 15)
+        self.assertEqual(metrics["peak_memory_mb"], 64)
+        del games[0]["evals"]
+        self.assertIsNone(kp.katai_metrics(games, 300, 1000, 600)["safe_conversion_rate"])
+
+    # {
+    #   "責務": "引き延ばし・敗率悪化・負けなしの候補の判定を確かめる",
+    #   "補足": ["生存手数だけの改善は昇格させず、敗率が下がれば生存手数が None でも昇格する"]
+    # }
+    def test_gate_prioritizes_not_losing(self) -> None:
+        doc = self._profile()
+        doc["improvement"]["min_gains"]["loss_rate"] = 0.05
+        profile = kp.load_profile(doc)
+        champion = self._metrics(elo=1500.0, win_rate=0.5)
+        stall = self._metrics(elo=1500.0, win_rate=0.5, survival=80.0)
+        self.assertEqual(kp.judge_candidate(champion, stall, profile)["decision"], "keep_champion")
+        worse = {**self._metrics(elo=1600.0, win_rate=0.6), "loss_rate": 0.4}
+        self.assertEqual(kp.judge_candidate(champion, worse, profile)["decision"], "keep_champion")
+        unbeaten = {**self._metrics(elo=1500.0, win_rate=0.5), "loss_rate": 0.0, "survival_length": None}
+        self.assertEqual(kp.judge_candidate(champion, unbeaten, profile)["decision"], "promote")
+        self.assertIn("| improve:survival_length | - |", kp.regression_report(champion, unbeaten, profile, "x"))
+
+    # {
+    #   "責務": "局面の評価記録からのラベル指標と、固定局面集合との照合を確かめる",
+    #   "補足": ["6局面の合成データ。1局面だけが見逃した catastrophic な崩壊"]
+    # }
+    def test_benchmark_metrics(self) -> None:
+        safe = {
+            "best_cp": 0, "chosen_cp": 0, "king_safety_drop_cp": 0, "material_drop_cp": 0,
+            "predicted_catastrophic": False, "forced_loss_before": False,
+            "forced_loss_after": False, "chose_defensive_move": False,
+        }
+        profile = kp.load_profile(self._profile())
+        results = {f"p{i}": dict(safe) for i in range(6)}
+        results["p0"].update(chosen_cp=-1200, forced_loss_after=True)
+        results["p4"].update(best_cp=-500, chosen_cp=-500)
+        results["p5"].update(best_cp=900, chosen_cp=500, chose_defensive_move=True)
+        metrics = kg.benchmark_metrics(self._benchmark(), results, profile)
+        self.assertEqual(metrics["catastrophic_false_negative_rate"], 1.0)
+        self.assertEqual(metrics["eval_collapse_rate"], 1 / 6)
+        self.assertEqual(metrics["losing_collapse_rate"], 0.0)
+        self.assertEqual(metrics["forced_loss_entry_rate"], 1 / 6)
+        self.assertEqual(metrics["over_defense_rate"], 1.0)
+        self.assertEqual(metrics["worst_drop_cp"], 1200)
+        del results["p0"]
+        with self.assertRaises(ValueError):
+            kg.benchmark_metrics(self._benchmark(), results, profile)
+
+    # {
+    #   "責務": "league の MatchRecord を参加者視点の対局記録へ変換することを確かめる",
+    #   "補足": ["詳細が欠けた対局は拒否する"]
+    # }
+    def test_league_games(self) -> None:
+        line = '{"match_id":"%s","sente":"%s","gote":"%s","result":"%s","record_reference":"%s"}\n'
+        text = (
+            line % ("m1", "katai", "other", "win_sente", "r1")
+            + line % ("m2", "other", "katai", "win_sente", "r2")
+            + line % ("m3", "katai", "other", "incomplete", "r3")
+        )
+        details = {"r1": {"plies": 90, "eval_drops": []}, "r2": {"plies": 80, "eval_drops": []}}
+        games = kg.league_games(text, "katai", details)
+        self.assertEqual([g["result"] for g in games], ["win", "loss"])
+        with self.assertRaises(ValueError):
+            kg.league_games(text, "katai", {"r1": details["r1"]})
+
+    # {
+    #   "責務": "同梱の Profile と CLI の終了コードを確かめる",
+    #   "補足": ["指標は判定の通り道を確かめる合成値"]
+    # }
+    def test_cli_with_bundled_profile(self) -> None:
+        path = REPO / "tools" / "katai_profile" / "katai_defense_profile_v1.json"
+        profile = kp.load_profile(json.loads(path.read_text(encoding="utf-8")))
+        benchmark = {**self._benchmark(), "set_id": profile["benchmark_set_id"]}
+        digest = kp.load_benchmark_set(benchmark)[1]
+        champion = {name: 0.1 for name in kp.SAFETY_METRICS + kp.CEILING_METRICS}
+        champion.update(n_games=200, elo=1500.0, survival_length=50.0, safe_conversion_rate=0.5)
+        champion["benchmark_sha256"] = digest
+        candidate = {**champion, "elo": 1540.0}
+        with tempfile.TemporaryDirectory() as folder:
+            args = []
+            for name, doc in (("benchmark", benchmark), ("champion", champion), ("candidate", candidate)):
+                (Path(folder) / name).write_text(json.dumps(doc), encoding="utf-8")
+                args += [f"--{name}", str(Path(folder) / name)]
+            args += ["--profile", str(path)]
+            for expected, update in ((0, {}), (1, {"loss_rate": 0.2}), (2, {"n_games": 10}), (2, {"benchmark_sha256": "x"})):
+                (Path(folder) / "candidate").write_text(json.dumps({**candidate, **update}), encoding="utf-8")
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(kg.main(args), expected)
 
 
 if __name__ == "__main__":
