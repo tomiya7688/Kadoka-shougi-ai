@@ -429,6 +429,40 @@ void test_rule_based_hanging_increase() {
     require(evade.material_loss == 0.0 && evade.king_exposure == 0.0, "evasion must be safe");
 }
 
+// {
+//   責務: [test_rule_based_sacrifice_and_all_unsafe: 犠牲の攻めも駒損として数え、全手が危険でも least-bad を返すことを確かめる],
+//   処理: [1: 飛で守られた歩を取る王手の特徴を観測する] [2: その手と同じ駒損の手だけを候補にして評価する]
+//         [3: すべて閾値以上でも badness 最小の手が返るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_rule_based_sacrifice_and_all_unsafe() {
+    // 後手玉5a・後手歩5b、先手飛5e。飛が5bの歩を取る王手は、玉に取り返される犠牲になる。
+    const Position position = Position::from_sfen("4k4/4p4/9/9/4R4/9/9/9/K8 b - 1");
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
+    std::vector<Move> candidates;
+    for (const Move& move : legal) {
+        // 成らない5bの歩取りと、取り返される位置の5cへの移動を候補にする。
+        if (move.from == Square{5, 5} && !move.promote && move.to.file == 5 && (move.to.rank == 2 || move.to.rank == 3))
+            candidates.push_back(move);
+    }
+    require(candidates.size() == 2, "sacrifice candidates must be legal");
+
+    const RuleBasedBadMoveEvaluator evaluator;
+    for (const auto& feature : evaluator.observe(position, candidates))
+        require(feature.material_loss == 10.0, "a sacrificed rook must be observed as material loss");
+
+    const BadMoveEvaluation evaluation = evaluator.evaluate(position, candidates);
+    validate_evaluation(candidates, evaluation);
+    for (const BadMoveScore& score : evaluation.moves)
+        require(score.badness == 1.0, "both rook moves must be unsafe");
+    const auto chosen = select_safe_move(evaluation, SafetySelectionConfig{});
+    require(chosen.has_value() && same_square_move(*chosen, candidates.front()),
+            "all-unsafe must still return the first least-bad move");
+}
+
 } // namespace
 
 int main() {
@@ -446,6 +480,7 @@ int main() {
         test_rule_based_rejects_bad_scale();
         test_rule_based_king_exposure();
         test_rule_based_hanging_increase();
+        test_rule_based_sacrifice_and_all_unsafe();
     } catch (const std::exception& error) {
         std::cerr << "bad_move_evaluator_test failed: " << error.what() << '\n';
         return 1;
