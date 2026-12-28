@@ -116,7 +116,7 @@ struct OpponentReplySummary {
 
 /*
 {
-  "責務": { "is_reversible_move": "相手が何もしないと仮定して、次の1手で着手前の盤面と持駒へ戻せるかを判定する（reversibility telemetry）" },
+  "責務": { "is_reversible_move": "相手が何もしない場合に、次の1手で着手前の盤面と持駒へ戻せるかを判定する（reversibility telemetry）" },
   "処理": [
     "打つ手・成る手・駒を取る手は戻せないとする",
     "着手前に手番側が王手を受けていた場合は、戻すと王手放置になるため戻せないとする",
