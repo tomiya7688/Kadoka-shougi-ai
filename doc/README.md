@@ -163,7 +163,7 @@
 | [Trainer v1](training/TRAINER_V1.md)                                          | path-aware sampleのkey別統計と checkpoint 保存・読込                        |
 | [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                                    |
 | [Dataset Splitter v1](training/DATASET_SPLITTER_V1.md)                        | ゲーム単位の学習・検証・テスト分割                                                 |
-| [Privileged Distill v1](training/PRIVILEGED_DISTILL_V1.md)                    | 学習時専用の情報の分離、蒸留の損失、教師データ読込の契約（実データ学習・Core接続は未実装）                                  |
+| [Privileged Distill v1](training/PRIVILEGED_DISTILL_V1.md)                    | 学習時専用の情報の分離、蒸留の損失、教師データ読込の契約（実データ学習・Core接続は未実装）                   |
 | [Blame Assignment v1](training/BLAME_ASSIGNMENT_V1.md)                        | 大崩壊の直前n手への責任配分（距離で減衰）                                             |
 | [Mistake Collector v1](training/MISTAKE_COLLECTOR_V1.md)                      | 安全判定と後続評価の不一致の収集と優先度                                              |
 | [Auto Tuning Strategy v1](training/AUTO_TUNING_STRATEGY_V1.md)                | 候補生成（格子・乱数）と最良候補選択の交換可能な戦略                                        |
