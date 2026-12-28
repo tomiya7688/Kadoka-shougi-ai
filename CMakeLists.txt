@@ -1297,3 +1297,21 @@ if(BUILD_TESTING)
   target_link_libraries(midi_export_test PRIVATE kadoka_shogi_music_sonifier)
   add_test(NAME midi_export_test COMMAND midi_export_test)
 endif()
+
+# { 責務: [kadoka_shogi_music_core: 音楽AI（#362）を Core（#217）へつなぐ探索・自己対局・指標・出力を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_music_sonifier] }
+add_library(kadoka_shogi_music_core tools/music_ai_core/src/core_adapter.cpp tools/music_ai_core/src/research.cpp)
+
+target_include_directories(kadoka_shogi_music_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/music_ai_core/include)
+
+target_link_libraries(kadoka_shogi_music_core PUBLIC kadoka_shogi_music_sonifier kadoka_shogi_core)
+
+# { 責務: [kadoka_music_selfplay: 自己対局実験を実行し、指標と MIDI/WAV を出力する], 依存: [kadoka_shogi_music_core] }
+add_executable(kadoka_music_selfplay tools/music_ai_core/main.cpp)
+target_link_libraries(kadoka_music_selfplay PRIVATE kadoka_shogi_music_core)
+
+if(BUILD_TESTING)
+  # { 責務: [music_core_test: Core 接続の合法手・取消・終局・先後、多手探索、制約、自己対局、指標、WAV を検証する], 依存: [kadoka_shogi_music_core] }
+  add_executable(music_core_test tests/music_core_test.cpp)
+  target_link_libraries(music_core_test PRIVATE kadoka_shogi_music_core)
+  add_test(NAME music_core_test COMMAND music_core_test)
+endif()

@@ -1,33 +1,33 @@
 # 音楽AI Sonifier と rule-based MusicEvaluator v1
 
 - 目的: 棋譜の着手列を決定論的に音へ変換する Sonifier の契約と第1プリセット、音列を規則で採点する rule-based MusicEvaluator、手ごとに差分更新する MusicState の純粋部分を定めます。
-- 状態: 一部実装（純粋部分のみ、テスト付き、CMake に登録済み）。Core・探索・学習・対局評価への接続は未実装です。着手選択（1手先）と退化の規則検出の純粋部分、MIDI 書き出しの符号化の純粋部分に加え、多手先の集約選択（呼び出し側が与えた手順の評価）の純粋部分を追加しました。
-- 最終確認日: 2026-12-25
+- 状態: 一部実装（純粋部分、Core 接続、探索、自己対局実験、出力は実装済み。学習型評価器と外部ツールへの接続は未接続）
+- 最終確認日: 2026-12-28
 - 関連: [音楽AI（Issue #362）の設計方針](../ai_catalog/ISSUES_428-357.md)、[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)、[MEI_PROMOTION_V1](MEI_PROMOTION_V1.md)
 
 ## 目的と利用
 
 この機能は、将棋の強さではなく「音楽として良い棋譜」を測るための部品を提供します。Sonifier は着手列を音列へ写し、MusicEvaluator はその音列を点（0〜1000）にします。
 
-部品は Core に依存しません。呼び出し側が Core の履歴と合法手から `MoveEvent` を作って渡します。同じ着手列と同じプリセットなら、同じ音列と同じ点になります。
+Sonifier と評価器は Core に依存しません。Core の履歴と合法手からの `MoveEvent` 生成は `tools/music_ai_core` が行います。同じ着手列と同じプリセットなら、同じ音列と同じ点になります。
 
 ## 実装範囲
 
-| 完了条件（Issue #362）                | 状態                                  | 実装                                                    |
-| ------------------------------- | ----------------------------------- | ----------------------------------------------------- |
-| versioned Sonifier contract     | 実装済み                                | `kSonifierContractName`、`kSonifierContractVersion`（1） |
-| MoveEvent schema                | 実装済み                                | `MoveEvent`、`validate_move_event`                     |
-| first SonifierPreset            | 実装済み                                | `first_sonifier_preset()`                             |
-| rule-based MusicEvaluator       | 実装済み                                | `evaluate_notes`、`EvaluatorConfig`                    |
-| incremental MusicState          | 実装済み                                | `MusicState`（`append`、`append_move`、`score`）          |
-| legal-move Music selector       | 純粋部分のみ実装（候補の列挙は Core の合法手。#217） | `select_music_move`（`music_selector.hpp`）             |
-| multi-ply Music Search          | 純粋部分のみ実装（手順の列挙と探索は未実装。#362 の探索との接続に依存） | `select_music_line`（`music_selector.hpp`）             |
-| reward hacking detection        | 規則検出のみ実装（held-out 評価器と対局評価は未実装）   | `detect_degeneracy`（`music_guard.hpp`）               |
-| Music/strength benchmark        | 未実装（依存: 対局評価と棋力測定）                  | -                                                     |
-| Pure/Reference registration     | 未実装（依存: Registry 登録）                | -                                                     |
-| AI Creation components          | 未実装（依存: AI 作成ツール）                   | -                                                     |
-| #323 visualization/audio export | 一部実装（MIDI の符号化のみ。GUI・保存・WAV は未実装） | `encode_midi`（`midi_export.hpp`）                     |
-| self-play experiment            | 未実装（依存: 自己対局の基盤と学習）                 | -                                                     |
+| 完了条件（Issue #362）                | 状態                                       | 実装                                                    |
+| ------------------------------- | ---------------------------------------- | ----------------------------------------------------- |
+| versioned Sonifier contract     | 実装済み                                     | `kSonifierContractName`、`kSonifierContractVersion`（1） |
+| MoveEvent schema                | 実装済み                                     | `MoveEvent`、`validate_move_event`                     |
+| first SonifierPreset            | 実装済み                                     | `first_sonifier_preset()`                             |
+| rule-based MusicEvaluator       | 実装済み                                     | `evaluate_notes`、`EvaluatorConfig`                    |
+| incremental MusicState          | 実装済み                                     | `MusicState`（`append`、`append_move`、`score`）          |
+| legal-move Music selector       | 実装済み                                     | `search_music_move`（depth 1）                          |
+| multi-ply Music Search          | 実装済み                                     | `search_music_move`（depth 2 以上）                       |
+| reward hacking detection        | 規則検出と別重みの検査を実装（学習型 held-out は未接続）        | `detect_degeneracy`、`assess_reward_hacking`           |
+| Music/strength benchmark        | 曲の指標と Pareto を実装（棋力の測定は #217 の対局評価が未接続）  | `summarize_games`、`pareto_front`                      |
+| Pure/Reference registration     | 一覧を実装（全体 Registry #317 は未接続）             | `pure_music_entries`                                  |
+| AI Creation components          | 部品を実装（作成ツール #302・#205 は未接続）              | Sonifier・`MusicScorer`・探索・Guard                       |
+| #323 visualization/audio export | trace JSON・MIDI・WAV を実装（#323 の GUI は未接続） | `trace_to_json`、`encode_midi`、`encode_wav`            |
+| self-play experiment            | 実装し実行（学習ループは音楽データが未接続）                   | `run_self_play`、`kadoka_music_selfplay`               |
 
 学習型の評価器（learned Music Model）と人間の選好（Human Preference）は、この版の対象外です。
 
@@ -135,21 +135,42 @@ pitch = 主音 + (後手なら -12) + 音階[駒種番号 mod 5] + 12 * ((段 - 
 - 試験は `midi_export_test`（`tests/midi_export_test.cpp`）です。1音・可変長の差分・同時刻の並び・空の音列の既知のバイト列と、拒否の条件を確認します。
 - WAV の書き出しと、#323 の GUI からの保存は含みません。
 
-## 仕様不足（#362）
+## Core 接続と探索（#362・#217）
 
-Issue #362 の本文だけでは決まらず、推測で実装しなかった項目です。各項目は、決める前に必要な仕様を示します。
+`MusicGame` は局面の履歴、`MoveEvent`、音列、`MusicState` を対局内で保持します。`search_music_move` の入力は局面の履歴、予算（`depth`・`width`・`node_budget`）、`seed`、版（`kMusicSearchVersion`）です。出力は着手、停止理由、候補ごとの trace です。終局と千日手では手を選びません。同点は合法手の順で先頭を選びます。
 
-- Core からの `MoveEvent` 生成（履歴・合法手・終局判定の使い方）。#217 の Core adapter の仕様が必要です。この adapter が無いため、Core 上の先後反転の試験と、Core 上の取消・終局・先後反転の統合試験は未実装です。
-- 多手先の手順の列挙（rollout や木探索）と、集約の既定値（Best か Mean か）、手順の長さの正規化。探索の仕様と実測の条件が必要です。
-- held-out 評価器。どの音楽データで学習・検証を分けるか、重みをどう決めるかの仕様が無いため、未実装です。
-- 音楽評価と棋力のベンチマーク（Pareto 比較や採用条件の閾値）。Issue 本文は閾値を「実測後に定義する」としているため、実測手順の仕様が必要です。
-- WAV の書き出しと、その音色・音量・テンポの既定値。MIDI の既定（120 BPM、音色 0）は仮の値で、#362 の実測と聴取評価が必要です。
-- Pure/Reference への登録と、AI Creation components。Registry と AI 作成ツールの仕様が必要です。
-- 自己対局の実験。学習と対局の実行は本作業の対象外です。
+仕様が本文だけで決まらない点は、次のように決めました。
+
+| 項目      | 採用                           | 退けた案と理由                           |
+| ------- | ---------------------------- | --------------------------------- |
+| 多手の集約   | 既定は `Mean`                   | `Best` は相手が曲に協力する前提になります。比較用に選べます |
+| 応手の打ち切り | `width` 件を seed で抽出（根の候補は全て） | 先頭から取る案は合法手の列挙順に偏ります              |
+| 長さの正規化  | 追加しない                        | 各成分は音数に対する割合で、同じ深さの手順を比べます        |
+| 制約      | 既定は `PureMusic`              | 本文が MusicScore を従属目的にしないと定めています   |
+| 全候補が制約外 | 全候補に戻す                       | 手を返せない状態を避けます                     |
+| 退化の扱い   | 葉の点から 300 点引く（#362 の仮の値）     | 候補の除外は、全候補が退化すると選べません             |
+| 別の重みの検査 | 滑らかさ 500・反復 500（#362 の仮の値）   | 学習型 held-out は音楽データがありません         |
+
+`width` 8、`near_equal_margin` 100、抜け穴の疑いの差 200、WAV の上限 10 分も #362 の仮の値です。`pure_music_model_evaluator_v1` は学習データが無いため `available=false` です。学習型の評価器は `MusicScorer` へ接続します。
+
+## 自己対局実験（#362）
+
+`kadoka_music_selfplay 局数 手数上限 深さ [出力の接頭辞]` は、退化の減点の有無を同じ seed で比べます。2026-12-28 の実測は次のとおりです。
+
+| 条件   | 局数・手数・深さ | 音楽の点 | 別の重みの点 | 退化した局 | 異なる局面 |
+| ---- | -------- | ---- | ------ | ----- | ----- |
+| 減点あり | 4・60・1   | 689  | 500    | 0     | 109   |
+| 減点なし | 4・60・1   | 689  | 500    | 0     | 109   |
+| 減点あり | 2・30・2   | 541  | 491    | 0     | 62    |
+| 減点なし | 2・30・2   | 543  | 483    | 0     | 62    |
+
+この局数では退化が起きず、減点の効果は確認できません。棋力は測っていません。
 
 ## 未解決事項
 
-- Core からの `MoveEvent` 生成と合法手の列挙（#217 の履歴・合法手に依存）。
-- 多手探索の手順の列挙（探索と評価の接続に依存）と、held-out 評価器による reward hacking の検知（対局評価に依存）。
-- 既定の集約（Best か Mean か）と、長さの正規化の値（#362 の実測に依存）。
-- 第2以降のプリセット、WAV の書き出しと GUI からの保存（#323 に依存）。
+- 学習型の評価器と人間の選好（権利と出所を管理した音楽データが必要、#362）。
+- 全体 Registry（#317）、AI 作成ツール（#302・#205）、GUI（#323）への接続。
+- 棋力の測定と採用条件の閾値（#217 の対局評価が必要）。
+- 既定値の実測による確定と、第2以降のプリセット（#362）。
+
+試験は `music_core_test`（`tests/music_core_test.cpp`）です。
