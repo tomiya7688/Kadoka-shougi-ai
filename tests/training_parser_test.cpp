@@ -18,6 +18,16 @@ namespace {
 
 constexpr const char* kGameId = "00000000000000000000000000";
 
+/*
+{
+  "責務": {
+    "board_jsonl": "BoardState JSONL の2行（ply 0 と ply 1）を試験用の文字列として作る"
+  },
+  "引数": {},
+  "戻り値": "BoardState の JSONL 文字列（各行は改行で終わる）",
+  "エラー": "なし"
+}
+*/
 std::string board_jsonl() {
     return std::string{
         R"({"schema":"kadoka.board_state","version":1,"game_id":"00000000000000000000000000","ply":0,"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","side_to_move":"black","clock":{"black_main_ms":60000,"white_main_ms":59000,"black_byoyomi_ms":30000,"white_byoyomi_ms":30000,"black_increment_ms":0,"white_increment_ms":0,"per_move_limit_ms":null}})"
@@ -26,6 +36,16 @@ std::string board_jsonl() {
         "\n"};
 }
 
+/*
+{
+  "責務": {
+    "aux_jsonl": "GameAux JSONL の4行（ply 0 の違法手と通常手、ply 1 の投了と terminal）を試験用の文字列として作る"
+  },
+  "引数": {},
+  "戻り値": "GameAux の JSONL 文字列（各行は改行で終わる）",
+  "エラー": "なし"
+}
+*/
 std::string aux_jsonl() {
     return std::string{
         R"({"schema":"kadoka.game_aux","version":1,"game_id":"00000000000000000000000000","ply":0,"event_index":0,"event_type":"action","actor":"black","action":{"type":"move","move":"7g7e"},"result":{"status":"illegal","reason":"illegal_move"},"terminal":null})"
@@ -59,6 +79,18 @@ std::string replace_once(std::string text, const std::string& from, const std::s
     return text;
 }
 
+/*
+{
+  "責務": {
+    "assert_invalid": "関数が std::invalid_argument を投げることを確認し、投げなければ assert で止める"
+  },
+  "引数": {
+    "function": "検査対象の呼び出し可能オブジェクト"
+  },
+  "戻り値": "なし",
+  "エラー": "std::invalid_argument 以外の例外は捕捉せず、そのまま外へ伝える"
+}
+*/
 template <class Function> void assert_invalid(Function&& function) {
     bool rejected = false;
     try {
@@ -71,6 +103,16 @@ template <class Function> void assert_invalid(Function&& function) {
 
 } // namespace
 
+/*
+{
+  "責務": {
+    "main": "Core 履歴の結合、不正入力の拒否、SFEN 行の reference parser、parser registry の試験を実行する"
+  },
+  "引数": {},
+  "戻り値": "全試験が成功した時は 0",
+  "エラー": "試験の前提が崩れた時は assert で異常終了する"
+}
+*/
 int main() {
     {
         std::istringstream board{board_jsonl()};
