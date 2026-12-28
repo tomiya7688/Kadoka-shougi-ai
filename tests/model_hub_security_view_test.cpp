@@ -464,6 +464,43 @@ int main() {
               "custom profile without ask has no confirm kinds");
     }
 
+    /* 19-c. 不足している権限は、1件ずつすべて列挙する */
+    {
+        ManifestPermissions manifest;
+        manifest.permissions = {
+            {PermissionKind::network, "api.example.com", "重みを取得するため"},
+            {PermissionKind::network, "other.example.com", "予備の配布元を使うため"},
+            {PermissionKind::child_process, "converter", "形式を変換するため"},
+        };
+        UserSecurityProfile profile = make_full_profile();
+        profile.allowed_kinds = {PermissionKind::network};
+        const SecurityView view = build_security_view(manifest, make_clean_report(), profile);
+        check(view.decision.denials.size() == 2, "every missing permission is listed");
+        check(view.decision.denials.size() == 2 &&
+                  view.decision.denials[0].code == DenialCode::permission_target_not_allowed &&
+                  view.decision.denials[0].subject == "network:other.example.com" &&
+                  view.decision.denials[1].code == DenialCode::permission_kind_not_allowed &&
+                  view.decision.denials[1].subject == "child_process",
+              "missing permissions keep code and subject in display order");
+    }
+
+    /* 19-d. 組み込みプロファイルを利用者が上書きした内容が判定に使われる */
+    {
+        SecurityProfileStore store;
+        SecurityProfile overridden = store.get_profile("strict");
+        overridden.decisions[PermissionKind::gpu] = ProfileDecision::allow;
+        store.set_profile(overridden);
+        ManifestPermissions manifest;
+        manifest.permissions = {{PermissionKind::gpu, "", "行列演算を高速化するため"}};
+        const SecurityView view = build_security_view(
+            manifest, make_clean_report(), apply_security_policy(store.get_profile("strict"), make_full_profile()));
+        check(view.verdict == CheckVerdict::allow, "overridden builtin profile is used");
+        store.reset_profile("strict");
+        const SecurityView reset = build_security_view(
+            manifest, make_clean_report(), apply_security_policy(store.get_profile("strict"), make_full_profile()));
+        check(reset.verdict == CheckVerdict::restricted, "reset restores the builtin decision");
+    }
+
     /* 20. 機械可読の結果は判定・拒否理由・権限の値を含み、文字列を escape する */
     {
         ManifestPermissions manifest;
