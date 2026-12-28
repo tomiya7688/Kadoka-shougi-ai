@@ -1,3 +1,4 @@
+#include "kadoka/human_policy/fetch_ledger.hpp"
 #include "kadoka/human_policy/gentle_fetch.hpp"
 #include "kadoka/human_policy/human_game.hpp"
 #include "kadoka/human_policy/human_policy.hpp"
@@ -416,6 +417,50 @@ void test_training_use_boundary() {
                                         "duplicate legal moves must be rejected");
 }
 
+// {
+//   責務: [test_fetch_ledger: 取得台帳の重複防止・カーソル・保存と復元の往復・不正な形式の拒否を検証する],
+//   処理: [1: 初回と2回目の記録を区別する] [2: カーソルの区切り文字を拒否する] [3: 保存と復元が往復することを確かめる] [4: 不正な保存形式を拒否する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検証に失敗した場合runtime_error]
+// }
+void test_fetch_ledger() {
+    using kadoka::human_policy::FetchLedger;
+    FetchLedger ledger;
+    require(ledger.cursor().empty(), "new ledger must start from the head");
+    require(ledger.record_if_new("hash-a"), "first record of a game must be new");
+    require(!ledger.record_if_new("hash-a"), "second record of the same game must be a duplicate");
+    require(ledger.contains("hash-a") && !ledger.contains("hash-b"), "contains must reflect recorded games");
+    require(ledger.game_count() == 1, "duplicate record must not increase the count");
+    expect_throw<std::invalid_argument>([&] { ledger.record_if_new(""); }, "empty game id must be rejected");
+    expect_throw<std::invalid_argument>([&] { ledger.record_if_new("a\tb"); }, "tab in game id must be rejected");
+    expect_throw<std::invalid_argument>([&] { ledger.set_cursor("p2\n"); }, "line break in cursor must be rejected");
+
+    ledger.set_cursor("page-3");
+    ledger.record_if_new("hash-b");
+    const std::string text = ledger.serialize();
+    require(text == "cursor\tpage-3\ngame\thash-a\ngame\thash-b\n",
+            "serialized ledger must list the cursor first and games in ascending order");
+    const FetchLedger restored = FetchLedger::deserialize(text);
+    require(restored.cursor() == "page-3", "restored cursor must match");
+    require(restored.game_count() == 2 && restored.contains("hash-b"), "restored games must match");
+    require(restored.serialize() == text, "serialize and deserialize must round-trip");
+
+    expect_throw<std::invalid_argument>([] { FetchLedger::deserialize("game\thash-a\n"); },
+                                        "game line before cursor line must be rejected");
+    expect_throw<std::invalid_argument>([] { FetchLedger::deserialize("cursor\t\ncursor\t\n"); },
+                                        "second cursor line must be rejected");
+    expect_throw<std::invalid_argument>([] { FetchLedger::deserialize("cursor\t\ngame\tx\ngame\tx\n"); },
+                                        "duplicate game line must be rejected");
+    expect_throw<std::invalid_argument>([] { FetchLedger::deserialize("cursor\t\nfoo\tbar\n"); },
+                                        "unknown prefix must be rejected");
+    expect_throw<std::invalid_argument>([] { FetchLedger::deserialize("cursor\t\ngame\tx"); },
+                                        "last line without line break must be rejected");
+    expect_throw<std::invalid_argument>([] { FetchLedger::deserialize(""); },
+                                        "empty text without cursor line must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -429,6 +474,7 @@ int main() {
         test_human_game_filter();
         test_training_use_boundary();
         test_gentle_fetch();
+        test_fetch_ledger();
     } catch (const std::exception& error) {
         std::cerr << "human_policy_test failed: " << error.what() << '\n';
         return 1;
