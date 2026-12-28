@@ -280,8 +280,8 @@ target_link_libraries(kadoka_shogi_trainer_v1 PUBLIC kadoka_shogi_training_sampl
 add_library(
   kadoka_shogi_model_registry
   tools/model_registry/src/model_registry.cpp tools/model_registry/src/security_view.cpp
-  tools/model_registry/src/model_hub_trust_store.cpp tools/model_registry/src/model_hub_security_profile.cpp
-  tools/model_registry/src/model_hub_package_detail.cpp)
+  tools/model_registry/src/model_hub_trust_store.cpp tools/model_registry/src/model_hub_trust_store_file.cpp
+  tools/model_registry/src/model_hub_security_profile.cpp tools/model_registry/src/model_hub_package_detail.cpp)
 
 add_dependencies(kadoka_shogi_model_registry kadoka_rule_check)
 

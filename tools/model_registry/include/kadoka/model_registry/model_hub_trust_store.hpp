@@ -105,6 +105,7 @@ enum class TrustStoreErrorCode : std::uint8_t {
     invalid_type,
     duplicate_record,
     too_large,
+    io_error,
 };
 
 /*
@@ -272,7 +273,7 @@ class TrustStoreError : public std::runtime_error {
     "serialize と deserialize で決定的なJSONとして往復させる"
   ],
   "補足": [
-    "ファイルには触れない。永続化は呼び出し側が文字列を読み書きして行う"
+    "このクラスはファイルに触れない。ファイル保存は model_hub_trust_store_file.hpp が担う"
   ]
 }
 */

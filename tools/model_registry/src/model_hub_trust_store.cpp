@@ -955,6 +955,8 @@ std::string_view trust_store_error_code_name(TrustStoreErrorCode code) noexcept 
         return "duplicate_record";
     case TrustStoreErrorCode::too_large:
         return "too_large";
+    case TrustStoreErrorCode::io_error:
+        return "io_error";
     }
     return "unknown";
 }

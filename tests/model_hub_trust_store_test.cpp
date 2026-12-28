@@ -1,6 +1,10 @@
 #include "kadoka/model_registry/model_hub_trust_store.hpp"
+#include "kadoka/model_registry/model_hub_trust_store_file.hpp"
 
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -582,9 +586,141 @@ void test_input_size_limit() {
     EXPECT(full.serialize() == before_revoke);
 }
 
+/*
+{
+  "責務": {
+    "read_file": "テスト用にファイル全体を読む"
+  },
+  "引数": {
+    "path": "読むファイル"
+  },
+  "戻り値": {
+    "content": "ファイルの内容。開けなければ空"
+  }
+}
+*/
+std::string read_file(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+}
+
+/*
+{
+  "責務": {
+    "test_file_persistence": "ファイルへの保存と再読み込み、不正なファイルの拒否を確認する"
+  },
+  "処理": [
+    "作業ディレクトリ配下で保存と読み込みを行い、未作成・壊れた内容・上限超過・ディレクトリを確認して後始末する"
+  ],
+  "副作用": {
+    "ファイル": "trust_store_file_test ディレクトリを作り、終了時に削除する"
+  }
+}
+*/
+void test_file_persistence() {
+    const std::filesystem::path directory = std::filesystem::current_path() / "trust_store_file_test";
+    std::filesystem::remove_all(directory);
+    const std::filesystem::path path = directory / "nested" / "trust_store.json";
+
+    EXPECT(!load_model_hub_trust_store(path).has_value());
+
+    ModelHubTrustStore store;
+    store.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::verified));
+    save_model_hub_trust_store(store, path);
+    EXPECT(read_file(path) == store.serialize());
+    EXPECT(!std::filesystem::exists(path.string() + ".tmp"));
+
+    // 更新して上書きし、読み直すと同じ内容になる。
+    store.set(make_record("candidate-b", "1.0.0", 'b', TrustLevel::unverified));
+    save_model_hub_trust_store(store, path);
+    const auto loaded = load_model_hub_trust_store(path);
+    EXPECT(loaded && loaded->serialize() == store.serialize());
+
+    // 壊れたファイルは読み込まず、上書きもしない。
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << "{broken";
+    EXPECT(
+        throws_code([&] { static_cast<void>(load_model_hub_trust_store(path)); }, TrustStoreErrorCode::invalid_json));
+    EXPECT(throws_code([&] { save_model_hub_trust_store(store, path); }, TrustStoreErrorCode::invalid_json));
+    EXPECT(read_file(path) == "{broken");
+
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << std::string(kMaxModelHubTrustStoreJsonBytes + 1, ' ');
+    EXPECT(throws_code([&] { static_cast<void>(load_model_hub_trust_store(path)); }, TrustStoreErrorCode::too_large));
+
+    // ディレクトリは信頼状態ストアのファイルとして扱わない。
+    EXPECT(
+        throws_code([&] { static_cast<void>(load_model_hub_trust_store(directory)); }, TrustStoreErrorCode::io_error));
+    EXPECT(throws_code([&] { save_model_hub_trust_store(store, directory); }, TrustStoreErrorCode::io_error));
+
+    // 親がファイルの場所には保存できない。
+    EXPECT(throws_code([&] { save_model_hub_trust_store(store, path / "child.json"); }, TrustStoreErrorCode::io_error));
+    EXPECT(std::string(trust_store_error_code_name(TrustStoreErrorCode::io_error)) == "io_error");
+
+    std::filesystem::remove_all(directory);
+}
+
+/*
+{
+  "責務": {
+    "test_blocked_persistence": "遮断が保存と再読み込みをまたいで維持されることを確認する"
+  },
+  "処理": [
+    "遮断して保存し、読み直した後の再信頼の拒否と、遮断を消す保存・ハッシュを変える保存の拒否を確認する"
+  ],
+  "副作用": {
+    "ファイル": "trust_store_blocked_test ディレクトリを作り、終了時に削除する"
+  }
+}
+*/
+void test_blocked_persistence() {
+    const std::filesystem::path directory = std::filesystem::current_path() / "trust_store_blocked_test";
+    std::filesystem::remove_all(directory);
+    const std::filesystem::path path = directory / "trust_store.json";
+
+    ModelHubTrustStore store;
+    store.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::verified));
+    store.set(make_record("candidate-b", "1.0.0", 'b', TrustLevel::unverified));
+    save_model_hub_trust_store(store, path);
+    store.revoke("candidate-a", "1.0.0", "脆弱性が見つかったため", "2026-12-06T10:00:00Z");
+    save_model_hub_trust_store(store, path);
+    const std::string saved = read_file(path);
+
+    auto loaded = load_model_hub_trust_store(path);
+    EXPECT(loaded && loaded->list(TrustLevel::blocked).size() == 1);
+    EXPECT(loaded && throws_code([&] { loaded->set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::official)); },
+                                 TrustStoreErrorCode::revoked_locked));
+
+    // 遮断を知らないストアを保存しても、遮断の記録は消えも戻りもしない。
+    EXPECT(throws_code([&] { save_model_hub_trust_store(ModelHubTrustStore{}, path); },
+                       TrustStoreErrorCode::revoked_locked));
+    ModelHubTrustStore stale;
+    stale.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::verified));
+    EXPECT(throws_code([&] { save_model_hub_trust_store(stale, path); }, TrustStoreErrorCode::revoked_locked));
+    EXPECT(read_file(path) == saved);
+
+    // 保存済みの版の内容ハッシュは、別のストア経由でも差し替えられない。
+    ModelHubTrustStore swapped = store;
+    ModelHubTrustStore other_hash;
+    other_hash.set(make_record("candidate-a", "1.0.0", 'c', TrustLevel::blocked));
+    EXPECT(
+        throws_code([&] { save_model_hub_trust_store(other_hash, path); }, TrustStoreErrorCode::content_hash_mismatch));
+    EXPECT(read_file(path) == saved);
+
+    // 遮断を保ったままの追加・再度の遮断は保存できる。
+    swapped.revoke("candidate-a", "1.0.0", "追加の調査結果", "2026-12-07T10:00:00Z");
+    swapped.set(make_record("candidate-a", "1.0.1", 'd', TrustLevel::verified));
+    save_model_hub_trust_store(swapped, path);
+    const auto updated = load_model_hub_trust_store(path);
+    EXPECT(updated && updated->get("candidate-a", "1.0.0")->level == TrustLevel::blocked);
+    EXPECT(updated && updated->get("candidate-a", "1.0.1")->level == TrustLevel::verified);
+
+    std::filesystem::remove_all(directory);
+}
+
 } // namespace
 
 int main() {
+    test_file_persistence();
+    test_blocked_persistence();
     test_set_get_list();
     test_audit_and_validation();
     test_revoke_and_relock();
