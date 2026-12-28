@@ -15,9 +15,9 @@
 `kadoka_shogi_diffusearch`（`tools/pure_diffusearch`）を使う C++ 開発者向けです。流れは次のとおりです。
 
 1. `generate_teacher_dataset`（教師 PV）または `build_record_from_moves`（観測棋譜など）で `SequenceRecord` を作ります。
-1. `split_by_game` で対局単位に学習・検証・保留へ分けます。
-1. `DiffusionModel` を作り、`train_model` で学習します。計算装置は `TrainConfig::compute`（既定 Auto）で選ばれ、GPU が無ければ CPU で動きます。
-1. `DiffuSearchEngine` に共有モデルと `InferenceConfig` を渡して対局に使います。Registry 登録は `register_diffusearch_participant`、対局は `run_diffusearch_league` です。
+2. `split_by_game` で対局単位に学習・検証・保留へ分けます。
+3. `DiffusionModel` を作り、`train_model` で学習します。計算装置は `TrainConfig::compute`（既定 Auto）で選ばれ、GPU が無ければ CPU で動きます。
+4. `DiffuSearchEngine` に共有モデルと `InferenceConfig` を渡して対局に使います。Registry 登録は `register_diffusearch_participant`、対局は `run_diffusearch_league` です。
 
 ## 構成
 
@@ -27,7 +27,7 @@
 | 未来系列の配置   | `FutureLayout`      | s-aaa（着手のみ）、s-asa（基準）、s-asv（価値つき）と、horizon（H=2/4/8/16 を含む任意の 1 以上）を選べます。                            |
 | 再生と診断     | `replay_future`     | 生成した未来を Core で再生し、合法接頭辞の長さ、最初の不整合の位置と種類、生成盤面と再生盤面の不一致を数えます。                                         |
 | 系列データ     | `sequence.hpp`      | 出典（観測棋譜・教師 PV・自己対局・他 AI・希少局面・反撃失敗）、教師 ID と予算、架空棋譜の印を各系列に残します。対局単位の分割と漏洩検査があります。                     |
-| モデル       | `model.hpp`         | 局面埋め込みの和を文脈にし、スロット間を一様平均（既定）か単層の双方向 self-attention で混ぜて ReLU を通す小さなモデルです。 |
+| モデル       | `model.hpp`         | 局面埋め込みの和を文脈にし、スロット間を一様平均（既定）か単層の双方向 self-attention で混ぜて ReLU を通す小さなモデルです。                           |
 | 学習        | `train_model`       | 現在局面は固定し、未来だけを確率 t で MASK にして復元損失で学習します。固定の塊ごとに勾配を計算して塊の順に足すため、スレッド数が違っても同じ重みになります。                 |
 | 推論        | `run_denoise`       | MASK だけの未来から順伝播し、a0 の 3 トークンの分布の積から合法手ごとの確率を作ります。a0 を最後まで MASK に残し、残りの未来を確信度の高い順に確定して再度順伝播します。      |
 | Engine    | `DiffuSearchEngine` | Registry ID は `dare_mo_shiranai_sekai` です。履歴つき探索、取消、時間・順伝播回数の上限に対応します。                              |
@@ -41,14 +41,14 @@
 
 ## 拡張と運用
 
-| 部品           | 場所                | 内容                                                                                          |
-| ------------ | ----------------- | ------------------------------------------------------------------------------------------- |
-| 棋譜の取り込み      | `lifecycle.hpp`   | `records_from_game` が 1 局の各手番局面を系列にします。出典は呼び出し側が指定します。                                        |
-| 自己対局と昇格      | `lifecycle.hpp`   | `run_self_play_cycle` が自己対局、候補の学習、先後入れ替えの対局、`champion_gate` の判定を 1 周行います。差し替えは呼び出し側が行います。          |
-| ablation     | `lifecycle.hpp`   | `run_ablation_sweep` が H・幅・passes と 6 条件を同じ保留系列で比べます。`kadoka_diffusearch_usi --sweep` で表を出します。   |
-| AI Package   | `lifecycle.hpp`   | `model.kdsm`・`fingerprint.txt`・`permissions.json` を保存し、読み込み時に指紋を照合します。                          |
-| USI          | `usi_session.hpp` | `kadoka_diffusearch_usi` です。`setoption name ModelPackage` でモデルを読み、`stop` と持ち時間と `nodes` で打ち切ります。 |
-| 他 AI への提供    | `lifecycle.hpp`   | `export_future_features` が現在手の分布と、再生できた予想手順だけを返します。賢者メリースライム側への接続は未接続です（#443）。               |
+| 部品         | 場所                | 内容                                                                                               |
+| ---------- | ----------------- | ------------------------------------------------------------------------------------------------ |
+| 棋譜の取り込み    | `lifecycle.hpp`   | `records_from_game` が 1 局の各手番局面を系列にします。出典は呼び出し側が指定します。                                           |
+| 自己対局と昇格    | `lifecycle.hpp`   | `run_self_play_cycle` が自己対局、候補の学習、先後入れ替えの対局、`champion_gate` の判定を 1 周行います。差し替えは呼び出し側が行います。        |
+| ablation   | `lifecycle.hpp`   | `run_ablation_sweep` が H・幅・passes と 6 条件を同じ保留系列で比べます。`kadoka_diffusearch_usi --sweep` で表を出します。   |
+| AI Package | `lifecycle.hpp`   | `model.kdsm`・`fingerprint.txt`・`permissions.json` を保存し、読み込み時に指紋を照合します。                           |
+| USI        | `usi_session.hpp` | `kadoka_diffusearch_usi` です。`setoption name ModelPackage` でモデルを読み、`stop` と持ち時間と `nodes` で打ち切ります。 |
+| 他 AI への提供  | `lifecycle.hpp`   | `export_future_features` が現在手の分布と、再生できた予想手順だけを返します。賢者メリースライム側への接続は未接続です（#443）。                   |
 
 ### 追加した判断（比較した案と理由）
 
@@ -74,30 +74,30 @@
 
 Issue #444 の項目ごとの状況です。未達は同じ行に Issue 番号を書きます。
 
-| 項目                                                       | 状況                                                                         |
-| -------------------------------------------------------- | -------------------------------------------------------------------------- |
-| 原論文・公開コードの詳細照合（遷移行列・noise schedule・逆過程・loss） | 未達。論文は取得できず、公開実装は README と学習スクリプトだけ確認。式の照合は #444 |
-| ライセンス記録 | 一部。公開実装の LICENSE が Apache 2.0 であることを確認。依存・データの権利は未確認（#444） |
-| 将棋 tokenizer（盤面・成駒・双方持駒・手番・着手 from/to/drop/promote）      | 達成。往復の試験あり                                                                 |
-| 履歴の token 化・終局 mask                                      | 一部。終局は TERM・PAD で表す。履歴 token は未達（#444）                                     |
-| 合法 replay（合法性・持駒保存・成り・王手放置・二歩・打歩詰め・千日手・連続王手）             | 達成。基本規則違反・王手放置・打歩詰め・終局後の手・千日手確定を区別。二歩・持駒不足・行き所のない駒・成りの違反も個別に区別済み。                                     |
-| 生成盤面と replay 盤面の不一致の計測                                   | 達成                                                                         |
-| 系列 dataset と出典管理、教師版・予算の記録、架空棋譜の印、対局単位の分割                | 達成。誰かのメモ帳（#441）の希少局面・他 AI 対局の実データ取り込みは未達（#444）                             |
+| 項目                                                       | 状況                                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| 原論文・公開コードの詳細照合（遷移行列・noise schedule・逆過程・loss）             | 未達。論文は取得できず、公開実装は README と学習スクリプトだけ確認。式の照合は #444                                |
+| ライセンス記録                                                  | 一部。公開実装の LICENSE が Apache 2.0 であることを確認。依存・データの権利は未確認（#444）                      |
+| 将棋 tokenizer（盤面・成駒・双方持駒・手番・着手 from/to/drop/promote）      | 達成。往復の試験あり                                                                      |
+| 履歴の token 化・終局 mask                                      | 一部。終局は TERM・PAD で表す。履歴 token は未達（#444）                                          |
+| 合法 replay（合法性・持駒保存・成り・王手放置・二歩・打歩詰め・千日手・連続王手）             | 達成。基本規則違反・王手放置・打歩詰め・終局後の手・千日手確定を区別。二歩・持駒不足・行き所のない駒・成りの違反も個別に区別済み。               |
+| 生成盤面と replay 盤面の不一致の計測                                   | 達成                                                                              |
+| 系列 dataset と出典管理、教師版・予算の記録、架空棋譜の印、対局単位の分割                | 達成。誰かのメモ帳（#441）の希少局面・他 AI 対局の実データ取り込みは未達（#444）                                  |
 | one-step baseline と離散拡散 s-asa                            | 達成。s-aaa・s-asv の構成も実装。autoregressive の対照は同じモデルの確定順で比較可。MCTS 付き policy は未達（#444） |
-| 双方向 attention | 達成（単層・単一ヘッド）。原実装と同規模の Transformer は未達（#444） |
-| 推論 step・horizon・モデル幅の同予算比較 | 一部。`run_ablation_sweep` で比べられる。十分な規模の実験は未達（#444） |
-| 未来 token の遮断・シャッフル ablation                              | 達成                                                                         |
-| 整合性 ablation（制約付き denoise・整合性 loss・replay 修正・複数生成の再順位付け） | 一部。制約つき denoise（再生による修正を含む）と再順位付けを実装。整合性 loss は未達（#444） |
-| 相手応答の多様性（異なる応答系列と反撃を教師に含める）                              | 一部。応答を 2 位にした別系列を追加。反撃・悲観的応酬の条件付き生成は未達（#444）                               |
-| 時間制約（保持・fallback・取消・固定 seed・固定 step 再現）                  | 達成。途中結果の品質の校正は記録のみ（passes ごとの entropy・最有力の変化）で、校正の評価は未達（#444）              |
-| 純粋版は MCTS・αβ を使わない。Hybrid は別 preset                      | 純粋版は達成。Hybrid preset は未達（#444）                                             |
-| 学習の CPU・GPU 自動選択                                         | 一部。自動選択と CPU への戻しは実装。GPU 計算核は未実装で常に CPU（#444）                              |
-| 段階比較（教師あり再現 → 教師多様化 → 自己対局 fine-tuning） | 一部。自己対局の 1 周は実装。段階ごとの比較実験は未達（#444） |
-| 評価（合法率・未来 replay 整合率・着手精度・p95 latency）                   | 達成。詰み・戦術問題、Elo、未見相手、同計算量の対照比較は未達（#444）                                     |
-| Champion 昇格（独立対局・合法性・期限遵守） | 一部。独立した開始局面の対局と不正出力の判定を実装。期限遵守の指標と pilot 後の閾値は未達（#444） |
-| USI / AI Package | 達成（USI は詰み探索を除く）。詰み探索は #444 |
-| Registry・リーグ登録と対局                                        | 達成。ID は `dare_mo_shiranai_sekai`。リーグでの本格運用は未達（#444）                        |
-| 賢者メリースライム（#443）への還元、#302 汎用 preset との分離 | 一部。渡す特徴の出口だけ実装し、接続は未接続（#443）。#302 との分離は未達（#444） |
+| 双方向 attention                                            | 達成（単層・単一ヘッド）。原実装と同規模の Transformer は未達（#444）                                     |
+| 推論 step・horizon・モデル幅の同予算比較                               | 一部。`run_ablation_sweep` で比べられる。十分な規模の実験は未達（#444）                                |
+| 未来 token の遮断・シャッフル ablation                              | 達成                                                                              |
+| 整合性 ablation（制約付き denoise・整合性 loss・replay 修正・複数生成の再順位付け） | 一部。制約つき denoise（再生による修正を含む）と再順位付けを実装。整合性 loss は未達（#444）                         |
+| 相手応答の多様性（異なる応答系列と反撃を教師に含める）                              | 一部。応答を 2 位にした別系列を追加。反撃・悲観的応酬の条件付き生成は未達（#444）                                    |
+| 時間制約（保持・fallback・取消・固定 seed・固定 step 再現）                  | 達成。途中結果の品質の校正は記録のみ（passes ごとの entropy・最有力の変化）で、校正の評価は未達（#444）                   |
+| 純粋版は MCTS・αβ を使わない。Hybrid は別 preset                      | 純粋版は達成。Hybrid preset は未達（#444）                                                  |
+| 学習の CPU・GPU 自動選択                                         | 一部。自動選択と CPU への戻しは実装。GPU 計算核は未実装で常に CPU（#444）                                   |
+| 段階比較（教師あり再現 → 教師多様化 → 自己対局 fine-tuning）                  | 一部。自己対局の 1 周は実装。段階ごとの比較実験は未達（#444）                                              |
+| 評価（合法率・未来 replay 整合率・着手精度・p95 latency）                   | 達成。詰み・戦術問題、Elo、未見相手、同計算量の対照比較は未達（#444）                                          |
+| Champion 昇格（独立対局・合法性・期限遵守）                               | 一部。独立した開始局面の対局と不正出力の判定を実装。期限遵守の指標と pilot 後の閾値は未達（#444）                          |
+| USI / AI Package                                         | 達成（USI は詰み探索を除く）。詰み探索は #444                                                     |
+| Registry・リーグ登録と対局                                        | 達成。ID は `dare_mo_shiranai_sekai`。リーグでの本格運用は未達（#444）                             |
+| 賢者メリースライム（#443）への還元、#302 汎用 preset との分離                  | 一部。渡す特徴の出口だけ実装し、接続は未接続（#443）。#302 との分離は未達（#444）                                 |
 
 ## 検証
 
