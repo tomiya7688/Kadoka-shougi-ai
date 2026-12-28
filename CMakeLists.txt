@@ -192,7 +192,12 @@ target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
 
 # { 責務: [kadoka_shogi_dataset_registry: 出自と用途を検証してDataset recordを保存する], 依存: [kadoka_rule_check] }
-add_library(kadoka_shogi_dataset_registry tools/dataset_registry/src/dataset_registry.cpp)
+add_library(
+  kadoka_shogi_dataset_registry
+  tools/dataset_registry/src/dataset_registry.cpp tools/dataset_registry/src/dataset_manifest.cpp
+  tools/dataset_registry/src/registry_storage.cpp)
+# 内容hashのsha256_hexはDataset Transformerの実装を共有する（targetは後方で定義する）
+target_link_libraries(kadoka_shogi_dataset_registry PRIVATE kadoka_shogi_dataset_transformer)
 add_dependencies(kadoka_shogi_dataset_registry kadoka_rule_check)
 target_include_directories(kadoka_shogi_dataset_registry
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
@@ -1056,6 +1061,13 @@ if(BUILD_TESTING)
   add_executable(dataset_registry_test tests/dataset_registry_test.cpp)
   target_link_libraries(dataset_registry_test PRIVATE kadoka_shogi_dataset_registry)
   add_test(NAME dataset_registry_test COMMAND dataset_registry_test)
+
+  # { 責務: [dataset_manifest_test: 内容hash・系譜・漏洩・同時公開・中断の回帰検証をCTestに登録する], 依存: [kadoka_shogi_dataset_registry] }
+  find_package(Threads REQUIRED)
+  add_executable(dataset_manifest_test tests/dataset_manifest_test.cpp)
+  target_link_libraries(dataset_manifest_test PRIVATE kadoka_shogi_dataset_registry kadoka_shogi_dataset_transformer
+                                                      Threads::Threads)
+  add_test(NAME dataset_manifest_test COMMAND dataset_manifest_test)
 
   # { 責務: [checkpoint_manager_test: pointer公開とretentionの回帰検証をCTestに登録する], 依存: [kadoka_shogi_checkpoint_manager] }
   add_executable(checkpoint_manager_test tests/checkpoint_manager_test.cpp)

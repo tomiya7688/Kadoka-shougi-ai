@@ -1,88 +1,26 @@
 #include "kadoka/dataset/dataset_registry.hpp"
 
+#include "kadoka/dataset/dataset_manifest.hpp"
+#include "registry_storage.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
-#include <fstream>
-#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <string_view>
-#include <system_error>
 #include <utility>
 
 namespace kadoka::dataset {
 namespace {
 
+using detail::append_field;
+using detail::read_field;
+using detail::valid_id;
+using detail::valid_text;
+
 constexpr std::string_view kMagic = "kadoka.dataset_registry.v1\n";
 constexpr std::uintmax_t kMaxRecordBytes = 1024ULL * 1024ULL;
-
-// {
-//   責務: [valid_id: 大小文字の衝突とWindows予約名を避けてファイル名を限定する],
-//   引数: [value: 候補],
-//   戻り値: [valid: 使用できる場合true]
-// }
-bool valid_id(std::string_view value) {
-    if (value.empty() || value.size() > 128 || value == "." || value == "..") {
-        return false;
-    }
-    if (value == "con" || value == "prn" || value == "aux" || value == "nul" ||
-        (value.size() == 4 && (value.substr(0, 3) == "com" || value.substr(0, 3) == "lpt") && value[3] >= '1' &&
-         value[3] <= '9')) {
-        return false;
-    }
-    return std::all_of(value.begin(), value.end(), [](unsigned char character) {
-        return (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9') || character == '_' ||
-               character == '-';
-    });
-}
-
-// {
-//   責務: [valid_utf8_text: 不正なUTF-8符号化と制御文字を拒否する],
-//   引数: [value: 検証するbyte列],
-//   戻り値: [valid: 正しいUTF-8の表示用文字列ならtrue]
-// }
-bool valid_utf8_text(std::string_view value) {
-    for (std::size_t offset = 0; offset < value.size();) {
-        const auto lead = static_cast<unsigned char>(value[offset]);
-        if (lead < 0x80) {
-            if (lead < 0x20 || lead == 0x7f) {
-                return false;
-            }
-            ++offset;
-            continue;
-        }
-        const std::size_t followers = lead >= 0xc2 && lead <= 0xdf   ? 1
-                                      : lead >= 0xe0 && lead <= 0xef ? 2
-                                      : lead >= 0xf0 && lead <= 0xf4 ? 3
-                                                                     : 0;
-        if (followers == 0 || followers >= value.size() - offset) {
-            return false;
-        }
-        const auto second = static_cast<unsigned char>(value[offset + 1]);
-        if ((lead == 0xc2 && second < 0xa0) || (lead == 0xe0 && second < 0xa0) || (lead == 0xed && second > 0x9f) ||
-            (lead == 0xf0 && second < 0x90) || (lead == 0xf4 && second > 0x8f)) {
-            return false;
-        }
-        for (std::size_t index = 1; index <= followers; ++index) {
-            const auto continuation = static_cast<unsigned char>(value[offset + index]);
-            if (continuation < 0x80 || continuation > 0xbf) {
-                return false;
-            }
-        }
-        offset += followers + 1;
-    }
-    return true;
-}
-
-// {
-//   責務: [valid_text: 自由記述欄の空値・UTF-8・過大入力を検証する],
-//   引数: [value: 候補] [required: 空欄を許すか],
-//   戻り値: [valid: 使用できる場合true]
-// }
-bool valid_text(std::string_view value, bool required) {
-    return (!required || !value.empty()) && value.size() <= 4096 && valid_utf8_text(value);
-}
 
 // {
 //   責務: [valid_hash: 空欄または小文字64桁SHA-256を認める],
@@ -159,37 +97,6 @@ DatasetRole parse_role(std::string_view name) {
 }
 
 // {
-//   責務: [append_field: 長さ付きfieldを曖昧さなく保存する],
-//   引数: [record: 書き込み先] [value: 保存値],
-//   戻り値: []
-// }
-void append_field(std::string& record, std::string_view value) {
-    record += std::to_string(value.size());
-    record += ':';
-    record.append(value);
-}
-
-// {
-//   責務: [read_field: 長さ付きfieldを境界検査して読み取る],
-//   引数: [record: 保存内容] [offset: 次の読み取り位置],
-//   戻り値: [field: 読み取った値]
-// }
-std::string read_field(std::string_view record, std::size_t& offset) {
-    const auto colon = record.find(':', offset);
-    if (colon == std::string_view::npos || colon == offset || colon - offset > 6) {
-        throw std::invalid_argument("invalid dataset field length");
-    }
-    std::size_t length = 0;
-    const auto* start = record.data() + offset;
-    const auto [end, error] = std::from_chars(start, record.data() + colon, length);
-    if (error != std::errc{} || end != record.data() + colon || length > 4096 || length > record.size() - colon - 1) {
-        throw std::invalid_argument("invalid dataset field length");
-    }
-    offset = colon + 1 + length;
-    return std::string(record.substr(colon + 1, length));
-}
-
-// {
 //   責務: [encode: 13項目を固定順のv1 recordへ変換する],
 //   引数: [metadata: 保存対象],
 //   戻り値: [record: バージョン付きrecord]
@@ -260,27 +167,6 @@ std::filesystem::path record_path(const std::filesystem::path& directory, const 
     return directory / (id + ".dataset");
 }
 
-// {
-//   責務: [read_record: file種別と上限を確認して保存内容を読み取る],
-//   引数: [path: 読み取り対象],
-//   戻り値: [record: 内容]
-// }
-std::string read_record(const std::filesystem::path& path) {
-    if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path)) ||
-        std::filesystem::file_size(path) > kMaxRecordBytes) {
-        throw std::invalid_argument("invalid dataset record file");
-    }
-    std::ifstream input(path, std::ios::binary);
-    if (!input) {
-        throw std::runtime_error("cannot open dataset record");
-    }
-    std::string contents(std::istreambuf_iterator<char>{input}, {});
-    if (!input.eof() && input.fail()) {
-        throw std::runtime_error("cannot read dataset record");
-    }
-    return contents;
-}
-
 } // namespace
 
 // {
@@ -322,15 +208,20 @@ DatasetRegistry::DatasetRegistry(std::filesystem::path directory) : directory_(s
 }
 
 // {
-//   責務: [add: 親と世代を照合し一時ファイルからrecordを公開する],
+//   責務: [add: 排他の下で親と世代を照合し、同期した一時ファイルからrecordを公開する],
 //   引数: [metadata: 登録対象],
-//   戻り値: [added: 新規登録時true]
+//   戻り値: [added: 新規登録時true。v1 recordかv2 manifestが同じIDで存在すればfalse]
 // }
 bool DatasetRegistry::add(const DatasetMetadata& metadata) {
     validate_metadata(metadata);
     const auto destination = record_path(directory_, metadata.dataset_id);
+    const detail::RegistryLock lock(directory_);
+    detail::recover_temporaries(directory_);
     if (std::filesystem::exists(std::filesystem::symlink_status(destination))) {
         static_cast<void>(get(metadata.dataset_id));
+        return false;
+    }
+    if (ManifestRegistry(directory_).get(metadata.dataset_id)) {
         return false;
     }
     if (!metadata.parent_dataset_id.empty()) {
@@ -340,38 +231,19 @@ bool DatasetRegistry::add(const DatasetMetadata& metadata) {
             throw std::invalid_argument("missing parent or invalid dataset generation");
         }
     }
-    const auto temporary = directory_ / (metadata.dataset_id + ".tmp");
-    // {
-    //   責務: [前回の異常終了で残った一時ファイルを単一writerで回収する],
-    //   処理: [シンボリックリンクなら参照先ではなくリンク自体を削除する]
-    // }
-    std::filesystem::remove(temporary);
-    try {
-        std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
-        if (!output) {
-            throw std::runtime_error("cannot create dataset record");
-        }
-        const auto record = encode(metadata);
-        output.write(record.data(), static_cast<std::streamsize>(record.size()));
-        output.close();
-        if (!output) {
-            throw std::runtime_error("cannot write dataset record");
-        }
-        std::filesystem::rename(temporary, destination);
-    } catch (...) {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
-        throw;
-    }
+    detail::publish_file(destination, encode(metadata));
     return true;
 }
 
 // {
-//   責務: [remove: 子の参照を保護し存在するrecordを削除する],
+//   責務: [remove: 子の参照と内容manifestを保護して存在するrecordを削除する],
 //   引数: [dataset_id: 対象ID],
-//   戻り値: [removed: 削除した場合true]
+//   戻り値: [removed: 削除した場合true],
+//   エラー: [v1の子・v2の子・同じIDのv2 manifestがあればstd::invalid_argument]
 // }
 bool DatasetRegistry::remove(const std::string& dataset_id) {
+    static_cast<void>(record_path(directory_, dataset_id));
+    const detail::RegistryLock lock(directory_);
     if (!get(dataset_id)) {
         return false;
     }
@@ -380,7 +252,16 @@ bool DatasetRegistry::remove(const std::string& dataset_id) {
             throw std::invalid_argument("dataset has children");
         }
     }
-    return std::filesystem::remove(record_path(directory_, dataset_id));
+    for (const auto& manifest : ManifestRegistry(directory_).list()) {
+        if (manifest.metadata.dataset_id == dataset_id ||
+            std::find(manifest.parent_ids.begin(), manifest.parent_ids.end(), dataset_id) !=
+                manifest.parent_ids.end()) {
+            throw std::invalid_argument("dataset is referenced by a content manifest");
+        }
+    }
+    const bool removed = std::filesystem::remove(record_path(directory_, dataset_id));
+    detail::sync_directory(directory_);
+    return removed;
 }
 
 // {
@@ -393,7 +274,7 @@ std::optional<DatasetMetadata> DatasetRegistry::get(const std::string& dataset_i
     if (!std::filesystem::exists(std::filesystem::symlink_status(path))) {
         return std::nullopt;
     }
-    auto metadata = decode(read_record(path));
+    auto metadata = decode(detail::read_file(path, kMaxRecordBytes));
     if (metadata.dataset_id != dataset_id) {
         throw std::invalid_argument("dataset filename and content mismatch");
     }
@@ -403,7 +284,7 @@ std::optional<DatasetMetadata> DatasetRegistry::get(const std::string& dataset_i
         if (!std::filesystem::exists(std::filesystem::symlink_status(parent_path))) {
             throw std::invalid_argument("orphaned dataset record");
         }
-        auto parent = decode(read_record(parent_path));
+        auto parent = decode(detail::read_file(parent_path, kMaxRecordBytes));
         if (parent.dataset_id != descendant.parent_dataset_id ||
             parent.generation == std::numeric_limits<std::uint32_t>::max() ||
             descendant.generation != parent.generation + 1) {
@@ -423,7 +304,7 @@ std::vector<DatasetMetadata> DatasetRegistry::list() const {
     for (const auto& entry : std::filesystem::directory_iterator(directory_)) {
         if (entry.path().extension() == ".dataset") {
             const auto id = entry.path().stem().string();
-            auto metadata = decode(read_record(entry.path()));
+            auto metadata = decode(detail::read_file(entry.path(), kMaxRecordBytes));
             if (metadata.dataset_id != id) {
                 throw std::invalid_argument("dataset filename and content mismatch");
             }
