@@ -765,6 +765,31 @@ int run_checks() {
                                                               "2026-01-02 00:00:00", "internal-test");
               }),
               "invalid created_at rejected");
+
+        const auto entry = kadoka::dataset::to_recipe_catalog_entry(registry_sample, DatasetRole::training, 3);
+        check(entry.dataset_id == "tactical_v1" && entry.digest == std::string(64, 'a') &&
+                  entry.role == DatasetRole::training && entry.record_count == 3,
+              "recipe catalog entry carries id, digest, role and count");
+        DatasetProvenance empty_digest = sample_provenance();
+        empty_digest.derived_digest.clear();
+        check(throws_invalid([&empty_digest] {
+                  (void)kadoka::dataset::to_recipe_catalog_entry(empty_digest, DatasetRole::training, 3);
+              }),
+              "recipe catalog entry rejects empty digest");
+
+        kadoka::dataset::DatasetRecipe recipe;
+        recipe.split_policy.role = DatasetRole::training;
+        recipe.split_policy.require_pinned_digest = true;
+        recipe.sources = {{"tactical_v1", std::string(64, 'a'), DatasetRole::training, 1.0, {}}};
+        const std::vector<kadoka::dataset::DatasetCatalogEntry> catalog{entry};
+        const auto resolved = kadoka::dataset::resolve_dataset_recipe(recipe, catalog);
+        check(resolved.errors.empty() && resolved.plan.has_value() && resolved.plan->total_record_count == 3,
+              "resolver accepts derived entry with pinned digest");
+        recipe.sources.front().expected_digest = std::string(64, 'b');
+        const auto mismatched = kadoka::dataset::resolve_dataset_recipe(recipe, catalog);
+        check(!mismatched.plan.has_value() && mismatched.errors.size() == 1 &&
+                  mismatched.errors.front().code == kadoka::dataset::DatasetResolveErrorCode::digest_mismatch,
+              "resolver rejects derived entry with different digest");
     }
     std::filesystem::remove_all(registry_dir);
 

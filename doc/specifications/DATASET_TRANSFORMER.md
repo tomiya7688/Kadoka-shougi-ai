@@ -1,16 +1,16 @@
 # 派生Dataset変換器（Transformer）契約
 
 - 目的: 同じraw Datasetから tactical・endgame・rare などの派生Datasetを作る共通境界を定める。
-- 状態: 実装済み・単体テスト通過（77チェック）。CMake に登録済み。
-- 最終確認日: 2026-12-05
+- 状態: 実装済み・単体テスト通過（81チェック）。CMake に登録済み。
+- 最終確認日: 2026-12-28
 
 > **この文書は日本語正本（canonical document）です。** 変換器の仕様については、この日本語版を正として扱います。
 
 ## 要約
 
-派生Datasetは、raw Datasetのレコード集合に純粋で決定的な変換器を順に適用して作ります。変換器は「入力用途」「出力用途」「決定性」「パラメータ仕様」を契約として宣言し、パイプラインは手順ごとにその契約を検査します。各手順の結果は、派生Datasetの内容ダイジェストと親Datasetのダイジェストおよびダイジェストを記録したプロヴェナンスになり、`kadoka.dataset_provenance` の version 1 として直列化します。未知の版は読み込みを拒否します。
+派生Datasetは、raw Datasetのレコード集合に純粋で決定的な変換器を順に適用して作ります。変換器は「入力用途」「出力用途」「決定性」「パラメータ仕様」を契約として宣言し、パイプラインは手順ごとにその契約を検査します。各手順の結果は、派生Datasetの内容ダイジェストと親DatasetのIDおよびダイジェストを記録したプロヴェナンスになり、`kadoka.dataset_provenance` の version 1 として直列化します。未知の版は読み込みを拒否します。
 
-本機能はI/Oを行いません。ファイルへの保存と学習パイプラインへの接続は別の作業で扱います。
+本機能はI/Oを行いません。ファイルへの保存と学習パイプラインへの接続は別の作業で扱います。Recipe解決器への接続は後述します。
 
 ## 対象ファイル
 
@@ -126,7 +126,15 @@ JSON の対応範囲は、オブジェクト・配列・文字列・整数・真
 - 親の存在確認と世代の照合は `DatasetRegistry::add` が行います。未登録の親は拒否されます。
 - 派生ダイジェスト・変換器ID・版・パラメータは登録簿の項目にないため、プロヴェナンスJSON（`serialize_provenance`）として別に保存します。
 
-`kadoka_shogi_dataset_transformer` は `kadoka_shogi_dataset_registry` にリンクします。
+## Recipe解決器への接続
+
+`to_recipe_catalog_entry` は、1段の派生プロヴェナンスを Recipe解決器（#48、`resolve_dataset_recipe`）の pool に載せる `DatasetCatalogEntry` に変換します。純粋関数で、pool や登録簿へは書き込みません。
+
+- 派生Dataset IDを `dataset_id`、派生ダイジェストを `digest` に写し、用途と件数は引数の値をそのまま設定します。
+- 件数は呼び出し側が変換後の出力から数えます。プロヴェナンスには件数がないため、推測した値は使いません。
+- 空のダイジェストは `validate_provenance` が拒否します。解決器の `DatasetCatalogEntry` は変更していません。
+
+`kadoka_shogi_dataset_transformer` は `kadoka_shogi_dataset_registry` と `kadoka_shogi_dataset_recipe_resolver` にリンクします。
 
 ## 参照変換器
 
@@ -150,13 +158,14 @@ JSON の対応範囲は、オブジェクト・配列・文字列・整数・真
 
 ## 検証
 
-`tests/dataset_transformer_test.cpp` は77のチェックを実行します。内容は次のとおりです。
+`tests/dataset_transformer_test.cpp` は81のチェックを実行します。内容は次のとおりです。
 
 - SHA-256 の標準ベクタ（空文字列、`abc`、56バイトの文字列）と、ダイジェストの既知解答。
 - ダイジェストが用途・値・順序に依存し、`dataset_id` に依存しないこと。長さ接頭辞による曖昧さの排除。
 - レコード・契約・パラメータの検証（空キー、制御文字、用途の空と重複、パラメータ名の重複、必須、未宣言、整数、真偽値、許容値）。
 - 2つの参照変換器の結果（重複除去の先頭優先と末尾優先、フィルタの各演算子と欠落フィールドの扱い）。
 - 登録簿の登録・検索・重複・null・版の列挙。
+- Recipe解決器の pool 項目への変換（ID・ダイジェスト・用途・件数の写し、空のダイジェストの拒否）と、固定ダイジェストでの解決・不一致の拒否。
 - 登録簿への接続: 親を登録したうえで派生の親IDと世代を登録し、再取得で一致すること、2段目の世代が1増えること、未登録の親の拒否、親2件・世代上限・空の利用条件・不正な作成日時の拒否（一時ディレクトリを使い、終了時に削除する）。
 - パイプラインの2手順適用とプロヴェナンスの連鎖（親ダイジェストの一致、親IDの一致）。
 - 契約違反の拒否（未登録、入力用途の不一致、出力用途の集合外、決定性の不一致、決定性検査の無効化）。
@@ -173,17 +182,15 @@ JSON の対応範囲は、オブジェクト・配列・文字列・整数・真
 - transformer（変換器の I/F、契約、パイプライン）: 実装済み（Issue #49）。
 - parent provenance（親IDと世代の登録簿への接続）: 実装済み（Issue #49、`to_registry_metadata`）。
 - reference implementation（参照変換器の重複除去とフィールドフィルタ）: 実装済み（Issue #49）。
-- tests: 単体テストに77チェックを置き、CTest に登録済み（Issue #49）。
-- 未実施: tactical・endgame・rare の実データからの派生生成と学習への投入。理由は、実行の担当である runner（`tools/heavy_job/run_heavy_slot.sh`）が main に未着のためです（Issue #49）。学習は runner が main に入るまで実行しません。
-- 未接続: Dataset Recipe Resolver（#48）との連携。#48 の解決器は作業枝（`claude/ai-issue-48-cont2-1798200000`）にあり、main には未着です。main に入るまで、この枝は #48 のヘッダを取り込まず、接続の規則だけを下記に定めます（Issue #49）。
+- tests: 単体テストに81チェックを置き、CTest に登録済み（Issue #49）。
+- Dataset Recipe Resolver（#48）との接続: 実装済み。派生Datasetを pool 項目にして `resolve_dataset_recipe` で解決できることを単体テストで確認しています。
+- 範囲外: tactical・endgame・rare の実データの生成と学習への投入は、この Issue の実装範囲（変換器の I/F、親の記録、参照フィルタ）に含みません。
 
 ## Dataset Recipe Resolver（#48）との接続規則
 
-依存先（#48 の `DatasetRecipeSource`・解決器）は main に未着のため、この作業では接続のコードを作りません。#48 が main に入ったら、次の規則で接続します。
-
-- 派生Datasetの `dataset_id` を recipe の source の `dataset_id` に、`derived_digest` を `expected_digest` に写します。固定したい内容は、プロヴェナンスのダイジェストで決まります。
-- recipe の source の `role` は、派生の出力用途（`TransformOutput::role`）と一致させます。一致しない場合は #48 の解決器が用途の不一致として拒否します。
-- 親は `input_dataset_ids` と `input_digests` で示します。親を先に解決し、親の digest が catalog と一致することを確かめてから、派生を作ります。
+- 派生Datasetの `dataset_id` と `derived_digest` は、`to_recipe_catalog_entry` で pool の `dataset_id` と `digest` に写します。recipe の source の `expected_digest` に同じ値を指定すると、内容を固定できます。
+- recipe の source の `role` は、派生の出力用途（`TransformOutput::role`）と一致させます。一致しない場合は解決器が用途の不一致として拒否します。
+- 親は `input_dataset_ids` と `input_digests` で示します。解決器は親子関係を検査しないため、親の登録と照合は `DatasetRegistry::add` が担当します。
 - 重み・件数範囲は recipe 側で決めます。変換器は重みも件数範囲も持ちません。
-- 解決の順序は次のとおりです。（1）親を catalog に登録する。（2）派生を作り、プロヴェナンスを保存する。（3）派生を catalog に登録する。（4）recipe を解決する。
-- 仮の値: なし。上の規則に数値は含みません。
+
+接続の方法は2案を比べました。(1) 変換器側に変換関数を置く案と、(2) 解決器側がプロヴェナンスを直接受け取る案です。(1) を採用しました。解決器の I/F を変えずに済み、依存の向きが変換器から解決器への一方向になるためです。

@@ -1,6 +1,7 @@
 #ifndef KADOKA_DATASET_DATASET_TRANSFORMER_HPP
 #define KADOKA_DATASET_DATASET_TRANSFORMER_HPP
 
+#include "kadoka/dataset/dataset_recipe_resolver.hpp"
 #include "kadoka/dataset/dataset_registry.hpp"
 
 #include <cstddef>
@@ -485,6 +486,38 @@ void validate_provenance(const DatasetProvenance& provenance);
 [[nodiscard]] DatasetMetadata to_registry_metadata(const DatasetProvenance& provenance, DatasetRole role,
                                                    std::uint32_t parent_generation, const std::string& created_at,
                                                    const std::string& license);
+
+/*
+{
+  "責務": {
+    "to_recipe_catalog_entry": "1段の派生プロヴェナンスを、Recipe解決器のpoolに載せるDatasetCatalogEntryに変換する（#48 との接続）"
+  },
+  "処理": [
+    "validate_provenance で検証する",
+    "派生Dataset IDを dataset_id に、派生ダイジェストを digest に写す",
+    "用途と件数は引数の値をそのまま設定する"
+  ],
+  "引数": {
+    "provenance": "変換で作成した1段分のプロヴェナンス",
+    "role": "派生Datasetの用途（パイプラインの出力用途）",
+    "record_count": "派生Datasetのレコード数（呼び出し側が変換後の出力から数えた値）"
+  },
+  "戻り値": {
+    "entry": "Recipe解決器の pool に渡せる派生Datasetの情報"
+  },
+  "副作用": {
+    "なし": "純粋関数であり、pool や登録簿へは書き込まない"
+  },
+  "エラー": {
+    "std::invalid_argument": "プロヴェナンスが不正な場合"
+  },
+  "補足": {
+    "解決器との関係": "解決器の DatasetCatalogEntry を変更せず、その入力として使う。空のdigestは validate_provenance が拒否する"
+  }
+}
+*/
+[[nodiscard]] DatasetCatalogEntry to_recipe_catalog_entry(const DatasetProvenance& provenance, DatasetRole role,
+                                                          std::uint64_t record_count);
 
 /*
 {
