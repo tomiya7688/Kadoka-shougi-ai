@@ -1,13 +1,13 @@
 # 学習データの再帰インポート（Recursive Training Data Import）v1
 
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 
 ## 目的
 
 ユーザーが学習データの親フォルダを1つ選択するだけで、配下に保存された複数対局の Kadoka Core 標準履歴をAI Toolsへまとめてimportできるようにする。
 
-基本形式は BoardState JSONL + GameAux JSONL であり、Issue #11 の ParserRegistry / CoreHistoryParser を利用する。
+基本形式は BoardState JSONL + GameAux JSONL であり、Issue #11 の ParserRegistry / CoreHistoryParser を利用する。pair の join 規則は [GameHistory 記録仕様](../specifications/GAME_HISTORY_RECORD.md) の `game_id + ply` に従い、確認日は 2026-12-28（Issue #92）とする。
 
 ## 入口
 

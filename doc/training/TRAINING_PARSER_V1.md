@@ -1,7 +1,7 @@
 # 学習データParser（Training Parser）v1
 
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 - 行数の理由: 1つのパーサーの入力形式と検証項目を1文書にまとめているため。分割は別作業とします。
 
 ## 目的
@@ -14,6 +14,14 @@ AI作成ツールが複数の入力形式を、後段の前処理・学習から
 - GameAux JSONL
 
 Core schema 自体を AI Tools の都合で変更しません。
+
+仕様の正本は [GameHistory 記録仕様](../specifications/GAME_HISTORY_RECORD.md) です。本書の入力形式は同仕様と次の点で一致させます（確認日 2026-12-28、Issue #92）。
+
+- schema名は `kadoka.board_state` / `kadoka.game_aux` とする。
+- 2 stream は `game_id + ply` で join する。`game_id` は ULID（26文字）とする。
+- BoardState の `ply` は 0 開始で、合法手ごとに 1 増える。違法操作では増えない。
+- GameAux の `event_index` は 0 開始で単調増加し、同一 ply の複数 event の順序を保持する。
+- 違法手も GameAux event として残し、意味を変換しない。
 
 ## 配置
 
