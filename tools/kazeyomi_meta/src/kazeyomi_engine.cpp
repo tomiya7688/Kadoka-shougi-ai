@@ -12,6 +12,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace kadoka::shogi::kazeyomi {
@@ -284,6 +285,52 @@ GradientSum mean_nll_gradient(const FeatureVector& theta, std::span<const Observ
     return sum;
 }
 
+/*
+{
+  "責務": { "task_deadline": "task の時間予算と全体の時間上限の、早い方の時刻を返す" },
+  "引数": { "time_budget_ms": "task の時間予算（ミリ秒）", "deadline": "全体の時間上限。空なら上限なし" },
+  "戻り値": { "time": "適応の時間上限の時刻" }
+}
+*/
+std::chrono::steady_clock::time_point
+task_deadline(std::uint32_t time_budget_ms, const std::optional<std::chrono::steady_clock::time_point>& deadline) {
+    const auto budget = std::chrono::steady_clock::now() + std::chrono::milliseconds(time_budget_ms);
+    return deadline ? std::min(*deadline, budget) : budget;
+}
+
+/*
+{
+  "責務": { "NllSum": "観測の集合の負の対数尤度の合計と、使った観測数をまとめる" },
+  "フィールド": { "nll": "負の対数尤度の合計", "used": "合法手に観測の手が含まれた観測の数" }
+}
+*/
+struct NllSum {
+    double nll{0.0};
+    std::size_t used{0};
+};
+
+/*
+{
+  "責務": { "sum_nll": "観測の集合について、重み theta での負の対数尤度の合計を求める" },
+  "引数": { "theta": "評価する重み", "observations": "観測の列" },
+  "戻り値": { "sum": "合計と使えた観測数。合法手に無い観測の手は飛ばす" }
+}
+*/
+NllSum sum_nll(const FeatureVector& theta, std::span<const Observation> observations) {
+    NllSum sum;
+    for (const Observation& observation : observations) {
+        const std::vector<Move> moves = generate_legal_moves(observation.position);
+        const std::optional<std::size_t> index = index_of_move(moves, observation.move);
+        if (!index) {
+            continue;
+        }
+        const ScoredMoves scored = score_moves(observation.position, moves, theta);
+        sum.nll -= std::log(std::max(scored.probs[*index], kProbabilityFloor));
+        ++sum.used;
+    }
+    return sum;
+}
+
 } // namespace
 
 /*
@@ -374,17 +421,7 @@ std::vector<Observation> collect_support(std::span<const Position> history, Colo
 }
 */
 double support_nll(const FeatureVector& theta, std::span<const Observation> support) {
-    double nll = 0.0;
-    for (const Observation& observation : support) {
-        const std::vector<Move> moves = generate_legal_moves(observation.position);
-        const std::optional<std::size_t> index = index_of_move(moves, observation.move);
-        if (!index) {
-            continue;
-        }
-        const ScoredMoves scored = score_moves(observation.position, moves, theta);
-        nll -= std::log(std::max(scored.probs[*index], kProbabilityFloor));
-    }
-    return nll;
+    return sum_nll(theta, support).nll;
 }
 
 /*
@@ -522,12 +559,8 @@ OuterResult outer_update(std::span<const KazeyomiTask> tasks, const KazeyomiConf
                 break;
             }
             // task の時間上限は適応だけに使う。上限に当たった適応は、それまでの重みで問い合わせを採点する
-            const auto budget_deadline =
-                std::chrono::steady_clock::now() + std::chrono::milliseconds(task.time_budget_ms);
-            const auto task_deadline =
-                deadline ? std::optional<std::chrono::steady_clock::time_point>(std::min(*deadline, budget_deadline))
-                         : std::optional<std::chrono::steady_clock::time_point>(budget_deadline);
-            const AdaptResult adapted = adapt_weights(task.support, step_config, cancel, task_deadline);
+            const AdaptResult adapted =
+                adapt_weights(task.support, step_config, cancel, task_deadline(task.time_budget_ms, deadline));
             step_evaluations += adapted.evaluations;
             const GradientSum query = mean_nll_gradient(adapted.theta, task.query);
             step_evaluations += query.evaluations;
@@ -563,6 +596,105 @@ OuterResult outer_update(std::span<const KazeyomiTask> tasks, const KazeyomiConf
         ++result.steps;
     }
     return result;
+}
+
+/*
+{
+  "責務": { "build_tasks": "対局記録を1局1 task に分割し、支持か問い合わせが空の局は除外して数える（#558）" },
+  "引数": { "games": "対局記録の列", "support_size": "支持集合の上限", "query_size": "問い合わせ集合の上限" },
+  "戻り値": { "result": "task の列と除外数" }
+}
+*/
+TaskBuildResult build_tasks(std::span<const KazeyomiGameRecord> games, std::size_t support_size,
+                            std::size_t query_size) {
+    TaskBuildResult result;
+    for (const KazeyomiGameRecord& game : games) {
+        SupportQuerySplit split = split_support_query(game.history, game.self, support_size, query_size);
+        if (split.support.empty() || split.query.empty()) {
+            ++result.skipped;
+            continue;
+        }
+        result.tasks.push_back(KazeyomiTask{game.id, game.opponent, game.style, game.time_budget_ms,
+                                            std::move(split.support), std::move(split.query)});
+    }
+    return result;
+}
+
+/*
+{
+  "責務": { "partition_tasks": "相手・戦型・時間予算のどれかが未見の指定に当たる task を未見側に分ける（#558）" },
+  "引数": { "tasks": "分ける task の列", "holdout": "未見の指定" },
+  "戻り値": { "partition": "学習側と未見側" }
+}
+*/
+TaskPartition partition_tasks(std::span<const KazeyomiTask> tasks, const TaskHoldout& holdout) {
+    TaskPartition partition;
+    for (const KazeyomiTask& task : tasks) {
+        const bool held_out =
+            std::ranges::find(holdout.opponents, task.opponent) != holdout.opponents.end() ||
+            std::ranges::find(holdout.styles, task.style) != holdout.styles.end() ||
+            std::ranges::find(holdout.time_budgets_ms, task.time_budget_ms) != holdout.time_budgets_ms.end();
+        (held_out ? partition.unseen : partition.seen).push_back(task);
+    }
+    return partition;
+}
+
+/*
+{
+  "責務": { "evaluate_adaptation": "task ごとに適応の前後の負の対数尤度と費用を測り、task で平均する（#558）" },
+  "引数": { "tasks": "task の列", "config": "適応の設定", "cancel": "中断旗", "deadline": "全体の時間上限" },
+  "戻り値": { "evaluation": "平均した指標と費用" }
+}
+*/
+AdaptEvaluation evaluate_adaptation(std::span<const KazeyomiTask> tasks, const KazeyomiConfig& config,
+                                    const std::atomic<bool>& cancel,
+                                    std::optional<std::chrono::steady_clock::time_point> deadline) {
+    AdaptEvaluation evaluation;
+    // 中断か全体の時間上限に当たったかを記録して返す
+    const auto interrupted = [&]() {
+        evaluation.cancelled = cancel.load(std::memory_order_relaxed);
+        evaluation.timed_out = !evaluation.cancelled && elapsed_over(deadline);
+        return evaluation.cancelled || evaluation.timed_out;
+    };
+    for (const KazeyomiTask& task : tasks) {
+        if (interrupted()) {
+            break;
+        }
+        const AdaptResult adapted =
+            adapt_weights(task.support, config, cancel, task_deadline(task.time_budget_ms, deadline));
+        const NllSum support_before = sum_nll(config.theta0, task.support);
+        const NllSum support_after = sum_nll(adapted.theta, task.support);
+        const NllSum query_before = sum_nll(config.theta0, task.query);
+        const NllSum query_after = sum_nll(adapted.theta, task.query);
+        // 採点の後にも確かめ、止まった task は平均に入れない
+        if (interrupted()) {
+            break;
+        }
+        if (support_before.used == 0 || query_before.used == 0) {
+            continue;
+        }
+        const double support_count = static_cast<double>(support_before.used);
+        const double query_count = static_cast<double>(query_before.used);
+        evaluation.support_nll_before += support_before.nll / support_count;
+        evaluation.support_nll_after += support_after.nll / support_count;
+        evaluation.query_nll_before += query_before.nll / query_count;
+        evaluation.query_nll_after += query_after.nll / query_count;
+        evaluation.shift += distance_from_theta0(adapted.theta, config.theta0);
+        evaluation.evaluations += adapted.evaluations;
+        evaluation.timed_out_tasks += adapted.timed_out ? 1 : 0;
+        ++evaluation.tasks;
+    }
+    if (evaluation.tasks > 0) {
+        const double count = static_cast<double>(evaluation.tasks);
+        evaluation.support_nll_before /= count;
+        evaluation.support_nll_after /= count;
+        evaluation.query_nll_before /= count;
+        evaluation.query_nll_after /= count;
+        evaluation.shift /= count;
+        evaluation.overfit_gap = (evaluation.support_nll_before - evaluation.support_nll_after) -
+                                 (evaluation.query_nll_before - evaluation.query_nll_after);
+    }
+    return evaluation;
 }
 
 /*

@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -343,6 +344,91 @@ int main() {
             changed = changed || !near(result.theta0[k], config.theta0[k]);
         }
         assert(changed);
+    }
+
+    // 18. 対局記録は1局1 task になり、相手の手が足りない局は除外して数える（#558）
+    {
+        std::vector<Position> long_history;
+        const Color self = make_history(long_history);
+        const Position after_reply = long_history.back().after_move(generate_legal_moves(long_history.back()).front());
+        long_history.push_back(after_reply);
+        long_history.push_back(after_reply.after_move(generate_legal_moves(after_reply).front()));
+        std::vector<Position> short_history;
+        make_history(short_history);
+        const std::vector<KazeyomiGameRecord> games{{"g1", "seen_opponent", "static_rook", 60000, self, long_history},
+                                                    {"g2", "seen_opponent", "static_rook", 60000, self, short_history}};
+        const TaskBuildResult built = build_tasks(games, 1, 8);
+        assert(built.skipped == 1);
+        assert(built.tasks.size() == 1);
+        assert(built.tasks[0].id == "g1");
+        assert(built.tasks[0].support.size() == 1);
+        assert(built.tasks[0].query.size() == 1);
+
+        // 19. 相手・戦型・時間予算のどれかが指定に当たる task は未見側になる（#558）
+        std::vector<KazeyomiTask> tasks(4, built.tasks[0]);
+        tasks[1].opponent = "new_opponent";
+        tasks[2].style = "new_style";
+        tasks[3].time_budget_ms = 100;
+        const TaskPartition partition = partition_tasks(tasks, TaskHoldout{{"new_opponent"}, {"new_style"}, {100}});
+        assert(partition.seen.size() == 1);
+        assert(partition.unseen.size() == 3);
+
+        // 20. 適応前後の指標は、手1件あたりの負の対数尤度と過適応の差と費用を返す（#558）
+        const KazeyomiConfig config;
+        const std::atomic<bool> running{false};
+        const AdaptEvaluation evaluation = evaluate_adaptation(built.tasks, config, running, std::nullopt);
+        assert(evaluation.tasks == 1);
+        assert(near(evaluation.support_nll_before, support_nll(config.theta0, built.tasks[0].support)));
+        assert(near(evaluation.query_nll_before, support_nll(config.theta0, built.tasks[0].query)));
+        assert(evaluation.support_nll_after < evaluation.support_nll_before);
+        assert(near(evaluation.overfit_gap, (evaluation.support_nll_before - evaluation.support_nll_after) -
+                                                (evaluation.query_nll_before - evaluation.query_nll_after)));
+        assert(evaluation.shift > 0.0);
+        assert(evaluation.evaluations > 0);
+        assert(evaluation.timed_out_tasks == 0);
+
+        // 21. 適応なし（ablation）は前後が同じで、費用は 0（#558）
+        KazeyomiConfig no_adapt;
+        no_adapt.adapt_steps = 0;
+        const AdaptEvaluation ablation = evaluate_adaptation(built.tasks, no_adapt, running, std::nullopt);
+        assert(near(ablation.query_nll_after, ablation.query_nll_before));
+        assert(near(ablation.shift, 0.0));
+        assert(ablation.evaluations == 0);
+
+        // 22. 中断と全体の時間上限は、平均に task を入れずに止まる（#558）
+        const std::atomic<bool> cancelled{true};
+        const AdaptEvaluation stopped = evaluate_adaptation(built.tasks, config, cancelled, std::nullopt);
+        assert(stopped.cancelled);
+        assert(stopped.tasks == 0);
+        const AdaptEvaluation late =
+            evaluate_adaptation(built.tasks, config, running, std::chrono::steady_clock::now());
+        assert(late.timed_out);
+        assert(late.tasks == 0);
+    }
+
+    // 23. 速度の記録: 支持集合を使う探索を繰り返し、1回あたりの時間を出力する（合否には使わない、#558）
+    {
+        std::vector<Position> long_history;
+        make_history(long_history);
+        // 支持集合が上限の 8 件になるまで、合法手の先頭を指して履歴を伸ばす
+        while (long_history.size() < 19) {
+            const Position& last = long_history.back();
+            long_history.push_back(last.after_move(generate_legal_moves(last).front()));
+        }
+        KazeyomiMetaEngine engine;
+        const SearchRequest request{long_history.back(), SearchLimits{},
+                                    SearchHistoryView{std::span<const Position>(long_history)}};
+        constexpr int kRepeats = 1000;
+        std::uint64_t nodes = 0;
+        const auto started = std::chrono::steady_clock::now();
+        for (int i = 0; i < kRepeats; ++i) {
+            const SearchResult result = engine.search(request);
+            assert(result.info.find("support=8") != std::string::npos);
+            nodes = result.nodes;
+        }
+        const std::chrono::duration<double, std::micro> elapsed = std::chrono::steady_clock::now() - started;
+        std::printf("kazeyomi search: %.1f us/search, nodes=%llu, support=8\n", elapsed.count() / kRepeats,
+                    static_cast<unsigned long long>(nodes));
     }
 
     return 0;

@@ -217,7 +217,7 @@ struct OuterConfig {
     "support": "適応に使う観測",
     "query": "適応後の良さを測る観測"
   },
-  "補足": ["task の作り方（League の対局記録からの分割）は未実装。依存は設計書の「未実装と未検証」を参照（#558）"]
+  "補足": ["対局記録からは build_tasks で作る。対局記録ファイルの読み込みは未接続（設計書の「未実装と未検証」、#558）"]
 }
 */
 struct KazeyomiTask {
@@ -299,6 +299,156 @@ struct OuterResult {
 [[nodiscard]] OuterResult outer_update(std::span<const KazeyomiTask> tasks, const KazeyomiConfig& config,
                                        const OuterConfig& outer, const std::atomic<bool>& cancel,
                                        std::optional<std::chrono::steady_clock::time_point> deadline);
+
+/*
+{
+  "責務": { "KazeyomiGameRecord": "task を作る入力の1局分。対局記録を読む側とつなぐ口（#558）" },
+  "フィールド": {
+    "id": "対局の識別子。task の id になる",
+    "opponent": "相手の識別子",
+    "style": "戦型の識別子",
+    "time_budget_ms": "この対局の時間予算（ミリ秒）。task の適応の時間上限にもなる",
+    "self": "適応する側の手番。もう一方の手番の着手を観測にする",
+    "history": "開始局面からの局面列。末尾は終了時点の局面"
+  },
+  "補足": ["対局記録ファイル（League Dataset Export の games.jsonl）からこの型を作る処理は未接続（#558）"]
+}
+*/
+struct KazeyomiGameRecord {
+    std::string id;
+    std::string opponent;
+    std::string style;
+    std::uint32_t time_budget_ms;
+    Color self;
+    std::vector<Position> history;
+};
+
+/*
+{
+  "責務": { "TaskBuildResult": "対局記録から作った task の列と、除外した局数を返す" },
+  "フィールド": {
+    "tasks": "入力の順に並んだ task。支持集合と問い合わせ集合はどちらも空でない",
+    "skipped": "相手の手が足りず、支持集合か問い合わせ集合が空になって除外した局数"
+  }
+}
+*/
+struct TaskBuildResult {
+    std::vector<KazeyomiTask> tasks;
+    std::size_t skipped{0};
+};
+
+/*
+{
+  "責務": { "build_tasks": "対局記録を1局1 task に分割する" },
+  "処理": [
+    "局ごとに split_support_query で支持集合と問い合わせ集合を分ける",
+    "どちらかが空の局は除外して数える"
+  ],
+  "引数": {
+    "games": "対局記録の列",
+    "support_size": "支持集合の件数の上限",
+    "query_size": "問い合わせ集合の件数の上限"
+  },
+  "戻り値": { "result": "task の列と除外数" },
+  "補足": ["別の局の観測は混ぜない。対局中の適応が1局の履歴だけを使うことに合わせる（#558）"]
+}
+*/
+[[nodiscard]] TaskBuildResult build_tasks(std::span<const KazeyomiGameRecord> games, std::size_t support_size,
+                                          std::size_t query_size);
+
+/*
+{
+  "責務": { "TaskHoldout": "学習に使わず、未見の評価に残す相手・戦型・時間予算を指定する" },
+  "フィールド": {
+    "opponents": "未見にする相手の識別子",
+    "styles": "未見にする戦型の識別子",
+    "time_budgets_ms": "未見にする時間予算（ミリ秒）"
+  }
+}
+*/
+struct TaskHoldout {
+    std::vector<std::string> opponents;
+    std::vector<std::string> styles;
+    std::vector<std::uint32_t> time_budgets_ms;
+};
+
+/*
+{
+  "責務": { "TaskPartition": "task を学習側と未見側に分けて持つ" },
+  "フィールド": {
+    "seen": "相手・戦型・時間予算のどれも指定に当たらない task（外側ループに使う）",
+    "unseen": "どれか1つでも指定に当たる task（転移の評価だけに使う）"
+  }
+}
+*/
+struct TaskPartition {
+    std::vector<KazeyomiTask> seen;
+    std::vector<KazeyomiTask> unseen;
+};
+
+/*
+{
+  "責務": { "partition_tasks": "未見の指定に従い、task を学習側と未見側に分ける" },
+  "引数": { "tasks": "分ける task の列", "holdout": "未見にする相手・戦型・時間予算" },
+  "戻り値": { "partition": "学習側と未見側。それぞれ入力の順を保つ" }
+}
+*/
+[[nodiscard]] TaskPartition partition_tasks(std::span<const KazeyomiTask> tasks, const TaskHoldout& holdout);
+
+/*
+{
+  "責務": { "AdaptEvaluation": "適応の前後の良さ、過適応の目安、適応費用をまとめる" },
+  "フィールド": {
+    "tasks": "平均に入れた task の数。0 なら各平均は 0",
+    "support_nll_before": "支持集合の、手1件あたりの負の対数尤度（適応前）の task 平均",
+    "support_nll_after": "同じく適応後",
+    "query_nll_before": "問い合わせ集合の、手1件あたりの負の対数尤度（適応前）の task 平均",
+    "query_nll_after": "同じく適応後",
+    "overfit_gap": "支持集合の改善量から問い合わせ集合の改善量を引いた値。大きいほど過適応",
+    "shift": "theta0 から適応後の重みまでの L2 距離の task 平均",
+    "evaluations": "適応の費用（評価した局面と手の数の合計）。採点のための評価は含めない",
+    "timed_out_tasks": "task の時間予算で適応が打ち切られた task の数",
+    "cancelled": "中断要求で止まったなら true",
+    "timed_out": "全体の時間上限で止まったなら true"
+  }
+}
+*/
+struct AdaptEvaluation {
+    std::size_t tasks{0};
+    double support_nll_before{0.0};
+    double support_nll_after{0.0};
+    double query_nll_before{0.0};
+    double query_nll_after{0.0};
+    double overfit_gap{0.0};
+    double shift{0.0};
+    std::uint64_t evaluations{0};
+    std::size_t timed_out_tasks{0};
+    bool cancelled{false};
+    bool timed_out{false};
+};
+
+/*
+{
+  "責務": { "evaluate_adaptation": "各 task で支持集合に適応し、適応前後の負の対数尤度・過適応・費用を測る" },
+  "処理": [
+    "task ごとに theta0 から adapt_weights で適応させる（task の時間予算を使う）",
+    "支持集合と問い合わせ集合の両方で、theta0 と適応後の重みの負の対数尤度を求める",
+    "どちらかに使える観測が無い task は平均に入れない",
+    "中断旗か全体の時間上限に当たった task は捨てて止まり、それまでの平均を返す"
+  ],
+  "引数": {
+    "tasks": "評価する task の列",
+    "config": "適応の設定。adapt_steps が 0 なら適応なしの ablation になる",
+    "cancel": "中断旗",
+    "deadline": "全体の時間上限の時刻。空なら上限なし"
+  },
+  "戻り値": { "evaluation": "task で平均した指標と費用" },
+  "補足": ["方策の当てはまりの指標であり、棋力ではない（#558）"]
+}
+*/
+[[nodiscard]] AdaptEvaluation evaluate_adaptation(std::span<const KazeyomiTask> tasks, const KazeyomiConfig& config,
+                                                  const std::atomic<bool>& cancel,
+                                                  std::optional<std::chrono::steady_clock::time_point> deadline);
 
 /*
 {
