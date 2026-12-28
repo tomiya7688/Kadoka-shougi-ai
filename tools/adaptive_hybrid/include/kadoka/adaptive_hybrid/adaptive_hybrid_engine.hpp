@@ -86,7 +86,7 @@ class EvaluatorSource final : public EvaluationSource {
     "learned_weight": "学習評価の重み（0以上）",
     "disagreement_scale_cp": "不一致が0.5になる評価値の差（正の値）"
   },
-  "補足": ["既定値は実測前の仮の値"]
+  "補足": ["既定値は実測前の仮の値（#204）"]
 }
 */
 struct HybridConfig {
