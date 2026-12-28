@@ -355,7 +355,8 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_tadashi_sanouta: 合法/違法の二値フィードバックだけで指し手提案の方策を学習するタダシサノウタ v1を提供する（#318）], 依存: [kadoka_shogi_core] }
-add_library(kadoka_shogi_tadashi_sanouta tools/tadashi_sanouta/src/tadashi_sanouta.cpp)
+add_library(kadoka_shogi_tadashi_sanouta tools/tadashi_sanouta/src/tadashi_sanouta.cpp
+                                         tools/tadashi_sanouta/src/legality_suite.cpp)
 
 add_dependencies(kadoka_shogi_tadashi_sanouta kadoka_rule_check)
 
@@ -477,6 +478,11 @@ if(BUILD_TESTING)
   add_executable(tadashi_sanouta_test tests/tadashi_sanouta_test.cpp)
   target_link_libraries(tadashi_sanouta_test PRIVATE kadoka_shogi_tadashi_sanouta)
   add_test(NAME tadashi_sanouta_test COMMAND tadashi_sanouta_test)
+
+  # { 責務: [tadashi_sanouta_suite_test: 合否だけの学習契約、合成局面の更新、rule別の反実仮想と合成局面の評価を検証する（#318）], 依存: [kadoka_shogi_tadashi_sanouta] }
+  add_executable(tadashi_sanouta_suite_test tests/tadashi_sanouta_suite_test.cpp)
+  target_link_libraries(tadashi_sanouta_suite_test PRIVATE kadoka_shogi_tadashi_sanouta)
+  add_test(NAME tadashi_sanouta_suite_test COMMAND tadashi_sanouta_suite_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }

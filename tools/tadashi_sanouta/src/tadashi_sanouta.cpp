@@ -319,17 +319,16 @@ TadashiPolicy::Forward TadashiPolicy::forward(std::span<const double> observatio
     return result;
 }
 
-void TadashiPolicy::update(std::span<const double> observation, std::size_t action, double reward, double learning_rate,
-                           double temperature) {
+void TadashiPolicy::update(std::span<const double> observation, std::size_t action, LegalityBit bit,
+                           double learning_rate, double temperature) {
     if (observation.size() != kObservationDim)
         throw std::invalid_argument("観測の次元が一致しません");
     if (action >= kActionCount)
         throw std::out_of_range("行動語彙の範囲外です");
-    if (!std::isfinite(reward))
-        throw std::invalid_argument("報酬は有限である必要があります");
     require_finite_positive(learning_rate, "学習率");
     require_finite_positive(temperature, "温度");
 
+    const double reward = legality_reward(bit);
     const Forward fwd = forward(observation);
     const std::vector<double> probs = softmax(fwd.logits, temperature);
     const auto& table = feature_table();
@@ -389,6 +388,47 @@ std::size_t select_action(const TadashiPolicy& policy, std::span<const double> o
     return sample_index(softmax(fwd.logits, selection.temperature), rng);
 }
 
+namespace {
+
+// {
+//   責務: [learn_position: 1局面で予算の回数だけ提案し、合否で方策を更新する],
+//   処理: [1: 合法手が無ければ何もしない] [2: 提案を引いて判定し更新する] [3: 件数と記録を加える],
+//   引数: [policy: 方策] [referee: 判定器] [position: 局面] [index: 記録に残す局面番号] [config: 学習設定]
+//         [rng: 乱数源] [stats: 件数の加算先] [log: 記録の追記先（nullptr 可）],
+//   戻り値: [],
+//   副作用: [policy・rng・stats・log を変更する],
+//   エラー: [なし]
+// }
+void learn_position(TadashiPolicy& policy, const LegalityReferee& referee, const Position& position, std::size_t index,
+                    const TrainConfig& config, std::mt19937_64& rng, TrainStats& stats,
+                    std::vector<FeedbackRecord>* log) {
+    // 終局局面は、提案に対する合否の基準がないので使わない。
+    if (referee.legal_moves(position).empty())
+        return;
+    ++stats.positions;
+    const SelectionConfig selection{SelectionMode::Sample, config.temperature};
+    const std::vector<double> observation = observe(position);
+    for (std::size_t q = 0; q < config.proposals_per_position; ++q) {
+        const std::size_t action = select_action(policy, observation, selection, rng);
+        const LegalityBit bit = to_legality_bit(referee.judge(position, decode_action(action)));
+        policy.update(observation, action, bit, config.learning_rate, config.temperature);
+        ++stats.steps;
+        if (bit == LegalityBit::Legal)
+            ++stats.legal_feedback;
+        else
+            ++stats.illegal_feedback;
+        if (log != nullptr)
+            log->push_back(FeedbackRecord{index, action, bit});
+    }
+}
+
+} // namespace
+
+std::vector<double> action_probabilities(const TadashiPolicy& policy, std::span<const double> observation,
+                                         double temperature) {
+    return softmax(policy.forward(observation).logits, temperature);
+}
+
 TrainStats train(TadashiPolicy& policy, const LegalityReferee& referee, const TrainConfig& config) {
     require_finite_positive(config.learning_rate, "学習率");
     require_finite_positive(config.temperature, "温度");
@@ -396,28 +436,26 @@ TrainStats train(TadashiPolicy& policy, const LegalityReferee& referee, const Tr
         throw std::invalid_argument("curriculum_plies が空です");
 
     std::mt19937_64 rng(config.seed);
-    const SelectionConfig selection{SelectionMode::Sample, config.temperature};
     TrainStats stats{};
     for (const std::size_t plies : config.curriculum_plies) {
         for (std::size_t p = 0; p < config.positions_per_stage; ++p) {
             const Position position = random_walk_position(rng, plies, referee);
-            // 終局局面は、提案に対する合否の基準がないので使わない。
-            if (referee.legal_moves(position).empty())
-                continue;
-            ++stats.positions;
-            const std::vector<double> observation = observe(position);
-            for (std::size_t q = 0; q < config.proposals_per_position; ++q) {
-                const std::size_t action = select_action(policy, observation, selection, rng);
-                const bool legal = referee.judge(position, decode_action(action));
-                policy.update(observation, action, legality_reward(legal), config.learning_rate, config.temperature);
-                ++stats.steps;
-                if (legal)
-                    ++stats.legal_feedback;
-                else
-                    ++stats.illegal_feedback;
-            }
+            learn_position(policy, referee, position, p, config, rng, stats, nullptr);
         }
     }
+    return stats;
+}
+
+TrainStats train_on_positions(TadashiPolicy& policy, const LegalityReferee& referee,
+                              std::span<const Position> positions, const TrainConfig& config,
+                              std::vector<FeedbackRecord>* log) {
+    require_finite_positive(config.learning_rate, "学習率");
+    require_finite_positive(config.temperature, "温度");
+
+    std::mt19937_64 rng(config.seed);
+    TrainStats stats{};
+    for (std::size_t p = 0; p < positions.size(); ++p)
+        learn_position(policy, referee, positions[p], p, config, rng, stats, log);
     return stats;
 }
 

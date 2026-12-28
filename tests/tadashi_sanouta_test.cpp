@@ -130,8 +130,8 @@ void test_referee_and_encoding() {
 //   エラー: [不一致なら runtime_error]
 // }
 void test_reward_and_random_walk() {
-    require(legality_reward(true) == 1.0, "合法の報酬が +1 ではありません");
-    require(legality_reward(false) == -1.0, "違法の報酬が -1 ではありません");
+    require(legality_reward(LegalityBit::Legal) == 1.0, "合法の報酬が +1 ではありません");
+    require(legality_reward(LegalityBit::Illegal) == -1.0, "違法の報酬が -1 ではありません");
     const LegalityReferee referee;
     std::mt19937_64 first(7);
     std::mt19937_64 second(7);
@@ -153,11 +153,11 @@ void test_update_direction() {
     const std::size_t action = encode_action(board_move(7, 7, 7, 6));
     TadashiPolicy policy(1);
     const double before = std::exp(policy.forward(obs).logits[action]);
-    policy.update(obs, action, 1.0, 0.1, 1.0);
+    policy.update(obs, action, LegalityBit::Legal, 0.1, 1.0);
     const double raised = std::exp(policy.forward(obs).logits[action]);
     require(raised > before, "合法の報酬で提案の確率が上がりません");
-    policy.update(obs, action, -1.0, 0.1, 1.0);
-    policy.update(obs, action, -1.0, 0.1, 1.0);
+    policy.update(obs, action, LegalityBit::Illegal, 0.1, 1.0);
+    policy.update(obs, action, LegalityBit::Illegal, 0.1, 1.0);
     const double lowered = std::exp(policy.forward(obs).logits[action]);
     require(lowered < raised, "違法の報酬で提案の確率が下がりません");
 }
@@ -277,7 +277,7 @@ void test_safe_adapter_falls_back_separately() {
 void test_checkpoint_roundtrip() {
     TadashiPolicy policy(11);
     const std::vector<double> obs = observe(Position::startpos());
-    policy.update(obs, encode_action(board_move(7, 7, 7, 6)), 1.0, 0.1, 1.0);
+    policy.update(obs, encode_action(board_move(7, 7, 7, 6)), LegalityBit::Legal, 0.1, 1.0);
     const std::string text = serialize_checkpoint(policy);
     const TadashiPolicy restored = deserialize_checkpoint(text);
     require(restored.forward(obs).logits == policy.forward(obs).logits, "復元後の logit が一致しません");
@@ -315,7 +315,8 @@ void test_invalid_inputs() {
     };
     expect_throw([&] { (void)select_action(policy, obs, SelectionConfig{SelectionMode::Sample, 0.0}, rng); },
                  "温度 0 を拒否していません");
-    expect_throw([&] { policy.update(obs, kActionCount, 1.0, 0.1, 1.0); }, "範囲外の行動を拒否していません");
+    expect_throw([&] { policy.update(obs, kActionCount, LegalityBit::Legal, 0.1, 1.0); },
+                 "範囲外の行動を拒否していません");
     expect_throw(
         [&] {
             TrainConfig config{};

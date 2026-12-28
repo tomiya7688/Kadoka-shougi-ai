@@ -45,16 +45,34 @@ struct ActionFeatures {
 };
 
 // {
-//   責務: [LegalityReward: 合否の二値から報酬を決める（合法 +1、違法 -1）],
-//   処理: [1: 合法なら +1 を返す] [2: 違法なら -1 を返す],
-//   引数: [legal: 提案手が合法かどうか],
+//   責務: [LegalityBit: 学習器が受け取る唯一の教師信号（合法か違法か）を表す型],
+//   補足: [数値から暗黙に変換できないため、勝敗・駒得・評価値を報酬として渡す呼び出しはコンパイルできない]
+// }
+enum class LegalityBit : std::uint8_t { Illegal = 0, Legal = 1 };
+
+// {
+//   責務: [to_legality_bit: 判定器の真偽を教師信号の型へ変換する],
+//   処理: [1: 真なら Legal、偽なら Illegal を返す],
+//   引数: [legal: 判定器の結果],
+//   戻り値: [LegalityBit],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] constexpr LegalityBit to_legality_bit(bool legal) noexcept {
+    return legal ? LegalityBit::Legal : LegalityBit::Illegal;
+}
+
+// {
+//   責務: [legality_reward: 教師信号から報酬を決める（合法 +1、違法 -1）],
+//   処理: [1: Legal なら +1 を返す] [2: それ以外は -1 を返す],
+//   引数: [bit: 提案手の合否],
 //   戻り値: [reward: +1 か -1],
 //   副作用: [なし],
 //   エラー: [なし],
 //   補足: [勝敗・駒取り・王手・評価値は入力に含めない。引数は合否だけ]
 // }
-[[nodiscard]] constexpr double legality_reward(bool legal) noexcept {
-    return legal ? 1.0 : -1.0;
+[[nodiscard]] constexpr double legality_reward(LegalityBit bit) noexcept {
+    return bit == LegalityBit::Legal ? 1.0 : -1.0;
 }
 
 // {
@@ -148,7 +166,7 @@ class LegalityReferee {
 
 // {
 //   責務: [TadashiPolicy: 観測と行動特徴から行動語彙上の確率分布を作る方策（隠れ層つき双線形モデル）],
-//   処理: [1: 観測を隠れ表現へ写す] [2: 行動特徴ごとの得点と特徴バイアスから各行動の logit を作る] [3: 合否の報酬で方策勾配の更新を行う],
+//   処理: [1: 観測を隠れ表現へ写す] [2: 行動特徴ごとの得点と特徴バイアスから各行動の logit を作る] [3: 合否の信号で方策勾配の更新を行う],
 //   フィールド: [projection_: 観測から隠れ表現への重み] [feature_weights_: 隠れ表現から行動特徴得点への重み] [feature_bias_: 行動特徴のバイアス],
 //   副作用: [update で重みを変える],
 //   エラー: [入力の次元不一致は std::invalid_argument],
@@ -187,14 +205,14 @@ class TadashiPolicy {
     [[nodiscard]] Forward forward(std::span<const double> observation) const;
 
     // {
-    //   責務: [update: 1つの提案の合否報酬で方策勾配を1歩進める],
+    //   責務: [update: 1つの提案の合否で方策勾配を1歩進める],
     //   処理: [1: 温度つき softmax の確率を求める] [2: 報酬と (one-hot - 確率) から特徴得点の勾配を作る] [3: 特徴得点・隠れ層の順に重みを更新する],
-    //   引数: [observation: 提案時の観測] [action: 提案された行動語彙の番号] [reward: legality_reward の値] [learning_rate: 学習率（有限で正）] [temperature: 方策の温度（有限で正）],
+    //   引数: [observation: 提案時の観測] [action: 提案された行動語彙の番号] [bit: 提案の合否] [learning_rate: 学習率（有限で正）] [temperature: 方策の温度（有限で正）],
     //   戻り値: [],
     //   副作用: [重みを変更する],
     //   エラー: [次元・番号・温度・学習率の不正は std::invalid_argument]
     // }
-    void update(std::span<const double> observation, std::size_t action, double reward, double learning_rate,
+    void update(std::span<const double> observation, std::size_t action, LegalityBit bit, double learning_rate,
                 double temperature);
 
     // {
@@ -298,6 +316,17 @@ struct SelectionConfig {
                                         const SelectionConfig& selection, std::mt19937_64& rng);
 
 // {
+//   責務: [action_probabilities: 観測に対する全行動語彙の提案確率を返す],
+//   処理: [1: 前向き計算で logit を得る] [2: 温度つき softmax を適用する],
+//   引数: [policy: 方策] [observation: 観測] [temperature: 温度（有限で正）],
+//   戻り値: [kActionCount 個の確率（総和は 1）],
+//   副作用: [なし],
+//   エラー: [観測の次元や温度が不正なら std::invalid_argument]
+// }
+[[nodiscard]] std::vector<double> action_probabilities(const TadashiPolicy& policy, std::span<const double> observation,
+                                                       double temperature);
+
+// {
 //   責務: [TrainConfig: 学習の手動設定（自動では変えない）],
 //   フィールド: [learning_rate: 学習率] [temperature: 学習時の方策の温度] [proposals_per_position: 1局面あたりの提案の予算]
 //              [positions_per_stage: 段階ごとの局面数] [curriculum_plies: 段階ごとの局面の手数（順に進む）] [seed: 乱数 seed]
@@ -332,6 +361,29 @@ struct TrainStats {
 //   エラー: [設定値が不正なら std::invalid_argument]
 // }
 TrainStats train(TadashiPolicy& policy, const LegalityReferee& referee, const TrainConfig& config);
+
+// {
+//   責務: [FeedbackRecord: 学習中の1回の提案と合否の記録（拒否ログを含む）],
+//   フィールド: [position: 渡した局面列の番号] [action: 提案された行動語彙の番号] [bit: 合否]
+// }
+struct FeedbackRecord {
+    std::size_t position = 0;
+    std::size_t action = 0;
+    LegalityBit bit = LegalityBit::Illegal;
+};
+
+// {
+//   責務: [train_on_positions: 呼び出し側が用意した局面列（小さな合成局面など）で、提案の合否だけから学習する],
+//   処理: [1: 合法手が無い局面は飛ばす] [2: 局面ごとに予算の回数だけ提案させる] [3: 判定器の合否で更新し記録する],
+//   引数: [policy: 更新する方策] [referee: 判定器] [positions: 学習局面] [config: learning_rate・temperature・proposals_per_position・seed を使う]
+//         [log: 提案の記録の追記先（不要なら nullptr）],
+//   戻り値: [学習で得た合否の件数],
+//   副作用: [policy の重みと log を変更する],
+//   エラー: [学習率・温度が不正なら std::invalid_argument]
+// }
+TrainStats train_on_positions(TadashiPolicy& policy, const LegalityReferee& referee,
+                              std::span<const Position> positions, const TrainConfig& config,
+                              std::vector<FeedbackRecord>* log = nullptr);
 
 // {
 //   責務: [EvalConfig: 評価の手動設定],
