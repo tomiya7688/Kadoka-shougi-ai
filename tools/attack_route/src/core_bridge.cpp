@@ -36,6 +36,7 @@ void require_options(const BridgeOptions& options) {
     require_cost(options.drop_cost, "drop cost");
     require_cost(options.danger_cost, "danger cost");
     require_cost(options.escape_control_cost, "escape control cost");
+    require_cost(options.check_cost, "check cost");
     require_cost(options.unreachable_cost, "unreachable cost");
     static_cast<void>(obstacle_removal_cost(options.obstacle));
 }
@@ -203,6 +204,49 @@ std::vector<GoalTarget> king_goal_set(const shogi::Position& position, const sho
                 continue;
             goals.push_back({node, GoalKind::EscapeControl, options.escape_control_cost});
         }
+    }
+    return goals;
+}
+
+/* {"責務": {"check_goal_set": "相手玉に王手をかけられる升（Check の目標）を作る。自駒の升と玉の升は含めない"}, "処理": ["1: 相手玉の升を探す。玉が無ければ空を返す", "2: 玉を除く攻撃駒の種類ごとに、盤面の動きで graph を作る", "3: 自駒でない升から玉の升へ届く辺があれば、その升を Check の目標にする（同じ升は1回だけ）"], "引数": {"position": "Core の局面", "attacker": "攻撃する側の色", "options": "費用の設定"}, "戻り値": {"goals": "Check の目標の列（升の添字順）。玉が無ければ空"}, "副作用": "なし", "エラー": "不正な費用で invalid_argument", "補足": ["この版は plan_piece_route へ接続しない（玉の目標と費用が同点になるため、接続の判断は #377 の残課題）"]} */
+std::vector<GoalTarget> check_goal_set(const shogi::Position& position, const shogi::Color attacker,
+                                       const BridgeOptions& options) {
+    require_options(options);
+    std::optional<NodeId> king;
+    for (NodeId node = 0; node < kSquareCount; ++node) {
+        const shogi::Piece& piece = position.at(square_of_node(node));
+        if (piece.type == shogi::PieceType::King && piece.color == shogi::opposite(attacker))
+            king = node;
+    }
+    if (!king)
+        return {};
+
+    const CorridorBoard board = corridor_board_from_position(position, attacker, options);
+    std::vector<bool> is_check(kSquareCount, false);
+    // 玉は王手の駒にならないので除く。他の攻撃駒は、升から玉の升へ届く辺で王手を判定する。
+    for (const AttackPiece piece : kAllPieces) {
+        if (piece == AttackPiece::King)
+            continue;
+        const AttackGraph graph = build_piece_graph(board, piece, side_of(attacker), options.move_cost);
+        for (NodeId from = 0; from < kSquareCount; ++from) {
+            if (from == *king || is_check[from])
+                continue;
+            const shogi::Piece& occupant = position.at(square_of_node(from));
+            if (!occupant.empty() && occupant.color == attacker)
+                continue;
+            for (const EdgeId id : graph.out_edges(from)) {
+                if (graph.edge(id).to == *king) {
+                    is_check[from] = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    std::vector<GoalTarget> goals;
+    for (NodeId node = 0; node < kSquareCount; ++node) {
+        if (is_check[node])
+            goals.push_back({node, GoalKind::Check, options.check_cost});
     }
     return goals;
 }

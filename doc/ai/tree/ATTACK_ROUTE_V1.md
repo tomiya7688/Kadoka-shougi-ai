@@ -2,7 +2,7 @@
 
 - 目的: 相手玉を目的地、盤面を通行コスト付きグラフとして扱い、工事費（障害物・駒損・交換・危険・手数）の合計が最小の攻撃路を求める仕様を定めます。
 - 状態: v1 仕様（部品と Core 接続の入口を実装。対局への組み込み・画面の道路 overlay（#323）・AI Pool への登録は後続単位）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-28
 - 関連 Issue: [#377](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/377)
 
 ## 要約
@@ -29,6 +29,7 @@
 
 - `corridor_board_from_position`: Core の局面を攻撃側から見た盤面にする。升の番号は Core と同じ `段 * 9 + 筋`（0始まり）。自駒・相手駒を占有に分け、相手の利きがある升へ危険費用を置き、相手駒の升へ除去費用を置く。
 - `plan_piece_route`: 1種類の攻撃駒について最小費用の路を求める。`PieceRoute.drop_piece` は、路の供給元が打ち込み（盤外の補助節点）の時だけ駒種を入れ、盤上の駒からの路では nullopt にします。
+- `check_goal_set`: 相手玉に王手をかけられる升（Check の目標）を作る。玉を除く攻撃駒の盤面の動きで、自駒でない升から玉の升へ届くかを判定する。費用は `BridgeOptions.check_cost`（既定 1.0、玉へ入る一手と同じ手数）。この版は `plan_piece_route` へ接続しない（玉の目標と費用が同点になり経路の総費用を変えないため。接続の判断は残課題）。
 - `plan_position_route`: 攻撃駒の種類ごと（盤上の同種の駒と、持駒の打ち込み）に最小費用の路を求め、最も安い路を選ぶ。玉の GoalSet は相手玉の升（費用0）と、玉の周りの盤内の升（逃げ道の支配、`escape_control_cost`）。
 - `first_legal_step`: 路の最初の辺（供給元から次の升、または打ち込み）が `generate_legal_moves` の手に一致するかを確かめる。路は計画の仮説なので、合法手列としては扱わない。
 - `evaluate_legal_move_gains`: 手番側の合法手を生成し、指す前後の総工事費の差（RouteGain）を求め、最良の候補を選ぶ。路が無い時は `unreachable_cost` を代用する。
@@ -76,7 +77,7 @@ AI Pool / League への個体登録（`ParticipantRegistry`）は、#317 の man
 ## 未実装（後続）
 
 - 対局のループへの組み込み（`BloodTaxRecorder` を対局の各手に接続する処理）。この版は入口のみ。
-- GoalSet の王手（Check）と網の入口（NetEntry）の生成。この版は玉と逃げ道の支配（EscapeControl）だけを作る。
+- GoalSet の網の入口（NetEntry）の生成。網の入口の定義が未決のため未実装。王手（Check）は `check_goal_set` で作るが、経路の目標への接続は未決（上記）。
 - 相手駒の除去費用の決め方（既定値は0）。値の決め方は呼び出し側の設定に残す。
 - #323 の道路 overlay（UI）。
 - `ParticipantRegistry` への Pure / Reference の登録（#317 本体）。

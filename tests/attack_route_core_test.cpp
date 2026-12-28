@@ -167,6 +167,24 @@ void test_king_goal_set() {
     require(none.empty(), "without the enemy king there must be no goal");
 }
 
+/* {"責務": {"test_check_goal_set": "王手の升の目標を作り、自駒の升と玉が無い局面の扱いを確かめる"}, "処理": ["1: 先手の飛が5九にあり後手玉が5一にある局面で、5二の升が Check の目標になることを確かめる", "2: 自駒の升（5九）は Check の目標にならないことを確かめる", "3: 玉が無い局面では目標が空になることを確かめる"], "引数": {"なし": ""}, "戻り値": "", "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_check_goal_set() {
+    const shogi::Position position = shogi::Position::from_sfen("4k4/9/9/9/9/9/9/9/4R4 b - 1");
+    const auto goals = check_goal_set(position, shogi::Color::Black, BridgeOptions{});
+    const auto is_check_goal = [&goals](const NodeId node) {
+        for (const GoalTarget& goal : goals) {
+            if (goal.node == node && goal.kind == GoalKind::Check)
+                return true;
+        }
+        return false;
+    };
+    require(is_check_goal(node_of_square(square(5, 2))), "the square in front of the king must be a check goal");
+    require(!is_check_goal(node_of_square(square(5, 9))), "the own rook's square must not be a check goal");
+    const auto none =
+        check_goal_set(shogi::Position::from_sfen("9/9/9/9/9/9/9/9/4R4 b - 1"), shogi::Color::Black, BridgeOptions{});
+    require(none.empty(), "without the enemy king there must be no check goal");
+}
+
 /* {"責務": {"test_legal_move_gain": "候補手の RouteGain を合法手から求め、工事費を最も減らす手を選ぶことを確かめる"}, "処理": ["1: 指す前の工事費が2であることを確かめる", "2: 飛を1筋へ動かす手が工事費1になり、利得1で最良になることを確かめる", "3: 候補の数が合法手の数と一致することを確かめる"], "引数": {"なし": ""}, "戻り値": "", "副作用": "なし", "エラー": "不一致ならruntime_error"} */
 void test_legal_move_gain() {
     const shogi::Position position = shogi::Position::from_sfen("8k/4P4/9/9/4R4/9/9/9/4K4 b - 1");
@@ -254,6 +272,7 @@ int main() {
         {"drop_route", test_drop_route},
         {"board_route_without_drop", test_board_route_without_drop},
         {"king_goal_set", test_king_goal_set},
+        {"check_goal_set", test_check_goal_set},
         {"legal_move_gain", test_legal_move_gain},
         {"blood_tax_recorder", test_blood_tax_recorder},
         {"pure_registry", test_pure_registry},

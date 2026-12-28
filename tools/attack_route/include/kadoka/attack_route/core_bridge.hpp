@@ -12,12 +12,13 @@
 
 namespace kadoka::attack_route {
 
-/* {"責務": {"BridgeOptions": "Core の局面を工事費へ換算する費用の設定を保持する"}, "フィールド": {"move_cost": "1手の非負の費用（既定 1.0）", "drop_cost": "持駒の打ち込みの非負の費用（既定 1.0）", "danger_cost": "相手の利きがある升へ入る危険費用（既定 1.0）", "escape_control_cost": "玉の逃げ道の升を目標にする時の補正費用（既定 1.0）", "obstacle": "相手駒の除去費用の候補。既定は ObstacleOptions の既定値（0）のまま", "unreachable_cost": "攻撃路が無い時に RouteGain で使う代用費用（既定 1000.0）"}, "補足": ["既存の ObstacleOptions と route_switch_cost の既定値は変えていない", "各値は非負の有限値でなければ invalid_argument"]} */
+/* {"責務": {"BridgeOptions": "Core の局面を工事費へ換算する費用の設定を保持する"}, "フィールド": {"move_cost": "1手の非負の費用（既定 1.0）", "drop_cost": "持駒の打ち込みの非負の費用（既定 1.0）", "danger_cost": "相手の利きがある升へ入る危険費用（既定 1.0）", "escape_control_cost": "玉の逃げ道の升を目標にする時の補正費用（既定 1.0）", "check_cost": "王手の升を目標にする時の補正費用。玉へ入る一手と同じ手数（既定 1.0）", "obstacle": "相手駒の除去費用の候補。既定は ObstacleOptions の既定値（0）のまま", "unreachable_cost": "攻撃路が無い時に RouteGain で使う代用費用（既定 1000.0）"}, "補足": ["既存の ObstacleOptions と route_switch_cost の既定値は変えていない", "各値は非負の有限値でなければ invalid_argument"]} */
 struct BridgeOptions {
     double move_cost = 1.0;
     double drop_cost = 1.0;
     double danger_cost = 1.0;
     double escape_control_cost = 1.0;
+    double check_cost = 1.0;
     ObstacleOptions obstacle{};
     double unreachable_cost = 1000.0;
 };
@@ -47,6 +48,10 @@ struct BridgeOptions {
 /* {"責務": {"king_goal_set": "相手玉の GoalSet（玉の升と、玉の周りで自駒がない升）を作る"}, "処理": ["1: 相手玉の升を探す", "2: 玉の升を King の目標にする", "3: 玉の周り8方向で盤内かつ自駒でない升を EscapeControl の目標にする"], "引数": {"position": "Core の局面", "attacker": "攻撃する側の色", "options": "費用の設定"}, "戻り値": {"goals": "目標の列。相手玉が無ければ空"}, "副作用": "なし", "エラー": "不正な費用で invalid_argument"} */
 [[nodiscard]] std::vector<GoalTarget> king_goal_set(const shogi::Position& position, shogi::Color attacker,
                                                     const BridgeOptions& options);
+
+/* {"責務": {"check_goal_set": "相手玉に王手をかけられる升（Check の目標）を作る。自駒の升と玉の升は含めない"}, "処理": ["1: 相手玉の升を探す。玉が無ければ空を返す", "2: 玉を除く攻撃駒の種類ごとに、盤面の動きで graph を作る", "3: 自駒でない升から玉の升へ届く辺があれば、その升を Check の目標にする（同じ升は1回だけ）"], "引数": {"position": "Core の局面", "attacker": "攻撃する側の色", "options": "費用の設定"}, "戻り値": {"goals": "Check の目標の列（升の添字順）。玉が無ければ空"}, "副作用": "なし", "エラー": "不正な費用で invalid_argument", "補足": ["この版は plan_piece_route へ接続しない（玉の目標と費用が同点になるため、接続の判断は #377 の残課題）"]} */
+[[nodiscard]] std::vector<GoalTarget> check_goal_set(const shogi::Position& position, shogi::Color attacker,
+                                                     const BridgeOptions& options);
 
 /* {"責務": {"PieceRoute": "攻撃駒の種類・持駒からの打ち込みの有無と、その攻撃路を保持する"}, "フィールド": {"piece": "工事に使った攻撃駒の種類", "drop_piece": "打ち込みに使う持駒の駒種（盤上の駒なら nullopt）", "route": "攻撃路"}, "処理": ["なし（保持のみ）"]} */
 struct PieceRoute {
