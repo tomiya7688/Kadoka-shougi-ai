@@ -235,6 +235,25 @@ void test_policy_divergence() {
 }
 
 // {
+//   責務: [test_wilson_win_rate_interval: Wilson の95%信頼区間が既知の値と一致し、局数が少ないほど広がり、不正入力を拒否することを確かめる],
+//   処理: [1: 50勝50敗の区間 2: 0勝10敗の区間 3: 局数が増えると区間が狭まる 4: 引き分けは0.5勝 5: 局数0と不正な合計を拒否]
+// }
+void test_wilson_win_rate_interval() {
+    const WinRateInterval half = wilson_win_rate_interval(50, 0, 100);
+    assert(std::abs(half.rate - 0.5) < 1e-12);
+    assert(std::abs(half.lower - 0.4038) < 1e-3 && std::abs(half.upper - 0.5962) < 1e-3);
+    const WinRateInterval none = wilson_win_rate_interval(0, 0, 10);
+    assert(none.rate == 0.0 && none.lower == 0.0 && std::abs(none.upper - 0.2775) < 1e-3);
+    const WinRateInterval small = wilson_win_rate_interval(5, 0, 10);
+    const WinRateInterval large = wilson_win_rate_interval(500, 0, 1000);
+    assert((small.upper - small.lower) > (large.upper - large.lower));
+    const WinRateInterval drawn = wilson_win_rate_interval(20, 60, 100);
+    assert(std::abs(drawn.rate - 0.5) < 1e-12);
+    expect_throws([] { (void)wilson_win_rate_interval(0, 0, 0); });
+    expect_throws([] { (void)wilson_win_rate_interval(6, 5, 10); });
+}
+
+// {
 //   責務: [test_collapse_diagnosis: 集中が合理的か崩壊か、同質化かを棋力の劣化の有無で区別することを確かめる],
 //   処理: [1: 均等でも偏っていても棋力が保たれれば崩壊としない 2: 集中かつ劣化なら崩壊 3: 同質化 4: 均等利用は健全 5: 利用ゼロ]
 // }
@@ -267,5 +286,6 @@ int main() {
     test_learned_router_in_search();
     test_policy_divergence();
     test_collapse_diagnosis();
+    test_wilson_win_rate_interval();
     return 0;
 }

@@ -216,4 +216,36 @@ mean_pairwise_policy_divergence(std::span<const std::array<std::optional<ExpertO
 [[nodiscard]] CollapseReport diagnose_usage(const ExpertUsage& usage, double router_win_rate, double baseline_win_rate,
                                             double mean_policy_divergence, const CollapseOptions& options = {});
 
+/*
+{
+  "責務": { "WinRateInterval": "勝率の点推定と Wilson の 95% 信頼区間を保持する（#435 の同予算 ablation の統計比較）" },
+  "フィールド": {
+    "rate": "点推定の勝率。引き分けは 0.5 勝として数える",
+    "lower": "95% 信頼区間の下限 [0,1]",
+    "upper": "95% 信頼区間の上限 [0,1]"
+  }
+}
+*/
+struct WinRateInterval {
+    double rate{0.0};
+    double lower{0.0};
+    double upper{1.0};
+};
+
+/*
+{
+  "責務": { "wilson_win_rate_interval": "勝ち・引き分け・局数から勝率と Wilson の 95% 信頼区間を作る" },
+  "処理": [
+    "引き分けを 0.5 勝として勝ち点を求める",
+    "z = 1.959963984540054（両側 95%、標準正規分布の分位点）で Wilson の区間を計算する",
+    "区間は [0,1] に収める"
+  ],
+  "引数": { "wins": "勝ち数", "draws": "引き分け数", "games": "総局数（勝ち・引き分け・負けの合計）" },
+  "戻り値": { "interval": "勝率と信頼区間" },
+  "エラー": { "std::invalid_argument": "games が 0、または wins + draws が games を超える" },
+  "補足": ["同予算の比較で、局数が少ない時に区間が広がることを示すために使う。区間が重なる差は有意と断定しない"]
+}
+*/
+[[nodiscard]] WinRateInterval wilson_win_rate_interval(std::uint64_t wins, std::uint64_t draws, std::uint64_t games);
+
 } // namespace kadoka::shogi::m2cts

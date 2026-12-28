@@ -326,4 +326,23 @@ CollapseReport diagnose_usage(const ExpertUsage& usage, double router_win_rate, 
     return report;
 }
 
+WinRateInterval wilson_win_rate_interval(std::uint64_t wins, std::uint64_t draws, std::uint64_t games) {
+    if (games == 0 || wins + draws > games) {
+        throw std::invalid_argument("wilson_win_rate_interval: 局数が 0、または勝ち・引き分けが局数を超えています");
+    }
+    // 両側 95% の標準正規分布の分位点（#435 の統計比較の固定値）
+    constexpr double z = 1.959963984540054;
+    const double n = static_cast<double>(games);
+    const double p = (static_cast<double>(wins) + 0.5 * static_cast<double>(draws)) / n;
+    const double z2 = z * z;
+    const double denominator = 1.0 + z2 / n;
+    const double center = (p + z2 / (2.0 * n)) / denominator;
+    const double half = z * std::sqrt(p * (1.0 - p) / n + z2 / (4.0 * n * n)) / denominator;
+    WinRateInterval interval;
+    interval.rate = p;
+    interval.lower = std::clamp(center - half, 0.0, 1.0);
+    interval.upper = std::clamp(center + half, 0.0, 1.0);
+    return interval;
+}
+
 } // namespace kadoka::shogi::m2cts
