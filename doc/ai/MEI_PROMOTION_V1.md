@@ -47,8 +47,8 @@ CMake は `CMakeLists.txt` の末尾に `kadoka_shogi_mei_core` と `mei_core_te
 手順:
 
 1. `promotion_candidates` は、合法手のうち成る手ごとに、同じ移動元と移動先の成らない合法手の有無で Optional か Mandatory を決めます。
-1. `decide_fixed` は、候補の組を1単位として評価し、`choose_promotion` で成るかを決めます。
-1. `record_choice` は、任意の判断（Optional）だけを identity metrics の母数に入れます。
+2. `decide_fixed` は、候補の組を1単位として評価し、`choose_promotion` で成るかを決めます。
+3. `record_choice` は、任意の判断（Optional）だけを identity metrics の母数に入れます。
 
 ## 特徴量の作り方（Core 接続）
 
