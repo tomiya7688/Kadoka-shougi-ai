@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <iosfwd>
@@ -16,14 +18,83 @@ inline constexpr std::uint32_t kPureTreeSchemaVersion = 1;
 /*
 {
   責務: [
+    TreeSource: 統計の出所（self・league・external・human・imported_model）を表す
+  ]
+  処理: [
+    1: 出所ごとに統計を混同せず区別するための識別値を定める
+  ]
+  補足: [
+    永続化の名前は tree_source_name で得る。数値の並びは変更しない
+  ]
+}
+*/
+enum class TreeSource : std::uint8_t {
+    self = 0,
+    league = 1,
+    external = 2,
+    human = 3,
+    imported_model = 4,
+};
+
+/*
+{
+  責務: [
+    kTreeSourceCount: 出所の総数を保持する。SourceStatsTableの要素数と一致する
+  ]
+  補足: [
+    TreeSource を追加した場合は、この値と tree_source_name を同時に更新する
+  ]
+}
+*/
+inline constexpr std::size_t kTreeSourceCount = 5;
+
+/*
+{
+  責務: [
+    SourceStats: 1つの出所に属する探索統計を保持する
+  ]
+  フィールド: [
+    visits: 訪問回数 wins: 勝数 losses: 敗数 value_sum: 評価値の合計（平均は value_sum / visits）
+  ]
+  処理: [
+    1: 出所ごとの訪問・結果・評価値の合計を保持する
+  ]
+  補足: [
+    引分数は持たない。勝数と敗数の合計は訪問回数を超えてはならない
+  ]
+}
+*/
+struct SourceStats {
+    std::uint64_t visits{0};
+    std::uint64_t wins{0};
+    std::uint64_t losses{0};
+    double value_sum{0.0};
+};
+
+/*
+{
+  責務: [
+    SourceStatsTable: 出所ごとの統計を TreeSource の値を添字として並べた表を表す
+  ]
+  補足: [
+    添字は static_cast<std::size_t>(TreeSource) で得る。未使用の出所は既定値のまま
+  ]
+}
+*/
+using SourceStatsTable = std::array<SourceStats, kTreeSourceCount>;
+
+/*
+{
+  責務: [
     PureTreeNode: 永続木の局面ノードと探索統計を保持する
   ]
   フィールド: [
     id: ノード識別子 position_identity: 局面識別子 path_identity: 経路識別子 visits: 訪問回数 wins: 勝数 losses: 敗数
-draws: 引分数 mean_value: 平均評価値
+draws: 引分数 mean_value: 平均評価値 source_stats: 出所別の統計
   ]
   処理: [
     1: 局面・経路識別子と探索統計を保持する
+    2: 出所別の統計を、全体の統計とは別に保持する
   ]
 }
 */
@@ -36,6 +107,7 @@ struct PureTreeNode {
     std::uint64_t losses{0};
     std::uint64_t draws{0};
     double mean_value{0.0};
+    SourceStatsTable source_stats{};
 };
 
 /*
@@ -45,10 +117,11 @@ struct PureTreeNode {
   ]
   フィールド: [
     id: 辺識別子 parent_node_id: 親ノード識別子 child_node_id: 子ノード識別子 move_usi: USI形式の着手 visits: 訪問回数
-wins: 勝数 losses: 敗数 draws: 引分数 mean_value: 平均評価値
+wins: 勝数 losses: 敗数 draws: 引分数 mean_value: 平均評価値 source_stats: 出所別の統計
   ]
   処理: [
     1: 親子参照、着手、探索統計を保持する
+    2: 出所別の統計を、全体の統計とは別に保持する
   ]
 }
 */
@@ -62,7 +135,68 @@ struct PureTreeEdge {
     std::uint64_t losses{0};
     std::uint64_t draws{0};
     double mean_value{0.0};
+    SourceStatsTable source_stats{};
 };
+
+/*
+{
+  責務: [
+    tree_source_name: 出所を永続化用の名前へ変換する
+  ]
+  処理: [
+    1: 出所に対応する名前（self・league・external・human・imported_model）を返す
+  ]
+  引数: [
+    source: 変換する出所
+  ]
+  戻り値: [
+    1: 永続化用の名前
+  ]
+  エラー: [
+    1: 未知の出所なら std::invalid_argument を送出する
+  ]
+}
+*/
+[[nodiscard]] std::string_view tree_source_name(TreeSource source);
+
+/*
+{
+  責務: [
+    parse_tree_source: 永続化用の名前を出所へ変換する
+  ]
+  処理: [
+    1: 名前と一致する出所を探す
+  ]
+  引数: [
+    name: 出所の名前
+  ]
+  戻り値: [
+    1: 対応する出所
+  ]
+  エラー: [
+    1: 未知の名前なら std::invalid_argument を送出する
+  ]
+}
+*/
+[[nodiscard]] TreeSource parse_tree_source(std::string_view name);
+
+/*
+{
+  責務: [
+    aggregate_source_stats: 出所別の統計を全出所の合計へまとめる
+  ]
+  処理: [
+    1: 各出所の訪問・勝敗・評価値の合計を求める
+  ]
+  引数: [
+    table: 出所別の統計の表
+  ]
+  戻り値: [
+    1: 全出所の合計。平均は value_sum / visits で求める
+  ]
+}
+*/
+[[nodiscard]] SourceStats aggregate_source_stats(const SourceStatsTable& table);
 
 /*
 {
