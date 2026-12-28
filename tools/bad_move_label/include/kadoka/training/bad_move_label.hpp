@@ -45,6 +45,8 @@ struct BadMoveThresholds {
 //   [severity: 深刻度（有限、0以上1未満）。比率 r（各条件の大きさを閾値で割った値の最大）から r / (1 + r) で求める。候補の境界 r = 1 で 0.5]
 //   [confidence: 入力の信頼度をそのまま引き継いだ値（深刻度には使わない）] [provenance: 入力の由来をそのまま引き継いだ値]
 //   [judge_id: 判定元の識別子] [judge_version: 判定元のバージョン]
+//   [eval_drop_cp: 評価の急落量の事実値（eval_before_cp - eval_after_cp。改善は負のまま）]
+//   [material_loss: 入力の駒損量] [king_safety_drop_cp: 入力の玉の安全度の低下量（cp）]
 //   補足: [閾値が0の条件は、大きさが正なら比率1、0なら比率0とする]
 // }
 struct BadMoveLabel {
@@ -56,6 +58,9 @@ struct BadMoveLabel {
     std::string provenance;
     std::string judge_id;
     std::string judge_version;
+    double eval_drop_cp = 0.0;
+    double material_loss = 0.0;
+    double king_safety_drop_cp = 0.0;
 };
 
 // {
@@ -88,7 +93,7 @@ BadMoveThresholds load_bad_move_thresholds_from_file(const std::string& path);
 
 // {
 //   責務: [generate_bad_move_labels: 悪手候補の入力から教師候補を生成する],
-//   処理: [1: 閾値を検査する 2: 全入力について、数値・信頼度・判定元（judge_id と judge_version が空でないこと）を検査する 3: 評価の急落量（eval_before_cp - eval_after_cp）・駒損・玉の安全度低下のいずれかが閾値以上の入力だけを、該当条件を全て reasons に入れてラベル化する 4: 候補ごとに比率 r を求める（急落量・駒損・玉の安全度低下の各値を0未満は0とし、閾値で割った値の最大。打ち切りはしない。閾値が0の時は値が正なら1、0なら0）し、深刻度を r / (1 + r) とする 5: 入力順を保つ],
+//   処理: [1: 閾値を検査する 2: 全入力について、数値・信頼度・判定元（judge_id と judge_version が空でないこと）を検査する 3: 評価の急落量（eval_before_cp - eval_after_cp）・駒損・玉の安全度低下のいずれかが閾値以上の入力だけを、該当条件を全て reasons に入れ、急落量・駒損・玉の安全度低下の事実値を持たせてラベル化する 4: 候補ごとに比率 r を求める（急落量・駒損・玉の安全度低下の各値を0未満は0とし、閾値で割った値の最大。打ち切りはしない。閾値が0の時は値が正なら1、0なら0）し、深刻度を r / (1 + r) とする 5: 入力順を保つ],
 //   引数: [inputs: 悪手候補の入力一覧] [thresholds: 悪手判定の閾値],
 //   戻り値: [std::vector<BadMoveLabel>: 候補になった局面のラベル一覧（入力順）],
 //   エラー: [std::invalid_argument: 閾値が負または非有限、数値が非有限、信頼度が有限かつ[0,1]の範囲外、または判定元の識別子・バージョンが空の場合]

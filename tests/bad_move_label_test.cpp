@@ -423,6 +423,27 @@ void test_confidence_does_not_change_severity() {
 }
 
 // {
+//   責務: [test_facts_carry_over: 候補のラベルが急落量・駒損・玉の安全度低下の事実値を持つことを確認する],
+//   処理: [1: 駒損だけで候補になり評価が改善した入力を作る 2: 事実値が打ち切られず、そのまま出力されることを確認する],
+//   引数: [なし],
+//   戻り値: []
+// }
+void test_facts_carry_over() {
+    using namespace kadoka::shogi::training;
+    auto input = make_input("game-facts", 12);
+    input.eval_before_cp = 100.0;
+    input.eval_after_cp = 350.0;
+    input.material_loss = 3.0;
+    input.king_safety_drop_cp = -40.0;
+
+    const auto labels = generate_bad_move_labels({input}, BadMoveThresholds{});
+    check(labels.size() == 1, "material loss should make a candidate");
+    check(labels[0].eval_drop_cp == -250.0, "eval drop fact should keep the improvement as negative");
+    check(labels[0].material_loss == 3.0, "material loss fact should carry over");
+    check(labels[0].king_safety_drop_cp == -40.0, "king safety fact should carry over");
+}
+
+// {
 //   責務: [test_load_thresholds_from_json: 正しい設定JSONから3つの閾値が読み込まれることを確認する],
 //   処理: [1: 3つのキーを持つJSONを読み込む 2: 各閾値が記載どおりの値になることを確認する],
 //   引数: [],
@@ -529,6 +550,7 @@ void test_load_thresholds_from_missing_file() {
 
 int main() {
     try {
+        test_facts_carry_over();
         test_load_thresholds_from_json();
         test_load_thresholds_rejects_invalid_config();
         test_loaded_thresholds_change_candidacy();

@@ -170,7 +170,7 @@ BadMoveThresholds load_bad_move_thresholds_from_file(const std::string& path) {
 
 // {
 //   責務: [generate_bad_move_labels: 悪手候補の入力から教師候補を生成する],
-//   処理: [1: 閾値を検査する 2: 全入力の評価値・駒損・玉の安全度低下の有限性と信頼度、判定元の空でないことを検査する 3: 急落量・駒損・玉の安全度低下の各条件を判定する 4: いずれかを満たす入力だけをラベル化し、比率 r（各条件の閾値割りの最大、打ち切りなし）から深刻度 r / (1 + r) を付けて入力順を保つ],
+//   処理: [1: 閾値を検査する 2: 全入力の評価値・駒損・玉の安全度低下の有限性と信頼度、判定元の空でないことを検査する 3: 急落量・駒損・玉の安全度低下の各条件を判定する 4: いずれかを満たす入力だけを、急落量・駒損・玉の安全度低下の事実値を持たせてラベル化し、比率 r（各条件の閾値割りの最大、打ち切りなし）から深刻度 r / (1 + r) を付けて入力順を保つ],
 //   引数: [inputs: 悪手候補の入力一覧] [thresholds: 悪手判定の閾値],
 //   戻り値: [std::vector<BadMoveLabel>: 候補になった局面のラベル一覧（入力順）],
 //   エラー: [std::invalid_argument: 閾値が負または非有限、評価値・駒損・玉の安全度低下が非有限、評価の急落量（着手前−着手後）が非有限、信頼度が不正、または判定元の識別子・バージョンが空の場合]
@@ -230,6 +230,10 @@ std::vector<BadMoveLabel> generate_bad_move_labels(const std::vector<BadMoveCand
         label.provenance = input.provenance;
         label.judge_id = input.judge_id;
         label.judge_version = input.judge_version;
+        // 消費側が独自の条件で採否を決められるよう、丸めや打ち切りをしない事実値を渡す。
+        label.eval_drop_cp = eval_drop_cp;
+        label.material_loss = input.material_loss;
+        label.king_safety_drop_cp = input.king_safety_drop_cp;
         labels.push_back(std::move(label));
     }
     return labels;
