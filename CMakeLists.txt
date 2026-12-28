@@ -177,6 +177,13 @@ set_target_properties(kadoka_shogi_obake_nana_registration PROPERTIES WINDOWS_EX
 
 target_link_libraries(kadoka_shogi_obake_nana_registration PUBLIC kadoka_shogi_obake_nana kadoka_shogi_best_manifest)
 
+# { 責務: [kadoka_shogi_obake_nana_league: 夜のおばけ なな の履歴を組み立てる Engine と ai_league 対局ハーネスを提供する（Issue #467）], 依存: [kadoka_shogi_obake_nana_registration] [kadoka_shogi_runtime] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_obake_nana_league tools/obake_nana/src/obake_nana_league.cpp)
+set_target_properties(kadoka_shogi_obake_nana_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_obake_nana_league PUBLIC kadoka_shogi_obake_nana_registration kadoka_shogi_runtime
+                                                            kadoka_shogi_league_scheduler)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -1058,6 +1065,16 @@ if(BUILD_TESTING)
     target_compile_options(obake_nana_registration_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(obake_nana_registration_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [obake_nana_league_test: 対局ハーネスの履歴の引き継ぎ・周期と位相の metadata・行動ログ・再現性を検証する（Issue #467）], 依存: [kadoka_shogi_obake_nana_league] }
+  add_executable(obake_nana_league_test tests/obake_nana_league_test.cpp)
+  target_link_libraries(obake_nana_league_test PRIVATE kadoka_shogi_obake_nana_league)
+  add_test(NAME obake_nana_league_test COMMAND obake_nana_league_test)
+  if(MSVC)
+    target_compile_options(obake_nana_league_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(obake_nana_league_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
