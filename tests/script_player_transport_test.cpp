@@ -208,6 +208,21 @@ int main() {
     }
 
     {
+        /* タイムアウト後は、遅れて届いた応答を次の手に使わない */
+        auto channel = std::make_unique<FakeChannel>();
+        FakeChannel* raw = channel.get();
+        raw->replies.push_back(ChannelReadResult{ChannelReadStatus::Timeout, {}});
+        raw->replies.push_back(line_reply(kMoveAction7g7f));
+        ScriptPlayerTransport transport(std::move(channel));
+        assert(transport.request_action(Position::startpos()).error_kind == ScriptPlayerErrorKind::Timeout);
+        const ScriptPlayerTurnResult next = transport.request_action(Position::startpos());
+        assert(next.outcome == ScriptPlayerOutcome::Error);
+        assert(next.error_kind == ScriptPlayerErrorKind::ChannelClosed);
+        assert(raw->sent.size() == 1);
+        assert(raw->replies.size() == 1);
+    }
+
+    {
         /* 解釈できない応答は MalformedAction に分類し、局面を変えない */
         const Position start = Position::startpos();
         const std::string before = start.to_sfen();
@@ -242,7 +257,42 @@ int main() {
         assert(failed);
     }
 
-#ifndef _WIN32
+#ifdef _WIN32
+    {
+        /* 応答しない子プロセスは Timeout になる */
+        ScriptPlayerTransport transport(std::make_unique<ProcessScriptPlayerChannel>(
+                                            "cmd", std::vector<std::string>{"/c", "ping -n 5 127.0.0.1 >nul"}),
+                                        std::chrono::milliseconds{200});
+        assert(transport.request_action(Position::startpos()).error_kind == ScriptPlayerErrorKind::Timeout);
+    }
+
+    {
+        /* すぐ終了する子プロセスは ChannelClosed になる */
+        ScriptPlayerTransport transport(
+            std::make_unique<ProcessScriptPlayerChannel>("cmd", std::vector<std::string>{"/c", "exit 0"}),
+            std::chrono::milliseconds{5000});
+        assert(transport.request_action(Position::startpos()).error_kind == ScriptPlayerErrorKind::ChannelClosed);
+    }
+#else
+    {
+        /* 改行の無い出力が上限を超えたら、時間切れを待たず切断扱いにする */
+        ScriptPlayerTransport transport(
+            std::make_unique<ProcessScriptPlayerChannel>("cat", std::vector<std::string>{"/dev/zero"}),
+            std::chrono::milliseconds{5000});
+        assert(transport.request_action(Position::startpos()).error_kind == ScriptPlayerErrorKind::ChannelClosed);
+    }
+
+    {
+        /* 読まない子プロセスへの送信は、満杯になったら止まらず失敗する */
+        ProcessScriptPlayerChannel channel("sleep", std::vector<std::string>{"10"});
+        const std::string line(1024, 'x');
+        bool failed = false;
+        for (int count = 0; count < 4096 && !failed; ++count) {
+            failed = !channel.send_line(line);
+        }
+        assert(failed);
+    }
+
     {
         /* 実際の子プロセスとの往復: cat は observation をそのまま返すため、PlayerAction としては MalformedAction になる */
         ScriptPlayerTransport transport(std::make_unique<ProcessScriptPlayerChannel>("cat", std::vector<std::string>{}),

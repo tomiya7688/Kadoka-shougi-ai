@@ -177,22 +177,28 @@ Game 向けの公開 Player API v1（Issue #84）を、持続型のスクリプ�
 - 応答行を `PlayerAction` として読み、`apply_player_action()` で合法性を判定する。Script AI が必要とする盤面・合法手・履歴は、AI 側が自前で保持する。
 - `ActionResult` を相手へ通知する。不正な手は `illegal` として通知し、Runtime の `Position` を変えず、同じ局面で再要求できる。
 - 応答時間は `response_timeout`（既定 5000 ms、`PersistentProcessBackendConfig` と同じ）で制限する。超過は `Timeout`、送信失敗・EOF は `ChannelClosed`、PlayerAction として解釈できない行は `MalformedAction` として、`Error` の結果に写す。
-- 子プロセスの起動は POSIX（fork/exec とパイプ）で行う。Windows の子プロセス通信は未対応で、構築時に例外を投げる。Windows 対応は Issue #65 の後続で扱う。
+- `Timeout`・`ChannelClosed`・`MalformedAction` の後は通信を打ち切り、以後の要求は送受信せず `ChannelClosed` を返します。再開する時は、呼び出し側が通信口と転送器を作り直します。
+- 子プロセスの起動は、POSIX では fork/exec とパイプ、Windows では `CreateProcessA` と匿名パイプで行います。
+- 送信は待ちません。相手が読まずにパイプが満杯になった時は `ChannelClosed` にします。受信する1行が 64 KiB を超えた時も `ChannelClosed` にします。
 
-退けた案: 合法手一覧や王手フラグを observation に含める案は、#84 の「見える情報だけ」に反するため退けた。AI 内部の SearchLimits を公開 Player API に含める案も、公開 API を AI 内部から分離する原則に反するため退けた。
+#### 案の比較
 
-テストは `tests/script_player_transport_test.cpp`（CTest 名 `script_player_transport_test`）で、observation に禁止語（legal・check・repetition・game_id・search）が含まれないこと、不正な手で盤面が変わらないこと、Timeout・ChannelClosed・MalformedAction の写像を検証する。
+| 論点 | 採った案 | 退けた案と理由 |
+| --- | --- | --- |
+| observation の内容 | 見える情報だけを送る | 合法手一覧や王手フラグの同封は、#84 に反します。 |
+| 探索制限 | 公開 Player API に含めない | `SearchLimits` の同封は、公開 API と AI 内部の分離に反します。 |
+| 失敗後の通信 | 打ち切る | 使い続けると、遅れた応答や余分な出力行が次の手の応答になります。応答に要求番号を足す案は、#84 の schema v1 にない必須項目が増えます。 |
+| 送信の制限 | 非待機で書き、満杯は失敗 | 送信にも待ち時間を設ける案は、数百バイトの行には複雑さに見合いません。 |
 
-未実装（依存: 番号未確認）: Script AI の実際の起動設定（パッケージ sandbox 方針）、Model Hub 管理、対局履歴の最終出力は本 Issue の非対象で、それぞれの親ページの責務とする。
+正常な応答の後に相手が余分な行を出した場合は検出しません。Script AI は、observation 1行につき PlayerAction を1行だけ出力してください。
 
-#### 仕様不足（#65）
+テストは `tests/script_player_transport_test.cpp`（CTest 名 `script_player_transport_test`）です。observation に禁止語（legal・check・repetition・game_id・search）が含まれないこと、不正な手で盤面が変わらないこと、各エラーの写像、失敗後の打ち切り、行の上限、送信が止まらないことを確認します。
 
-本 Issue の完了条件（transport、#84 準拠、error mapping、tests）は、本ページの範囲で満たしています。次の項目は他 Issue の成果を待つため、本 Issue では確定させません。
+#### 依存先（本 Issue では接続しないもの）
 
-- 未実装（依存: 番号未確認）: パッケージ sandbox 方針。Script AI の起動コマンド・権限・作業ディレクトリは、この方針が決まるまで固定しない。
-- 未実装（依存: 番号未確認）: Model Hub 管理。Script AI の配置・版の選択は、この管理が決まるまで扱わない。
-- 依存: 対局履歴の最終出力。ゲーム側の別責務として、本転送からは扱わない。
-- 後続: Windows の子プロセス通信。現状は構築時に例外を投げる。対応方法は未決定。
+- 依存: 対局画面（#97）。`ScriptPlayerTransport::request_action` を対局の手番から呼び、`Illegal` の再要求と `Error` の扱いを画面が決めます。
+- 依存: sandbox 実行（#63、#79）。起動コマンド・権限・作業ディレクトリの制限は、`ScriptPlayerChannel` の実装を差し替えて接続します。
+- 依存: 対局履歴（#85）。出力はゲーム側の責務で、本転送からは扱いません。
 
 ## 権威の規則
 

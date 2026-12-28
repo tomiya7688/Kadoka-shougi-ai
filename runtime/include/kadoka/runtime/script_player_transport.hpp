@@ -138,7 +138,8 @@ class ScriptPlayerChannel {
   "責務": { "ScriptPlayerTransport": "Player API v1 の observation と action を Script AI と1手ずつ交換する" },
   "フィールド": {
     "channel_": "相手との通信口。所有する",
-    "response_timeout_": "1手の応答を待つ最大時間"
+    "response_timeout_": "1手の応答を待つ最大時間",
+    "broken_": "通信の失敗後 true。以後は送受信しない"
   },
   "処理": [
     "PlayerObservation を JSON 1行にして送る（見える情報だけ）",
@@ -149,7 +150,8 @@ class ScriptPlayerChannel {
   "補足": [
     "不正な手は ActionResult の illegal として通知し、盤面を変えない。再要求は呼び出し側が行う",
     "合法手一覧・王手フラグ・繰り返し履歴・対局 ID は送らない（Player API v1 の仕様）",
-    "タイムアウト後の子プロセスの停止は行わない。停止は ScriptPlayerChannel の所有者が行う"
+    "Timeout・ChannelClosed・MalformedAction の後は通信を使わず、以後の要求は ChannelClosed を返す（遅れた応答を次の手に使わないため）",
+    "再開する時は呼び出し側が通信口と転送器を作り直す。子プロセスは転送器の破棄で停止する"
   ]
 }
 */
@@ -187,7 +189,7 @@ class ScriptPlayerTransport final {
       "副作用": { "通信口": "observation と ActionResult を1行ずつ送信する" },
       "エラー": {
         "Timeout": "応答行が response_timeout 内に届かない",
-        "ChannelClosed": "送信失敗、または応答前後に EOF になった",
+        "ChannelClosed": "送信失敗、応答前後の EOF、または以前の失敗で通信を打ち切った後の要求",
         "MalformedAction": "応答行が PlayerAction として解釈できない"
       }
     }
@@ -197,6 +199,7 @@ class ScriptPlayerTransport final {
   private:
     std::unique_ptr<ScriptPlayerChannel> channel_;
     std::chrono::milliseconds response_timeout_;
+    bool broken_{false};
 };
 
 /*
@@ -209,7 +212,11 @@ class ScriptPlayerTransport final {
     "受信は標準出力から改行区切りで読む",
     "デストラクタで子プロセスを停止して回収する"
   ],
-  "補足": ["POSIX 環境のみ対応。Windows では構築時に例外を投げる（Windows 対応は #65 の後続で扱う）"]
+  "補足": [
+    "POSIX は fork/exec とパイプ、Windows は CreateProcess と匿名パイプを使う",
+    "送信は待たない。相手が読まずにパイプが満杯になった時は失敗にする",
+    "64 KiB を超える受信行は切断扱いにする"
+  ]
 }
 */
 class ProcessScriptPlayerChannel final : public ScriptPlayerChannel {
@@ -224,7 +231,7 @@ class ProcessScriptPlayerChannel final : public ScriptPlayerChannel {
       },
       "副作用": { "プロセス": "子プロセスを1つ起動する" },
       "エラー": {
-        "std::runtime_error": "パイプや fork に失敗した時、または Windows の時"
+        "std::runtime_error": "パイプの作成や子プロセスの起動に失敗した時（POSIX の exec 失敗は受信時の Closed になる）"
       }
     }
     */
@@ -233,7 +240,7 @@ class ProcessScriptPlayerChannel final : public ScriptPlayerChannel {
     /*
     {
       "責務": { "~ProcessScriptPlayerChannel": "子プロセスを停止して回収し、パイプを閉じる" },
-      "処理": ["標準入力と標準出力を閉じる", "子プロセスを SIGKILL で止める", "waitpid で回収する"],
+      "処理": ["標準入力と標準出力を閉じる", "子プロセスを強制終了する", "終了を待って回収する"],
       "副作用": { "プロセス": "子プロセスを終了させる" }
     }
     */
@@ -245,11 +252,11 @@ class ProcessScriptPlayerChannel final : public ScriptPlayerChannel {
     /*
     {
       "責務": { "send_line": "子プロセスの標準入力へ1行を書く" },
-      "処理": ["改行を付ける", "SIGPIPE を一時的にブロックして書き込む", "保留中の SIGPIPE を消費する"],
+      "処理": ["改行を付ける", "待たずに書き込む", "POSIX では SIGPIPE を親へ漏らさない"],
       "引数": { "line": "改行を含まない1行" },
       "戻り値": { "成功": "全バイトを書けた時 true" },
       "副作用": { "標準入力": "1行を書き込む" },
-      "エラー": { "書き込み失敗": "子プロセスが閉じている時は false" }
+      "エラー": { "書き込み失敗": "子プロセスが閉じている時、またはパイプが満杯の時は false" }
     }
     */
     [[nodiscard]] bool send_line(const std::string& line) override;
@@ -257,7 +264,7 @@ class ProcessScriptPlayerChannel final : public ScriptPlayerChannel {
     /*
     {
       "責務": { "receive_line": "子プロセスの標準出力から時間制限付きで1行を読む" },
-      "処理": ["受信バッファに改行があれば返す", "poll で残り時間だけ待つ", "読めたデータをバッファへ追加する", "EOF なら Closed を返す"],
+      "処理": ["受信バッファに改行があれば返す", "残り時間だけ待つ", "行が上限を超えたら Closed を返す", "読めたデータをバッファへ追加する", "EOF なら Closed を返す"],
       "引数": { "timeout": "行を待つ最大時間" },
       "戻り値": { "result": "Line（改行と末尾の CR を除いた行）、Timeout、Closed のいずれか" },
       "副作用": { "受信バッファ": "読み取った残りのデータを保持する" }
