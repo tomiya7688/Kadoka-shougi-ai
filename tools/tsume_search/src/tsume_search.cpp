@@ -46,7 +46,7 @@ struct TreeNode {
 {
   "責務": { "SearchState": "1回の探索の作業領域（探索木・展開数・予算の状態）を保持する" },
   "フィールド": {
-    "graph": "探索するグラフ（参照のみ）",
+    "graph": "節点の供給元（必要な時に節点を作る）",
     "options": "深さ上限と予算",
     "nodes": "探索木の節点の列（根は添字 0）",
     "expansions": "展開した節点数",
@@ -56,12 +56,43 @@ struct TreeNode {
 }
 */
 struct SearchState {
-    const Graph& graph;
+    GraphSource& graph;
     SearchOptions options;
     std::vector<TreeNode> nodes;
     std::size_t expansions{0};
     bool limited{false};
     bool aborted{false};
+};
+
+/*
+{
+  "責務": { "StaticGraphSource": "作り終えた Graph を供給元として扱う" },
+  "フィールド": { "graph_": "元のグラフ（参照のみ）" }
+}
+*/
+class StaticGraphSource final : public GraphSource {
+  public:
+    /*
+    {
+      "責務": { "StaticGraphSource": "元のグラフを受け取る" },
+      "引数": { "graph": "検査済みのグラフ" }
+    }
+    */
+    explicit StaticGraphSource(const Graph& graph) : graph_(graph) {}
+
+    /*
+    {
+      "責務": { "node": "グラフの節点を返す" },
+      "引数": { "index": "節点の添字" },
+      "戻り値": { "node": "節点への参照" }
+    }
+    */
+    const Node& node(std::size_t index) override {
+        return graph_.nodes[index];
+    }
+
+  private:
+    const Graph& graph_;
 };
 
 /*
@@ -100,7 +131,8 @@ bool is_decided(const TreeNode& node) {
 {
   "責務": { "create_node": "グラフの節点から探索木の節点を作り、その初期値（終端・循環・深さ上限・未展開）を決める" },
   "処理": [
-    "経路上に同じグラフ節点があれば循環の葉（pn は kInf、dn は 0）にする",
+    "経路上に同じグラフ節点があるか、打ち切りが履歴の反復なら循環の葉（pn は kInf、dn は 0）にする",
+    "打ち切りが裁定による終局なら、limit_free を変えずに不成立の葉（pn は kInf、dn は 0）にする",
     "候補の辺がなければ終端として親の集計で値を決める",
     "深さ上限に達していれば深さ上限の葉（pn は kInf、dn は 0）にする",
     "それ以外は未展開（pn と dn は 1）にする"
@@ -118,7 +150,7 @@ bool is_decided(const TreeNode& node) {
 }
 */
 Index create_node(SearchState& state, Index graph_node, Index parent, Index edge, std::size_t depth) {
-    const Node& source = state.graph.nodes[graph_node];
+    const Node& source = state.graph.node(graph_node);
     TreeNode node;
     node.graph_node = graph_node;
     node.parent = parent;
@@ -137,6 +169,16 @@ Index create_node(SearchState& state, Index graph_node, Index parent, Index edge
             state.nodes.push_back(std::move(node));
             return state.nodes.size() - 1;
         }
+    }
+
+    if (source.cut != Cut::kNone) {
+        node.expanded = true;
+        node.flagged = true;
+        node.pn = kInf;
+        node.dn = 0;
+        state.limited = state.limited || source.cut == Cut::kRepetition;
+        state.nodes.push_back(std::move(node));
+        return state.nodes.size() - 1;
     }
 
     bool has_candidate = false;
@@ -236,7 +278,7 @@ bool expand_node(SearchState& state, Index index) {
         return false;
     }
     ++state.expansions;
-    const Node& source = state.graph.nodes[state.nodes[index].graph_node];
+    const Node& source = state.graph.node(state.nodes[index].graph_node);
     const std::size_t depth = state.nodes[index].depth;
     std::vector<Index> children;
     for (Index e = 0; e < source.edges.size(); ++e) {
@@ -377,25 +419,23 @@ SearchResult finish_result(const SearchState& state) {
 {
   "責務": { "prepare_state": "グラフとオプションを検査し、根を作った探索の作業領域を用意する" },
   "処理": [
-    "グラフを validate_graph で検査する",
     "max_plies と node_budget が 0 なら拒否する",
     "根を深さ 0 で作る"
   ],
   "引数": {
-    "graph": "探索するグラフ",
+    "source": "節点の供給元",
     "options": "深さ上限と予算"
   },
   "戻り値": { "state": "根だけを持つ作業領域" },
   "副作用": {},
-  "エラー": { "std::invalid_argument": "グラフが不正、または上限が 0" }
+  "エラー": { "std::invalid_argument": "上限が 0" }
 }
 */
-SearchState prepare_state(const Graph& graph, const SearchOptions& options) {
-    validate_graph(graph);
+SearchState prepare_state(GraphSource& source, const SearchOptions& options) {
     if (options.max_plies == 0 || options.node_budget == 0) {
         throw std::invalid_argument("max_plies と node_budget は 1 以上が必要です");
     }
-    SearchState state{graph, options, {}, 0, false, false};
+    SearchState state{source, options, {}, 0, false, false};
     create_node(state, 0, std::numeric_limits<Index>::max(), kNoEdge, 0);
     return state;
 }
@@ -505,6 +545,9 @@ std::optional<std::size_t> verify_node(const Graph& graph, const ProofNode& proo
         return fail("証明木に循環があります");
     }
     const Node& source = graph.nodes[proof.node];
+    if (source.cut != Cut::kNone) {
+        return fail("打ち切った節点は証明に使えません");
+    }
     path.push_back(proof.node);
     std::optional<std::size_t> result;
     if (source.side == Side::kAttacker) {
@@ -578,7 +621,13 @@ void validate_graph(const Graph& graph) {
 }
 
 SearchResult proof_number_search(const Graph& graph, const SearchOptions& options) {
-    SearchState state = prepare_state(graph, options);
+    validate_graph(graph);
+    StaticGraphSource source(graph);
+    return proof_number_search(source, options);
+}
+
+SearchResult proof_number_search(GraphSource& source, const SearchOptions& options) {
+    SearchState state = prepare_state(source, options);
     while (!is_decided(state.nodes[0])) {
         const Index leaf = select_leaf(state);
         if (!expand_node(state, leaf)) {
@@ -590,7 +639,13 @@ SearchResult proof_number_search(const Graph& graph, const SearchOptions& option
 }
 
 SearchResult df_pn_search(const Graph& graph, const SearchOptions& options) {
-    SearchState state = prepare_state(graph, options);
+    validate_graph(graph);
+    StaticGraphSource source(graph);
+    return df_pn_search(source, options);
+}
+
+SearchResult df_pn_search(GraphSource& source, const SearchOptions& options) {
+    SearchState state = prepare_state(source, options);
     df_pn_mid(state, 0, kInf, kInf);
     return finish_result(state);
 }

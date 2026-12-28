@@ -45,16 +45,34 @@ struct Edge {
 
 /*
 {
+  "責務": { "Cut": "節点を規則や履歴の理由で打ち切る種別。打ち切った節点は詰みの証明に使わない" },
+  "値": {
+    "kNone": "打ち切らない",
+    "kRepetition": "経路または対局履歴の局面へ戻った。結果は limit_free を false にする（無制限の不詰とは言わない）",
+    "kRuleEnd": "千日手などの裁定で対局が終わる。規則による不成立なので limit_free は変えない"
+  }
+}
+*/
+enum class Cut : std::uint8_t {
+    kNone,
+    kRepetition,
+    kRuleEnd,
+};
+
+/*
+{
   "責務": { "Node": "1局面の手番と、そこから出る辺の列を表す" },
   "フィールド": {
     "side": "この局面の手番",
-    "edges": "この局面から出る辺の列（同じ並びが証明木の子の並びになる）"
+    "edges": "この局面から出る辺の列（同じ並びが証明木の子の並びになる）",
+    "cut": "規則や履歴で打ち切る場合の種別（kNone 以外は辺を使わない）"
   }
 }
 */
 struct Node {
     Side side{Side::kAttacker};
     std::vector<Edge> edges;
+    Cut cut{Cut::kNone};
 };
 
 /*
@@ -135,6 +153,30 @@ struct SearchResult {
 
 /*
 {
+  "責務": { "GraphSource": "節点を必要になった時に作るグラフの供給元。添字 0 が根（攻め側の手番）" },
+  "補足": {
+    "参照の寿命": "node が返した参照は、後で node を呼んでも供給元が生きる間は有効でなければならない",
+    "添字": "辺の to は node に渡せる添字であること"
+  }
+}
+*/
+class GraphSource {
+  public:
+    virtual ~GraphSource() = default;
+
+    /*
+    {
+      "責務": { "node": "添字の節点を返す（必要ならこの時に作る）" },
+      "引数": { "index": "根（0）または返した辺の to の添字" },
+      "戻り値": { "node": "節点への参照" },
+      "副作用": { "供給元": "節点を追加で作ることがある" }
+    }
+    */
+    [[nodiscard]] virtual const Node& node(std::size_t index) = 0;
+};
+
+/*
+{
   "責務": { "validate_graph": "グラフの構造が探索できる形かを検査する" },
   "処理": [
     "節点が空なら拒否する",
@@ -189,6 +231,28 @@ void validate_graph(const Graph& graph);
 }
 */
 [[nodiscard]] SearchResult df_pn_search(const Graph& graph, const SearchOptions& options);
+
+/*
+{
+  "責務": { "proof_number_search（供給元版）": "節点を必要な時に作る供給元を、証明数探索で調べる" },
+  "引数": { "source": "節点の供給元", "options": "深さ上限と節点数の予算" },
+  "戻り値": { "result": "判定・深さ制限の有無・展開数・証明木" },
+  "副作用": { "source": "節点が作られる" },
+  "エラー": { "std::invalid_argument": "max_plies または node_budget が 0" }
+}
+*/
+[[nodiscard]] SearchResult proof_number_search(GraphSource& source, const SearchOptions& options);
+
+/*
+{
+  "責務": { "df_pn_search（供給元版）": "節点を必要な時に作る供給元を、df-pn で調べる" },
+  "引数": { "source": "節点の供給元", "options": "深さ上限と節点数の予算" },
+  "戻り値": { "result": "判定・深さ制限の有無・展開数・証明木" },
+  "副作用": { "source": "節点が作られる" },
+  "エラー": { "std::invalid_argument": "max_plies または node_budget が 0" }
+}
+*/
+[[nodiscard]] SearchResult df_pn_search(GraphSource& source, const SearchOptions& options);
 
 /*
 {
