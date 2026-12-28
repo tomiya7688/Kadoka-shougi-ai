@@ -1050,6 +1050,45 @@ void test_evaluate_candidates() {
     require(trigger.calls == 2, "evaluation must stop calling the objective after the cancel");
 }
 
+/* {
+  "責務": "test_runner_keeps_episode_and_weight_zero_neutral: 候補評価が対局状態を変えず、重み0の統合が specialty の値に依存しないことを検査する",
+  "処理": ["流砂の番人の状態で候補評価の前後の digest・連続数・手数を比べる", "Integrated で重み0の最終スコアが specialty の score に依らないことを確かめる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": "期待条件が偽なら runtime_error"
+} */
+void test_runner_keeps_episode_and_weight_zero_neutral() {
+    const Position black_capture = Position::from_sfen("k8/9/9/9/4R4/9/9/4b4/K8 b - 1");
+    const Move black_take = move_of(5, 5, 5, 8);
+    const Position black_after = black_capture.after_move(black_take);
+
+    // 1手採用した状態を作り、評価の前後で同じ値のままであることを確かめる
+    FlowStateV0 flow;
+    flow.on_game_start(black_capture);
+    flow.on_transition(black_capture, black_take, black_after);
+    const auto digest_before = flow.digest();
+    const auto streak_before = flow.capture_streak;
+    const auto ply_before = flow.ply;
+
+    const std::vector<CandidateContext> candidates{candidate_after(black_capture, black_take)};
+    const FlowObjective objective;
+    const std::vector<CandidateEvaluation> evaluations = evaluate_candidates(objective, candidates, flow, nullptr);
+    require(evaluations.size() == 1 && evaluations[0].status == EvaluationStatus::Evaluated,
+            "flow objective must be evaluated once");
+    require(flow.digest() == digest_before && flow.capture_streak == streak_before && flow.ply == ply_before,
+            "candidate evaluation must not mutate the episode state");
+
+    // 重み0の Integrated は specialty の score に関係なく基準評価だけで決まる
+    CandidateContext context = candidate_after(black_capture, black_take);
+    context.base_score_cp = 0;
+    const SpecialtyConfig integrated_zero = make_config(SpecialtyPreset::Integrated, 0.0);
+    const auto high = kadoka::specialty::final_score(context, ObjectiveResult{0.9, 1.0, {}}, integrated_zero);
+    const auto low = kadoka::specialty::final_score(context, ObjectiveResult{-0.9, 1.0, {}}, integrated_zero);
+    require(high.has_value() && low.has_value(), "weight 0 integrated final score must exist");
+    expect_near(*high, *low, "weight 0 must make the specialty score irrelevant");
+}
+
 } // namespace
 
 int main() {
@@ -1069,6 +1108,7 @@ int main() {
         test_fear_horizon();
         test_decision_key();
         test_evaluate_candidates();
+        test_runner_keeps_episode_and_weight_zero_neutral();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
