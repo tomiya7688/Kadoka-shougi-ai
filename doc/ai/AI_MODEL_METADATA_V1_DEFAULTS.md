@@ -63,6 +63,8 @@
 | `distribution.kind`            | `source_kind`      | META126 |
 
 どちらかに値が無い項目は比べません。manifest にだけある項目（`artifact_sha256`、`min_memory_mb` など）は metadata の対象外です。
+`--manifest` に渡すファイルは `schema` が `kadoka.model_manifest.v1` のオブジェクトだけを受け付けます（META127）。退けた案は、そのまま読み飛ばす形です。別のファイルを指定しても比較項目が無いまま OK になり、確認できたと誤って読まれるため退けました。
+
 退けた案: manifest の全項目を metadata に写す案。実行用の情報を二重に持つことになるため退けました。
 
 ## 検査

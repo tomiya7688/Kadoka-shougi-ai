@@ -75,7 +75,7 @@ metadataには重み、dataset、secret、端末固有の絶対パスを入れ�
 
 metadataはモデルの識別、由来、要求環境、再現性、license、benchmarkを記録します。AI package/runtime manifestは実行時に何をどうloadするかを定義します。両者を混同せず、同じ情報を重複管理する場合はIDとversionの一致を確認します。
 
-重複する項目（`model_id`、`model_version`、`architecture`と`model_type`、`license`、`source.repository`と`source_reference`、`runtime_requirements.runtime`と`runtime_id`、`distribution.kind`と`source_kind`）は、`validate_metadata.py --manifest <model_manifest>` で値の一致を検査します（META120からMETA126）。対応と既定値の理由は[既定値の判断](../ai/AI_MODEL_METADATA_V1_DEFAULTS.md)にまとめます。
+重複する項目（`model_id`、`model_version`、`architecture`と`model_type`、`license`、`source.repository`と`source_reference`、`runtime_requirements.runtime`と`runtime_id`、`distribution.kind`と`source_kind`）は、`validate_metadata.py --manifest <model_manifest>` で値の一致を検査します（META120からMETA126）。`--manifest`のファイルが`schema`に`kadoka.model_manifest.v1`を持つオブジェクトでない場合は、META127で失敗します。対応と既定値の理由は[既定値の判断](../ai/AI_MODEL_METADATA_V1_DEFAULTS.md)にまとめます。
 
 将棋側のModel Registry manifest（`kadoka.model_manifest.v1`）は[Model Registry v1](../model_hub/MODEL_REGISTRY_V1.md)で定めます。C++の`ModelManifest`はこのschemaを読み書きするため、上の対応表はC++側にも当てはまります。この共通metadataはpackageの横断情報を受け持ち、downloadやRegistry APIは扱いません。metadataファイルをpackageへ同梱して取得・登録する経路への接続は未実装です（依存: #10）。
 

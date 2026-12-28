@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 FORMAT = "kadoka.ai_metadata.v1"
+MANIFEST_SCHEMA = "kadoka.model_manifest.v1"
 VALID_GAMES = {"othello", "shogi", "tetris"}
 REQUIRED_STRING_FIELDS = (
     "model_id",
@@ -246,8 +247,9 @@ def validate(path: Path, expected_game: str | None) -> list[str]:
 
 # {
 #   "責務": "コマンドライン引数を読み、指定された各ファイルを検査して結果を表示する",
-#   "処理": ["paths を順に検査する", "--manifest があれば重複項目の一致も検査する", "エラーを表示して終了コードを決める"],
-#   "戻り値": "エラーが無ければ 0、あれば 1"
+#   "処理": ["paths を順に検査する", "--manifest があれば schema を確かめ、重複項目の一致も検査する", "エラーを表示して終了コードを決める"],
+#   "戻り値": "エラーが無ければ 0、あれば 1",
+#   "エラー": "--manifest が kadoka.model_manifest.v1 のオブジェクトでない場合は META127 を返す"
 # }
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate kadoka.ai_metadata.v1 files")
@@ -267,10 +269,17 @@ def main() -> int:
             manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             errors.append(f"{args.manifest}: META000 {exc}")
+        else:
+            # 別の JSON を渡すと比較項目が無いまま OK になるため、schema を確かめる。
+            if not isinstance(manifest, dict) or manifest.get("schema") != MANIFEST_SCHEMA:
+                errors.append(
+                    f"{args.manifest}: META127 manifest schema must be {MANIFEST_SCHEMA}"
+                )
+                manifest = None
     for path in args.paths:
         errors.extend(validate(path, args.game))
         # 読めない・不正な JSON は validate が既に報告しているので、ここでは飛ばす。
-        if isinstance(manifest, dict):
+        if manifest is not None:
             try:
                 metadata = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):

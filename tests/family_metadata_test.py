@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools" / "family_metadata" / "script"))
@@ -278,6 +281,24 @@ class FamilyMetadataTest(unittest.TestCase):
         data["source"] = "not-an-object"
         self.assertEqual(vm.check_manifest_consistency(data, manifest, "m"), [])
         self.assertEqual(vm.check_manifest_consistency(data, self._manifest() | {"source_reference": None}, "m"), [])
+
+    # {
+    #   "責務": {"test_wrong_manifest_is_rejected": "model manifest でないファイルを --manifest に渡すと失敗することを確かめる"},
+    #   "処理": ["空オブジェクト、配列、null、別の schema を一時ファイルに書いて main を実行する"],
+    #   "戻り値": "終了コードが 1 で META127 が出ること"
+    # }
+    def test_wrong_manifest_is_rejected(self) -> None:
+        example = REPO / "models" / "examples" / "family_metadata.json"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "manifest.json"
+            for text in ("{}", "[]", "null", '{"schema": "other"}'):
+                with self.subTest(text=text):
+                    path.write_text(text, encoding="utf-8")
+                    argv = ["validate_metadata.py", str(example), "--manifest", str(path)]
+                    output = io.StringIO()
+                    with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(output):
+                        self.assertEqual(vm.main(), 1)
+                    self.assertIn("META127", output.getvalue())
 
 
 if __name__ == "__main__":
