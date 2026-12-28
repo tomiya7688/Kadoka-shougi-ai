@@ -1284,3 +1284,19 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_kirikawa: 桐川南の特徴抽出・探索連動学習・昇格を提供する（Issue #439）], 依存: [linear_eval, alpha_beta, dataset_splitter, checkpoint_store, champion_gate, best_manifest, rating_store] }
+add_library(kadoka_shogi_kirikawa tools/linear_eval/src/features.cpp tools/linear_eval/src/learning.cpp
+                                  tools/linear_eval/src/league.cpp)
+target_link_libraries(
+  kadoka_shogi_kirikawa
+  PUBLIC kadoka_shogi_linear_eval kadoka_shogi_alpha_beta kadoka_dataset_splitter kadoka_shogi_champion_gate
+         kadoka_shogi_best_manifest kadoka_shogi_rating_store
+  PRIVATE kadoka_shogi_checkpoint_store)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_kirikawa_test: 特徴の対称性・差分一致、PV学習、checkpoint再開、昇格とrollbackを検証する], 依存: [kadoka_shogi_kirikawa] }
+  add_executable(kadoka_kirikawa_test tests/kadoka_kirikawa_test.cpp)
+  target_link_libraries(kadoka_kirikawa_test PRIVATE kadoka_shogi_kirikawa)
+  add_test(NAME kadoka_kirikawa_test COMMAND kadoka_kirikawa_test)
+endif()
