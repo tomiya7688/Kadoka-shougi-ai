@@ -15,6 +15,16 @@ using namespace kadoka::shogi::runtime;
 
 namespace {
 
+/*
+{
+  "責務": "関数が std::invalid_argument を送出することを確認する",
+  "引数": {
+    "function": "拒否を期待する処理"
+  },
+  "戻り値": "なし",
+  "エラー": "例外が出なければ assert で停止する"
+}
+*/
 template <class Function> void assert_invalid(Function&& function) {
     bool failed = false;
     try {
@@ -25,6 +35,15 @@ template <class Function> void assert_invalid(Function&& function) {
     assert(failed);
 }
 
+/*
+{
+  "責務": "試験で使う固定の持ち時間を作る",
+  "引数": {},
+  "戻り値": {
+    "clock": "先手と後手の残り時間を持つ HistoryClock"
+  }
+}
+*/
 HistoryClock sample_clock() {
     HistoryClock clock;
     clock.black_main_ms = 60000;
@@ -32,6 +51,17 @@ HistoryClock sample_clock() {
     return clock;
 }
 
+/*
+{
+  "責務": "任意項目を含む試験用の TrainingRecord を作る",
+  "引数": {
+    "game_id": "レコードに入れる対局 ID"
+  },
+  "戻り値": {
+    "record": "observed_action と training_target が異なるレコード"
+  }
+}
+*/
 TrainingRecord full_record(const std::string& game_id) {
     TrainingRecord record;
     record.game_id = game_id;
@@ -49,6 +79,16 @@ TrainingRecord full_record(const std::string& game_id) {
 
 } // namespace
 
+/*
+{
+  "責務": "TrainingRecord の往復変換、拒否条件、JSONL、BoardState / GameAux との join を検証する",
+  "引数": {},
+  "戻り値": {
+    "exit_code": "全て成功なら 0"
+  },
+  "エラー": "期待と異なれば assert で停止する"
+}
+*/
 int main() {
     const std::string game_id = make_ulid(0, std::array<std::uint8_t, 10>{});
 

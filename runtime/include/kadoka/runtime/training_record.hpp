@@ -12,7 +12,12 @@
 
 namespace kadoka::shogi::runtime {
 
-// TrainingRecord schema v1 の版番号。Core 原本（BoardState / GameAux）の版とは独立している。
+/*
+{
+  "責務": "TrainingRecord schema v1 の版番号を定義する",
+  "補足": "Core 原本（BoardState / GameAux）の版とは独立している"
+}
+*/
 inline constexpr std::uint32_t kTrainingRecordSchemaVersion = 1;
 
 /*
