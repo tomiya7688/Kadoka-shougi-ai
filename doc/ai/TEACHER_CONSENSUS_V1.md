@@ -2,7 +2,7 @@
 
 - 目的: 複数教師（評価器）の候補手評価を、尺度（cp・詰み・WDL）を混ぜずに教師内順位・尺度別regret・合意度へ変換する仕様を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 - Issue: #563
 
 ## 要約
@@ -50,9 +50,11 @@
 
 - [Multi-engine Relabeling v1](MULTI_ENGINE_RELABELING_V1.md) の `RelabelRecord` は、各AI結果を独立した行として保持し、値の集約（平均・合意）は行いません。本仕様の集約は、その行を読んだ呼び出し側が使う別関数で、重複する機能ではありません。
 - 既存の relabeling との比較（Issue #563）: `tools/relabeler`・`tools/priority_sampler`・`tools/not_minus` を検索し、教師間の平均・一致度・regret を集計する既存の関数が無いことを確認しました。比較対象の集約が無いため、数値の差分比較は行わず、固定seedの参照実装照合で本仕様を検査します。
+- 近い既存機能の違い（Issue #563）: `tools/not_minus` の `BenchmarkSummary::mean_regret` は、単一の評価器について局面ごとの regret を平均します。教師間で同じ候補手を比べる集約ではないため、本仕様とは重複しません。`tools/priority_sampler` の `engine_disagreement` は再評価の抽選重みに使うだけで、合意度を計算しません。
 - 既存の relabeler の検査（`kadoka_relabeler_test`）と本仕様の検査は対象が異なるため、既存の検査は変更しません。
 - 2026-12-25 の再確認（Issue #563）: `kadoka_teacher_consensus_test` は ctest で成功し、固定seed 563 の結果は上記の値と一致しました。
 - 2026-12-25 の互換性確認（Issue #563）: main との差分は追加のみで、既存の CMake 行・既存ソースは変更していません。既存の relabeler 検査はソースを変えないため対象外としました。
+- 2026-12-28 の再確認（Issue #563）: `taskset -c 0` と `-j1` で `kadoka_teacher_consensus_test` をビルドし、ctest と直接実行の終了コードは 0 でした。固定seed 563 の結果は上記の値と一致しました。
 - 性能の改善は行いません。入力は候補手数と教師数の二乗程度の比較で、教師内順位は全比較で求めます。
 
 ## 未実装・今後
