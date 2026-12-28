@@ -847,7 +847,7 @@
 
 ### #22 兄弟プロジェクト共通メタデータ項目を定義し文書化する
 
-- 確認日: 2026-12-26
+- 確認日: 2026-12-28
 - 分類: 基盤・ツール（根拠: 「兄弟プロジェクトへ移植可能な契約として文書化する」）
 - 目的: 「Shougi / Othello / TetrisのAI package/model metadataで共通利用する項目を将棋側に定義し、兄弟プロジェクトへ移植可能な契約として文書化する。」
 - 完了条件:
@@ -865,7 +865,7 @@
 - 実装場所の探し方:
   - (1) 番号参照（tools tests engine）: 該当なし。
   - (2) 「metadata」「sibling」の rg -l -i: doc 側のみ。コードの対応は確認できず。
-  - (3) 既存 manifest との整合: models/examples/model_manifest_v1.json（kadoka.model_manifest.v1）と validate_metadata.py の check_manifest_consistency で、重複項目（META120〜META126）の一致を検査する。C++ の ModelManifest（tools/model_registry/include/kadoka/model_registry/model_registry.hpp）とは対応づけていない。
+  - (3) 既存 manifest との整合: models/examples/model_manifest_v1.json（kadoka.model_manifest.v1）と validate_metadata.py の check_manifest_consistency で、重複項目（META120〜META126）の一致を検査する。C++ の ModelManifest（tools/model_registry/include/kadoka/model_registry/model_registry.hpp）は同じ schema を読み書きする。metadata を package に同梱して取得・登録する経路は未接続（依存: #10）。
 - GitHub: https://github.com/tomiya7688/Kadoka-shougi-ai/issues/22
 
 ### #16 賢者メリースライム: コンポーネント統合I/Fと決定論モードを実装する

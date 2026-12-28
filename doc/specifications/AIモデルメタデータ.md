@@ -2,7 +2,7 @@
 
 - 目的: 共通メタデータ `kadoka.ai_metadata.v1` の必須フィールドと規則を定めます。
 - 状態: 現行仕様（正本）です。
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-28
 
 ## この文書の目的
 
@@ -50,12 +50,12 @@ metadataには重み、dataset、secret、端末固有の絶対パスを入れ�
 
 検査は `tools/family_metadata/script/validate_metadata.py` が行います。CI では `--game shogi` と `--manifest models/examples/model_manifest_v1.json` を付けて `models/examples/family_metadata.json` を検査します。単体テストは `tests/family_metadata_test.py` です。
 
-| 項目                                                                                                              | 型・規則                                                      | エラーコード          |
-| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | --------------- |
-| `format_version`、`variant`、`created_at`                                                                         | 空でない文字列。`created_at` は `YYYY-MM-DD`                       | META112、META110 |
-| `runtime_requirements`、`search_config`、`training_recipe`、`determinism`、`source`、`distribution`、`game_extension` | オブジェクト                                                    | META107         |
-| `dataset_provenance`、`benchmark_results`                                                                        | 配列。`dataset_provenance` の各要素は `dataset_id` を持つオブジェクト      | META108、META111 |
-| 全体                                                                                                              | 端末固有の絶対パス（`/`、`C:\`、`file://`）を入れない。`https://` の URL は対象外 | META109         |
+| 項目                                                                                                              | 型・規則                                                                                       | エラーコード          |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------- |
+| `format_version`、`variant`、`created_at`                                                                         | 空でない文字列。`created_at` は実在する日付の `YYYY-MM-DD`                                                 | META112、META110 |
+| `runtime_requirements`、`search_config`、`training_recipe`、`determinism`、`source`、`distribution`、`game_extension` | オブジェクト                                                                                     | META107         |
+| `dataset_provenance`、`benchmark_results`                                                                        | 配列。`dataset_provenance` の各要素は `dataset_id` を持つオブジェクト                                       | META108、META111 |
+| 全体                                                                                                              | 端末固有の絶対パス（`/`、`~/`、`C:\`、UNC、`file://`。文中に埋め込んだものを含む）を入れない。`http://`、`https://` の URL は対象外 | META109         |
 
 ## ゲーム固有の拡張点
 
@@ -77,7 +77,7 @@ metadataはモデルの識別、由来、要求環境、再現性、license、be
 
 重複する項目（`model_id`、`model_version`、`architecture`と`model_type`、`license`、`source.repository`と`source_reference`、`runtime_requirements.runtime`と`runtime_id`、`distribution.kind`と`source_kind`）は、`validate_metadata.py --manifest <model_manifest>` で値の一致を検査します（META120からMETA126）。対応と既定値の理由は[既定値の判断](../ai/AI_MODEL_METADATA_V1_DEFAULTS.md)にまとめます。
 
-将棋側のModel Registry manifestはIssue #10で別途定義します（未実装。依存: #10）。この共通metadataはその候補packageの横断情報を受け持ち、downloadやRegistry APIは実装しません（未実装。依存: #10）。
+将棋側のModel Registry manifest（`kadoka.model_manifest.v1`）は[Model Registry v1](../model_hub/MODEL_REGISTRY_V1.md)で定めます。C++の`ModelManifest`はこのschemaを読み書きするため、上の対応表はC++側にも当てはまります。この共通metadataはpackageの横断情報を受け持ち、downloadやRegistry APIは扱いません。metadataファイルをpackageへ同梱して取得・登録する経路への接続は未実装です（依存: #10）。
 
 ## 兄弟repoの対応表
 

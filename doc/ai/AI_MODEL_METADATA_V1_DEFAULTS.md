@@ -2,8 +2,8 @@
 
 - 目的: 共通メタデータ `kadoka.ai_metadata.v1` で仕様が足りなかった値について、既定値・理由・退けた案を残します。
 - 状態: v1 の判断記録（実装済みの検査と同じ内容）です。
-- 最終確認日: 2026-12-24
-- 関連: [AIモデルメタデータ（正本）](../specifications/AIモデルメタデータ.md)、[AI Model Metadata（要約）](../specifications/AI_MODEL_METADATA.md)
+- 最終確認日: 2026-12-28
+- 関連: [AIモデルメタデータ（正本）](../specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md)、[AI Model Metadata（要約）](../specifications/AI_MODEL_METADATA.md)
 
 ## 要約
 
@@ -11,20 +11,20 @@
 
 ## 対象と対象外
 
-| 項目 | 扱い | 根拠 |
-| --- | --- | --- |
-| 共通 schema の草案（必須・任意項目、型） | 正本に定義済み | Issue #22 の完了条件 |
-| game 固有の拡張点（`game_extension`） | 定義済み。中身はゲームごとに決める | Issue #22 の完了条件 |
-| provenance / license 項目 | 定義済み | Issue #22 の完了条件 |
-| 将棋の既存 manifest との整合確認 | 実装（`check_manifest_consistency`、CLI の `--manifest`） | Issue #22 の完了条件 |
-| 盤面からの特徴量、探索、学習、対局評価、GUI、統合 | 対象外（後続の Issue。依存のため） | 依頼の範囲外 |
-| 兄弟 repo の検査の同期（Othello の数値検査など） | 対象外（他 repo の変更になるため） | 非対象 |
+| 項目                              | 扱い                                                  | 根拠              |
+| ------------------------------- | --------------------------------------------------- | --------------- |
+| 共通 schema の草案（必須・任意項目、型）        | 正本に定義済み                                             | Issue #22 の完了条件 |
+| game 固有の拡張点（`game_extension`）   | 定義済み。中身はゲームごとに決める                                   | Issue #22 の完了条件 |
+| provenance / license 項目         | 定義済み                                                | Issue #22 の完了条件 |
+| 将棋の既存 manifest との整合確認           | 実装（`check_manifest_consistency`、CLI の `--manifest`） | Issue #22 の完了条件 |
+| 盤面からの特徴量、探索、学習、対局評価、GUI、統合      | 対象外（後続の Issue。依存のため）                                | 依頼の範囲外          |
+| 兄弟 repo の検査の同期（Othello の数値検査など） | 対象外（他 repo の変更になるため）                                | 非対象             |
 
 ## 既定値の判断
 
 ### 1. `created_at` は日付のみ（`YYYY-MM-DD`）
 
-- 採用: 日付のみの文字列。検査は正規表現で行う。
+- 採用: 日付のみの文字列。検査は正規表現で形式を確かめ、暦に存在する日付かも確かめる（`2026-02-30` は拒否する）。
 - 退けた案: RFC 3339 の日時（時刻とタイムゾーンを含む）。時刻まで要るのは学習時刻の追跡だけで、metadata の横断識別には日付で足りるため退けました。兄弟 repo の既存 validator も日付で揃っています。
 
 ### 2. `license` は文字列か `technical` を持つ辞書
@@ -44,22 +44,23 @@
 
 ### 5. 端末固有の絶対パスは全体で拒否する
 
-- 採用: `/`、`C:\`、`file://` で始まる文字列を、metadata のどの位置でも拒否する（META109）。`https://` は対象外。
+- 採用: `/`、`~/`、`C:\`、UNC（`\\server\share\`）、`file://` を、値の先頭だけでなく文中の区切りの直後でも拒否する（META109）。`http://`、`https://` の URL は先に取り除くため対象外。
+- 退けた案: 値の先頭だけを調べる案。説明文に埋め込んだ端末のパスが漏れるため退けました。
 - 退けた案: 項目ごとに許す案。漏れやすく、重みや端末の情報が混入するため退けました。
 
 ### 6. 既存 manifest との照合対応
 
 `kadoka.model_manifest.v1`（`models/examples/model_manifest_v1.json`）と重複する項目は、次の対応で値が一致することを検査します（`check_manifest_consistency`、CI の `--manifest`）。
 
-| metadata 側 | manifest 側 | エラーコード |
-| --- | --- | --- |
-| `model_id` | `model_id` | META120 |
-| `model_version` | `model_version` | META121 |
-| `architecture` | `model_type` | META122 |
-| `license`（文字列、または `technical`） | `license` | META123 |
-| `source.repository` | `source_reference` | META124 |
-| `runtime_requirements.runtime` | `runtime_id` | META125 |
-| `distribution.kind` | `source_kind` | META126 |
+| metadata 側                     | manifest 側         | エラーコード  |
+| ------------------------------ | ------------------ | ------- |
+| `model_id`                     | `model_id`         | META120 |
+| `model_version`                | `model_version`    | META121 |
+| `architecture`                 | `model_type`       | META122 |
+| `license`（文字列、または `technical`） | `license`          | META123 |
+| `source.repository`            | `source_reference` | META124 |
+| `runtime_requirements.runtime` | `runtime_id`       | META125 |
+| `distribution.kind`            | `source_kind`      | META126 |
 
 どちらかに値が無い項目は比べません。manifest にだけある項目（`artifact_sha256`、`min_memory_mb` など）は metadata の対象外です。
 退けた案: manifest の全項目を metadata に写す案。実行用の情報を二重に持つことになるため退けました。
