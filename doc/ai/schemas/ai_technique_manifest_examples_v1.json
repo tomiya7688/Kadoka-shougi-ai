@@ -9,6 +9,7 @@
     "inference_cost": "low",
     "training_cost": "none",
     "hardware": { "cpu": true, "gpu": "none" },
+    "variant": "light",
     "deterministic": true,
     "supports_confidence": false,
     "supports_checkpoint": false,
@@ -16,7 +17,7 @@
     "output_contract": "Decision",
     "known_strengths": ["実装が単純で、ベースラインとして使える"],
     "failure_modes": ["強さはほぼない。比較の下限として使う"],
-    "source": { "project": "Kadoka-shougi-ai", "experiments": ["#205"] },
+    "source": { "project": "Kadoka-shougi-ai", "license": "Apache-2.0", "experiments": ["#205"] },
     "kind": "classical",
     "cross_game_review_status": "未確認"
   },
@@ -30,6 +31,7 @@
     "inference_cost": "high",
     "training_cost": "none",
     "hardware": { "cpu": true, "gpu": "none" },
+    "variant": "light",
     "deterministic": true,
     "supports_confidence": false,
     "supports_checkpoint": false,
@@ -37,7 +39,7 @@
     "output_contract": "Decision",
     "known_strengths": ["完全情報の交互着手ゲームで、探索の基準になる"],
     "failure_modes": ["評価関数が弱いと読みを深くしても強くならない"],
-    "source": { "project": "Kadoka-shougi-ai", "experiments": ["#210"] },
+    "source": { "project": "Kadoka-shougi-ai", "license": "Apache-2.0", "experiments": ["#210"] },
     "kind": "classical",
     "cross_game_review_status": "未確認"
   },
@@ -51,6 +53,7 @@
     "inference_cost": "low",
     "training_cost": "medium",
     "hardware": { "cpu": true, "gpu": "optional" },
+    "variant": "light",
     "deterministic": true,
     "supports_confidence": false,
     "supports_checkpoint": true,
@@ -58,7 +61,7 @@
     "output_contract": "Decision",
     "known_strengths": ["対局の経験から値を更新でき、評価関数の補助になる"],
     "failure_modes": ["経験の偏りに弱い。学習データの由来を分けて扱う必要がある"],
-    "source": { "project": "Kadoka-shougi-ai", "experiments": ["#211"] },
+    "source": { "project": "Kadoka-shougi-ai", "license": "Apache-2.0", "experiments": ["#211"] },
     "kind": "experimental",
     "cross_game_review_status": "未確認"
   }

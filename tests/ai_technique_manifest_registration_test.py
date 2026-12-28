@@ -105,5 +105,30 @@ class ManifestRegistrationTest(unittest.TestCase):
             mr.to_registration_base(manifest)
 
 
+    # {
+    #   "責務": {"test_missing_license_is_rejected": "出典のライセンスが無い Manifest が拒否されることを確かめる（Issue #209）"},
+    #   "処理": ["例の source から license を取り除き、ValueError を確かめる"],
+    #   "引数": {"self": "試験のインスタンス"},
+    #   "戻り値": "なし（失敗は assert で報告する）"
+    # }
+    def test_missing_license_is_rejected(self):
+        manifest = copy.deepcopy(self.examples[0])
+        del manifest["source"]["license"]
+        with self.assertRaises(ValueError):
+            mr.to_registration_base(manifest)
+
+    # {
+    #   "責務": {"test_unknown_variant_is_rejected": "定義されていない variant の Manifest が拒否されることを確かめる（Issue #209）"},
+    #   "処理": ["例の variant を medium にし、ValueError を確かめる"],
+    #   "引数": {"self": "試験のインスタンス"},
+    #   "戻り値": "なし（失敗は assert で報告する）"
+    # }
+    def test_unknown_variant_is_rejected(self):
+        manifest = copy.deepcopy(self.examples[0])
+        manifest["variant"] = "medium"
+        with self.assertRaises(ValueError):
+            mr.to_registration_base(manifest)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -338,10 +338,14 @@ StrategyEngine<State, Move>（新規。#208）
 
 ### 4.10 Manifest v1 の定義（#209 の先行分）
 
-- schema: `doc/ai/schemas/ai_technique_manifest_v1.schema.json`（JSON Schema 2020-12）。必須項目は `technique_id`、`applicable_games`、`information_type`、`role`、`layer`、`training_required`、`inference_cost`、`training_cost`、`hardware`、`deterministic`、`supports_confidence`、`supports_checkpoint`、`input_adapters`、`output_contract`、`known_strengths`、`failure_modes`、`source`、`kind`、`cross_game_review_status` です。未知の項目は拒否します（`additionalProperties: false`）。
+- schema: `doc/ai/schemas/ai_technique_manifest_v1.schema.json`（JSON Schema 2020-12）。必須項目は `technique_id`、`applicable_games`、`information_type`、`role`、`layer`、`training_required`、`inference_cost`、`training_cost`、`hardware`、`variant`、`deterministic`、`supports_confidence`、`supports_checkpoint`、`input_adapters`、`output_contract`、`known_strengths`、`failure_modes`、`source`（`project`、`license`、`experiments`）、`kind`、`cross_game_review_status` です。未知の項目は拒否します（`additionalProperties: false`）。
 - 例: `doc/ai/schemas/ai_technique_manifest_examples_v1.json`（3 件。`pure.uniform_random@1`、`search.alpha_beta@1`、`learning.td_lambda@1`）。
 - 検査: `python3 -I tools/ai_technique/check_manifest.py`（標準ライブラリのみ。終了コード 0 は合格、1 は違反、2 は読み込み失敗）。違反を入れた例で 1 を返すことを確かめています。
 - `kind` と `cross_game_review_status` の値は 4.6 と 4.7 に従います。`cross_game_review_status` の既定値は `未確認` です。
+- `variant`（#209 で追加）: `light` は CPU だけで、対局の持ち時間の中で1手を決められる版です。`heavy` は大きな学習済みモデルや GPU を要する版です。CPU・GPU の要件は `hardware` で表し、`variant` は「同じ手法の軽い版と重い版」の区別に使います。どちらかは実測の結果で決め、この文書では閾値の数値を定めません。
+- `source.license`（#209 で追加）: 出典のライセンスを SPDX 識別子で書きます。例の値 `Apache-2.0` は、リポジトリの `LICENSE` に合わせました。
+- 手法と checkpoint の分離: Manifest は手法の性質だけを持ちます。具体的な checkpoint の path や hash は持たず、`supports_checkpoint` で対応の有無だけを表します。checkpoint の登録は 4.6 の Registry 側で行います。
+- 互換する Game Adapter の宣言: 新しい項目は作らず、`applicable_games`（対応ゲーム）と `input_adapters`（必要な機能）の組で表します。`adapter_capabilities` のような項目を足すと `input_adapters` と意味が重なるため、退けました。
 - `applicable_games` は共通の名前（shougi、othello、mahjong、chess、tetris）だけを持ちます。ゲーム固有の盤面型は含みません。
 - Kadoka Best の ParticipantRegistry への登録（4.6）は、この schema を読むコードが必要です。Manifest から基本項目を作る入口は 4.12 で実装し、設定 hash を含む結合は #209 と #208 の残りで行います。
 
@@ -401,6 +405,24 @@ Manifest に項目を足さず、既存の `kind` と `training_required` から
 - 戻り値の `is_learning` と `TechniqueRegistration` の対応: `true` は `TechniqueClass::learning`、`false` は `pure` または `reference`。どちらにするかは 4.11 の「決定: Pure と Reference の区別」に従い、`training_required` で決めます。この入口は `training_required` をまだ返しません。
 - 設定 hash（`search_config_hash`、`orchestrator_config_hash`、`time_control_config_hash`）は、この入口では作りません。#208 の `DecisionLimits` の規則が決まってから、4.6 の規則で呼び出し側が作ります。
 - 試験: `tests/ai_technique_manifest_registration_test.py`（CTest の `kadoka_ai_technique_manifest_registration_test` に登録）。例の 3 件が通ること、`any`・checkpoint の欠落・未知の項目・形式違反を拒否することを確かめます。
+
+### 4.13 5 ゲームでの表現可能性レビュー（#208）
+
+Shougi、Othello、Mahjong、Chess、Tetris を、4.1 から 4.5 の契約で表せるかを確かめました。判定の根拠は、`tools/ai_technique/include/kadoka/ai_technique/contract.hpp` の宣言です。
+
+| ゲーム | 情報・確率 | 契約での表し方 | 判定 |
+| ---- | ---- | ---- | ---- |
+| Shougi | 完全情報、確率なし、交互着手 | `State` は Adapter の局面型。`legal_moves` は合法手の列、`Move` は手の型。終局は Adapter の `outcome` で判定 | 表現できる |
+| Chess | 完全情報、確率なし、交互着手 | Shougi と同じ。手番が無い局面（ステイルメイト）は Adapter が終局として扱う | 表現できる |
+| Othello | 完全情報、確率なし、交互着手 | Shougi と同じ。パス（合法手が空）は `DecisionRequest` の規則（空の合法手では `decide` を呼ばない）に従い、Adapter が手番を進める | 表現できる（パスは Adapter の規則） |
+| Mahjong | 不完全情報、確率あり | 観測（hidden）は `State` を Adapter が観測から作る形で表せる。確率イベント（chance node）は契約に型がなく、Expectimax（#210）で拡張点として追加する | 部分的。chance node は未表現（#210） |
+| Tetris | 単独プレイ、確率あり（ピースの順）、連続的な得点 | 確率イベントは Mahjong と同じ拡張点。得点は `Experience::outcome` の [0, 1] へ Adapter が写す。時間の制限は `DecisionLimits` で表す | 部分的。得点の写像と確率イベントは未表現（#210、#212） |
+
+判定の要点は次のとおりです。
+
+- 合法手の生成、局面の更新、終局の判定は Game Adapter の仕事です。共通の契約は Adapter の関数の形だけを約束し、盤面の型は持ちません。
+- Mahjong と Tetris の拡張点（chance node、観測の型）は、この契約では宣言していません。宣言の追加は #210 と #212 で行います。今の契約を変える必要があるかは、その時点で判断します。
+- 軽量な Strategy を 2 種類差し替える試験（`test_coin_row_two_games` などの toy の局面）は、契約の形を確かめるものです。実ゲームの Adapter を使う試験は、#208 の後続（4.9）で行います。
 
 ## 5. 仮の値（#205 で定めた値）
 

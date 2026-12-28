@@ -15,6 +15,7 @@
     "inference_cost",
     "training_cost",
     "hardware",
+    "variant",
     "deterministic",
     "supports_confidence",
     "supports_checkpoint",
@@ -72,6 +73,10 @@
         "gpu": { "enum": ["none", "optional", "required"], "description": "GPU の要件。" }
       }
     },
+    "variant": {
+      "enum": ["light", "heavy"],
+      "description": "light は CPU だけで対局の時間内に1手を決められる版、heavy は大きな学習済みモデルや GPU を要する版（Issue #209、判定規則はカタログ 4.10）。"
+    },
     "deterministic": {
       "type": "boolean",
       "description": "同じ入力と seed で同じ結果を返すか。"
@@ -107,9 +112,10 @@
     "source": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["project", "experiments"],
+      "required": ["project", "license", "experiments"],
       "properties": {
         "project": { "type": "string", "minLength": 1, "description": "最初に作ったプロジェクト名。" },
+        "license": { "type": "string", "minLength": 1, "description": "出典のライセンス（SPDX 識別子。例: Apache-2.0）。" },
         "experiments": {
           "type": "array",
           "items": { "type": "string", "pattern": "^#[0-9]+$" },
