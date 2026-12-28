@@ -417,16 +417,23 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
-# { 責務: [kadoka_privileged_distill: 学習時専用の項目を生徒の入力から分け、教師の目標の出所を記録し、生徒との KL 損失を計算する（学習・Core への接続は未実装）], 依存: [] }
-add_library(kadoka_privileged_distill tools/privileged_distill/src/privileged_distill.cpp)
+# { 責務: [kadoka_privileged_distill: 学習時専用の項目を生徒の入力から分け、教師の目標の出所を記録し、生徒との KL 損失を計算し、教師データの読込と配備時の入力検査を提供する（学習・Core への接続は未実装 #279）], 依存: [kadoka_shogi_json] }
+add_library(kadoka_privileged_distill tools/privileged_distill/src/privileged_distill.cpp
+                                      tools/privileged_distill/src/teacher_dataset.cpp)
 
 target_include_directories(kadoka_privileged_distill PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/privileged_distill/include)
+target_link_libraries(kadoka_privileged_distill PRIVATE kadoka_shogi_json)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_privileged_distill_test: 学習時専用項目の除去・混入検出・目標の検査・KL 損失の値と拒否条件を検証する], 依存: [kadoka_privileged_distill] }
   add_executable(kadoka_privileged_distill_test tests/kadoka_privileged_distill_test.cpp)
   target_link_libraries(kadoka_privileged_distill_test PRIVATE kadoka_privileged_distill)
   add_test(NAME kadoka_privileged_distill_test COMMAND kadoka_privileged_distill_test)
+
+  # { 責務: [kadoka_teacher_dataset_test: 合成データで教師読込・分割の漏れ・配備時の混入拒否・生徒の学習を検証する], 依存: [kadoka_privileged_distill] }
+  add_executable(kadoka_teacher_dataset_test tests/kadoka_teacher_dataset_test.cpp)
+  target_link_libraries(kadoka_teacher_dataset_test PRIVATE kadoka_privileged_distill)
+  add_test(NAME kadoka_teacher_dataset_test COMMAND kadoka_teacher_dataset_test)
 endif()
 
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
