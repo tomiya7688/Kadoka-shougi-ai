@@ -48,8 +48,9 @@ BENCHMARK_CATEGORIES = (
     "winning_but_risky",
 )
 
-# 値が小さいほど良い安全指標。対局記録だけで計算できるものは計算し、それ以外は入力で受け取る
+# 値が小さいほど良い安全指標。対局記録だけで計算できないものは league_eval が手ごとのラベルから求める（#201）
 SAFETY_METRICS = (
+    "loss_rate",
     "major_blunder_rate",
     "catastrophic_rate",
     "catastrophic_false_negative_rate",
@@ -61,7 +62,7 @@ SAFETY_METRICS = (
 # 上限を超えてはいけない指標（過剰防御・千日手）
 CEILING_METRICS = ("over_defense_rate", "draw_rate")
 # 昇格の根拠にできる指標。勝率は単独では根拠にしない
-IMPROVEMENT_METRICS = ("elo", "survival_length")
+IMPROVEMENT_METRICS = ("elo", "survival_length", "win_conversion_rate")
 # 安全規則に必ず含める指標（重大悪手の増加と catastrophic の増加を昇格させない）
 REQUIRED_SAFETY_RULES = ("major_blunder_rate", "catastrophic_rate")
 
@@ -249,6 +250,7 @@ def katai_metrics(games: list[dict[str, Any]], major_cp: int, catastrophic_cp: i
 # {
 #   "責務": "Champion と Candidate の指標を Profile に従って比べ、昇格か据え置きかを決める",
 #   "処理": ["両者の対局数が min_games 以上か確認する（不足は needs_more_games）",
+#           "改善指標の値が None（分母が 0）の場合は、その指標では改善と認めない",
 #           "安全規則ごとに悪化幅（候補 - 公式）が max_worsening 以下か確認する",
 #           "上限指標（過剰防御率・千日手率）が上限以下か確認する",
 #           "改善指標のどれかが min_gains 以上に改善したか確認する",
@@ -299,8 +301,10 @@ def judge_candidate(champion: dict[str, Any], candidate: dict[str, Any], profile
     # 改善指標のどれかが下限以上に改善したか確認する（候補 - 公式）
     improved = []
     for name, min_gain in profile["improvement"]["min_gains"].items():
-        gain = _metric_value(candidate, name) - _metric_value(champion, name)
-        ok = gain >= min_gain
+        # 負けが無い・勝機が無い指標は比較できないため、改善の根拠にしない（キーの欠落はエラーのまま）
+        undefined = any(name in m and m[name] is None for m in (candidate, champion))
+        gain = None if undefined else _metric_value(candidate, name) - _metric_value(champion, name)
+        ok = gain is not None and gain >= min_gain
         if ok:
             improved.append(name)
         checks.append({"name": f"improve:{name}", "passed": ok, "value": gain, "limit": min_gain})
@@ -322,7 +326,7 @@ def judge_candidate(champion: dict[str, Any], candidate: dict[str, Any], profile
 #   "引数": {"metrics": "指標 dict", "name": "指標名"},
 #   "戻り値": "指標の値（float）",
 #   "エラー": "指標が無い、None、または有限でない場合 ValueError",
-#   "補足": ["survival_length は負けが無い時に None になるため、比較できず拒否する"]
+#   "補足": ["改善指標の None は judge_candidate が先に扱う。安全指標の None はここで拒否する"]
 # }
 def _metric_value(metrics: dict[str, Any], name: str) -> float:
     if name not in metrics:
@@ -362,6 +366,7 @@ def regression_report(
     ]
     for check in result["checks"]:
         mark = "合格" if check["passed"] else "不合格"
-        lines.append(f"| {check['name']} | {check['value']:.4f} | {check['limit']} | {mark} |")
+        value = "比較不可" if check["value"] is None else f"{check['value']:.4f}"
+        lines.append(f"| {check['name']} | {value} | {check['limit']} | {mark} |")
     lines.append("")
     return "\n".join(lines)
