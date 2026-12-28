@@ -1277,3 +1277,16 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_adaptive_hybrid: 手作り評価と学習評価を融合する適応探索AIの Engine を提供する（Issue #204）], 依存: [kadoka_shogi_ai_package] [kadoka_shogi_alpha_beta] [kadoka_shogi_score_fusion] [kadoka_shogi_confidence_scorer] }
+add_library(kadoka_shogi_adaptive_hybrid tools/adaptive_hybrid/src/adaptive_hybrid_engine.cpp)
+target_include_directories(kadoka_shogi_adaptive_hybrid PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/adaptive_hybrid/include)
+target_link_libraries(
+  kadoka_shogi_adaptive_hybrid PUBLIC kadoka_shogi_ai_package kadoka_shogi_alpha_beta kadoka_shogi_score_fusion
+                                      kadoka_shogi_confidence_scorer)
+
+if(BUILD_TESTING)
+  add_executable(adaptive_hybrid_engine_test tests/adaptive_hybrid_engine_test.cpp)
+  target_link_libraries(adaptive_hybrid_engine_test PRIVATE kadoka_shogi_adaptive_hybrid)
+  add_test(NAME adaptive_hybrid_engine_test COMMAND adaptive_hybrid_engine_test)
+endif()

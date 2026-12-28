@@ -115,6 +115,12 @@ void order_moves(const Position& position, std::vector<Move>& moves, const std::
     });
 }
 
+/*
+{
+  "責務": {"SearchState（追加分）": "外部の中断関数と、深さ打ち切りの評価が起きたかを保持する"},
+  "フィールド": {"should_abort": "中断関数（無ければ nullptr）", "horizon_reached": "現在の反復で葉の評価をしたか"}
+}
+*/
 // {
 //   責務: [SearchState: 1回の探索で共有するノード数と打ち切りの状態を保持する],
 //   フィールド: [evaluator: 葉の評価関数] [nodes: 訪問したノード数の合計] [node_limit: ノード数の上限]
@@ -126,6 +132,8 @@ struct SearchState {
     std::uint64_t node_limit = 0;
     bool aborted = false;
     std::optional<std::chrono::steady_clock::time_point> deadline{};
+    const std::function<bool()>* should_abort = nullptr;
+    bool horizon_reached = false;
 };
 
 // 時刻を確認するノード数の間隔（2の冪）。確認の頻度を抑える。
@@ -152,6 +160,10 @@ bool enter_node(SearchState& state) {
         state.aborted = true;
         return false;
     }
+    if (state.should_abort && state.nodes % kTimeCheckInterval == 0 && (*state.should_abort)()) {
+        state.aborted = true;
+        return false;
+    }
     return true;
 }
 
@@ -172,8 +184,10 @@ int negamax(const Position& position, const int depth, const int alpha, const in
     auto moves = shogi::generate_legal_moves(position);
     if (moves.empty())
         return -kMateScore + ply;
-    if (depth == 0)
+    if (depth == 0) {
+        state.horizon_reached = true;
         return state.evaluator.evaluate(position);
+    }
 
     order_moves(position, moves, std::nullopt);
     int best = alpha;
@@ -195,8 +209,16 @@ int negamax(const Position& position, const int depth, const int alpha, const in
 struct IterationResult {
     Move best_move;
     int score = 0;
+    std::optional<int> second_score{};
 };
 
+/*
+{
+  "責務": {"search_depth（追加分）": "exact_second が true なら次点の評価値も正確に求める"},
+  "引数": {"exact_second": "窓の下限を次点の値にして、次点を正確にするか"},
+  "戻り値": {"result": "second_score は合法手が2つ以上の時だけ入る（exact_second が false なら不正確なので空）"}
+}
+*/
 // {
 //   責務: [search_depth: 根の全ての手を指定の深さまで探索し、最善手を求める],
 //   処理: [1: 前の深さの最善手を先頭にして手を並べる] [2: 各手を探索し、最大の評価値の手を残す（同点は先の手）]
@@ -209,7 +231,8 @@ struct IterationResult {
 // }
 std::optional<IterationResult> search_depth(const Position& position, const std::vector<Move>& root_moves,
                                             const int depth, const std::optional<Move>& pv, SearchState& state,
-                                            const std::function<int(const Move&)>& root_extension) {
+                                            const std::function<int(const Move&)>& root_extension,
+                                            const bool exact_second) {
     auto moves = root_moves;
     order_moves(position, moves, pv);
 
@@ -222,10 +245,18 @@ std::optional<IterationResult> search_depth(const Position& position, const std:
         const int score = -negamax(child, depth - 1 + extension, -kInfinity, -alpha, 1, state);
         if (state.aborted)
             return std::nullopt;
-        if (!result || score > result->score)
-            result = IterationResult{move, score};
-        alpha = result->score;
+        if (!result) {
+            result = IterationResult{move, score, std::nullopt};
+        } else if (score > result->score) {
+            result = IterationResult{move, score, result->score};
+        } else if (!result->second_score || score > *result->second_score) {
+            result->second_score = score;
+        }
+        // 次点が要る時は、下限を次点の値にして次点の値を正確に保つ
+        alpha = exact_second ? result->second_score.value_or(-kInfinity) : result->score;
     }
+    if (result && !exact_second)
+        result->second_score.reset();
     return result;
 }
 
@@ -329,6 +360,8 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
     SearchState state{evaluator_, 0, static_cast<std::uint64_t>(options.node_limit), false};
     if (options.time_limit_ms)
         state.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(*options.time_limit_ms);
+    if (options.should_abort)
+        state.should_abort = &options.should_abort;
     SearchResult result;
 
     // 根も1ノードとして数える。上限が1以上なので必ず入れる。
@@ -343,13 +376,21 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
 
     std::optional<Move> pv;
     for (int depth = 1; depth <= options.max_depth; ++depth) {
-        const auto iteration = search_depth(position, root_moves, depth, pv, state, options.root_extension);
+        if (depth > 1 && options.should_abort && options.should_abort())
+            break;
+        state.horizon_reached = false;
+        const auto iteration = search_depth(position, root_moves, depth, pv, state, options.root_extension,
+                                            static_cast<bool>(options.on_iteration));
         if (!iteration)
             break;
         pv = iteration->best_move;
         result.best_move = iteration->best_move;
         result.score = iteration->score;
         result.depth_reached = depth;
+        if (options.on_iteration &&
+            options.on_iteration(IterationReport{iteration->best_move, iteration->score, iteration->second_score, depth,
+                                                 state.nodes, !state.horizon_reached}))
+            break;
     }
 
     // 深さ1が完了しなかった時は、合法手の先頭を返す。

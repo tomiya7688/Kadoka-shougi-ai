@@ -73,6 +73,28 @@ class KingSafetyEvaluator final : public Evaluator {
     [[nodiscard]] int evaluate(const shogi::Position& position) const override;
 };
 
+/*
+{
+  "責務": {"IterationReport": "反復深化で完了した1回分の結果を、停止判断を行う側へ渡す"},
+  "フィールド": {
+    "best_move": "この反復の最善手",
+    "score": "最善手の評価値（手番側の視点）",
+    "second_score": "次点の手の正確な評価値（合法手が1つなら空）",
+    "depth": "完了した深さ",
+    "nodes": "ここまでに訪問したノード数の合計",
+    "exhausted": "この反復で深さ打ち切りの評価が一度も無ければ true（終局だけで値が決まった）"
+  }
+}
+*/
+struct IterationReport {
+    shogi::Move best_move;
+    int score = 0;
+    std::optional<int> second_score{};
+    int depth = 0;
+    std::uint64_t nodes = 0;
+    bool exhausted = false;
+};
+
 // {
 //   責務: [SearchOptions: 探索の深さ・ノード数・時間の上限を保持する],
 //   フィールド: [max_depth: 反復深化の最大の深さ（1以上、既定3）] [node_limit: 探索ノード数の上限（1以上、既定1000000）]
@@ -81,11 +103,22 @@ class KingSafetyEvaluator final : public Evaluator {
 //   延長量は呼び出し側が計算し、探索は評価関数や specialty に依存しない。例外を投げないこと],
 //   補足: [時刻は一定のノード数ごとに確認するので、上限を少し超えることがある。延長しても ply・ノード上限・時間上限の扱いは変わらない]
 // }
+/*
+{
+  "責務": {"SearchOptions（追加分）": "反復ごとの停止判断と外部からの中断を受け付ける"},
+  "フィールド": {
+    "on_iteration": "反復が完了するたびに呼ぶ関数。true で停止する。指定時は次点の評価値も正確に求める",
+    "should_abort": "true を返すと探索を打ち切る関数。1024ノードごとと反復の間で確認する"
+  }
+}
+*/
 struct SearchOptions {
     int max_depth = 3;
     std::int64_t node_limit = 1000000;
     std::optional<std::int64_t> time_limit_ms{};
     std::function<int(const shogi::Move&)> root_extension{};
+    std::function<bool(const IterationReport&)> on_iteration{};
+    std::function<bool()> should_abort{};
 };
 
 // {
