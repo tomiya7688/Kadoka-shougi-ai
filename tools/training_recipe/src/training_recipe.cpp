@@ -524,6 +524,54 @@ void validate_training_recipe(const OfficialTrainingRecipe& recipe,
 }
 
 // {
+//   責務: [validate_training_recipe_references: 任意の自動調整・評価結果参照が既知のIDに存在するかを照合する]
+//   処理: [recipe検証後、値があるIDだけを既知ID集合と比較する]
+//   引数: [recipe: 検証対象 / autotune_config_ids: 既知の自動調整設定ID / evaluation_result_ids: 既知の評価結果ID]
+//   戻り値: [なし。未登録の参照はinvalid_argument]
+//   補足: [nullの参照は照合の対象外（この世代で使っていないことを示すため）]
+// }
+void validate_training_recipe_references(const OfficialTrainingRecipe& recipe,
+                                         std::span<const std::string> autotune_config_ids,
+                                         std::span<const std::string> evaluation_result_ids) {
+    validate_training_recipe(recipe);
+    if (recipe.autotune_config_id &&
+        std::find(autotune_config_ids.begin(), autotune_config_ids.end(), *recipe.autotune_config_id) ==
+            autotune_config_ids.end()) {
+        throw std::invalid_argument("unknown autotune config id: " + *recipe.autotune_config_id);
+    }
+    if (recipe.evaluation_result_id &&
+        std::find(evaluation_result_ids.begin(), evaluation_result_ids.end(), *recipe.evaluation_result_id) ==
+            evaluation_result_ids.end()) {
+        throw std::invalid_argument("unknown evaluation result id: " + *recipe.evaluation_result_id);
+    }
+}
+
+// {
+//   責務: [validate_generation_successor: 次の公式モデル世代が直前の世代より大きいことを照合する]
+//   処理: [厳密な大小関係を比較する]
+//   引数: [previous_generation: 直前の世代 / next_generation: 新しい世代]
+//   戻り値: [なし。単調増加しなければinvalid_argument]
+//   補足: [同じ世代の再保存は単調増加に反するため拒否する]
+// }
+void validate_generation_successor(std::uint64_t previous_generation, std::uint64_t next_generation) {
+    if (next_generation <= previous_generation) {
+        throw std::invalid_argument("champion_generation must increase monotonically");
+    }
+}
+
+// {
+//   責務: [verify_config_hash: 保存されたconfig_hashを保存済みeffective_config_jsonの再計算値と照合する]
+//   処理: [compute_config_hashで再計算し、recipe.config_hashと文字列比較する]
+//   引数: [recipe: 照合対象]
+//   戻り値: [なし。不一致はinvalid_argument]
+// }
+void verify_config_hash(const OfficialTrainingRecipe& recipe) {
+    if (recipe.config_hash != compute_config_hash(recipe.effective_config_json)) {
+        throw std::invalid_argument("config_hash does not match effective_config_json");
+    }
+}
+
+// {
 //   責務: [serialize_training_recipe: 公式Training Recipeをcanonical JSONへ変換する]
 //   処理: [値を検証し、固定property順とdataset ID順でJSONを生成する]
 //   引数: [recipe: シリアライズ対象]
