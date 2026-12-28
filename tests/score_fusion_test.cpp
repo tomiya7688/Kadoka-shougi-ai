@@ -296,6 +296,91 @@ void test_ranker_rejects_invalid_arguments() {
     require(input_rejected, "zero scale in the risk head must be rejected");
 }
 
+/* {
+  "責務": "[test_max_risk_keeps_danger: max-risk は他の成分の良さで危険を薄めないことを確かめる]",
+  "処理": ["1: 低いbadnessと高いcollapseを統合する", "2: 欠損・重み0の扱いを確かめる"],
+  "引数": "[なし]",
+  "戻り値": "[]",
+  "副作用": "[なし]",
+  "エラー": "[不一致ならruntime_error]"
+} */
+void test_max_risk_keeps_danger() {
+    const kadoka::score_fusion::MaxRiskFusion fusion;
+    const auto candidate = make_candidate(0.1, std::nullopt, 0.9);
+    const auto score = fusion.fuse(kadoka::score_fusion::danger_inputs(candidate));
+    require(score.has_value() && near(*score, 0.9), "max-risk must return the most dangerous head");
+    require(!fusion.fuse(std::vector<FusionInput>{{std::nullopt, 1.0, 1.0, 1.0}, {0.5, 1.0, 0.0, 1.0}}).has_value(),
+            "max-risk without usable input must be nullopt");
+    require(fusion.name() == "max_risk", "max-risk name");
+}
+
+/* {
+  "責務": "[test_confidence_aware_is_pessimistic: 低信頼度の低い危険度が悲観値へ寄ることを確かめる]",
+  "処理": ["1: 単独の低信頼度の成分を統合する", "2: 順位付けで高信頼度の候補が先になることを確かめる", "3: 非有限の悲観値を拒否する"],
+  "引数": "[なし]",
+  "戻り値": "[]",
+  "副作用": "[なし]",
+  "エラー": "[不一致ならruntime_error]"
+} */
+void test_confidence_aware_is_pessimistic() {
+    using kadoka::score_fusion::ConfidenceAwareFusion;
+    const ConfidenceAwareFusion fusion(1.0);
+    const std::vector<FusionInput> unsure{{0.0, 1.0, 1.0, 0.2}};
+    const auto score = fusion.fuse(unsure);
+    require(score.has_value() && near(*score, 0.8), "low confidence must move toward the pessimistic value");
+    const auto unknown = ConfidenceAwareFusion().fuse(std::vector<FusionInput>{{0.0, 1.0, 1.0, 0.0}});
+    require(unknown.has_value() && near(*unknown, 0.75), "zero confidence must become the default pessimistic value");
+    require(!fusion.fuse(std::vector<FusionInput>{}).has_value(), "empty input must be nullopt");
+    require(fusion.name() == "confidence_aware", "confidence-aware name");
+
+    const kadoka::score_fusion::CatastropheFirstRanker ranker(std::make_shared<const ConfidenceAwareFusion>(),
+                                                              {0.8, 0.9});
+    auto shaky = make_candidate(0.0, 0.1, 0.1);
+    shaky.badness[0].confidence = 0.1;
+    const auto ranked =
+        ranker.rank(std::vector<kadoka::score_fusion::CandidateHeads>{shaky, make_candidate(0.3, 0.1, 0.1)});
+    require(ranked[0].index == 1, "a confident estimate must beat an unsupported low badness");
+
+    bool rejected = false;
+    try {
+        (void)ConfidenceAwareFusion(std::numeric_limits<double>::infinity());
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "non-finite pessimistic value must be rejected");
+}
+
+/* {
+  "責務": "[test_low_confidence_head_is_unobserved: 低信頼度のrisk・collapseは観測済みと扱わず、超過なら除外することを確かめる]",
+  "処理": ["1: 最小信頼度を持つゲートで順位付けする", "2: 区分を確かめる", "3: 範囲外の最小信頼度を拒否する"],
+  "引数": "[なし]",
+  "戻り値": "[]",
+  "副作用": "[なし]",
+  "エラー": "[不一致ならruntime_error]"
+} */
+void test_low_confidence_head_is_unobserved() {
+    using kadoka::score_fusion::RankState;
+    const auto ranker =
+        kadoka::score_fusion::CatastropheFirstRanker(std::make_shared<const WeightedFusion>(), {0.8, 0.9, 0.5});
+    auto low_risk = make_candidate(0.0, 0.1, 0.1);
+    low_risk.risk.confidence = 0.2;
+    auto high_risk = make_candidate(0.0, 0.9, 0.1);
+    high_risk.risk.confidence = 0.2;
+    const auto ranked = ranker.rank(
+        std::vector<kadoka::score_fusion::CandidateHeads>{low_risk, high_risk, make_candidate(0.5, 0.1, 0.1)});
+    require(ranked[0].index == 2 && ranked[0].state == RankState::Ranked, "confident candidate must be first");
+    require(ranked[1].index == 0 && ranked[1].state == RankState::Unobserved, "low confidence must be Unobserved");
+    require(ranked[2].index == 1 && ranked[2].state == RankState::Excluded, "low confidence danger must be excluded");
+
+    bool rejected = false;
+    try {
+        (void)kadoka::score_fusion::CatastropheFirstRanker(std::make_shared<const WeightedFusion>(), {0.8, 0.9, 1.5});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "min_confidence above 1 must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -309,6 +394,9 @@ int main() {
         test_missing_head_is_not_safe();
         test_deterministic_tie_by_index();
         test_ranker_rejects_invalid_arguments();
+        test_max_risk_keeps_danger();
+        test_confidence_aware_is_pessimistic();
+        test_low_confidence_head_is_unobserved();
     } catch (const std::exception& error) {
         std::cerr << "score_fusion_test failed: " << error.what() << '\n';
         return 1;

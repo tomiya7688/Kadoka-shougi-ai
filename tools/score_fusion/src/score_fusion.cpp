@@ -51,6 +51,62 @@ std::optional<double> WeightedFusion::fuse(std::span<const FusionInput> inputs) 
     return weighted_sum / total_weight;
 }
 
+std::string MaxRiskFusion::name() const {
+    return "max_risk";
+}
+
+std::optional<double> MaxRiskFusion::fuse(std::span<const FusionInput> inputs) const {
+    std::optional<double> highest;
+    for (const auto& input : inputs) {
+        validate_input(input);
+        if (!input.value.has_value() || input.weight <= 0.0)
+            continue;
+        const double normalized = *input.value / input.scale;
+        if (!highest.has_value() || normalized > *highest)
+            highest = normalized;
+    }
+    return highest;
+}
+
+/* {
+  "責務": "[ConfidenceAwareFusion::ConfidenceAwareFusion: 悲観値を検査して保持する]",
+  "引数": {"pessimistic_value": "[悲観値]"},
+  "副作用": "[なし]",
+  "エラー": "[非有限ならinvalid_argument]"
+} */
+ConfidenceAwareFusion::ConfidenceAwareFusion(double pessimistic_value) : pessimistic_value_(pessimistic_value) {
+    if (!std::isfinite(pessimistic_value_))
+        throw std::invalid_argument("pessimistic value must be finite");
+}
+
+std::string ConfidenceAwareFusion::name() const {
+    return "confidence_aware";
+}
+
+std::optional<double> ConfidenceAwareFusion::fuse(std::span<const FusionInput> inputs) const {
+    double weighted_sum = 0.0;
+    double total_weight = 0.0;
+    for (const auto& input : inputs) {
+        validate_input(input);
+        if (!input.value.has_value())
+            continue;
+        const double adjusted =
+            input.confidence * (*input.value / input.scale) + (1.0 - input.confidence) * pessimistic_value_;
+        weighted_sum += input.weight * adjusted;
+        total_weight += input.weight;
+    }
+    if (total_weight <= 0.0)
+        return std::nullopt;
+    return weighted_sum / total_weight;
+}
+
+std::vector<FusionInput> danger_inputs(const CandidateHeads& candidate) {
+    std::vector<FusionInput> inputs = candidate.badness;
+    inputs.push_back(candidate.risk);
+    inputs.push_back(candidate.collapse);
+    return inputs;
+}
+
 namespace {
 
 /* {
@@ -72,15 +128,17 @@ bool is_excluded(const CandidateHeads& candidate, const CatastropheGate& gate) {
 
 /* {
   "責務": "[validate_gate: 閾値が有限値かを確かめる]",
-  "処理": ["1: 2つの閾値が有限値か確かめる"],
+  "処理": ["1: 2つの閾値が有限値か確かめる", "2: 最小信頼度が0以上1以下か確かめる"],
   "引数": {"gate": "[検査する閾値]"},
   "戻り値": "[なし]",
   "副作用": "[なし]",
-  "エラー": "[非有限ならinvalid_argument]"
+  "エラー": "[閾値が非有限、または最小信頼度が範囲外ならinvalid_argument]"
 } */
 void validate_gate(const CatastropheGate& gate) {
     if (!std::isfinite(gate.risk_limit) || !std::isfinite(gate.collapse_limit))
         throw std::invalid_argument("catastrophe gate limits must be finite");
+    if (!(gate.min_confidence >= 0.0 && gate.min_confidence <= 1.0))
+        throw std::invalid_argument("catastrophe gate min_confidence must be within [0, 1]");
 }
 
 /* {
@@ -124,7 +182,7 @@ CatastropheFirstRanker::CatastropheFirstRanker(std::shared_ptr<const ScoreFusion
     "1: 全候補の成分を検証する",
     "2: 崩壊の兆候が閾値以上の候補をExcludedにする",
     "3: 残りのbadnessを統合する",
-    "4: 欠損がなく統合できたものをRanked、それ以外をUnobservedにする",
+    "4: 欠損も低信頼度もなく統合できたものをRanked、それ以外をUnobservedにする",
     "5: 区分順・scoreの小さい順・添字順に並べる"
   ],
   "引数": {"candidates": "[候補手ごとの危険評価の列]"},
@@ -149,8 +207,9 @@ std::vector<RankedCandidate> CatastropheFirstRanker::rank(std::span<const Candid
             continue;
         }
         const auto score = badness_fusion_->fuse(candidate.badness);
-        const bool observed =
-            candidate.risk.value.has_value() && candidate.collapse.value.has_value() && score.has_value();
+        const bool observed = candidate.risk.value.has_value() && candidate.risk.confidence >= gate_.min_confidence &&
+                              candidate.collapse.value.has_value() &&
+                              candidate.collapse.confidence >= gate_.min_confidence && score.has_value();
         ranked.push_back({index, observed ? RankState::Ranked : RankState::Unobserved, score});
     }
     std::stable_sort(ranked.begin(), ranked.end(), ranked_before);

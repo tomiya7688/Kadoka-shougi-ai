@@ -123,11 +123,11 @@ ______________________________________________________________________
   - [x] ScoreFusion I/F（実装場所: tools/score_fusion/include/kadoka/score_fusion/score_fusion.hpp:ScoreFusion / テスト: tests/score_fusion_test.cpp）
   - [x] weighted reference（実装場所: tools/score_fusion/src/score_fusion.cpp:WeightedFusion / テスト: tests/score_fusion_test.cpp）
   - [x] catastrophe-first reference（実装場所: tools/score_fusion/src/score_fusion.cpp:CatastropheFirstRanker::rank / テスト: tests/score_fusion_test.cpp）
-  - [x] confidence-aware behavior（実装場所: tools/score_fusion/src/score_fusion.cpp:WeightedFusion::fuse の effective = weight × confidence / テスト: tests/score_fusion_test.cpp）
+  - [x] confidence-aware behavior（実装場所: tools/score_fusion/src/score_fusion.cpp:ConfidenceAwareFusion::fuse と CatastropheGate::min_confidence / テスト: tests/score_fusion_test.cpp）
   - [x] missing optional headの仕様（実装場所: tools/score_fusion/src/score_fusion.cpp:CatastropheFirstRanker::rank の Unobserved 区分 / テスト: tests/score_fusion_test.cpp）
   - [x] deterministic tie handling（実装場所: tools/score_fusion/src/score_fusion.cpp:ranked_before / テスト: tests/score_fusion_test.cpp）
-  - [x] tests（参照実装の範囲は tests/score_fusion_test.cpp。かたいやつ（BadMoveEvaluator）への接続の試験は未実装（依存: かたいやつへの接続））
-  - [x] doc（実装場所: doc/training/SCORE_FUSION_V1.md。汎用の設計書であり、かたいやつ向けの節はありません）
+  - [x] tests（参照実装の範囲は tests/score_fusion_test.cpp。かたいやつ（BadMoveEvaluator・学習評価）への接続の試験は未実装（依存: #198・#200））
+  - [x] doc（実装場所: doc/training/SCORE_FUSION_V1.md。max-risk・confidence-aware の方式と選定理由を含みます）
 - 仕様（要約）:
   - 入力は badness、任意の risk、任意の collapse、confidence。
   - 固定の加重和を唯一の方式にしない。weighted fusion、max-risk / catastrophe-first、confidence-aware fusion を差し替え可能にする。

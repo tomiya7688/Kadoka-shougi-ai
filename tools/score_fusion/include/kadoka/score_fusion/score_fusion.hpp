@@ -78,6 +78,65 @@ class WeightedFusion final : public ScoreFusion {
 };
 
 /* {
+  "責務": "[MaxRiskFusion: 観測した成分の正規化値の最大を返し、他の成分の良さで危険を薄めない参照実装を提供する]",
+  "処理": ["1: 成分を検証する", "2: 欠損と重み0の成分を外す", "3: 正規化値の最大を返す"],
+  "フィールド": "[なし（状態を持たない）]",
+  "補足": "[信頼度が低い危険の兆候も捨てないため、confidence は値に使わない]"
+} */
+class MaxRiskFusion final : public ScoreFusion {
+  public:
+    /* {
+      "責務": "[name: 統合方式の表示名を返す]",
+      "戻り値": "[max_risk]"
+    } */
+    [[nodiscard]] std::string name() const override;
+
+    /* {
+      "責務": "[fuse: 観測した成分の正規化値の最大を返す]",
+      "引数": {"inputs": "[成分の評価の列]"},
+      "戻り値": "[最大値。使える成分が無ければ nullopt]",
+      "副作用": "[なし]",
+      "エラー": "[成分が不正ならinvalid_argument]"
+    } */
+    [[nodiscard]] std::optional<double> fuse(std::span<const FusionInput> inputs) const override;
+};
+
+/* {
+  "責務": "[ConfidenceAwareFusion: 信頼度の低い評価を悲観値へ寄せてから、重みで加重平均する参照実装を提供する]",
+  "処理": ["1: 成分を検証する", "2: 欠損を外す", "3: confidence*正規化値 + (1-confidence)*悲観値 を重みで平均する"],
+  "フィールド": {"pessimistic_value_": "[信頼度0の評価を置き換える危険度（正規化値の単位の有限値）]"},
+  "補足": "[WeightedFusion は成分が1つだと信頼度が打ち消されるため、根拠の薄い低い危険度がそのまま通る。それを防ぐ]"
+} */
+class ConfidenceAwareFusion final : public ScoreFusion {
+  public:
+    /* {
+      "責務": "[ConfidenceAwareFusion: 悲観値を受け取り検査する]",
+      "引数": {"pessimistic_value": "[信頼度0の評価を置き換える危険度。既定値は合成データで推定した仮の値]"},
+      "副作用": "[なし]",
+      "エラー": "[非有限ならinvalid_argument]"
+    } */
+    explicit ConfidenceAwareFusion(double pessimistic_value = 0.75); // #199 仮の値（合成データで推定。実測で更新する）
+
+    /* {
+      "責務": "[name: 統合方式の表示名を返す]",
+      "戻り値": "[confidence_aware]"
+    } */
+    [[nodiscard]] std::string name() const override;
+
+    /* {
+      "責務": "[fuse: 信頼度に応じて悲観値へ寄せた値の加重平均を返す]",
+      "引数": {"inputs": "[成分の評価の列]"},
+      "戻り値": "[加重平均。欠損を除く重みの合計が0なら nullopt]",
+      "副作用": "[なし]",
+      "エラー": "[成分が不正ならinvalid_argument]"
+    } */
+    [[nodiscard]] std::optional<double> fuse(std::span<const FusionInput> inputs) const override;
+
+  private:
+    double pessimistic_value_;
+};
+
+/* {
   "責務": "[CandidateHeads: 1候補手分の危険評価（badnessの成分の列・任意のrisk・任意のcollapse）を保持する]",
   "フィールド": {
     "badness": "[危険度の成分の列（複数可。空なら未評価として扱う）]",
@@ -93,23 +152,35 @@ struct CandidateHeads {
 };
 
 /* {
+  "責務": "[danger_inputs: badness・risk・collapse を1つの成分の列にし、任意の ScoreFusion で最終危険度へ統合できるようにする]",
+  "処理": ["1: badness の成分を並べる", "2: risk、collapse の順に追加する（欠損は欠損のまま）"],
+  "引数": {"candidate": "[候補手の危険評価]"},
+  "戻り値": "[成分の列]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+[[nodiscard]] std::vector<FusionInput> danger_inputs(const CandidateHeads& candidate);
+
+/* {
   "責務": "[CatastropheGate: 崩壊の兆候が閾値以上の候補を除外するための閾値を保持する]",
   "フィールド": {
     "risk_limit": "[riskの正規化値（value / scale）がこの値以上なら除外する（有限値）]",
-    "collapse_limit": "[collapseの正規化値（value / scale）がこの値以上なら除外する（有限値）]"
+    "collapse_limit": "[collapseの正規化値（value / scale）がこの値以上なら除外する（有限値）]",
+    "min_confidence": "[risk・collapse の confidence がこの値未満なら観測済みと扱わない（0以上1以下。0なら無効）]"
   },
   "補足": "[閾値は呼び出し側が与える。既定値は持たない（実測後に定める）]"
 } */
 struct CatastropheGate {
     double risk_limit;
     double collapse_limit;
+    double min_confidence = 0.0;
 };
 
 /* {
   "責務": "[RankState: 候補手の順位付けでの扱いの区分を表す（順に上位から並ぶ）]",
   "値": {
     "Ranked": "[ゲートを通過し、risk・collapse・badnessが全て観測済み]",
-    "Unobserved": "[除外されず、risk・collapse・badnessのいずれかが欠損している（安全とは扱わない）]",
+    "Unobserved": "[除外されず、risk・collapse・badnessのいずれかが欠損、または risk・collapse が低信頼度（安全とは扱わない）]",
     "Excluded": "[崩壊の兆候が閾値以上でゲートにより除外された]"
   }
 } */
