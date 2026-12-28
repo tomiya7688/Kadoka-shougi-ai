@@ -232,11 +232,17 @@ enum class Occupant {
     Enemy,
 };
 
-/* {"責務": {"CorridorCell": "升目1つの占有・利きの危険・相手駒の除去費用を保持する"}, "フィールド": {"occupant": "占有", "danger_cost": "その升へ入る時の危険費用（非負）", "obstacle_removal": "相手駒がある時に取る・どかす非負の費用"}, "副作用": "なし", "エラー": "build_piece_graph が値を検査する"} */
+/* {"責務": {"CorridorCell": "升目1つの占有・利きの危険・相手駒の除去費用と、工事費の各項の上乗せを保持する"}, "フィールド": {"occupant": "占有", "danger_cost": "その升へ入る時の危険費用（非負）", "obstacle_removal": "相手駒がある時に取る・どかす非負の費用", "relocation_cost": "自駒をどかして通る非負の費用（nullopt なら通れない）", "exchange_cost": "相手駒がある時の交換の非負の費用", "sacrifice_cost": "相手駒がある時の駒を捨てる非負の費用", "tempo_cost": "相手駒・自駒をどかすのに余分にかかる手の非負の費用", "uncertainty_cost": "相手駒がある時の応手の不確実性の非負の費用", "benefit": "成り・支援による非負の減額"}, "副作用": "なし", "エラー": "build_piece_graph が値を検査する"} */
 struct CorridorCell {
     Occupant occupant = Occupant::Empty;
     double danger_cost = 0.0;
     double obstacle_removal = 0.0;
+    std::optional<double> relocation_cost;
+    double exchange_cost = 0.0;
+    double sacrifice_cost = 0.0;
+    double tempo_cost = 0.0;
+    double uncertainty_cost = 0.0;
+    double benefit = 0.0;
 };
 
 // 盤面の升目の配列。添字は段 * 9 + 筋（0始まり）。
@@ -245,7 +251,7 @@ using CorridorBoard = std::array<CorridorCell, kSquareCount>;
 /* {"責務": {"square_index": "筋と段（0始まり）から升目の添字を求める"}, "処理": ["1: 範囲を確かめる", "2: 段 * 9 + 筋 を返す"], "引数": {"file": "筋（0〜8）", "rank": "段（0〜8）"}, "戻り値": {"index": "升目の添字"}, "副作用": "なし", "エラー": "範囲外で out_of_range"} */
 [[nodiscard]] NodeId square_index(std::size_t file, std::size_t rank);
 
-/* {"責務": {"build_piece_graph": "盤面と攻撃駒の動きから、升目を節点とする攻撃路グラフを作る（駒種ごとの topology）"}, "処理": ["1: 盤面と費用を検査する", "2: 駒の動きの方向ごとに、滑る駒は次の駒まで、跳ぶ・歩は1手だけ辺を張る", "3: 自駒の升へは入らず、相手駒の升では除去費用を加えて止まる"], "引数": {"board": "盤面", "piece": "攻撃駒", "side": "攻撃する側", "move_cost": "1手の非負の費用"}, "戻り値": {"graph": "81節点の攻撃路グラフ"}, "副作用": "なし", "エラー": "不正な費用で invalid_argument"} */
+/* {"責務": {"build_piece_graph": "盤面と攻撃駒の動きから、升目を節点とする攻撃路グラフを作る（駒種ごとの topology）"}, "処理": ["1: 盤面と費用を検査する", "2: 駒の動きの方向ごとに、滑る駒は次の駒まで、跳ぶ・歩は1手だけ辺を張る", "3: 自駒の升は relocation_cost がある時だけ渋滞費用を払って入って止まり、相手駒の升では除去・交換・犠牲・不確実性の費用を加えて止まる"], "引数": {"board": "盤面", "piece": "攻撃駒", "side": "攻撃する側", "move_cost": "1手の非負の費用"}, "戻り値": {"graph": "81節点の攻撃路グラフ"}, "副作用": "なし", "エラー": "不正な費用で invalid_argument"} */
 [[nodiscard]] AttackGraph build_piece_graph(const CorridorBoard& board, AttackPiece piece, Side side, double move_cost);
 
 /* {"責務": {"add_drop_source": "持駒の打ち込みを補助の供給元（1節点）として、空の升への辺を張る"}, "処理": ["1: グラフが81節点か検査する", "2: 補助節点を追加する", "3: 空の升ごとに、打ち込み費用と入る升の危険費用を合計した辺を張る"], "引数": {"graph": "build_piece_graph の結果", "board": "盤面", "drop_cost": "打ち込みの非負の費用"}, "戻り値": {"node": "補助の供給元の節点"}, "副作用": "graph に節点と辺が増える", "エラー": "節点数の不一致・不正な費用で invalid_argument"} */

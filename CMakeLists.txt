@@ -1193,7 +1193,8 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_attack_route_core: 大工の血税を Core の局面へ接続する（盤面変換・合法手による検証・RouteGain の合法手接続・BloodTax の自動記録）と、ベンチマーク集計・Pure 登録を提供する], 依存: [kadoka_shogi_attack_route] [kadoka_shogi_core] }
-add_library(kadoka_shogi_attack_route_core tools/attack_route/src/core_bridge.cpp tools/attack_route/src/benchmark.cpp)
+add_library(kadoka_shogi_attack_route_core tools/attack_route/src/core_bridge.cpp tools/attack_route/src/benchmark.cpp
+                                           tools/attack_route/src/selector.cpp tools/attack_route/src/match.cpp)
 
 target_include_directories(kadoka_shogi_attack_route_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/attack_route/include)
 
@@ -1204,6 +1205,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_attack_route_core_test tests/attack_route_core_test.cpp)
   target_link_libraries(kadoka_attack_route_core_test PRIVATE kadoka_shogi_attack_route_core)
   add_test(NAME kadoka_attack_route_core_test COMMAND kadoka_attack_route_core_test)
+
+  # { 責務: [kadoka_attack_route_selector_test: 工事費の各項・障害物・網の目標・再計画つきの手の選択・道路 overlay・血税の種類・固定条件対局と評価指標を検証する], 依存: [kadoka_shogi_attack_route_core] }
+  add_executable(kadoka_attack_route_selector_test tests/attack_route_selector_test.cpp)
+  target_link_libraries(kadoka_attack_route_selector_test PRIVATE kadoka_shogi_attack_route_core)
+  add_test(NAME kadoka_attack_route_selector_test COMMAND kadoka_attack_route_selector_test)
 endif()
 # { 責務: [kadoka_shogi_minimax_regret: 未来の場合ごとの後知恵最善との差（後悔）を行列にし、Minimax・期待・CVaR・頑健な後悔で候補手を選ぶ計算を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_minimax_regret tools/minimax_regret/src/minimax_regret.cpp)

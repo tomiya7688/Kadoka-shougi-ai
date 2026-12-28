@@ -41,8 +41,30 @@ BenchmarkReport summarize_benchmark(const std::span<const BenchmarkGame> games) 
     double off_score = 0.0;
     double on_reached = 0.0;
     double on_switches = 0.0;
+    double off_reached = 0.0;
+    BenchmarkGame total;
+    std::size_t completed = 0;
     for (const BenchmarkGame& game : games) {
         require_game(game);
+        if (!game.route_enabled && game.king_zone_reached)
+            off_reached += 1.0;
+        if (game.route_enabled) {
+            total.gain_samples += game.gain_samples;
+            total.predicted_gain += game.predicted_gain;
+            total.realized_gain += game.realized_gain;
+            total.gain_abs_error += game.gain_abs_error;
+            total.attacker_moves += game.attacker_moves;
+            total.breakthroughs += game.breakthroughs;
+            total.unnecessary_sacrifices += game.unnecessary_sacrifices;
+            total.bottleneck_attempts += game.bottleneck_attempts;
+            total.bottleneck_removed += game.bottleneck_removed;
+            total.blocked += game.blocked;
+            total.recovered += game.recovered;
+            if (game.completion_ply > 0) {
+                ++completed;
+                total.completion_ply += game.completion_ply;
+            }
+        }
         if (game.route_enabled) {
             ++report.on_games;
             on_score += game.score;
@@ -66,6 +88,17 @@ BenchmarkReport summarize_benchmark(const std::span<const BenchmarkGame> games) 
     report.paid_over_planned = report.planned_total > 0.0 ? report.paid_total / report.planned_total : 0.0;
     report.king_zone_reach_rate = mean_score(on_reached, report.on_games);
     report.route_switches_per_game = mean_score(on_switches, report.on_games);
+    report.gain_prediction_mae = mean_score(total.gain_abs_error, total.gain_samples);
+    report.gain_realization = total.predicted_gain > 0.0 ? total.realized_gain / total.predicted_gain : 0.0;
+    report.breakthrough_rate = mean_score(static_cast<double>(total.breakthroughs), total.attacker_moves);
+    report.unnecessary_sacrifice_rate =
+        mean_score(static_cast<double>(total.unnecessary_sacrifices), total.attacker_moves);
+    report.bottleneck_removal_rate =
+        mean_score(static_cast<double>(total.bottleneck_removed), total.bottleneck_attempts);
+    report.recovery_rate = mean_score(static_cast<double>(total.recovered), total.blocked);
+    report.completion_rate = mean_score(static_cast<double>(completed), report.on_games);
+    report.mean_completion_ply = mean_score(static_cast<double>(total.completion_ply), completed);
+    report.off_king_zone_reach_rate = mean_score(off_reached, report.off_games);
     return report;
 }
 

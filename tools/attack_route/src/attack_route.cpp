@@ -177,6 +177,12 @@ void require_board(const CorridorBoard& board) {
     for (const CorridorCell& cell : board) {
         require_nonnegative_finite(cell.danger_cost, "danger cost");
         require_nonnegative_finite(cell.obstacle_removal, "obstacle removal cost");
+        require_nonnegative_finite(cell.relocation_cost.value_or(0.0), "relocation cost");
+        require_nonnegative_finite(cell.exchange_cost, "exchange cost");
+        require_nonnegative_finite(cell.sacrifice_cost, "sacrifice cost");
+        require_nonnegative_finite(cell.tempo_cost, "tempo cost");
+        require_nonnegative_finite(cell.uncertainty_cost, "uncertainty cost");
+        require_nonnegative_finite(cell.benefit, "benefit");
     }
 }
 
@@ -511,15 +517,24 @@ AttackGraph build_piece_graph(const CorridorBoard& board, const AttackPiece piec
                     break;
                 const NodeId to = square_index(static_cast<std::size_t>(to_file), static_cast<std::size_t>(to_rank));
                 const CorridorCell& cell = board[to];
-                // 自駒の升へは入れない（道が塞がっている）。
-                if (cell.occupant == Occupant::Own)
+                // 自駒の升は、どかせる時だけ渋滞費用を払って入れる（どかせなければ道が塞がっている）。
+                if (cell.occupant == Occupant::Own && !cell.relocation_cost)
                     break;
                 EdgeCost cost;
                 cost.move = move_cost;
                 cost.danger = cell.danger_cost;
-                // 相手駒の升では除去費用を払い、そこで止まる。
-                if (cell.occupant == Occupant::Enemy)
+                cost.benefit = cell.benefit;
+                // 相手駒の升では除去にかかる費用を払い、そこで止まる。
+                if (cell.occupant == Occupant::Enemy) {
                     cost.obstacle_removal = cell.obstacle_removal;
+                    cost.exchange = cell.exchange_cost;
+                    cost.sacrifice = cell.sacrifice_cost;
+                    cost.uncertainty = cell.uncertainty_cost;
+                }
+                if (cell.occupant == Occupant::Own)
+                    cost.congestion = *cell.relocation_cost;
+                if (cell.occupant != Occupant::Empty)
+                    cost.tempo = cell.tempo_cost;
                 graph.add_edge(from, to, cost);
                 if (cell.occupant != Occupant::Empty || !direction.slide)
                     break;
