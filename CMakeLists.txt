@@ -513,6 +513,12 @@ target_link_libraries(
   PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
          kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_pure_ant_colony: アリの巣 v1 の合法手と餌IDの全単射、アリ数による餌の選択、遺伝子スキーマを提供する（Issue #324）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_pure_ant_colony tools/pure_ant_colony/src/food_map.cpp
+                                   tools/pure_ant_colony/src/swarm_decision.cpp
+                                   tools/pure_ant_colony/src/genome.cpp)
+target_include_directories(kadoka_pure_ant_colony PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_ant_colony/include)
+
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
 
@@ -530,6 +536,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
   add_test(NAME kadoka_pure_simulated_annealing_test COMMAND kadoka_pure_simulated_annealing_test)
+
+  # { 責務: [kadoka_pure_ant_colony_test: 餌と合法手の全単射、アリ数による選択と同点規則、合法手の並べ替え不変性、遺伝子の範囲検査とハッシュを検証する], 依存: [kadoka_pure_ant_colony] }
+  add_executable(kadoka_pure_ant_colony_test tests/pure_ant_colony_test.cpp)
+  target_link_libraries(kadoka_pure_ant_colony_test PRIVATE kadoka_pure_ant_colony)
+  add_test(NAME kadoka_pure_ant_colony_test COMMAND kadoka_pure_ant_colony_test)
 
   # { 責務: [kadoka_alpha_beta_search_test: 最善手・詰み・取る手・決定性・ノード上限・不正入力を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
