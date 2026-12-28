@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Propeller Model Dashboard</title>
+<style>
+table { border-collapse: collapse; }
+th, td { border: 1px solid #999; padding: 2px 6px; text-align: right; }
+</style>
+</head>
+<body>
+<h1>Propeller Model Dashboard</h1>
+<p>propeller_benchmark が出力した JSON を選びます。</p>
+<input type="file" id="report" accept=".json">
+<p id="status"></p>
+<table id="rows"></table>
+<script src="app.js"></script>
+</body>
+</html>

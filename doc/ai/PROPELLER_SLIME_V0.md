@@ -1,8 +1,8 @@
-# 山の上のプロペラスライム v0 設計（共有契約と Raw / Integrated / Full）
+# 山の上のプロペラスライム v0 設計
 
-- 目的: Issue #399 のうち、盤面 81 マスの入力チャネル数と行動次元（共有契約の最小版）、Raw / Integrated / Full の既定の構成と合成・着手選択の純粋関数を定めます。
-- 状態: v0 実装（この枝だけで使う既定値）。Board-EfficientNet の本体、学習、実測、Dashboard は後続単位です。
-- 最終確認日: 2026-12-24
+- 目的: Issue #399 の共有契約、Raw / Integrated / Full、計測、大会、純粋参照、Dashboard を定めます。
+- 状態: v0 実装（この枝だけで使う既定値）。GTX1080 の実測、学習、実対局の大会は未実施です。
+- 最終確認日: 2026-12-28
 - 関連文書: [ISSUES_428-357（#399 の完了条件）](../ai_catalog/ISSUES_428-357.md)、[モデル構成（MBConv 盤面モデル）](../../tools/learning_core/models.py)、[効率評価の純粋関数](../../tools/learning_core/propeller_efficiency.py)
 
 ## 要約
@@ -19,9 +19,8 @@
 
 ## 範囲
 
-- 対象: `tools/learning_core/propeller_modes.py`（純粋関数、torch に依存しない）、`tests/propeller_modes_test.py`（単体試験）。
-- 非対象: Board-EfficientNet の層構成の変更、学習、実機の計測、Pure/Reference の登録、Propeller Dashboard、探索（#217）の実装。
-- 既存の `models.py`（`mbconv` 種類と `propeller_spec`）と `propeller_efficiency.py` は変更しません。
+- 対象: `tools/learning_core/` の `models.py`（`mbconv`）と `propeller_*.py`、`ui/propeller_dashboard/`、`tests/propeller_*_test.py` と `tests/mbconv_model_test.py`。
+- 非対象: 学習、探索と合法手生成（#217）、他モデルの実装（#397、#398）、共通 GUI（#323）。
 
 ## 共有契約（feature / action）
 
@@ -81,14 +80,62 @@ flowchart LR
 - 退けた案 1: Integrated で学習した融合器を使う。理由: 学習の機構を新たに追加することになり、Issue #428 の方針（学習機構がない場合は学習を追加せず実装比較で評価する）に反するため。
 - 退けた案 2: Full で探索を本枝で実装する。理由: 探索の実装は #217 の責務で、本枝の範囲を超えるため。
 
-## 未解決事項（依存項目）
+## 入力の面の並び（feature schema）
 
-- #397 と #398 と共有する feature schema と action encoding の正式な版（この文書の既定値と一致しない場合は、三枝の調整で置き換える）。
-- 重み 0.5 と 0.5 の実測による調整（仮の値、Issue #399）。
-- Full の探索（#217 の Core adapter と探索器）。本枝では値を受け取るだけです。
-- Board-EfficientNet の本体（層構成・SE・no-downsample trunk）と、Raw / Integrated / Full の実測による Rating。
+`encode_features` は手番側から見た向きで作ります。後手番はマスを `80 - マス` に回転します。行動の索引を作る側も `orient_square` で同じ向きにします。
+
+| 面 | 内容 |
+| --- | --- |
+| 0〜13 | 手番側の盤上の駒 |
+| 14〜27 | 相手の盤上の駒 |
+| 28〜34 | 手番側の持ち駒の枚数（全マスに同じ値） |
+| 35〜41 | 相手の持ち駒の枚数 |
+
+- 採用理由: 入力に手番の面がないため、手番側を基準にしないと局面を区別できません。
+- 退けた案: 先手・後手の固定の面と手番の面を足す案。チャネル数 42 が変わり、学習量も増えるためです。
+
+## 推論と純粋参照の接続
+
+- `choose_with_model` は合法手だけで方策を softmax し、`2p - 1` を推論の値にします。評価器の値と同じ -1〜1 の尺度になります。Raw の価値ヘッドは着手選択に使いません。
+- `choose_pure_reference` は次の 4 名を扱います。`pure_efficientnet_policy_v1`（方策のみ）、`value_v1`（子局面の価値の符号反転）、`policy_value_v1`（両者の平均、仮の値、Issue #399）、`guided_search_v1`（方策上位 8 手を注入した探索に渡す。8 は仮の値、Issue #399）。
+- `pure_board_mbconv_v1` などの 3 名は `pure_reference_spec` がモデル構成を返します。
+- 退けた案: 9x9 用に作り直した MBConv とは別の画像向け EfficientNet を参照にする案。downsample で 9x9 の位置情報が失われるためです。
+
+## 計測と効率の frontier
+
+- `sweep_specs` は大きさ S / M / L、MBConv / Fused、拡張率 2 / 4 / 6、カーネル 3 / 5 / 7、SE 0 / 0.25 の直積です。
+- GTX1080 では `tools` で `python3 -m learning_core.propeller_benchmark --device cuda --output report.json` を実行します。
+- Elo がある構成だけで Elo/ms と Elo/MACs の Pareto frontier を作ります。Elo がなければ空です。
+
+CPU 1 スレッドの参考値です（S、拡張率 4、カーネル 3、30 回、2026-12-28）。共有の計算機で測ったため時間はばらつきます。順位の結論には使いません。
+
+| 構成 | パラメータ数 | MACs | 中央値 ms | p95 ms |
+| --- | --- | --- | --- | --- |
+| MBConv SE なし | 9258318 | 36931528 | 87.8 | 125.5 |
+| MBConv SE 0.25 | 9333678 | 37005256 | 119.2 | 123.8 |
+| Fused SE なし | 10421070 | 131363272 | 122.6 | 194.5 |
+| Fused SE 0.25 | 10496430 | 131437000 | 125.4 | 173.4 |
+
+## matched-param / matched-latency 大会
+
+- `match_spec` は相手のパラメータ数か batch-1 中央値に最も近い幅を 32〜288 の 16 刻みから選びます（仮の値、Issue #399）。深さは変えません。
+- `run_tournament` は同じ seed で先後を 1 局ずつ行い、相手ごとの勝敗と Elo 差を返します。全勝と全敗の Elo は None です。
+- 対局の実行 `play_game` は呼び出し側が渡します。
+
+## Dashboard
+
+`ui/propeller_dashboard/index.html` は計測の報告 JSON を読み、構成・パラメータ数・MACs・時間・eval/s・VRAM・Elo・frontier を表にします。Raw / Integrated / Full の別の Rating と Crystal / Weed との差は、大会の結果が出るまで表示しません（Issue #399）。
+
+## 未接続の部分
+
+| 接続先 | 内容 |
+| --- | --- |
+| #217 | 合法手・局面から `encode_features` への変換、評価器の値、探索（Full と guided search）、`play_game` |
+| #397 / #398 | 共有契約の正式な版、大会の相手モデル（ConvNeXt は未実装） |
+| #323 | 共通 GUI への Dashboard の組み込み |
+
+実機がないため、GTX1080 の実測と実対局の大会結果は未取得です（Issue #399）。重み 0.5 の調整も未実施です。
 
 ## 検証
 
-- 単体試験: `tests/propeller_modes_test.py` を `taskset -c 0 nice -n 19 python3 -I tests/propeller_modes_test.py` で実行し、終了コード 0 を確かめる。
-- 試験の内容: 入力チャネル数と行動次元の値、索引の単射と範囲、不正な入力の拒否、モードの構成要素、合成の式、着手選択の同点規則・空候補・索引の重複・探索の値の欠落。
+- 単体試験: `tests/mbconv_model_test.py` と `tests/propeller_*_test.py` を `taskset -c 0 nice -n 19 python3 <ファイル>` で実行し、終了コード 0 を確かめます。Dashboard の表の検査は node がない環境では省きます。

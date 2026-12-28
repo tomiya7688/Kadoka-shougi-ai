@@ -34,7 +34,7 @@ def count_parameters(model: nn.Module) -> int:
 
 # {
 #   "責務": {"count_macs": "1 局面（1 サンプル）の推論での乗加算数（MACs）を数える。Conv2d と Linear だけを対象にする（Issue #399）"},
-#   "処理": ["Conv2d と Linear に forward hook を付ける", "入力 1 サンプルを流して出力の大きさから MACs を求める", "hook を外す"],
+#   "処理": ["Conv2d と Linear に forward hook を付ける", "モデルと同じ device で入力 1 サンプルを流して出力の大きさから MACs を求める", "hook を外す"],
 #   "引数": {"model": "forward(x) が (logits, value) を返す nn.Module", "in_features": "1 サンプルの平坦な入力の長さ C*H*W"},
 #   "戻り値": {"macs": "1 サンプルあたりの乗加算数。対象層がなければ 0"},
 #   "補足": ["活性化・正規化・加算は数えない。実測の wall-clock とは別の指標"]
@@ -62,7 +62,8 @@ def count_macs(model: nn.Module, in_features: int) -> int:
         was_training = model.training
         model.eval()
         with torch.no_grad():
-            model(torch.zeros(1, in_features))
+            first = next(model.parameters(), None)
+            model(torch.zeros(1, in_features, device=None if first is None else first.device))
         model.train(was_training)
     finally:
         for h in handles:

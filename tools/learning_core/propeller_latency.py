@@ -49,7 +49,7 @@ def latency_stats(samples_ms: Sequence[float]) -> Dict[str, Optional[float]]:
 
 # {
 #   "責務": {"measure_batch1_latency": "モデルの batch-1 推論時間（ms）を繰り返し計測する（Issue #399）"},
-#   "処理": ["モデルを eval にし、入力 1 サンプルのゼロ入力を作る", "warmup 回は時間を記録せずに流す", "repeat 回を同期関数と時計で挟んで計測する", "モデルの学習状態を戻す"],
+#   "処理": ["モデルを eval にし、モデルと同じ device に入力 1 サンプルのゼロ入力を作る", "warmup 回は時間を記録せずに流す", "repeat 回を同期関数と時計で挟んで計測する", "モデルの学習状態を戻す"],
 #   "引数": {"model": "forward(x) を持つ nn.Module", "in_features": "1 サンプルの平坦な入力の長さ C*H*W", "warmup": "記録しない試行回数（0 以上）", "repeat": "記録する試行回数（1 以上）", "clock": "秒を返す時計関数（既定は time.perf_counter）", "sync": "計測前後に呼ぶ同期関数（CUDA なら torch.cuda.synchronize）。None なら何もしない"},
 #   "戻り値": {"samples_ms": "repeat 回の推論時間（ms）の列"},
 #   "エラー": {"ValueError": "warmup が負、または repeat が 1 未満"},
@@ -77,7 +77,8 @@ def measure_batch1_latency(
     model.eval()
     samples: List[float] = []
     try:
-        x = torch.zeros(1, in_features)
+        first = next(model.parameters(), None)
+        x = torch.zeros(1, in_features, device=None if first is None else first.device)
         with torch.no_grad():
             for _ in range(warmup):
                 model(x)
