@@ -85,8 +85,7 @@ struct FetchDecision {
     "Retry-After を尊重するため、指数バックオフより短い指定があっても待機は短くしない"
   ]
 } */
-FetchDecision decide_next_fetch(const FetchPolicy& policy, int status_code,
-                                std::optional<double> retry_after_seconds, std::size_t attempt,
-                                double jitter_unit, bool kill_switch);
+FetchDecision decide_next_fetch(const FetchPolicy& policy, int status_code, std::optional<double> retry_after_seconds,
+                                std::size_t attempt, double jitter_unit, bool kill_switch);
 
 } // namespace kadoka::human_policy
