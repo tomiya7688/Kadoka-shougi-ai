@@ -1,6 +1,7 @@
 #include "go_time.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/alpha_beta/evaluation_terms.hpp"
+#include "kadoka/fuzzy/engine.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
@@ -17,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -156,7 +158,7 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
   "処理": [
     "name Depth value N / name EvalTerms value SPEC の形以外の setoption は無視する",
     "Depth: N が 1 以上の整数で int に収まれば深さを変える。不正なら変えず標準エラーに 1 行出す",
-    "EvalTerms: SPEC を解析して評価関数を作る。不正なら変えず info string でエラーを返す"
+    "EvalTerms: SPEC がファジィ評価の名前ならその評価器、それ以外は項目の spec として作る。不正なら変えず info string でエラーを返す"
   ],
   "引数": {
     "state": "設定を書き込む対象",
@@ -173,7 +175,12 @@ void apply_setoption(EngineState& state, const std::vector<std::string>& tokens)
             if (tokens.size() != 5) {
                 throw std::invalid_argument("EvalTerms の値は空白を含まない 1 語で指定してください");
             }
-            state.evaluator = kadoka::alpha_beta::make_evaluator_from_spec(tokens[4]);
+            // fuzzy・fuzzy_sugeno・fuzzy_linear はファジィ評価、それ以外は項目の spec。
+            if (auto fuzzy = kadoka::fuzzy::make_named_evaluator(tokens[4])) {
+                state.evaluator = std::move(fuzzy);
+            } else {
+                state.evaluator = kadoka::alpha_beta::make_evaluator_from_spec(tokens[4]);
+            }
         } catch (const std::invalid_argument& error) {
             std::cout << "info string EvalTerms error: " << error.what() << '\n' << std::flush;
         }

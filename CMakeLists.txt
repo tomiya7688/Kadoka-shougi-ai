@@ -362,7 +362,7 @@ target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
 add_executable(kadoka_usi_engine tools/usi_engine/main.cpp)
 target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
 
-target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
+target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_fuzzy_engine)
 
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
@@ -1303,4 +1303,35 @@ if(BUILD_TESTING)
   add_executable(dynamic_machine_test tests/dynamic_machine_test.cpp)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
+endif()
+
+# { 責務: [kadoka_shogi_fuzzy_engine: 将棋特徴抽出・知識・1-ply/αβ Engine・学習・知恵袋archiveを提供する（#440）], 依存: [kadoka_shogi_fuzzy_logic] [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_fuzzy_engine
+            tools/fuzzy_logic/src/shogi_features.cpp
+            tools/fuzzy_logic/src/knowledge.cpp
+            tools/fuzzy_logic/src/engine.cpp
+            tools/fuzzy_logic/src/learning.cpp
+            tools/fuzzy_logic/src/archive.cpp)
+
+target_link_libraries(kadoka_shogi_fuzzy_engine
+                      PUBLIC kadoka_shogi_fuzzy_logic kadoka_shogi_core kadoka_shogi_alpha_beta
+                             kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_fuzzy_engine_test: 特徴の先後反転と欠損、知識の往復、探索の合法性と決定性、Registry登録を検証する], 依存: [kadoka_shogi_fuzzy_engine] }
+  add_executable(kadoka_fuzzy_engine_test tests/fuzzy_engine_test.cpp)
+  target_link_libraries(kadoka_fuzzy_engine_test PRIVATE kadoka_shogi_fuzzy_engine)
+  target_compile_definitions(kadoka_fuzzy_engine_test
+                             PRIVATE KADOKA_FUZZY_PACKAGE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/models/fuzzy_piyoru")
+  add_test(NAME kadoka_fuzzy_engine_test COMMAND kadoka_fuzzy_engine_test)
+
+  # { 責務: [kadoka_fuzzy_learning_test: 対局単位の分割、重み学習、構造改善、昇格条件、archiveの往復とrollbackを検証する], 依存: [kadoka_shogi_fuzzy_engine] }
+  add_executable(kadoka_fuzzy_learning_test tests/fuzzy_learning_test.cpp)
+  target_link_libraries(kadoka_fuzzy_learning_test PRIVATE kadoka_shogi_fuzzy_engine)
+  add_test(NAME kadoka_fuzzy_learning_test COMMAND kadoka_fuzzy_learning_test)
+
+  # { 責務: [kadoka_fuzzy_package_test: AI Package の model manifest の artifact_sha256 が知識ファイルと一致することを検証する], 依存: [cmake] }
+  add_test(NAME kadoka_fuzzy_package_test
+           COMMAND ${CMAKE_COMMAND} -DPACKAGE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/models/fuzzy_piyoru
+                   -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzzy_package_test.cmake)
 endif()
