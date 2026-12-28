@@ -10,19 +10,14 @@
 namespace kadoka::ai_contracts {
 namespace {
 
-// {
-//   "責務": "replay: 棋譜を再生して (局面キー, 手, 手番) の列にする",
-//   "引数": {"game": "棋譜"},
-//   "戻り値": "列",
-//   "エラー": {"std::exception": "開始局面が不正、または違法手"}
-// }
+// {"責務": "Ply: 再生した1手を持つ", "フィールド": {"key": "指す前の局面キー", "move": "USI の手", "mover": "指した側"}}
 struct Ply {
     std::string key;
     std::string move;
     shogi::Color mover;
 };
 
-// {"責務": "replay: 全手を合法手として再生する", "引数": {"game": "棋譜"}, "戻り値": "手の列"}
+// {"責務": "replay: 全手を合法手として再生する", "引数": {"game": "棋譜"}, "戻り値": "手の列", "エラー": {"std::exception": "開始局面が不正、または違法手"}}
 std::vector<Ply> replay(const LeagueGame& game) {
     auto position = shogi::Position::from_sfen(game.start_sfen);
     std::vector<Ply> plies;
