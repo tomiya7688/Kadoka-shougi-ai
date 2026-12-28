@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <system_error>
@@ -109,6 +110,27 @@ bool shard_before(const ShardDigest& left, const ShardDigest& right) {
 }
 
 // {
+//   責務: [require_matching_record_count: source 別上限の入力になる件数が shard の合計と一致するかを確かめる],
+//   処理: [1: 桁あふれを拒否しながら shard の件数を合計する] [2: 候補の件数と比べる],
+//   引数: [candidate: 公開しようとする Dataset] [content: candidate の内容],
+//   戻り値: [],
+//   エラー: [一致しない、合計があふれる場合は std::invalid_argument],
+//   副作用: [なし]
+// }
+void require_matching_record_count(const LineageNode& candidate, const ContentManifest& content) {
+    std::uint64_t total = 0;
+    for (const auto& shard : content.shards) {
+        if (shard.record_count > std::numeric_limits<std::uint64_t>::max() - total) {
+            throw std::invalid_argument("shard の件数の合計が大きすぎます");
+        }
+        total += shard.record_count;
+    }
+    if (total != candidate.record_count) {
+        throw std::invalid_argument("record_count が shard の合計と一致しません");
+    }
+}
+
+// {
 //   責務: [require_matching_content: 候補の内容IDと対局・系列の集合が、渡された内容マニフェストと一致するかを確かめる],
 //   処理: [1: 内容マニフェストから内容IDを再計算して候補の内容IDと比べる] [2: 対局IDと系列IDの集合をマニフェストと比べる],
 //   引数: [candidate: 公開しようとする Dataset] [content: candidate の内容],
@@ -169,7 +191,8 @@ std::string compute_content_id(const ContentManifest& manifest) {
 }
 
 PublishResult decide_publish(std::span<const LineageNode> published, const LineageNode& candidate,
-                             const ContentManifest& candidate_content) {
+                             const ContentManifest& candidate_content,
+                             const std::map<std::string, std::uint64_t>& source_limits) {
     // 形式だけを先に検査する。親は後で公開済みの集合に照らして確かめる。
     LineageNode probe = candidate;
     probe.parent_ids.clear();
@@ -202,6 +225,8 @@ PublishResult decide_publish(std::span<const LineageNode> published, const Linea
             return {PublishDecision::rejected_id_conflict, candidate.dataset_id};
         }
     }
+    // 新しい ID の候補は、件数が内容と一致しなければ受け付けない。
+    require_matching_record_count(candidate, candidate_content);
     // 同じ内容が別IDで既にあれば拒否する（同一内容別IDを作らない）。
     for (const auto& node : published) {
         if (node.content_id == candidate.content_id) {
@@ -216,6 +241,11 @@ PublishResult decide_publish(std::span<const LineageNode> published, const Linea
             const std::string other = finding.dataset_a == candidate.dataset_id ? finding.dataset_b : finding.dataset_a;
             return {PublishDecision::rejected_leakage, finding.kind + ":" + other};
         }
+    }
+    // 上限は候補と同じ source_type だけを見る。別の種類の超過は、この公開を止めない。
+    const auto limit = source_limits.find(candidate.source_type);
+    if (limit != source_limits.end() && !check_source_quota(combined, {{limit->first, limit->second}}).empty()) {
+        return {PublishDecision::rejected_quota, candidate.source_type};
     }
     return {PublishDecision::published, ""};
 }

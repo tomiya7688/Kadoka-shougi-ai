@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <deque>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <tuple>
@@ -230,11 +231,19 @@ std::vector<LeakFinding> find_leak_findings(std::span<const LineageNode> nodes) 
     return findings;
 }
 
+// {
+//   責務: [check_source_quota: source別の合計件数が上限を超えていないかを検査する],
+//   処理: [1: 件数を最大値で止めながら合計する] [2: 上限が指定された種類だけ比べる],
+//   引数: [nodes: 検査するノード集合] [limits: source_typeから件数上限への対応],
+//   戻り値: [violations: 超過した種類の一覧]
+// }
 std::vector<QuotaViolation> check_source_quota(std::span<const LineageNode> nodes,
                                                const std::map<std::string, std::uint64_t>& limits) {
     std::map<std::string, std::uint64_t> totals;
     for (const auto& node : nodes) {
-        totals[node.source_type] += node.record_count;
+        // 桁あふれで小さい値に戻ると上限をすり抜けるため、最大値で止める。
+        auto& total = totals[node.source_type];
+        total += std::min(node.record_count, std::numeric_limits<std::uint64_t>::max() - total);
     }
     std::vector<QuotaViolation> violations;
     for (const auto& [source_type, limit] : limits) {

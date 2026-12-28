@@ -69,19 +69,20 @@ struct ContentManifest {
 //   責務: [PublishDecision: 公開要求の結果を表す],
 //   値: [published: 新規に公開] [already_published: 同じ ID と同じ内容が既にあり何もしない]
 //     [rejected_id_conflict: 同じ ID で内容が違う] [rejected_duplicate_content: 同じ内容が別 ID で既にある]
-//     [rejected_leakage: 学習と評価の漏洩になる]
+//     [rejected_leakage: 学習と評価の漏洩になる] [rejected_quota: 呼び出し側が指定した source 別の件数上限を超える]
 // }
 enum class PublishDecision : std::uint8_t {
     published,
     already_published,
     rejected_id_conflict,
     rejected_duplicate_content,
-    rejected_leakage
+    rejected_leakage,
+    rejected_quota
 };
 
 // {
 //   責務: [PublishResult: 判定と、拒否の理由になった相手を保持する],
-//   フィールド: [decision: 判定] [detail: 拒否時の相手のID、または漏洩の種類と相手のID。公開時は空]
+//   フィールド: [decision: 判定] [detail: 拒否時の相手のID、漏洩の種類と相手のID、または上限を超えた source_type。公開時は空]
 // }
 struct PublishResult {
     PublishDecision decision = PublishDecision::published;
@@ -90,16 +91,19 @@ struct PublishResult {
 
 // {
 //   責務: [decide_publish: 直列化された1回の公開要求を、既存の集合に照らして判定する],
-//   処理: [1: 候補の形式と親の存在を検査する] [2: 候補の内容IDを内容マニフェストから再計算して照合し、対局・系列の集合も照合する]
+//   処理: [1: 候補の形式と親の存在を検査する] [2: 候補の内容ID・対局・系列を内容マニフェストと照合し、新しい ID なら件数も照合する]
 //        [3: 同じIDなら同一内容かを比べる] [4: 同じ内容の別IDを拒否する]
-//        [5: 候補を含めて漏洩検査し、候補に関係する漏洩を拒否する] [6: 問題がなければ公開可とする],
-//   引数: [published: 公開済みの Dataset] [candidate: 公開しようとする Dataset] [candidate_content: candidate の内容（内容IDの再計算に使う）],
+//        [5: 候補を含めて漏洩検査し、候補に関係する漏洩を拒否する] [6: 候補の source_type の合計が指定の上限を超えれば拒否する]
+//        [7: 問題がなければ公開可とする],
+//   引数: [published: 公開済みの Dataset] [candidate: 公開しようとする Dataset] [candidate_content: candidate の内容（内容IDの再計算に使う）]
+//     [source_limits: source_type から件数上限への対応。既定値は持たず、指定のない種類は検査しない],
 //   戻り値: [result: 判定と理由],
-//   エラー: [候補や親の形式違反、内容IDや対局・系列の不一致は std::invalid_argument。拒否は例外ではなく判定で返す],
+//   エラー: [候補や親の形式違反、内容ID・件数・対局・系列の不一致は std::invalid_argument。拒否は例外ではなく判定で返す],
 //   副作用: [なし。書き込みは呼び出し側が行う]
 // }
 [[nodiscard]] PublishResult decide_publish(std::span<const LineageNode> published, const LineageNode& candidate,
-                                           const ContentManifest& candidate_content);
+                                           const ContentManifest& candidate_content,
+                                           const std::map<std::string, std::uint64_t>& source_limits = {});
 
 // {
 //   責務: [serialize_record: Dataset の1レコードを改行区切りの保存形式にする],

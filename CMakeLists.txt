@@ -895,6 +895,21 @@ target_link_libraries(kadoka_shogi_dataset_publish PUBLIC kadoka_shogi_dataset_l
 target_include_directories(kadoka_shogi_dataset_publish
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
 
+# { 責務: [kadoka_shogi_dataset_store: 排他・fsync・上書きしない公開・復旧・v1移行を持つディスク上の V2 registry（Issue #547）], 依存: [kadoka_shogi_dataset_publish] }
+add_library(kadoka_shogi_dataset_store STATIC tools/dataset_registry/src/dataset_store.cpp)
+target_compile_features(kadoka_shogi_dataset_store PUBLIC cxx_std_20)
+target_link_libraries(kadoka_shogi_dataset_store PUBLIC kadoka_shogi_dataset_publish)
+target_include_directories(kadoka_shogi_dataset_store
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
+
+if(BUILD_TESTING)
+  # { 責務: [dataset_store_test: 同時登録・派生混入・同一内容別ID・中断後の復旧・破損の拒否・v1移行を実ファイルで検証する], 依存: [kadoka_shogi_dataset_store] [Threads] }
+  find_package(Threads REQUIRED)
+  add_executable(dataset_store_test tests/dataset_store_test.cpp)
+  target_link_libraries(dataset_store_test PRIVATE kadoka_shogi_dataset_store Threads::Threads)
+  add_test(NAME dataset_store_test COMMAND dataset_store_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [dataset_lineage_test: 複数親の世代・祖先・派生経路・対局とシリーズと内容の重複・source別上限を検証する], 依存: [kadoka_shogi_dataset_lineage] }
   add_executable(dataset_lineage_test tests/dataset_lineage_test.cpp)
