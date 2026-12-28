@@ -344,6 +344,7 @@ std::vector<TrainingTemplate> reference_training_templates() {
     supervised.display_name = "教師あり方策学習";
     supervised.trainer_type = TrainerType::Supervised;
     supervised.hyperparameters = {
+        // 仮の値: #66（既定値と範囲は未測定。学習で妥当性を確認する）
         {"learning_rate", 1e-5, 1e-1, 1e-3, false},
         {"batch_size", 16, 4096, 512, true},
         {"epochs", 1, 100, 10, true},
@@ -351,7 +352,7 @@ std::vector<TrainingTemplate> reference_training_templates() {
     };
     supervised.required_dataset_roles = {"training", "validation"};
     supervised.required_checkpoint_fields = {"weights", "optimizer_state", "generation", "config_hash"};
-    supervised.hardware = {false, true, 4096, "fp32"};
+    supervised.hardware = {false, true, 4096, "fp32"}; // 仮の値: #66（メモリ量と精度は未測定）
     supervised.compatibility = {"policy_cnn_v1", 1, 1, {"board_planes_v1"}};
     templates.push_back(std::move(supervised));
 
@@ -360,6 +361,7 @@ std::vector<TrainingTemplate> reference_training_templates() {
     policy_value.display_name = "Policy-Value基準学習";
     policy_value.trainer_type = TrainerType::PolicyValue;
     policy_value.hyperparameters = {
+        // 仮の値: #66（既定値と範囲は未測定。学習で妥当性を確認する）
         {"learning_rate", 1e-5, 1e-1, 1e-3, false},
         {"batch_size", 16, 4096, 256, true},
         {"value_loss_weight", 0.0, 10.0, 1.0, false},
@@ -367,7 +369,7 @@ std::vector<TrainingTemplate> reference_training_templates() {
     policy_value.required_dataset_roles = {"training", "validation"};
     policy_value.required_checkpoint_fields = {"weights", "optimizer_state", "generation", "config_hash",
                                                "replay_cursor"};
-    policy_value.hardware = {false, true, 8192, "bf16"};
+    policy_value.hardware = {false, true, 8192, "bf16"}; // 仮の値: #66（メモリ量と精度は未測定）
     policy_value.compatibility = {"policy_value_resnet", 1, 2, {"board_planes_v1", "board_planes_v2"}};
     templates.push_back(std::move(policy_value));
 
@@ -376,13 +378,14 @@ std::vector<TrainingTemplate> reference_training_templates() {
     td.display_name = "TD価値学習";
     td.trainer_type = TrainerType::TemporalDifference;
     td.hyperparameters = {
+        // 仮の値: #66（既定値と範囲は未測定。学習で妥当性を確認する）
         {"learning_rate", 1e-5, 1e-1, 1e-3, false},
         {"discount", 0.5, 1.0, 0.99, false},
         {"trace_decay", 0.0, 1.0, 0.8, false},
     };
     td.required_dataset_roles = {"training", "benchmark"};
     td.required_checkpoint_fields = {"weights", "generation", "config_hash"};
-    td.hardware = {false, false, 2048, "fp32"};
+    td.hardware = {false, false, 2048, "fp32"}; // 仮の値: #66（メモリ量と精度は未測定）
     td.compatibility = {"value_mlp_v1", 1, 1, {"board_planes_v1"}};
     templates.push_back(std::move(td));
 
