@@ -1,8 +1,8 @@
 # AI パッケージ推論停止方針
 
 - 目的: 探索や推論のループを止める条件（時間・推論回数・確信度）を、純粋な関数と値だけで表す停止方針の仕様を定めます。
-- 状態: 新規（実装済み。CMake に登録済みで、CTest で実行します）
-- 最終確認日: 2026-12-05
+- 状態: 新規（実装済み。CMake に登録済みで、CTest で実行します。取消は未実装で、依存先 #498・#518 の後に扱います）
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -86,16 +86,33 @@
 | `ai_package/src/inference_stop_policy.cpp`                       | 実装（判定、検査、直列化、解析）                 |
 | `tests/ai_package_inference_stop_policy_test.cpp`                | 検査群（時間の境界、確信度の連続性、優先順位、不正入力、直列化） |
 
-テストは、次のように依存するソースだけをリンクして単独で実行できます。
+テストは、次のように依存するソースだけをリンクして単独で実行できます。JSON の検査に `common/json` のヘッダを使うため、その include も必要です（ヘッダのみのライブラリで、ソースのリンクは不要です）。
 
 ```text
-g++ -std=c++20 -Wall -Wextra -Werror -I ai_package/include \
+g++ -std=c++20 -Wall -Wextra -Werror -I ai_package/include -I common/json/include \
     tests/ai_package_inference_stop_policy_test.cpp \
     ai_package/src/inference_stop_policy.cpp -o inference_stop_policy_test
 ```
 
+## 完了条件（Issue #56）の判定
+
+Issue #56 の「停止条件を共通化する」という目的に対し、次のように対応します。
+
+| 完了条件 | 判定 | 根拠 |
+| --- | --- | --- |
+| 3 modes | 済 | 停止条件の対応は、time（時間の予算・期限）、con（確信度の連続による収束）、inf（推論回数の上限。implementation-limit の inf モード）です。`TimeStopEvaluator`、`ConfidenceStopEvaluator`、`InferenceCountStopEvaluator` が対応します。 |
+| cancellation | 未実装 | 依存先の #498（時間と取消の契約）と #518（専門AIの adapter が取消の確認を実装すること）の後に扱います。下の「取消の依存」を参照してください。 |
+| tests | 済 | `tests/ai_package_inference_stop_policy_test.cpp` が 115 件の検査を実行し、終了コード 0 です（`taskset -c 0`、`-j1` で確認）。 |
+
+### 取消の依存
+
+- 本方針の `StopKind` に取消は追加しません。取消は呼び出し側の責務で、対象外とした方針（上の「目的と範囲」）を変えません。
+- #498 の本文は、`SearchResult` へ `cancel` を勝手に追加しないことと、共通の変更は別 Issue で承認することを定めています。取消の契約の型名は、#498 の承認まで未定です。
+- 取消の設計案（協調的な取消）は、#443 の作業枝に記録があります（`doc/specifications/MERRY_SLIME_EXPERT_RUN_V1.md` の取消の選択。`ExpertShare` に取消の合図フィールドを追加する案）。この案は main にまだ入っておらず、採用は #498 の契約と #518 の adapter の後です。
+- 依存先 Issue は、本 Issue から作りません。契約の型名が決まった時点で、この節を更新します。
+
 ## 未解決事項
 
 - CMake への登録（ライブラリとテスト）は済んでいます。
-- キャンセル（外部からの中断要求）は、この方針の対象外です。必要になった場合は、別の判定種別として追加します。
+- 取消（cancellation）は未実装です。依存先は #498（契約）と #518（adapter の確認）です。
 - 探索エンジンへの接続方法は、探索側の設計と合わせて決めます。
