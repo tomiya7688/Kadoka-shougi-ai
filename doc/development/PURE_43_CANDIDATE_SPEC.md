@@ -138,6 +138,7 @@ Registry の個体 ID は [競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V
 - Registry の `kind`、`layer`、`orchestrator_config_hash`、非学習型の `model_id` の扱いを決めます。
 - 候補ごとの欠落リストを作り、主担当が承認します。承認日は [PURE_REFERENCE_AI_DESIGN.md](PURE_REFERENCE_AI_DESIGN.md) と同じ形式で書きます。
 - 中断要求の API の扱いは、#498 の決定を待ちます。
+- Registry の `kind`、`layer`、`orchestrator_config_hash`、非学習型の `model_id` の案は、[接続・登録計画](AI_CONNECTION_PLAN.md) の第3章にあります（未承認）。
 
 ## 検証
 
