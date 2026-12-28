@@ -574,6 +574,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_alpha_beta_search_test COMMAND kadoka_alpha_beta_search_test)
 
+  # { 責務: [kadoka_alpha_beta_search_history_test: 履歴つき探索（v2）の千日手裁定・短い履歴の互換・履歴の検証・制限の合わせ方・AlphaBetaEngine の契約を検証する（Issue #16）], 依存: [kadoka_shogi_alpha_beta] }
+  add_executable(kadoka_alpha_beta_search_history_test tests/alpha_beta_search_history_test.cpp)
+  target_link_libraries(kadoka_alpha_beta_search_history_test PRIVATE kadoka_shogi_alpha_beta)
+  add_test(NAME kadoka_alpha_beta_search_history_test COMMAND kadoka_alpha_beta_search_history_test)
+
   # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
   target_link_libraries(kadoka_not_minus_selector_test PRIVATE kadoka_shogi_not_minus)

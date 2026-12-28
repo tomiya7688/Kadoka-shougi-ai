@@ -5,12 +5,14 @@
 //   依存: [kadoka_shogi_core（合法手の生成と局面遷移）]
 // }
 
+#include "kadoka/engine.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
 
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
 
 namespace kadoka::alpha_beta {
 
@@ -127,8 +129,78 @@ class AlphaBetaSearch {
     // }
     [[nodiscard]] SearchResult search(const shogi::Position& position, const SearchOptions& options) const;
 
+    // {
+    //   責務: [search（履歴つき・v2）: 履歴つきの探索要求から最善手を求め、千日手と連続王手を探索木の中で規則どおりに裁定する],
+    //   処理: [1: 履歴が空、または末尾が探索対象の局面と一致しなければ拒否する] [2: request.limits の上限を options と比べ、小さい方を採る]
+    //   [3: 履歴を探索の列として写し、子局面ごとに adjudicate_repetition で裁定する] [4: 裁定された値は評価関数より優先する],
+    //   引数: [request: 探索要求（局面・制限・読み取り専用の履歴。変更しない）] [options: 探索の設定（変更しない）],
+    //   戻り値: [result: 最善手・評価値・完了した深さ・ノード数。千日手の裁定値は手番側の視点で、引き分けは0、反則負けは -kMateScore + 手数],
+    //   副作用: [なし（局面と履歴は変更しない）],
+    //   エラー: [履歴が空・末尾が局面と不一致なら std::invalid_argument。上限が0以下なら std::invalid_argument]
+    // }
+    [[nodiscard]] SearchResult search(const shogi::SearchRequest& request, const SearchOptions& options) const;
+
   private:
     const Evaluator& evaluator_;
+};
+
+// {
+//   責務: [AlphaBetaEngine: 反復深化のαβ探索（v2）を対局用の Engine として提供する。履歴つきの要求では千日手・連続王手を裁定する],
+//   処理: [1: 既定の探索設定と評価関数を保持する] [2: 制限を探索の上限へ写して探索する] [3: 履歴つきの要求は v2 の探索へ渡す],
+//   フィールド: [evaluator_: 評価関数（参照。寿命は呼び出し側が保証する）] [options_: 既定の探索設定（制限で小さくできる）],
+//   補足: [name は "alpha_beta_v2"。合法手が無い局面は Resign を返す。history_aware() は true]
+// }
+class AlphaBetaEngine final : public shogi::Engine {
+  public:
+    // {
+    //   責務: [AlphaBetaEngine: 評価関数と既定の探索設定を受け取って Engine を作る],
+    //   引数: [evaluator: 評価関数（呼び出し中に寿命が尽きないこと）] [options: 既定の探索設定（max_depth と node_limit は1以上）],
+    //   戻り値: [engine: 作った Engine],
+    //   副作用: [なし],
+    //   エラー: [なし（設定の不正は search の時に invalid_argument として報告する）]
+    // }
+    explicit AlphaBetaEngine(const Evaluator& evaluator, SearchOptions options = {});
+
+    // {
+    //   責務: [name: Engine の表示名を返す],
+    //   戻り値: [name: "alpha_beta_v2"],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] std::string name() const override;
+
+    // {
+    //   責務: [search（履歴なし）: 局面だけを履歴とみなして探索し、手を返す],
+    //   処理: [1: limits を既定の設定の上限と比べ、小さい方を採る] [2: 探索する] [3: 合法手が無ければ Resign を返す],
+    //   引数: [position: 探索する局面] [limits: 時間・ノード・深さの上限（空なら既定の設定のまま）],
+    //   戻り値: [result: 最善手・評価値・ノード数・深さ],
+    //   副作用: [なし],
+    //   エラー: [上限が0以下なら std::invalid_argument]
+    // }
+    [[nodiscard]] shogi::SearchResult search(const shogi::Position& position,
+                                             const shogi::SearchLimits& limits) override;
+
+    // {
+    //   責務: [history_aware: 履歴つき探索を実装しているので true を返す],
+    //   戻り値: [aware: 常に true],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] bool history_aware() const override;
+
+    // {
+    //   責務: [search（履歴つき）: 履歴つきの要求を v2 の探索で処理する],
+    //   処理: [1: 履歴を検証する（AlphaBetaSearch::search に従う）] [2: request.limits を既定の設定と合わせて探索する] [3: 合法手が無ければ Resign を返す],
+    //   引数: [request: 探索要求（局面・制限・履歴）],
+    //   戻り値: [result: 最善手・評価値・ノード数・深さ],
+    //   副作用: [なし],
+    //   エラー: [履歴が空・末尾が不一致、上限が0以下なら std::invalid_argument]
+    // }
+    [[nodiscard]] shogi::SearchResult search(const shogi::SearchRequest& request) override;
+
+  private:
+    const Evaluator& evaluator_;
+    SearchOptions options_;
 };
 
 } // namespace kadoka::alpha_beta

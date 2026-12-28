@@ -97,6 +97,7 @@
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                            | 探索の経路履歴の形式                                           |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                              | 探索木の保存と再読込の形式                                        |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                                | 交換可能な評価関数を使う、反復深化つきαβ探索                              |
+| [αβ探索 v2（履歴つき探索）](ai/tree/ALPHA_BETA_SEARCH_V2.md)                       | 検索履歴の契約で、探索木の千日手・連続王手を裁定するαβ探索とAlphaBetaEngine |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [賢者メリースライム Engine 骨格 v1](ai/tree/MERRY_SLIME_ENGINE_V1.md)                | 部品統合I/F・候補統合・randomizer・決定論モードのEngine骨格              |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
