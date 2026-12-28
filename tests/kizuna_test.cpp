@@ -464,6 +464,32 @@ void test_presets() {
           "pure_ecovote_v1 の設定が一致しません");
 }
 
+/*
+{
+  "責務": {
+    "test_manifest_version_is_checked": "未対応の版の manifest は受け付けず、対応する版は受け付けることを検査する"
+  },
+  "処理": [
+    "1: 版が initial_population_v0 でない manifest は invalid_argument",
+    "2: 版が initial_population_v0 の manifest は例外にならない"
+  ]
+}
+*/
+void test_manifest_version_is_checked() {
+    InitialPopulationManifest unknown{};
+    unknown.version = "initial_population_v999";
+    bool threw_unknown = false;
+    try {
+        EcosystemState state(unknown, official_v0_config());
+    } catch (const std::invalid_argument&) {
+        threw_unknown = true;
+    }
+    check(threw_unknown, "未対応の版の manifest で例外が出ません");
+    EcosystemState accepted(InitialPopulationManifest{}, official_v0_config());
+    check(accepted.organisms().size() == InitialPopulationManifest{}.population_size,
+          "対応する版の manifest から初期集団が作れません");
+}
+
 } // namespace
 
 /*
@@ -497,6 +523,7 @@ int main() {
         {"density_penalty_scales_vote", test_density_penalty_scales_vote},
         {"fitness_credit_updates_ema", test_fitness_credit_updates_ema},
         {"presets", test_presets},
+        {"manifest_version_is_checked", test_manifest_version_is_checked},
     };
     for (const auto& [name, fn] : tests) {
         try {

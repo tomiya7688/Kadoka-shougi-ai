@@ -488,7 +488,7 @@ class EcosystemState {
         "config": "調整値"
       },
       "エラー": {
-        "std::invalid_argument": "集団の大きさが0、上限超え、最低個体数の合計超え、birth_cost が birth_threshold 以上のとき"
+        "std::invalid_argument": "manifest の版が initial_population_v0 でない、集団の大きさが0、上限超え、最低個体数の合計超え、birth_cost が birth_threshold 以上のとき"
       }
     }
     */

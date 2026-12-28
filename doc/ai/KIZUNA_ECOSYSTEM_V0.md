@@ -2,7 +2,7 @@
 
 - 目的: 内部の小さな方策生物（Organism）の集団が、局面への適応度に応じて繁殖・減衰・突然変異・共生し、その集団の投票で一手を選ぶ生態系AIの v0 の契約（個体・種・集団・EcoVote・代謝・淘汰・繁殖・突然変異・seed 再現・指標）を定める。
 - 状態: v0 実装（Issue #391）。Core 非依存の純粋な実装と試験を含む。Core 接続（局面から候補を作る adapter）、Registry 登録、Pure/Reference の正式登録、GUI、永続進化、リーグ結果からの数値の自動調整は後続単位（下の未解決事項）。
-- 最終確認日: 2026-12-22
+- 最終確認日: 2026-12-28
 - 承認: 主担当 / 承認日: 2026-12-22
 - 関連文書: [ISSUES_428-357（#391 の完了条件）](../ai_catalog/ISSUES_428-357.md)、[鳴（Promotion 特化 AI）v1](MEI_PROMOTION_V1.md)（純粋関数として切り出す形の手本）
 
@@ -86,6 +86,7 @@ EcoVote(m) = sum_i score_i(m) * confidence_i * normalized_energy_i * diversity_i
 ## 初期集団（InitialPopulationManifest）
 
 - version: `initial_population_v0`。seed、集団の大きさ、種ごとの最低個体数（既定 1）を持つ。
+- 版が `initial_population_v0` 以外の manifest は受け付けず、`invalid_argument` になる。
 - 種ごとに基準の特性（archetype）を持ち、その値に ±0.1 の一様なずれを乗せる。
 - 最低個体数を満たした後、残りは種を順に回して埋める。
 - 同じ manifest からは同じ集団ができる（seed 再現）。
@@ -125,6 +126,7 @@ EcoVote(m) = sum_i score_i(m) * confidence_i * normalized_energy_i * diversity_i
 - 種の個体数が0になると Extinction。全滅時に緊急の種子バンクから復元する。
 - 指標: 1種だけの集団では richness 1、dominance 1、Shannon 0。等分の集団では Shannon が ln(種数)。
 - 希少種の保護: 個体数が rare_species_floor 以下の種は、死で減らない。
+- 未対応の版の manifest は `invalid_argument`、対応する版からは初期集団ができる。
 
 ## 未解決事項（後続単位）
 

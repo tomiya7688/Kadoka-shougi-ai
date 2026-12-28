@@ -424,12 +424,15 @@ BiodiversityMetrics compute_metrics(const std::vector<Organism>& organisms) {
     "config": "調整値"
   },
   "エラー": {
-    "std::invalid_argument": "集団の大きさが0か上限超え、最低個体数の合計超え、birth_cost が birth_threshold 以上、尺度が0以下のとき"
+    "std::invalid_argument": "manifest の版が initial_population_v0 でないとき、集団の大きさが0か上限超え、最低個体数の合計超え、birth_cost が birth_threshold 以上、尺度が0以下のとき"
   }
 }
 */
 EcosystemState::EcosystemState(const InitialPopulationManifest& manifest, const EcoConfig& config)
     : manifest_(manifest), config_(config), rng_(manifest.seed) {
+    if (manifest.version != "initial_population_v0") {
+        throw std::invalid_argument("初期集団の manifest の版が未対応です");
+    }
     if (manifest.population_size == 0 || manifest.population_size > config.population_cap) {
         throw std::invalid_argument("初期集団の大きさが範囲外です");
     }
