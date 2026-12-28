@@ -349,6 +349,14 @@ target_include_directories(kadoka_shogi_memo_history_key
 
 target_link_libraries(kadoka_shogi_memo_history_key PUBLIC kadoka_shogi_memo_archive kadoka_shogi_ai_package)
 
+# { 責務: [kadoka_shogi_memo_notebook: 誰かのメモ帳の局面復元・探索runner・頑健化・checkpointを提供する], 依存: [kadoka_shogi_memo_history_key, kadoka_shogi_core] }
+add_library(
+  kadoka_shogi_memo_notebook
+  tools/memo_notebook/src/memo_position.cpp tools/memo_notebook/src/memo_explorer.cpp
+  tools/memo_notebook/src/memo_robust.cpp tools/memo_notebook/src/memo_checkpoint.cpp)
+
+target_link_libraries(kadoka_shogi_memo_notebook PUBLIC kadoka_shogi_memo_history_key kadoka_shogi_core)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -427,6 +435,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_memo_history_key_test tests/memo_history_key_test.cpp)
   target_link_libraries(kadoka_memo_history_key_test PRIVATE kadoka_shogi_memo_history_key)
   add_test(NAME kadoka_memo_history_key_test COMMAND kadoka_memo_history_key_test)
+
+  # { 責務: [kadoka_memo_notebook_test: 復元照合・探索runner・ablation・頑健化・容量退避・checkpointを検証する], 依存: [kadoka_shogi_memo_notebook] }
+  add_executable(kadoka_memo_notebook_test tests/memo_notebook_test.cpp)
+  target_link_libraries(kadoka_memo_notebook_test PRIVATE kadoka_shogi_memo_notebook)
+  add_test(NAME kadoka_memo_notebook_test COMMAND kadoka_memo_notebook_test)
 endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }

@@ -99,6 +99,12 @@ InsertStatus Archive::insert(const CellRecord& record) {
     const std::uint64_t hash = hashOf(record.coarse_key);
     const BucketKey bucket_key{source, hash};
 
+    // cell 数が上限で新しい cell になる時は、先に退避を試みる（参照を取る前に行う）。
+    if (options_.evict_when_full && cell_counts_[source] >= options_.max_cells &&
+        representatives(record.source, record.coarse_key).empty()) {
+        evictFor(record);
+    }
+
     auto bucket_it = cells_.find(bucket_key);
     std::vector<CellRecord>* cell = nullptr;
     if (bucket_it != cells_.end()) {
@@ -200,6 +206,80 @@ bool Archive::recordVisit(RecordSource source, const CoarseCellKey& coarse_key,
     }
     ++representative->visits;
     return true;
+}
+
+bool Archive::evictFor(const CellRecord& record) {
+    const auto valueOf = [](const CellRecord& r) {
+        return (static_cast<double>(r.frontier_count) + 1.0) / (static_cast<double>(r.visits) + 1.0);
+    };
+    auto victim_bucket = cells_.end();
+    std::size_t victim_index = 0;
+    double victim_value = valueOf(record);
+    double victim_cost = 0.0;
+    for (auto it = cells_.begin(); it != cells_.end(); ++it) {
+        if (it->first.first != static_cast<int>(record.source)) {
+            continue;
+        }
+        for (std::size_t index = 0; index < it->second.size(); ++index) {
+            double value = 0.0;
+            double cost = it->second[index].front().cost;
+            bool is_root = false;
+            for (const auto& r : it->second[index]) {
+                value = std::max(value, valueOf(r));
+                cost = std::min(cost, r.cost);
+                is_root = is_root || r.trajectory.empty();
+            }
+            const bool lower =
+                value < victim_value || (victim_bucket != cells_.end() && value == victim_value && cost < victim_cost);
+            if (!is_root && lower) {
+                victim_bucket = it;
+                victim_index = index;
+                victim_value = value;
+                victim_cost = cost;
+            }
+        }
+    }
+    if (victim_bucket == cells_.end()) {
+        return false;
+    }
+    victim_bucket->second.erase(victim_bucket->second.begin() + static_cast<std::ptrdiff_t>(victim_index));
+    if (victim_bucket->second.empty()) {
+        cells_.erase(victim_bucket);
+    }
+    --cell_counts_[static_cast<int>(record.source)];
+    ++evictions_;
+    return true;
+}
+
+bool Archive::recordFrontier(RecordSource source, const CoarseCellKey& coarse_key,
+                             const ExactHistoryKey& exact_history_key, std::uint32_t frontier_count) {
+    CellRecord* representative = findRepresentative(source, coarse_key, exact_history_key);
+    if (representative == nullptr) {
+        return false;
+    }
+    representative->frontier_count = frontier_count;
+    return true;
+}
+
+std::vector<CellRecord> Archive::allRecords(RecordSource source) const {
+    std::vector<CellRecord> records;
+    for (const auto& [bucket_key, cells] : cells_) {
+        if (bucket_key.first != static_cast<int>(source)) {
+            continue;
+        }
+        for (const auto& cell : cells) {
+            records.insert(records.end(), cell.begin(), cell.end());
+        }
+    }
+    return records;
+}
+
+void Archive::setEvictWhenFull(bool evict) {
+    options_.evict_when_full = evict;
+}
+
+std::uint64_t Archive::evictionCount() const {
+    return evictions_;
 }
 
 RevisitCycleReport runRevisitCycle(Archive& archive, RecordSource source, std::uint64_t seed,

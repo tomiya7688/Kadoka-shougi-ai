@@ -3,7 +3,7 @@
 - 目的: Go-Explore の考え方（到達済みの局面を記録し、再訪して、そこから未踏の戦略を探索する）を使う公式AI「誰かのメモ帳」の内部契約と、実装前に確定すべき項目を定めます。
 - 状態: 承認済み（実装可）。ただし Go-Explore の公開実装は非商用ライセンスのため、コードは取り込まず手法の考え方のみを使う（Issue #441）。
 - 承認日: 2026-12-20（主担当が記録）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -103,12 +103,11 @@
 
 - Nature 版の本文（アルゴリズムの細部、detachment と derailment の定義）は未確認です（#441）。
 - 公開実装のコードを読んだ後の扱い（ライセンスの非商用条件との整合）は未確認です（#441）。
-- 特徴列の細部（駒配置の粗い分類、進行度の段階の数）は未確定です（#441）。
+- 抽象化版1の段階の区切りと戦型の分類の有効性は未検証です（#441）。
 - `SearchHistoryView` の最終的な型名と、履歴が使えない AI の扱いは未確認です（#217）。
 - 経路履歴の `identity()` は初期局面を含みません（`ai_package` の形式の仕様）。本実装は鍵の側で前置して補いますが、形式そのものを直すかは未決定です（#441）。
 - 目的別の指標（勝率、探索の安定性、致命的な負けの少なさなど）は、誰かのメモ帳の指標として未確定です（#428）。
-- `CellRecord` の契約のうち、`source` と `provenance` の保存形式は未確定です（#498）。
-- `CoarseCellKey` の特徴列の具体的な定義（駒配置の分類、玉位置の区域、進行度の段階の数）は仕様不足のため未実装です。呼び出し側が与えます（#441）。
+- `source` と `provenance` の保存は checkpoint 版1で行います。共通の接続仕様との整合は未確認です（#498）。
 
 ## 評価の方針
 
@@ -123,16 +122,36 @@
 - リンク検査: `python3 tools/check_links.py doc/README.md`
 - 整形: `python3 -m mdformat --number --end-of-line keep --extensions gfm --extensions frontmatter doc/ai/MEMO_NOTEBOOK_V1.md`
 
-実装のテスト（coarse 鍵の衝突、相手の応手による再訪の失敗、archive の上限、同じ seed の再現、外部seed の分離）は、`tests/memo_archive_test.cpp`（ctest の `kadoka_memo_archive_test`）で行っています（#498）。履歴鍵の試験（同じ経路は同じ鍵、経路や初期局面が違えば別の鍵、再訪の照合）は `tests/memo_history_key_test.cpp`（ctest の `kadoka_memo_history_key_test`）で行っています（#441）。
+実装のテスト（coarse 鍵の衝突、相手の応手による再訪の失敗、archive の上限、同じ seed の再現、外部seed の分離）は、`tests/memo_archive_test.cpp`（ctest の `kadoka_memo_archive_test`）で行っています（#498）。履歴鍵の試験（同じ経路は同じ鍵、経路や初期局面が違えば別の鍵、再訪の照合）は `tests/memo_history_key_test.cpp`（ctest の `kadoka_memo_history_key_test`）で行っています（#441）。復元、探索 runner、頑健化、固定方策、退避、checkpoint の試験は `tests/memo_notebook_test.cpp`（ctest の `kadoka_memo_notebook_test`）で行っています（#441）。
 
 ## 実装状況
 
-- 実装済み（依存の無い部品）: `tools/memo_notebook/`。履歴鍵の接続 `exactHistoryKeyOf`（`kadoka_shogi_memo_history_key`。経路履歴 `ai_package` に依存し、archive 本体は依存させない。#441）。`CoarseCellKey`（版と特徴列、衝突は特徴列の完全一致で判定）、`ExactHistoryKey`、`CellRecord`、`Archive`（由来ごとの分割、cell 数と代表数の上限、Pareto 基準の代表保持、再訪の試行と成否の記録、訪問回数の記録、seed 付きの重み抽選）。加えて、選択・復元・探索・更新の1回の循環 `runRevisitCycle`（復元と探索は関数として注入し、実戦では呼ばない）。
-- 特徴列の具体的な定義は未定のため、呼び出し側が与えます（#441）。履歴鍵は `exactHistoryKeyOf` で `FullMovePathHistory` から作れます（#441）。
-- 未達（仕様不足または依存先が未完了のため未実装）:
-  - 原論文・Nature 版の本文の確認、研究登録（外部の確認作業のため、コードの範囲外。#441）。
-  - snapshot / replay 復元のテスト（Core の合法手判定と、探索側の履歴の契約が必要。#217）。
-  - 実際の探索（Engine・SearchRequest への接続と予算・seed の契約が必要。#217、#498）と、同予算 ablation。循環の骨組みは `runRevisitCycle` として実装済みで、復元（replay）と探索は呼び出し側が関数で与えます（#441）。
-  - 対戦相手分岐を含む robustification と方策学習（目的別指標が未確定。#428、#498）。
-  - checkpoint と容量管理の永続化（保存形式が未確定。#498）。
-  - Champion 昇格、rollback、USI / AI Package、リーグ登録（#428、#498 の完了後）。
+実装は `tools/memo_notebook/` にあります。試験は `tests/memo_archive_test.cpp`、`tests/memo_history_key_test.cpp`、`tests/memo_notebook_test.cpp` です。
+
+| #441 の実装順序                            | 実装したもの                                                                                  | 未接続（依存）                                                                     |
+| ------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 1. 原論文・実装・ライセンス確認、研究登録                | 上の一次資料の節。研究登録は [出典記録](../architecture/METHOD_PORTING_PROVENANCE.md) の `memo-go-explore` | Nature 版の本文は取得できず未確認（#441）                                                  |
+| 2. CellKey / CellRecord、復元テスト         | 抽象化版1の `coarseKeyOf`、`replayTrajectory`、`verifyReplay`、訓練専用のスナップショット照合                  | なし                                                                          |
+| 3. 選択・探索・代表更新の runner                 | `runExploration`（予算、seed、取消、停止理由、trace、台帳、失敗ページ）                                        | なし                                                                          |
+| 4. robustification・方策学習               | `measureRobustness`、`classifyPath`、表の方策への蒸留 `distillPaths`                              | ニューラル方策の fine-tuning と実戦勝率の測定（#428）                                         |
+| 5. 同予算 ablation、容量管理、checkpoint       | 探索の5方式と蒸留の重み付け有無、cell の退避、世代つき checkpoint                                               | 対局勝率を使う ablation の本実行と閾値の固定（#428）                                           |
+| 6. 昇格・rollback・USI / AI Package・リーグ登録 | 固定方策の `decideMove` と Core の `MemoEngine`、checkpoint の世代指定による読み戻し                        | Champion 昇格と rollback、USI / AI Package、ParticipantRegistry・リーグ登録（#498、#428） |
+
+依存先の状態の表は、設計時点（2026-12-20）の確認結果です。実装の状態はこの節を正とします。
+
+## 実装で決めた仕様
+
+| 項目         | 採用                                                                 | 退けた案と理由                                                                  |
+| ---------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| 抽象化版1の特徴   | 手番、両玉の区域、駒台の駒種の有無、3x3 区域ごとの駒数の段階、成駒数と敵陣の駒数の段階、進行度                  | 戦型の分類は定義の根拠がないため含めません。盤面そのものは cell が局面と一致してしまうため退けました。段階の区切りは仮の値（#441）です |
+| 復元         | 起点から USI の着手を Core の合法手で再生し、完全な履歴鍵と粗い鍵を照合                          | スナップショット単独の復元は履歴を失います                                                    |
+| 予算         | 再生と探索で適用した着手の合計                                                    | 探索の手数だけを数える案は、return ありの方式が有利になります                                       |
+| 再訪の重み      | 未試行の応答、訪問回数、失敗率、新規性、成果、費用の積                                        | 単一指標は比較対象（NoveltyOnly など）として残しました。係数は仮の値（#441）です                         |
+| 新規性        | 未発見の cell は 1、既存は訪問回数の平方根の逆数                                       | 盤面距離は定義の根拠がありません                                                         |
+| 未踏の判定      | 台帳の試行済み着手に無い合法手の数。未試行は到達不能と扱いません                                   | 訪問回数だけの判定は未検証の応答を区別できません                                                 |
+| 頑健さ        | 相手の方策ごとの到達率の Wilson 95% 下限。閾値は呼び出し側が指定                             | 平均到達率は特定相手への依存を隠します。閾値は pilot 後に固定します                                    |
+| 蒸留         | 経路の自分側の手を、相手ごとの到達率の最小値で重み付けした表                                     | ニューラル学習は学習基盤への接続後に比較します（#428）                                            |
+| 退避         | 再訪価値 (frontier+1)/(visits+1) が新候補より低い cell を退避。同値は再生成費用が小さい方。起点は残す | 古い順の退避は価値の高い cell を失います                                                  |
+| checkpoint | 長さ付き文字列の版1形式、一時ファイル経由、指定世代数を保持                                     | JSON は履歴鍵のバイト列のエスケープが必要になります                                             |
+
+対局に進めない終局の cell は、再訪時に未試行の数を 0 にします。cell 数は抽象化の版が同じ結果どうしだけで比べます。

@@ -62,11 +62,12 @@ struct CellRecord {
     std::string provenance{};
 };
 
-/* {"責務": "ArchiveOptions: archive の容量と鍵のハッシュ関数を保持する", "フィールド": {"capacity_per_cell": "1 cell に保持する代表の上限（1 以上、既定 4）。理由: 費用・成果・新規性が互いに支配されない代表を数件残し、相手依存の経路を1件に潰さないため（#441 の複数代表の Pareto 保持）", "max_cells": "source ごとの cell の上限（1 以上、既定 1024）。理由: 無制限の成長を防ぐガード。実際の容量予算は容量管理の検証（#441、永続化形式は #498）で決めるまで、この既定値を根拠に性能を主張しない", "hash_fn": "粗い鍵のハッシュ関数。未指定なら内部の FNV-1a。衝突の試験に差し替える（#441）"}} */
+/* {"責務": "ArchiveOptions: archive の容量と鍵のハッシュ関数を保持する", "フィールド": {"capacity_per_cell": "1 cell に保持する代表の上限（1 以上、既定 4）。理由: 費用・成果・新規性が互いに支配されない代表を数件残し、相手依存の経路を1件に潰さないため（#441 の複数代表の Pareto 保持）", "max_cells": "source ごとの cell の上限（1 以上、既定 1024）。理由: 無制限の成長を防ぐガード。実際の容量予算は容量管理の検証（#441、永続化形式は #498）で決めるまで、この既定値を根拠に性能を主張しない", "hash_fn": "粗い鍵のハッシュ関数。未指定なら内部の FNV-1a。衝突の試験に差し替える（#441）", "evict_when_full": "cell 数が上限の時、再訪価値が新しい代表より低い cell を退避するか（既定 false）。起点（着手列が空）の cell は退避しない"}} */
 struct ArchiveOptions {
     std::size_t capacity_per_cell = 4;
     std::size_t max_cells = 1024;
     std::function<std::uint64_t(const CoarseCellKey&)> hash_fn{};
+    bool evict_when_full = false;
 };
 
 /* {"責務": "InsertStatus: 代表の挿入結果を表す", "値": {"Added": "新しい cell または空きのある cell に追加した", "Replaced": "Pareto 基準で劣る代表を置き換えた", "RejectedDominated": "既存の代表に劣るため保存しなかった", "RejectedCapacity": "cell 数の上限に達したため新規 cell を作れなかった"}} */
@@ -99,6 +100,19 @@ class Archive {
     /* {"責務": "representatives: 指定した cell の代表一覧を取得する（試験と監視用）", "引数": {"source": "由来", "coarse_key": "粗い鍵"}, "戻り値": "代表の複製の一覧（cell が無ければ空）", "副作用": "なし"} */
     std::vector<CellRecord> representatives(RecordSource source, const CoarseCellKey& coarse_key) const;
 
+    /* {"責務": "recordFrontier: 指定した代表の未試行の応答数（frontier_count）を更新する", "引数": {"source": "由来", "coarse_key": "粗い鍵", "exact_history_key": "完全な履歴鍵", "frontier_count": "未試行の応答数"}, "戻り値": "代表があれば true", "副作用": "frontier_count を置き換える"} */
+    bool recordFrontier(RecordSource source, const CoarseCellKey& coarse_key, const ExactHistoryKey& exact_history_key,
+                        std::uint32_t frontier_count);
+
+    /* {"責務": "allRecords: 指定した由来の全代表を決まった順（ハッシュ順、追加順）で返す（選択・保存・監視用）", "引数": {"source": "由来"}, "戻り値": "代表の複製の一覧", "副作用": "なし"} */
+    std::vector<CellRecord> allRecords(RecordSource source) const;
+
+    /* {"責務": "evictionCount: 容量のために退避した cell の数を返す", "引数": {}, "戻り値": "退避した cell 数", "副作用": "なし"} */
+    std::uint64_t evictionCount() const;
+
+    /* {"責務": "setEvictWhenFull: 上限に達した時の退避の有無を切り替える（checkpoint の読込後に設定を戻す）", "引数": {"evict": "退避するか"}, "戻り値": "なし", "副作用": "設定を変更する"} */
+    void setEvictWhenFull(bool evict);
+
     /* {"責務": "cellCount: 指定した由来の cell 数を返す", "引数": {"source": "由来"}, "戻り値": "cell 数", "副作用": "なし"} */
     std::size_t cellCount(RecordSource source) const;
 
@@ -115,7 +129,11 @@ class Archive {
     CellRecord* findRepresentative(RecordSource source, const CoarseCellKey& coarse_key,
                                    const ExactHistoryKey& exact_history_key);
 
+    /* {"責務": "evictFor: 再訪価値 (frontier+1)/(visits+1) が候補より低い cell を1つ退避する。同じ価値なら再生成費用の小さい cell を先に退避し、起点の cell は残す", "引数": {"record": "入れようとする代表"}, "戻り値": "退避できたら true", "副作用": "cell を削除し cell 数と退避回数を更新する"} */
+    bool evictFor(const CellRecord& record);
+
     ArchiveOptions options_{};
+    std::uint64_t evictions_ = 0;
     std::map<BucketKey, std::vector<std::vector<CellRecord>>> cells_{};
     std::size_t cell_counts_[2] = {0, 0};
     std::uint64_t collisions_ = 0;
