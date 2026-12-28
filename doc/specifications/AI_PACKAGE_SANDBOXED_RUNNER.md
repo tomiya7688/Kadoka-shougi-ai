@@ -147,7 +147,10 @@ Issue #63 の完了条件（isolated process runner、crash isolation、timeout�
 
 - OS 固有の隔離（seccomp、job object、namespace、cgroup）による実強制と、資源上限（メモリ、CPU、ファイル数など）の実強制。依存: #79（OS 隔離 backend）。
 - 許可一覧（ホスト名、読み取りパス）の中身の強制と、権限 backend hook の実判定。依存: #79（OS 隔離 backend）。現状は `SandboxBackend::prepare` の拒否経路だけを確かめています。
-- Windows 向けの実プロセス launcher。方式（job object を使うか、起動の手順をどうするか）が未確定です。依存: なし（仕様未確定）。現状は起動失敗として報告します。
+- Windows 向けの実プロセス launcher。方式は次の2案を比べ、案Aを採用します。実装は #63 の範囲外で、Issue 番号は未割当です。現状は起動失敗として報告します。
+  - 案A（採用）: `CreateProcess` を `CREATE_SUSPENDED` で起動し、`AssignProcessToJobObject` で job object に入れてから再開する。`KILL_ON_JOB_CLOSE` と `TerminateJobObject` で子の子孫まで強制終了できる。`AI_PACKAGE_SANDBOX_BACKEND.md` が想定する job object と同じ部品を使うため、backend 側と矛盾しません。
+  - 案B（退けた）: `CreateProcess` と `WaitForSingleObject`、`TerminateProcess` だけで監視する。実装は単純ですが、子が起こした孫プロセスが残り、timeout 後も動き続けるため、退けました。
+  - 採用の理由: timeout とキャンセルで孫まで止める要件（`timeout`・`cancel_requested`）を満たす必要があり、案Bでは満たせないためです。
 
 ## 関連文書
 
