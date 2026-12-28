@@ -66,10 +66,8 @@ double sigmoid(const double x) {
   "エラー": { "std::invalid_argument": "次元0、大きさの不一致、非有限値のいずれか" }
 }
 */
-SquareGatedFusion::SquareGatedFusion(
-    const std::size_t dim,
-    const std::span<const double> gate_weight,
-    const std::span<const double> gate_bias)
+SquareGatedFusion::SquareGatedFusion(const std::size_t dim, const std::span<const double> gate_weight,
+                                     const std::span<const double> gate_bias)
     : dim_(dim) {
     if (dim == 0)
         throw std::invalid_argument("SquareGatedFusion: dim must be positive");
@@ -100,9 +98,8 @@ SquareGatedFusion::SquareGatedFusion(
   "エラー": { "std::invalid_argument": "入力の大きさが81*dimと違う、または非有限値を含む" }
 }
 */
-SquareGatedFusionOutput SquareGatedFusion::fuse(
-    const std::span<const double> cnn,
-    const std::span<const double> graph) const {
+SquareGatedFusionOutput SquareGatedFusion::fuse(const std::span<const double> cnn,
+                                                const std::span<const double> graph) const {
     const std::size_t expected = kSquareCount * dim_;
     if (cnn.size() != expected || graph.size() != expected)
         throw std::invalid_argument("SquareGatedFusion::fuse: input size must be 81 * dim");
@@ -185,10 +182,8 @@ double fusion_gain(const RatingSet& ratings) {
   "補足": ["不一致の局面は追加学習・再解析・不確実性の候補に使う（保存先は本関数の対象外）"]
 }
 */
-std::optional<DisagreementRecord> make_disagreement_record(
-    const std::string& position_key,
-    const std::string& cnn_move,
-    const std::string& gnn_move) {
+std::optional<DisagreementRecord> make_disagreement_record(const std::string& position_key, const std::string& cnn_move,
+                                                           const std::string& gnn_move) {
     if (position_key.empty())
         throw std::invalid_argument("make_disagreement_record: position_key must not be empty");
     // どちらかの枝が候補を持たない場合は、不一致とも一致とも判定しない

@@ -54,8 +54,7 @@ bool near(const double lhs, const double rhs) {
   "エラー": "invalid_argument以外の例外は再送出する"
 }
 */
-template <typename Fn>
-bool throws_invalid(Fn fn) {
+template <typename Fn> bool throws_invalid(Fn fn) {
     try {
         fn();
     } catch (const std::invalid_argument&) {
@@ -217,9 +216,7 @@ void test_fusion_gain_uses_best_single_branch() {
     // CNN単独が良い場合は融合がそれを下回れば負になる
     require(near(kadoka::yukina_fusion::fusion_gain(RatingSet{1300.0, 1400.0, 1000.0}), -100.0),
             "negative gain must be reported when fusion is below the best single branch");
-    require(throws_invalid([] {
-                (void)kadoka::yukina_fusion::fusion_gain(RatingSet{std::nan(""), 1.0, 1.0});
-            }),
+    require(throws_invalid([] { (void)kadoka::yukina_fusion::fusion_gain(RatingSet{std::nan(""), 1.0, 1.0}); }),
             "non-finite rating must be rejected");
 }
 

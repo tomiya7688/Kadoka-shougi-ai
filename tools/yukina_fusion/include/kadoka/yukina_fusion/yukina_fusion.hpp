@@ -192,9 +192,7 @@ struct DisagreementRecord {
   "補足": ["不一致の局面は追加学習・再解析・不確実性の候補に使う（保存先は本関数の対象外）"]
 }
 */
-[[nodiscard]] std::optional<DisagreementRecord> make_disagreement_record(
-    const std::string& position_key,
-    const std::string& cnn_move,
-    const std::string& gnn_move);
+[[nodiscard]] std::optional<DisagreementRecord>
+make_disagreement_record(const std::string& position_key, const std::string& cnn_move, const std::string& gnn_move);
 
 } // namespace kadoka::yukina_fusion
