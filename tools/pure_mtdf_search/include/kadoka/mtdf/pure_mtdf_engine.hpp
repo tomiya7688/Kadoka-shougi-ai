@@ -9,8 +9,10 @@
 #include "kadoka/engine.hpp"
 #include "kadoka/mtdf/mtdf_search.hpp"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 
 namespace kadoka::mtdf {
@@ -26,7 +28,9 @@ inline constexpr const char* kPureMtdfSearchId = "pure_mtdf_search";
     "default_node_limit": "search の node_limit が無い時のノード数の上限（1以上）",
     "use_transposition_table": "置換表を使うか",
     "tt_max_entries": "置換表の項目数の上限（置換表を使う時は1以上）",
-    "use_previous_guess": "前の深さの値を次の深さの初期推定にするか"
+    "use_previous_guess": "前の深さの値を次の深さの初期推定にするか",
+    "driver": "根の窓の動かし方（比較用。登録する個体は Mtdf）",
+    "cancel": "取り消しフラグ（空なら取り消しなし。Engine より長く生きること）"
   },
   "補足": ["既定値は暫定の設定（#554）。対局試験の結果で変わり得るため、変えた時は設定の hash も変える"]
 }
@@ -37,6 +41,8 @@ struct PureMtdfOptions {
     bool use_transposition_table = true;
     std::size_t tt_max_entries = 65536; // 暫定値 #554
     bool use_previous_guess = true;
+    Driver driver = Driver::Mtdf;
+    const std::atomic<bool>* cancel = nullptr;
 };
 
 /*
@@ -57,8 +63,6 @@ struct PureMtdfOptions {
 */
 class PureMtdfSearchEngine final : public shogi::Engine {
   public:
-    using shogi::Engine::search;
-
     // {
     //   責務: [PureMtdfSearchEngine: 探索の既定の設定を保持して探索器を作る],
     //   引数: [options: 探索の既定の設定],
@@ -87,7 +91,37 @@ class PureMtdfSearchEngine final : public shogi::Engine {
     [[nodiscard]] shogi::SearchResult search(const shogi::Position& position,
                                              const shogi::SearchLimits& limits) override;
 
+    // {
+    //   責務: [history_aware: 履歴つき探索で千日手を使うことを示す],
+    //   引数: [なし],
+    //   戻り値: [aware: 常に true],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] bool history_aware() const override;
+
+    // {
+    //   責務: [search: 対局の局面列から千日手を判定して根手を選ぶ],
+    //   処理: [1: 局面列が空でないことを確かめる] [2: 局面列を渡して MtdfSearch で探索する],
+    //   引数: [request: 局面・制限・局面列],
+    //   戻り値: [result: 合法手（根が終局なら空）・評価値・ノード数・深さ・説明],
+    //   副作用: [なし],
+    //   エラー: [局面列が空、または末尾が局面と違う時は invalid_argument]
+    // }
+    [[nodiscard]] shogi::SearchResult search(const shogi::SearchRequest& request) override;
+
   private:
+    // {
+    //   責務: [run: 制限と局面列から探索の設定を作って探索する],
+    //   引数: [position: 局面] [limits: 制限] [history: 対局の局面列（空なら千日手を判定しない）],
+    //   戻り値: [result: Engine の形式の結果],
+    //   処理: [1: 不正な制限を既定値にする] [2: 探索して結果を写す],
+    //   副作用: [なし],
+    //   エラー: [局面列の末尾が局面と違う時は invalid_argument]
+    // }
+    [[nodiscard]] shogi::SearchResult run(const shogi::Position& position, const shogi::SearchLimits& limits,
+                                          std::span<const shogi::Position> history) const;
+
     PureMtdfOptions options_;
 };
 

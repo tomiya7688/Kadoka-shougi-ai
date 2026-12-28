@@ -526,7 +526,7 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
-  # { 責務: [kadoka_pure_mtdf_search_test: MTD(f)の値のαβとの一致・最善手・置換表と初期推定の非影響・詰み・ノード上限の遵守・決定性・Engine adapterを検証する], 依存: [kadoka_shogi_pure_mtdf_search] }
+  # { 責務: [kadoka_pure_mtdf_search_test: MTD(f)の値のαβとの一致・零窓の境界・aspiration・取り消し・千日手・最善手・置換表と初期推定の非影響・詰み・ノード上限の遵守・決定性・Engine adapterを検証する], 依存: [kadoka_shogi_pure_mtdf_search] }
   add_executable(kadoka_pure_mtdf_search_test tests/pure_mtdf_search_test.cpp)
   target_link_libraries(kadoka_pure_mtdf_search_test PRIVATE kadoka_shogi_pure_mtdf_search)
   add_test(NAME kadoka_pure_mtdf_search_test COMMAND kadoka_pure_mtdf_search_test)
@@ -608,6 +608,11 @@ add_library(kadoka_shogi_pure_mtdf_search tools/pure_mtdf_search/src/mtdf_search
 target_include_directories(kadoka_shogi_pure_mtdf_search
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_mtdf_search/include)
 target_link_libraries(kadoka_shogi_pure_mtdf_search PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_pure_mtdf_match: MTD(f)とαβ・PVS・aspiration・ablationを同じ評価器と予算で先後交換対局させ、勝敗・速度・メモリ・停止遵守を表示する（#554）], 依存: [kadoka_shogi_pure_mtdf_search] [kadoka_shogi_population] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_mtdf_match tools/pure_mtdf_search/match/main.cpp)
+target_link_libraries(kadoka_pure_mtdf_match PRIVATE kadoka_shogi_pure_mtdf_search kadoka_shogi_population
+                                                     kadoka_shogi_runtime)
 
 # { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp

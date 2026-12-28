@@ -26,7 +26,8 @@ std::string make_info(const MtdfResult& result) {
         stop = "budget_exhausted";
     }
     return std::string("pure_mtdf_search depth=") + std::to_string(result.depth_reached) +
-           " zero_window_searches=" + std::to_string(result.zero_window_searches) + " stop=" + stop;
+           " zero_window_searches=" + std::to_string(result.zero_window_searches) +
+           " tt_entries=" + std::to_string(result.tt_entries) + " stop=" + stop;
 }
 
 } // namespace
@@ -69,6 +70,45 @@ std::string PureMtdfSearchEngine::name() const {
 //   エラー: [なし（不正な制限は既定値に置き換える）]
 // }
 shogi::SearchResult PureMtdfSearchEngine::search(const shogi::Position& position, const shogi::SearchLimits& limits) {
+    return run(position, limits, {});
+}
+
+// {
+//   責務: [history_aware: 履歴つき探索で千日手を使うことを示す],
+//   引数: [なし],
+//   戻り値: [aware: 常に true],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+bool PureMtdfSearchEngine::history_aware() const {
+    return true;
+}
+
+// {
+//   責務: [search: 対局の局面列から千日手を判定して根手を選ぶ],
+//   処理: [1: 局面列が空でないことを確かめる] [2: run に局面列を渡す（末尾の一致は MtdfSearch が検証する）],
+//   引数: [request: 局面・制限・局面列],
+//   戻り値: [result: Engine の形式の結果],
+//   副作用: [なし],
+//   エラー: [局面列が空、または末尾が局面と違う時は std::invalid_argument]
+// }
+shogi::SearchResult PureMtdfSearchEngine::search(const shogi::SearchRequest& request) {
+    if (request.history.positions.empty()) {
+        throw std::invalid_argument("search request history must not be empty");
+    }
+    return run(request.position, request.limits, request.history.positions);
+}
+
+// {
+//   責務: [run: 制限と局面列から探索の設定を作って探索する],
+//   処理: [1: 不正な制限を既定値にする] [2: MtdfSearch で探索する] [3: 結果を SearchResult に写す],
+//   引数: [position: 局面] [limits: 制限] [history: 対局の局面列],
+//   戻り値: [result: Engine の形式の結果],
+//   副作用: [なし],
+//   エラー: [局面列の末尾が局面と違う時は std::invalid_argument]
+// }
+shogi::SearchResult PureMtdfSearchEngine::run(const shogi::Position& position, const shogi::SearchLimits& limits,
+                                              std::span<const shogi::Position> history) const {
     // 深さは0か int の上限を超える時、ノード数は0の時に既定値へ置き換える。時間は0以下の時に制限なしにする
     MtdfOptions search_options;
     const unsigned max_int_depth = static_cast<unsigned>(std::numeric_limits<int>::max());
@@ -82,6 +122,9 @@ shogi::SearchResult PureMtdfSearchEngine::search(const shogi::Position& position
     search_options.use_transposition_table = options_.use_transposition_table;
     search_options.tt_max_entries = options_.tt_max_entries;
     search_options.use_previous_guess = options_.use_previous_guess;
+    search_options.driver = options_.driver;
+    search_options.cancel = options_.cancel;
+    search_options.history = history;
 
     const alpha_beta::MaterialEvaluator evaluator;
     const MtdfSearch search_engine(evaluator);
@@ -93,9 +136,6 @@ shogi::SearchResult PureMtdfSearchEngine::search(const shogi::Position& position
     out.score_cp = result.score;
     if (result.best_move) {
         out.best_move = *result.best_move;
-    } else {
-        // 合法手が無い局面（詰み）。best_move は空のまま、詰み点を返す
-        out.score_cp = -alpha_beta::kMateScore;
     }
     out.info = make_info(result);
     return out;
@@ -125,6 +165,7 @@ kadoka::best::Participant make_pure_mtdf_participant() {
         {"use_previous_guess", defaults.use_previous_guess ? "1" : "0"},
         {"evaluator", "material"},
         {"learning", "none"},
+        {"history", "repetition"},
     });
     participant.orchestrator_config_hash = kadoka::best::compute_config_hash({{"mode", "none"}});
     participant.time_control_config_hash = kadoka::best::compute_config_hash({{"limit", "node_limit_only"}});

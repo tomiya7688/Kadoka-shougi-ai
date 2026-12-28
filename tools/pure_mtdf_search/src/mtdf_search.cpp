@@ -1,6 +1,7 @@
 #include "kadoka/mtdf/mtdf_search.hpp"
 
 #include "kadoka/movegen.hpp"
+#include "kadoka/repetition.hpp"
 
 #include <algorithm>
 #include <array>
@@ -31,7 +32,7 @@ constexpr int kInfinity = 2000000;
 constexpr int kMateBorder = alpha_beta::kMateScore - 1000;
 
 // 時刻を確認する間隔（ノード数）。時刻の取得を毎ノードでは行わない。
-constexpr std::uint64_t kClockCheckInterval = 256; // 暫定値 #554
+constexpr std::uint64_t kClockCheckInterval = 16; // 暫定値 #554
 
 // 持ち駒にできる駒種（歩・香・桂・銀・金・角・飛）。
 constexpr std::array<PieceType, 7> kHandTypes{PieceType::Pawn, PieceType::Lance,  PieceType::Knight, PieceType::Silver,
@@ -63,7 +64,9 @@ struct TtEntry {
 //   責務: [SearchState: 1回の探索で共有するノード数・打ち切り・置換表の状態を保持する],
 //   フィールド: [evaluator: 葉の評価関数] [node_limit: ノード数の上限] [nodes: 訪問したノード数の合計]
 //   [aborted: 期限・上限で結果を捨てる状態になったか] [deadline: 時間上限の時刻（空なら時間制限なし）]
-//   [zero_window_searches: 零窓探索の回数] [use_tt: 置換表を使うか] [tt_max_entries: 置換表の項目数の上限] [tt: 置換表]
+//   [zero_window_searches: 根の窓探索の回数] [use_tt: 置換表を使うか] [tt_max_entries: 置換表の項目数の上限] [tt: 置換表]
+//   [cancel: 取り消しフラグ（空なら取り消しなし）] [check_repetition: 今の反復の深さで千日手が起こり得るので判定するか]
+//   [line: 対局の局面列と探索の経路（check_repetition の時だけ末尾を足し引きする）]
 // }
 struct SearchState {
     const alpha_beta::Evaluator& evaluator;
@@ -75,6 +78,9 @@ struct SearchState {
     bool use_tt = true;
     std::size_t tt_max_entries = 0;
     std::unordered_map<std::string, TtEntry> tt{};
+    const std::atomic<bool>* cancel = nullptr;
+    bool check_repetition = false;
+    std::vector<Position> line{};
 };
 
 // {
@@ -98,7 +104,7 @@ struct DepthOutcome {
 
 // {
 //   責務: [enter_node: 新しいノードを1つ数える。上限・期限に達していれば打ち切りにする],
-//   処理: [1: 既に打ち切りなら偽を返す] [2: ノード数が上限以上なら打ち切りにして偽を返す] [3: ノード数を1増やす]
+//   処理: [1: 既に打ち切りか取り消し済みなら偽を返す] [2: ノード数が上限以上なら打ち切りにして偽を返す] [3: ノード数を1増やす]
 //   [4: 一定間隔で時刻を確認し、期限を過ぎていれば打ち切りにして偽を返す] [5: そうでなければ真を返す],
 //   引数: [state: 探索の状態（変更される）],
 //   戻り値: [entered: ノードに入れたならtrue],
@@ -109,7 +115,7 @@ bool enter_node(SearchState& state) {
     if (state.aborted) {
         return false;
     }
-    if (state.nodes >= state.node_limit) {
+    if (state.nodes >= state.node_limit || (state.cancel != nullptr && state.cancel->load())) {
         state.aborted = true;
         return false;
     }
@@ -246,10 +252,62 @@ void store_entry(SearchState& state, const std::string& key, const TtEntry& entr
     }
 }
 
+int search_child(const Position& child, int depth, int alpha, int beta, int ply, SearchState& state);
+
+// {
+//   責務: [repetition_score: 経路末尾の局面が千日手なら、手番側の視点の値を返す],
+//   処理: [1: Core の千日手判定を呼ぶ] [2: 引き分けは0、連続王手の反則側が手番なら負けの詰み点、相手なら勝ちの詰み点にする],
+//   引数: [line: 対局の局面列と経路（末尾が判定する局面）] [ply: 根からの手数],
+//   戻り値: [score: 千日手なら値、そうでなければ空],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::optional<int> repetition_score(const std::vector<Position>& line, const int ply) {
+    const shogi::RepetitionStatus status = shogi::adjudicate_repetition(line).status;
+    if (status == shogi::RepetitionStatus::None) {
+        return std::nullopt;
+    }
+    if (status == shogi::RepetitionStatus::Draw) {
+        return 0;
+    }
+    const Color loser = status == shogi::RepetitionStatus::BlackLosesPerpetualCheck ? Color::Black : Color::White;
+    const int mate = alpha_beta::kMateScore - ply;
+    return line.back().side_to_move() == loser ? -mate : mate;
+}
+
+// {
+//   責務: [max_occurrences: 対局の局面列で、同じ局面（盤・持ち駒・手番）が現れた回数の最大を求める],
+//   引数: [history: 対局の局面列],
+//   戻り値: [count: 最大の回数（空なら0）],
+//   処理: [1: 局面の鍵ごとに数え、最大を返す],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+int max_occurrences(std::span<const Position> history) {
+    std::unordered_map<std::string, int> counts;
+    int most = 0;
+    for (const Position& position : history) {
+        most = std::max(most, ++counts[make_key(position)]);
+    }
+    return most;
+}
+
+// {
+//   責務: [repetition_reachable: 指定の深さの探索の中で、同じ局面の4回目が起こり得るかを判定する],
+//   処理: [1: 同じ局面が再び現れるには4手以上かかるので、足りない回数が k なら 4*(k-1)+1 手以上が必要とする],
+//   引数: [most: 対局の局面列での出現回数の最大（0は履歴なし）] [depth: 探索の深さ],
+//   戻り値: [reachable: 起こり得るなら true（起こり得ない時は、値が履歴に依らない）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+bool repetition_reachable(const int most, const int depth) {
+    return most > 0 && depth >= 4 * (3 - std::min(most, 3)) + 1;
+}
+
 // {
 //   責務: [alphabeta: 零窓も含む fail-soft のネガマックス αβ を、置換表つきで評価する],
-//   処理: [1: 節点を数える] [2: 合法手が無ければ詰み点] [3: 残り深さ0なら評価関数の値]
-//   [4: 同じ残り深さの置換表の項目が境界を満たせばその値を返す] [5: 手を並べ、窓を超えたら打ち切る（fail-soft）]
+//   処理: [1: 節点を数える] [2: 合法手が無ければ詰み点] [2.5: 千日手が起こり得る探索なら Core の判定を使う] [3: 残り深さ0なら評価関数の値]
+//   [4: 同じ残り深さの置換表の項目が境界を満たせばその値を返す（千日手を判定する探索では値を使わず、手の順序だけに使う）] [5: 手を並べ、窓を超えたら打ち切る（fail-soft）]
 //   [6: 窓の外で打ち切った時と、窓の中の値の時で境界を決めて置換表に書く],
 //   引数: [position: 局面] [depth: 残りの深さ] [alpha: 下限] [beta: 上限] [ply: 根からの手数] [state: 探索の状態],
 //   戻り値: [score: 手番側の視点の値（窓の外なら境界の値。打ち切りの時は値が無意味で state.aborted を見る）],
@@ -265,6 +323,11 @@ int alphabeta(const Position& position, const int depth, const int alpha, const 
     if (moves.empty()) {
         return -alpha_beta::kMateScore + ply;
     }
+    if (state.check_repetition) {
+        if (const auto score = repetition_score(state.line, ply)) {
+            return *score;
+        }
+    }
     if (depth <= 0) {
         return state.evaluator.evaluate(position);
     }
@@ -277,7 +340,7 @@ int alphabeta(const Position& position, const int depth, const int alpha, const 
         if (it != state.tt.end()) {
             tt_move = it->second.best;
             // 残りの深さが同じ項目だけ使う。深い項目を使うと、根の値が通常の固定深さの探索と変わるため
-            if (it->second.depth == depth) {
+            if (!state.check_repetition && it->second.depth == depth) {
                 const int value = from_tt_score(it->second.score, ply);
                 const Bound bound = it->second.bound;
                 if (bound == Bound::Exact || (bound == Bound::Lower && value >= beta) ||
@@ -294,7 +357,7 @@ int alphabeta(const Position& position, const int depth, const int alpha, const 
     int raised = alpha;
     for (const auto& move : moves) {
         const Position child = position.after_move(move);
-        const int score = -alphabeta(child, depth - 1, -beta, -raised, ply + 1, state);
+        const int score = search_child(child, depth - 1, raised, beta, ply + 1, state);
         if (state.aborted) {
             return 0;
         }
@@ -323,6 +386,26 @@ int alphabeta(const Position& position, const int depth, const int alpha, const 
 }
 
 // {
+//   責務: [search_child: 1手指した局面を、千日手の経路を保ちながら αβ で評価する],
+//   処理: [1: 判定する探索なら経路に局面を足す] [2: 符号を反転した窓で探索する] [3: 経路を戻す],
+//   引数: [child: 指した後の局面] [depth: 子の残りの深さ] [alpha: 親の下限] [beta: 親の上限] [ply: 子の根からの手数] [state: 探索の状態],
+//   戻り値: [score: 親の手番側の視点の値],
+//   副作用: [探索状態・置換表が変わる],
+//   エラー: [なし]
+// }
+int search_child(const Position& child, const int depth, const int alpha, const int beta, const int ply,
+                 SearchState& state) {
+    if (state.check_repetition) {
+        state.line.push_back(child);
+    }
+    const int score = -alphabeta(child, depth, -beta, -alpha, ply, state);
+    if (state.check_repetition) {
+        state.line.pop_back();
+    }
+    return score;
+}
+
+// {
 //   責務: [search_root: 根の手を零窓（または窓）で探索し、窓の上端を超えた手か最善の手を返す],
 //   処理: [1: 先頭に優先手を置いて手を並べる] [2: 各手の値を fail-soft で求め、最善を残す] [3: 窓の上端に達したら打ち切る]
 //   [4: 打ち切りが起きたら結果は捨てる],
@@ -341,7 +424,7 @@ RootOutcome search_root(const Position& position, const std::vector<Move>& root_
     int raised = alpha;
     for (const auto& move : moves) {
         const Position child = position.after_move(move);
-        const int score = -alphabeta(child, depth - 1, -beta, -raised, 1, state);
+        const int score = search_child(child, depth - 1, raised, beta, 1, state);
         if (state.aborted) {
             return RootOutcome{};
         }
@@ -400,6 +483,85 @@ DepthOutcome search_depth(const Position& position, const std::vector<Move>& roo
     return DepthOutcome{g, best_move, true};
 }
 
+// {
+//   責務: [search_aspiration: 1つの深さの値を、前の値の周りの窓で求める（MTD(f)の対照）],
+//   処理: [1: guess の前後 window の窓で根を探索する] [2: 下に外れたら下端を、上に外れたら上端を開いて再探索する] [3: 窓の中の値を収束値にする],
+//   引数: [position: 根の局面] [root_moves: 根の合法手] [depth: 深さ] [guess: 窓の中心] [window: 窓の半幅] [first: 優先する手] [state: 探索の状態],
+//   戻り値: [outcome: 値・最善手・完了の有無],
+//   副作用: [探索状態・置換表が変わる],
+//   エラー: [なし]
+// }
+DepthOutcome search_aspiration(const Position& position, const std::vector<Move>& root_moves, const int depth,
+                               const int guess, const int window, const std::optional<Move>& first,
+                               SearchState& state) {
+    int alpha = std::max(-kInfinity, guess - std::min(window, kInfinity));
+    int beta = std::min(kInfinity, guess + std::min(window, kInfinity));
+    while (true) {
+        ++state.zero_window_searches;
+        const RootOutcome outcome = search_root(position, root_moves, depth, alpha, beta, first, state);
+        if (state.aborted) {
+            return DepthOutcome{guess, std::nullopt, false};
+        }
+        if (outcome.value <= alpha && alpha > -kInfinity) {
+            alpha = -kInfinity;
+        } else if (outcome.value >= beta && beta < kInfinity) {
+            beta = kInfinity;
+        } else {
+            return DepthOutcome{outcome.value, outcome.move, true};
+        }
+    }
+}
+
+// {
+//   責務: [validate: 探索の設定と局面列の整合を検証する],
+//   引数: [position: 探索する局面] [options: 探索の設定],
+//   戻り値: [なし],
+//   処理: [1: 範囲外の数値を拒否する] [2: history の末尾が position と違えば拒否する],
+//   副作用: [なし],
+//   エラー: [不正なら std::invalid_argument]
+// }
+void validate(const Position& position, const MtdfOptions& options) {
+    if (options.max_depth <= 0) {
+        throw std::invalid_argument("max_depth must be 1 or more");
+    }
+    if (options.node_limit == 0) {
+        throw std::invalid_argument("node_limit must be 1 or more");
+    }
+    if (options.time_limit && options.time_limit->count() <= 0) {
+        throw std::invalid_argument("time_limit must be 1 ms or more");
+    }
+    if (options.use_transposition_table && options.tt_max_entries == 0) {
+        throw std::invalid_argument("tt_max_entries must be 1 or more when the table is used");
+    }
+    if (options.driver == Driver::Aspiration && options.aspiration_window <= 0) {
+        throw std::invalid_argument("aspiration_window must be 1 or more");
+    }
+    if (!options.history.empty() && make_key(options.history.back()) != make_key(position)) {
+        throw std::invalid_argument("history must end at the searched position");
+    }
+}
+
+// {
+//   責務: [make_state: 設定から探索の状態を作る],
+//   引数: [evaluator: 葉の評価関数] [options: 探索の設定],
+//   戻り値: [state: ノード数0の探索の状態],
+//   処理: [1: 上限・置換表・取り消し・期限を写す] [2: 局面列を経路の起点にする],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+SearchState make_state(const alpha_beta::Evaluator& evaluator, const MtdfOptions& options) {
+    SearchState state{evaluator};
+    state.node_limit = options.node_limit;
+    state.use_tt = options.use_transposition_table;
+    state.tt_max_entries = options.tt_max_entries;
+    state.cancel = options.cancel;
+    state.line.assign(options.history.begin(), options.history.end());
+    if (options.time_limit) {
+        state.deadline = std::chrono::steady_clock::now() + *options.time_limit;
+    }
+    return state;
+}
+
 } // namespace
 
 // {
@@ -413,34 +575,16 @@ MtdfSearch::MtdfSearch(const alpha_beta::Evaluator& evaluator) : evaluator_(eval
 
 // {
 //   責務: [search: 局面の最善手と評価値を MTD(f) で求める],
-//   処理: [1: 設定を検証する] [2: 合法手を生成し、無ければ詰み点を返す] [3: 深さ1から順に search_depth で値を求める]
+//   処理: [1: 設定を検証する] [2: 合法手を生成し、無ければ詰み点を返す。根が千日手なら手を返さない] [3: 深さ1から順に search_depth で値を求める]
 //   [4: 打ち切りになった深さは捨て、最後に完了した深さの結果を返す] [5: 深さ1も完了しなければ合法手の先頭と静的評価を返す],
 //   引数: [position: 探索する局面（変更しない）] [options: 探索の設定],
 //   戻り値: [result: 最善手・評価値・完了した深さ・ノード数・零窓探索の回数・途中終了の有無],
 //   副作用: [なし（局面は変更しない）],
-//   エラー: [max_depth・node_limit が0以下、time_limit が0以下、または tt_max_entries が0で置換表を使う時は std::invalid_argument]
+//   エラー: [max_depth・node_limit が0以下、time_limit が0以下、または tt_max_entries が0で置換表を使う時、aspiration_window が0以下、history の末尾が不一致なら std::invalid_argument]
 // }
 MtdfResult MtdfSearch::search(const Position& position, const MtdfOptions& options) const {
-    if (options.max_depth <= 0) {
-        throw std::invalid_argument("max_depth must be 1 or more");
-    }
-    if (options.node_limit == 0) {
-        throw std::invalid_argument("node_limit must be 1 or more");
-    }
-    if (options.time_limit && options.time_limit->count() <= 0) {
-        throw std::invalid_argument("time_limit must be 1 ms or more");
-    }
-    if (options.use_transposition_table && options.tt_max_entries == 0) {
-        throw std::invalid_argument("tt_max_entries must be 1 or more when the table is used");
-    }
-
-    SearchState state{evaluator_};
-    state.node_limit = options.node_limit;
-    state.use_tt = options.use_transposition_table;
-    state.tt_max_entries = options.tt_max_entries;
-    if (options.time_limit) {
-        state.deadline = std::chrono::steady_clock::now() + *options.time_limit;
-    }
+    validate(position, options);
+    SearchState state = make_state(evaluator_, options);
     // 根も1ノードとして数える。上限が1以上なので必ず入れる。
     state.nodes = 1;
 
@@ -452,6 +596,16 @@ MtdfResult MtdfSearch::search(const Position& position, const MtdfOptions& optio
         return result;
     }
 
+    const int most = max_occurrences(options.history);
+    // 根が既に千日手なら対局は終わっている。手は返さない
+    if (repetition_reachable(most, 1) && !state.line.empty()) {
+        if (const auto score = repetition_score(state.line, 0)) {
+            result.score = *score;
+            result.nodes = state.nodes;
+            return result;
+        }
+    }
+
     // 深さ1も完了しなかった時の結果（合法手の先頭と静的評価）
     const int static_score = evaluator_.evaluate(position);
     result.best_move = root_moves.front();
@@ -460,7 +614,11 @@ MtdfResult MtdfSearch::search(const Position& position, const MtdfOptions& optio
     int guess = static_score;
     std::optional<Move> first{};
     for (int depth = 1; depth <= options.max_depth; ++depth) {
-        const DepthOutcome outcome = search_depth(position, root_moves, depth, guess, first, state);
+        state.check_repetition = repetition_reachable(most, depth);
+        const DepthOutcome outcome =
+            options.driver == Driver::Mtdf
+                ? search_depth(position, root_moves, depth, guess, first, state)
+                : search_aspiration(position, root_moves, depth, guess, options.aspiration_window, first, state);
         if (!outcome.complete) {
             result.stopped = true;
             break;
@@ -474,7 +632,35 @@ MtdfResult MtdfSearch::search(const Position& position, const MtdfOptions& optio
     }
     result.nodes = state.nodes;
     result.zero_window_searches = state.zero_window_searches;
+    result.tt_entries = state.tt.size();
     return result;
+}
+
+// {
+//   責務: [probe: 零窓の fail-soft αβ を1回だけ行う],
+//   処理: [1: 設定を検証する] [2: 千日手が起こり得るかを決めて根を探索する],
+//   引数: [position: 局面] [depth: 深さ] [beta: 窓の上端] [options: 探索の設定],
+//   戻り値: [value: 境界の値。打ち切り・合法手なしは空],
+//   副作用: [なし],
+//   エラー: [設定が不正、または depth が0以下なら std::invalid_argument]
+// }
+std::optional<int> MtdfSearch::probe(const Position& position, const int depth, const int beta,
+                                     const MtdfOptions& options) const {
+    validate(position, options);
+    if (depth <= 0) {
+        throw std::invalid_argument("depth must be 1 or more");
+    }
+    SearchState state = make_state(evaluator_, options);
+    state.check_repetition = repetition_reachable(max_occurrences(options.history), depth);
+    const auto root_moves = shogi::generate_legal_moves(position);
+    if (root_moves.empty()) {
+        return std::nullopt;
+    }
+    const RootOutcome outcome = search_root(position, root_moves, depth, beta - 1, beta, std::nullopt, state);
+    if (state.aborted) {
+        return std::nullopt;
+    }
+    return outcome.value;
 }
 
 } // namespace kadoka::mtdf

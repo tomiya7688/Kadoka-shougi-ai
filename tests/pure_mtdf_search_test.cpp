@@ -3,7 +3,10 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/mtdf/mtdf_search.hpp"
 #include "kadoka/mtdf/pure_mtdf_engine.hpp"
+#include "kadoka/repetition.hpp"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <iostream>
@@ -408,12 +411,164 @@ void test_time_limit_returns_completed_result() {
     }
 }
 
+// {
+//   責務: [test_zero_window_bounds_are_consistent: fail-soft の境界が真の値と整合し、窓に丸めた fail-hard の値とも同じ側になることを検証する],
+//   処理: [1: 真の値の前後の beta で零窓探索する] [2: 上界・下界の向きを確かめる] [3: 窓に丸めても同じ判定になることを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [違反の時は std::runtime_error]
+// }
+void test_zero_window_bounds_are_consistent() {
+    const MaterialEvaluator evaluator;
+    const MtdfSearch search(evaluator);
+    for (const auto& position : fixtures()) {
+        for (int depth = 1; depth <= 3; ++depth) {
+            const int truth = minimax_score(position, depth);
+            for (const int beta : {truth - 100, truth, truth + 1, truth + 100}) {
+                const auto value = search.probe(position, depth, beta, MtdfOptions{});
+                expect(value.has_value(), "an unlimited probe must complete");
+                expect(*value < beta ? truth <= *value : truth >= *value, "the fail-soft value must bound the truth");
+                const int hard = std::clamp(*value, beta - 1, beta);
+                expect((hard < beta) == (truth < beta), "the fail-hard value must agree with the truth");
+            }
+        }
+    }
+}
+
+// {
+//   責務: [test_aspiration_matches_mtdf: aspiration の対照が MTD(f) と同じ値を返すことを検証する],
+//   処理: [1: 固定の局面を狭い窓と広い窓の aspiration で探索する] [2: MTD(f)の値と比べる] [3: 窓の半幅0を拒否することを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [違反の時は std::runtime_error]
+// }
+void test_aspiration_matches_mtdf() {
+    const MaterialEvaluator evaluator;
+    const MtdfSearch search(evaluator);
+    for (const auto& position : fixtures()) {
+        const int expected = search.search(position, MtdfOptions{}).score;
+        for (const int window : {1, 100000}) {
+            MtdfOptions options;
+            options.driver = kadoka::mtdf::Driver::Aspiration;
+            options.aspiration_window = window;
+            const MtdfResult result = search.search(position, options);
+            expect(result.score == expected && result.depth_reached == 3, "aspiration must find the same value");
+        }
+    }
+    MtdfOptions invalid;
+    invalid.driver = kadoka::mtdf::Driver::Aspiration;
+    invalid.aspiration_window = 0;
+    bool thrown = false;
+    try {
+        (void)search.search(Position::startpos(), invalid);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    expect(thrown, "a zero aspiration window must be rejected");
+}
+
+// {
+//   責務: [test_cancel_stops_with_legal_move: 取り消し済みのフラグで、合法手を返して止まることを検証する],
+//   処理: [1: フラグを立てて探索する] [2: 途中終了・深さ0・合法手を確かめる] [3: Engine の設定からも同じであることを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [違反の時は std::runtime_error]
+// }
+void test_cancel_stops_with_legal_move() {
+    const Position position = Position::startpos();
+    const std::atomic<bool> cancel{true};
+    const MaterialEvaluator evaluator;
+    MtdfOptions options;
+    options.cancel = &cancel;
+    const MtdfResult result = MtdfSearch(evaluator).search(position, options);
+    expect(result.stopped && result.depth_reached == 0 && result.nodes == 1, "a cancelled search must stop at once");
+    expect(result.best_move.has_value() && is_legal(position, *result.best_move),
+           "a cancelled search must return a legal move");
+    kadoka::mtdf::PureMtdfOptions engine_options;
+    engine_options.cancel = &cancel;
+    kadoka::mtdf::PureMtdfSearchEngine engine(engine_options);
+    const auto out = engine.search(position, kadoka::shogi::SearchLimits{});
+    expect(out.depth == 0 && is_legal(position, out.best_move), "a cancelled engine must return a legal move");
+}
+
+// {
+//   責務: [cycle_history: 両者の玉が往復する局面列を作る（最初の局面に戻る4手を cycles 回）],
+//   引数: [start: 起点の局面] [plies: 指す手数],
+//   戻り値: [history: 起点を含む局面列],
+//   処理: [1: 先手玉 9i-8i、後手玉 9a-8a を往復させる],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::vector<Position> cycle_history(const Position& start, int plies) {
+    const auto none = kadoka::shogi::PieceType::None;
+    const Move cycle[] = {Move{Square{9, 9}, Square{8, 9}, none, false}, Move{Square{9, 1}, Square{8, 1}, none, false},
+                          Move{Square{8, 9}, Square{9, 9}, none, false}, Move{Square{8, 1}, Square{9, 1}, none, false}};
+    std::vector<Position> history{start};
+    for (int ply = 0; ply < plies; ++ply) {
+        history.push_back(history.back().after_move(cycle[ply % 4]));
+    }
+    return history;
+}
+
+// {
+//   責務: [test_repetition_uses_history: 駒損の側が、4回目になる手で千日手の引き分けを選び、置換表と履歴なしの値に影響されないことを検証する],
+//   処理: [1: 先手に飛車がある往復の局面列を11手作る（手番は駒損の後手）] [2: 履歴つきで値0と引き分けの手を確かめる] [3: 置換表なしでも同じことを確かめる]
+//   [4: 4回目が済んだ根は手を返さないことを確かめる] [5: Engine の履歴つき探索と末尾の不一致の拒否を確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [違反の時は std::runtime_error]
+// }
+void test_repetition_uses_history() {
+    const Position start = Position::from_sfen("k8/9/9/4R4/9/9/9/9/K8 b - 1");
+    const auto history = cycle_history(start, 11);
+    const Position& position = history.back();
+    const MaterialEvaluator evaluator;
+    const MtdfSearch search(evaluator);
+    MtdfOptions options;
+    options.max_depth = 3;
+    expect(search.search(position, options).score < 0, "without history the material deficit must remain");
+    options.history = history;
+    for (const bool use_tt : {true, false}) {
+        options.use_transposition_table = use_tt;
+        const MtdfResult result = search.search(position, options);
+        expect(result.score == 0 && result.depth_reached == 3, "the repetition draw must be found");
+        expect(result.best_move.has_value() && is_legal(position, *result.best_move), "a move must be returned");
+        std::vector<Position> extended = history;
+        extended.push_back(position.after_move(*result.best_move));
+        expect(kadoka::shogi::adjudicate_repetition(extended).status == kadoka::shogi::RepetitionStatus::Draw,
+               "the returned move must complete the fourth occurrence");
+    }
+
+    const auto finished = cycle_history(start, 12);
+    MtdfOptions over;
+    over.history = finished;
+    const MtdfResult ended = search.search(finished.back(), over);
+    expect(!ended.best_move.has_value() && ended.score == 0, "a finished repetition must return no move");
+
+    kadoka::mtdf::PureMtdfSearchEngine engine;
+    expect(engine.history_aware(), "the engine must declare that it uses history");
+    const kadoka::shogi::SearchRequest request{position, {}, {history}};
+    expect(engine.search(request).score_cp == 0, "the engine must use the history");
+    bool thrown = false;
+    try {
+        const kadoka::shogi::SearchRequest wrong{start, {}, {history}};
+        (void)engine.search(wrong);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    expect(thrown, "a history that ends elsewhere must be rejected");
+}
+
 } // namespace
 
 // {
 //   責務: [main: MTD(f)探索の純粋アルゴリズムと Engine adapter の契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
-//   処理: [1: 値の一致と最善手の値を検証する] [2: 置換表・初期推定が値を変えないことを検証する] [3: 詰みと合法fallbackを検証する] [4: 決定性・不正な設定・adapter・範囲外の深さを検証する],
+//   処理: [1: 値の一致と最善手の値を検証する] [2: 置換表・初期推定が値を変えないことを検証する] [3: 詰みと合法fallbackを検証する] [4: 決定性・不正な設定・adapter・範囲外の深さを検証する] [5: 期限・零窓の境界・aspiration・取り消し・千日手を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -430,6 +585,10 @@ int main() {
         test_engine_adapter();
         test_out_of_range_depth_uses_default();
         test_time_limit_returns_completed_result();
+        test_zero_window_bounds_are_consistent();
+        test_aspiration_matches_mtdf();
+        test_cancel_stops_with_legal_move();
+        test_repetition_uses_history();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
