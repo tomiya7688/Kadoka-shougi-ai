@@ -768,13 +768,18 @@ InferenceReport infer(FactBase& base, const RuleBundle& bundle, const InferenceL
             base.closed_predicates.insert(rule.head.predicate);
         }
     }
-    // ガードが閉世界でない量化は、違反の不在を偽にできない（全件を確認していない）
-    for (const Rule* rule : active) {
-        if (rule->head.predicate.rfind(kForallPrefix, 0) == 0 &&
-            std::any_of(rule->body.begin(), rule->body.end(), [&](const Literal& l) {
-                return !l.negated && base.closed_predicates.count(l.predicate) == 0;
-            })) {
-            base.closed_predicates.erase(rule->head.predicate);
+    // 閉世界でない述語に依存する導出述語は不在を偽にできない（Issue #445）。量化の違反述語もこれで扱う
+    const auto open = [&](const Literal& literal) { return base.closed_predicates.count(literal.predicate) == 0; };
+    for (bool narrowed = true; narrowed;) {
+        narrowed = false;
+        for (const Rule* rule : active) {
+            bool depends = std::any_of(rule->body.begin(), rule->body.end(), open);
+            for (const std::vector<Literal>& exception : rule->exceptions) {
+                depends = depends || std::any_of(exception.begin(), exception.end(), open);
+            }
+            if (depends && base.closed_predicates.erase(rule->head.predicate) != 0) {
+                narrowed = true;
+            }
         }
     }
     int max_stratum = 0;

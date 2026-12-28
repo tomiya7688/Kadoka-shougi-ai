@@ -61,7 +61,8 @@ struct Evaluation {
   "フィールド": {
     "rule": "規則AST", "meaning": "意味(日本語)", "scope": "適用範囲", "origin": "seed / ilp / specialize / exception / generalize / compose / priority",
     "parents": "親規則ID", "support_examples": "支持例ID", "counterexamples": "反例ID", "empirical_precision_percent": "経験的有効性(適合率%)",
-    "logical_status": "論理的妥当性(unproven: 学習規則は証明されていない。proven は Core 定義の規則だけ)", "adopted": "採用したか", "decision_reason": "採否の理由", "version": "版"
+    "logical_status": "論理的妥当性(unproven: 学習規則は証明されていない。proven は Core 定義の規則だけ)", "adopted": "採用したか", "decision_reason": "採否の理由", "version": "版",
+    "helpers": "rule の全称量化を展開した補助規則（量化が無ければ空。Issue #445）"
   }
 }
 */
@@ -78,6 +79,7 @@ struct RuleRecord {
     bool adopted{false};
     std::string decision_reason;
     std::uint32_t version{1};
+    std::vector<Rule> helpers{};
 };
 
 /*
@@ -85,7 +87,7 @@ struct RuleRecord {
   "責務": "rule_record_to_json: 規則記録をJSON文字列にする(規則は規則DSLの1行で保存し、状態と版もその行に含まれる)",
   "引数": { "record": "規則記録" },
   "戻り値": "rule_record_from_json で同じ内容に戻せるJSON文字列",
-  "補足": "出力は1行のJSON。文字列は JSON の規則に従ってエスケープする"
+  "補足": "出力は1行のJSON。文字列は JSON の規則に従ってエスケープする。量化の補助規則がある時だけ helpers 配列を書く"
 }
 */
 [[nodiscard]] std::string rule_record_to_json(const RuleRecord& record);

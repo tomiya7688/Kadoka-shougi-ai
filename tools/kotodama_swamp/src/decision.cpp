@@ -190,6 +190,9 @@ const TypeEnv& default_type_env() {
         built.predicates["captured_piece"] = {"move", "piece"};
         built.predicates["dest_square"] = {"move", "square"};
         built.predicates["opp_reply_count"] = {"move", "count"};
+        for (const std::string& name : reply_predicate_names()) {
+            built.predicates[name] = {"move", "move"};
+        }
         for (const char* name : {"supports", "opposes", "hangs_piece"}) {
             built.predicates[name] = {"move"};
         }
@@ -419,7 +422,9 @@ void judge_candidates(DecisionTrace& trace) {
 
 DecisionTrace decide(const Position& position, std::span<const Position> history, const RuleBundle& bundle,
                      const DecisionOptions& options, const std::atomic<bool>* cancel) {
-    ExtractionResult extraction = extract_core_facts(position, history, options.extraction, cancel);
+    ExtractionLimits extraction_limits = options.extraction;
+    extraction_limits.reply_facts = extraction_limits.reply_facts || uses_reply_predicates(bundle);
+    ExtractionResult extraction = extract_core_facts(position, history, extraction_limits, cancel);
     FactBase base = std::move(extraction.base);
     const InferenceReport report = infer(base, bundle, options.inference);
     DecisionTrace trace;

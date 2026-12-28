@@ -16,12 +16,13 @@ namespace kadoka::shogi::kotodama {
 /*
 {
   "責務": "ExtractionLimits: Core事実抽出の資源上限",
-  "フィールド": { "node_limit": "抽出で数える節点の上限(候補1つにつき 1+相手合法手数)", "time_limit": "時間上限" }
+  "フィールド": { "node_limit": "抽出で数える節点の上限(候補1つにつき 1+相手合法手数)", "time_limit": "時間上限", "reply_facts": "相手の応手ごとの事実も抽出するか(事実数が増えるため、規則束が参照する時だけ true にする。Issue #445)" }
 }
 */
 struct ExtractionLimits {
     std::optional<std::uint64_t> node_limit{};
     std::optional<std::chrono::milliseconds> time_limit{};
+    bool reply_facts{false};
 };
 
 /*
@@ -56,6 +57,23 @@ struct ExtractionResult {
 
 /*
 {
+  "責務": "reply_predicate_names: 相手の応手ごとの述語名の一覧を返す(Issue #445)",
+  "戻り値": "opp_reply / reply_gives_check / reply_captures / reply_recaptures。いずれも引数は(着手, 応手)で、抽出した時だけ閉世界"
+}
+*/
+[[nodiscard]] const std::vector<std::string>& reply_predicate_names();
+
+/*
+{
+  "責務": "uses_reply_predicates: 規則束の有効な規則が応手の述語を参照するか調べる(Issue #445)",
+  "引数": { "bundle": "規則束" },
+  "戻り値": "本体か例外で参照していれば true"
+}
+*/
+[[nodiscard]] bool uses_reply_predicates(const RuleBundle& bundle);
+
+/*
+{
   "責務": "piece_name: 駒種を述語の定数名にする",
   "引数": { "type": "駒種" },
   "戻り値": "pawn / lance / ... / dragon"
@@ -66,7 +84,7 @@ struct ExtractionResult {
 /*
 {
   "責務": "extract_core_facts: 局面と履歴から、合法手ごとの型付き事実を抽出する",
-  "処理": "合法手・利き・王手・終局・千日手を Core の関数だけで調べる。上限を超えた候補は unexamined にして、不在を偽にしない",
+  "処理": "合法手・利き・王手・終局・千日手を Core の関数だけで調べる。limits.reply_facts なら応手ごとの王手・駒取り・取り返しも事実にする。上限を超えた候補は unexamined にして、不在を偽にしない",
   "引数": { "position": "対象局面", "history": "初期局面から対象局面までの履歴(末尾は対象局面と一致)", "limits": "資源上限", "cancel": "中断旗(無ければ nullptr)" },
   "戻り値": "抽出結果",
   "エラー": "履歴が空か末尾が不一致なら std::invalid_argument"

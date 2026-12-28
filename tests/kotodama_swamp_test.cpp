@@ -819,6 +819,70 @@ void test_forall_and_498_fixtures() {
 }
 
 /*
+{ "責務": "test_reply_facts_and_open_propagation: 応手ごとのCore事実と全称量化、閉世界でない述語の伝播、量化規則の記録保存を確かめる（Issue #445）" }
+*/
+void test_reply_facts_and_open_propagation() {
+    // 閉世界でない述語に依存する導出述語の不在は、否定でも量化のガードでも偽にしない
+    const RuleBundle chain = parse_rules("rule P prio=0 truth=exact : mid(M) :- legal_move(M), outside(M).\n"
+                                         "rule Q prio=1 truth=exact : supports(M) :- legal_move(M), not mid(M).\n",
+                                         "open");
+    FactBase partial = base_with({{"legal_move", {"a"}}}, {"legal_move"});
+    (void)infer(partial, chain);
+    assert(has_atom(partial, "supports(a)", Truth::Unknown));
+    FactBase closed = base_with({{"legal_move", {"a"}}}, {"legal_move", "outside"});
+    (void)infer(closed, chain);
+    assert(has_atom(closed, "supports(a)", Truth::Exact));
+    // 応手の述語を使う束だけが応手の事実を抽出し、replay と型検査を通る
+    assert(!uses_reply_predicates(default_bundle()));
+    const RuleBundle safe = parse_rules("rule W prio=70 truth=exact : supports(M) :- legal_move(M), "
+                                        "forall(opp_reply(M,R) => not reply_captures(M,R)).",
+                                        "reply");
+    assert(uses_reply_predicates(safe));
+    check_bundle_types(safe, default_type_env());
+    const DecisionTrace trace = run(kCaptureSfen, safe);
+    std::size_t replies = 0;
+    for (const Fact& fact : trace.facts) {
+        check_atom_types(fact.atom, default_type_env());
+        replies += fact.atom.predicate == "opp_reply" ? 1 : 0;
+    }
+    assert(replies > 0);
+    for (const Fact& fact : trace.facts) {
+        if (fact.atom.predicate != "supports") {
+            continue;
+        }
+        for (const Fact& other : trace.facts) {
+            assert(other.atom.predicate != "reply_captures" || other.atom.args[0] != fact.atom.args[0]);
+        }
+    }
+    assert(replay_trace(trace, true).ok);
+    assert(replay_trace(trace_from_json(trace_to_json(trace)), true).ok);
+    // 応手の事実を消した trace は局面からの再確認で不一致になる
+    DecisionTrace forged = trace;
+    for (Fact& fact : forged.facts) {
+        if (fact.atom.predicate == "opp_reply") {
+            fact.atom.args[1] = "1a1a";
+            break;
+        }
+    }
+    assert(!replay_trace(forged, true).ok);
+    // 量化規則の記録は補助規則つきで保存・復元・束への追加ができる
+    RuleRecord record;
+    record.rule = safe.rules.front();
+    record.helpers.assign(safe.rules.begin() + 1, safe.rules.end());
+    record.adopted = true;
+    const RuleRecord loaded = rule_record_from_json(rule_record_to_json(record));
+    assert(loaded.helpers.size() == 1 && rule_record_to_json(loaded) == rule_record_to_json(record));
+    const RuleBundle rebuilt = bundle_from_records(RuleBundle{"base", {}}, {loaded}, "reply");
+    assert(bundle_hash(rebuilt) == bundle_hash(safe));
+    RuleRecord lacking = record;
+    lacking.helpers.clear();
+    expect_throws([&] { (void)rule_record_from_json(rule_record_to_json(lacking)); });
+    RuleRecord smuggled = record;
+    smuggled.helpers.push_back(parse_rules("rule Z prio=1 truth=exact : supports(M) :- legal_move(M).", "z").rules[0]);
+    expect_throws([&] { (void)rule_record_from_json(rule_record_to_json(smuggled)); });
+}
+
+/*
 { "責務": "test_types_records_retraction: 既定の型宣言・規則記録の保存・隔離と旧版再現・撤回の影響（代替証明・循環・否定）を確かめる（Issue #445）" }
 */
 void test_types_records_retraction() {
@@ -905,6 +969,7 @@ void test_comparison() {
 
 int main() {
     test_forall_and_498_fixtures();
+    test_reply_facts_and_open_propagation();
     test_types_records_retraction();
     test_comparison();
     test_dsl_and_validation();

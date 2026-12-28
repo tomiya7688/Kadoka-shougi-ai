@@ -136,7 +136,9 @@ int precision_percent(const Evaluation& evaluation) {
 PreparedExample prepare_example(const Example& example, const RuleBundle& base) {
     const Position position = Position::from_sfen(example.position_sfen);
     const Position history[1] = {position};
-    ExtractionResult extraction = extract_core_facts(position, history, ExtractionLimits{});
+    ExtractionLimits limits;
+    limits.reply_facts = uses_reply_predicates(base);
+    ExtractionResult extraction = extract_core_facts(position, history, limits);
     if (std::find(extraction.usi.begin(), extraction.usi.end(), example.move) == extraction.usi.end()) {
         throw std::invalid_argument("example move is not legal: " + example.id);
     }
@@ -151,7 +153,10 @@ PreparedExample prepare_example(const Example& example, const RuleBundle& base) 
     PreparedExample prepared;
     prepared.example = example;
     for (const Fact& fact : extraction.base.facts) {
-        if (fact.truth != Truth::Unknown && !fact.atom.args.empty() && fact.atom.args[0] == example.move) {
+        // 応手ごとの事実は局面固有の応手名を含むため、帰納の特徴にしない（Issue #445）
+        const std::vector<std::string>& replies = reply_predicate_names();
+        if (std::find(replies.begin(), replies.end(), fact.atom.predicate) == replies.end() &&
+            fact.truth != Truth::Unknown && !fact.atom.args.empty() && fact.atom.args[0] == example.move) {
             std::string name = fact.atom.predicate;
             if (fact.atom.args.size() > 1) {
                 name += "(";
@@ -647,6 +652,13 @@ std::vector<std::string> record_strings(const json::Node& node) {
 
 std::string rule_record_to_json(const RuleRecord& record) {
     std::string out = "{\"rule\":" + record_quote(rule_to_text(record.rule));
+    if (!record.helpers.empty()) {
+        out += ",\"helpers\":[";
+        for (std::size_t i = 0; i < record.helpers.size(); ++i) {
+            out += (i == 0 ? "" : ",") + record_quote(rule_to_text(record.helpers[i]));
+        }
+        out += "]";
+    }
     out += ",\"meaning\":" + record_quote(record.meaning);
     out += ",\"scope\":" + record_quote(record.scope);
     out += ",\"origin\":" + record_quote(record.origin);
@@ -685,14 +697,33 @@ RuleRecord rule_record_from_json(const std::string& text) {
     if (rule_node.kind != json::Kind::String) {
         throw std::invalid_argument("rule record json: rule must be a string");
     }
-    // 規則DSLの1行を読み直す。1行でなければ拒否する。
-    const RuleBundle bundle = parse_rules(rule_node.text, "record");
-    if (bundle.rules.size() != 1) {
+    // 規則DSLの1行と量化の補助規則をまとめて読み直す。1行に1規則でなければ拒否する。
+    std::vector<std::string> lines{rule_node.text};
+    if (const json::Node* helpers = root.find("helpers")) {
+        const std::vector<std::string> extra = record_strings(*helpers);
+        lines.insert(lines.end(), extra.begin(), extra.end());
+    }
+    std::string source;
+    for (const std::string& line : lines) {
+        if (line.find('\n') != std::string::npos) {
+            throw std::invalid_argument("rule record json: rule must be exactly one rule line");
+        }
+        source += line + "\n";
+    }
+    const RuleBundle bundle = parse_rules(source, "record");
+    if (bundle.rules.size() != lines.size()) {
         throw std::invalid_argument("rule record json: rule must be exactly one rule line");
     }
 
     RuleRecord record;
     record.rule = bundle.rules.front();
+    record.helpers.assign(bundle.rules.begin() + 1, bundle.rules.end());
+    for (const Rule& helper : record.helpers) {
+        // 補助規則の枠で無関係な規則を持ち込ませない
+        if (helper.id.rfind(record.rule.id + "__forall", 0) != 0) {
+            throw std::invalid_argument("rule record json: helper does not belong to the rule: " + helper.id);
+        }
+    }
     record.meaning = record_text(root, "meaning");
     record.scope = record_text(root, "scope");
     record.origin = record_text(root, "origin");
@@ -748,6 +779,7 @@ RuleBundle bundle_from_records(const RuleBundle& base, const std::vector<RuleRec
     for (const RuleRecord& record : records) {
         if (record.adopted) {
             bundle.rules.push_back(record.rule);
+            bundle.rules.insert(bundle.rules.end(), record.helpers.begin(), record.helpers.end());
         }
     }
     (void)validate_bundle(bundle);

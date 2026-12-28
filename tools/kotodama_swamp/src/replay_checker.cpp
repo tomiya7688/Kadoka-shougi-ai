@@ -438,7 +438,10 @@ ReplayReport replay_trace(const DecisionTrace& trace, bool verify_core) {
             for (const std::string& sfen : trace.history_sfens) {
                 history.push_back(Position::from_sfen(sfen));
             }
-            const ExtractionResult fresh = extract_core_facts(position, history, ExtractionLimits{});
+            // 応手の事実の要否は decide と同じく規則束から決める（Issue #445）
+            ExtractionLimits limits;
+            limits.reply_facts = uses_reply_predicates(bundle);
+            const ExtractionResult fresh = extract_core_facts(position, history, limits);
             if (fresh.usi.size() != trace.candidates.size()) {
                 fail("legal move count differs from the position");
             } else {

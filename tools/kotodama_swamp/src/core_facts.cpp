@@ -7,6 +7,7 @@
 #include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace kadoka::shogi::kotodama {
@@ -66,6 +67,26 @@ const std::vector<std::string>& core_predicate_names() {
     return names;
 }
 
+const std::vector<std::string>& reply_predicate_names() {
+    static const std::vector<std::string> names = {"opp_reply", "reply_gives_check", "reply_captures",
+                                                   "reply_recaptures"};
+    return names;
+}
+
+bool uses_reply_predicates(const RuleBundle& bundle) {
+    const std::vector<std::string>& names = reply_predicate_names();
+    const auto refers = [&](const Literal& literal) {
+        return std::find(names.begin(), names.end(), literal.predicate) != names.end();
+    };
+    return std::any_of(bundle.rules.begin(), bundle.rules.end(), [&](const Rule& rule) {
+        return rule.state == RuleState::Active &&
+               (std::any_of(rule.body.begin(), rule.body.end(), refers) ||
+                std::any_of(rule.exceptions.begin(), rule.exceptions.end(), [&](const std::vector<Literal>& exception) {
+                    return std::any_of(exception.begin(), exception.end(), refers);
+                }));
+    });
+}
+
 const char* piece_name(PieceType type) {
     switch (type) {
     case PieceType::Pawn:
@@ -110,6 +131,11 @@ ExtractionResult extract_core_facts(const Position& position, std::span<const Po
     ExtractionResult result;
     for (const std::string& name : core_predicate_names()) {
         result.base.closed_predicates.insert(name);
+    }
+    if (limits.reply_facts) {
+        for (const std::string& name : reply_predicate_names()) {
+            result.base.closed_predicates.insert(name);
+        }
     }
     result.moves = generate_legal_moves(position);
     const Color mover = position.side_to_move();
@@ -183,6 +209,21 @@ ExtractionResult extract_core_facts(const Position& position, std::span<const Po
             if (reply.to == move.to) {
                 add("recapture_possible", {}, "core:generate_legal_moves");
                 break;
+            }
+        }
+        if (limits.reply_facts) {
+            for (const Move& reply : replies) {
+                const std::string answer = move_to_usi(reply);
+                add("opp_reply", {answer}, "core:generate_legal_moves");
+                if (is_in_check(after.after_move(reply), mover)) {
+                    add("reply_gives_check", {answer}, "core:is_in_check");
+                }
+                if (!after.at(reply.to).empty()) {
+                    add("reply_captures", {answer}, "core:position");
+                }
+                if (reply.to == move.to) {
+                    add("reply_recaptures", {answer}, "core:generate_legal_moves");
+                }
             }
         }
         const TerminalPositionResult terminal = adjudicate_terminal_position(after);
