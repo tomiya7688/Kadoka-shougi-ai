@@ -193,6 +193,8 @@ hot loop の確保 0 は、`hyper_fast_core_test`（`hf_begin` から `hf_run` �
 | `hyper_fast_no_alloc_test`    | C コアが確保関数を参照しないこと                                                                        |
 | `KADOKA_ENABLE_SANITIZERS=ON` | 上記 3 つの試験を ASan と UBSan で実行（指摘 0）                                                        |
 
+`hyper_fast_bench_test` の 1ms 予算の上限（50ms）は、CPU 時間（`std::clock`）で判定します。壁時計の遅延は、負荷で実行を止められた時間を含むためです。4 コアで load average 約 13 の時、1 コアに固定した実行では壁時計の p99 が約 25ms、CPU 時間の p99 が約 1.05ms でした。CPU 時間は待ちやスリープによる期限超過を数えません。また、MSVC の `std::clock` は経過時間を返すため、判定は壁時計と同じになります。
+
 性能報告の再現は `hyper_fast_bench 60 503` です（引数は局面数と seed）。
 
 ## 完了条件の状態
