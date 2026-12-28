@@ -173,6 +173,13 @@ set_target_properties(kadoka_shogi_amber_forest PROPERTIES WINDOWS_EXPORT_ALL_SY
 target_include_directories(kadoka_shogi_amber_forest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/amber_forest/include)
 target_link_libraries(kadoka_shogi_amber_forest PUBLIC kadoka_shogi_pure_gradient_boosting)
 
+# { 責務: [kadoka_shogi_amber_forest_agent: 琥珀の森の特徴・量子化推論・校正・探索接続の Engine・探索教師・比較対局を提供する（Issue #559）], 依存: [kadoka_shogi_amber_forest] [kadoka_shogi_alpha_beta] [kadoka_shogi_core] }
+add_library(kadoka_shogi_amber_forest_agent tools/amber_forest/src/features.cpp tools/amber_forest/src/inference.cpp
+                                            tools/amber_forest/src/engine.cpp tools/amber_forest/src/training.cpp)
+set_target_properties(kadoka_shogi_amber_forest_agent PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(kadoka_shogi_amber_forest_agent PUBLIC kadoka_shogi_amber_forest kadoka_shogi_alpha_beta
+                                                             kadoka_shogi_core)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -1074,6 +1081,16 @@ if(BUILD_TESTING)
     target_compile_options(amber_forest_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(amber_forest_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [amber_forest_agent_test: 特徴・量子化・校正・bundle・Engine の fallback・学習データ・比較対局を検証する（Issue #559）], 依存: [kadoka_shogi_amber_forest_agent] }
+  add_executable(amber_forest_agent_test tests/amber_forest_agent_test.cpp)
+  target_link_libraries(amber_forest_agent_test PRIVATE kadoka_shogi_amber_forest_agent)
+  add_test(NAME amber_forest_agent_test COMMAND amber_forest_agent_test)
+  if(MSVC)
+    target_compile_options(amber_forest_agent_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(amber_forest_agent_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
