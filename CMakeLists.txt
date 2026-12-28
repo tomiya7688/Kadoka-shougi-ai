@@ -653,6 +653,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_confidence_router_test COMMAND kadoka_confidence_router_test)
 endif()
 
+# { 責務: [kadoka_shogi_decision_router: 確信度と計算資源に応じてStrategyを切り替え、予算とキャンセルで退避する共通の決定ルータを提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_decision_router tools/decision_router/src/decision_router.cpp)
+
+target_include_directories(kadoka_shogi_decision_router PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/decision_router/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_decision_router_test: 振り分け・予算超過の退避・キャンセル・不正入力・決定的な切り替えを検証する], 依存: [kadoka_shogi_decision_router] }
+  add_executable(kadoka_decision_router_test tests/decision_router_test.cpp)
+  target_link_libraries(kadoka_decision_router_test PRIVATE kadoka_shogi_decision_router)
+  add_test(NAME kadoka_decision_router_test COMMAND kadoka_decision_router_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
