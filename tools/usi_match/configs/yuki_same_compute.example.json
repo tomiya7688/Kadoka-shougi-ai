@@ -1,0 +1,15 @@
+{
+  "engines": {
+    "a": {"name": "yukimura_candidate", "command": "<KADOKA_YUKI_CLI>", "args": ["usi"], "options": {"Threads": 1, "USI_Hash": 256}},
+    "b": {"name": "yukimura_adopted", "command": "<KADOKA_YUKI_CLI>", "args": ["usi"], "options": {"Threads": 1, "USI_Hash": 256}}
+  },
+  "match": {
+    "games": 400,
+    "seed": 1,
+    "go": {"nodes": 20000},
+    "max_plies": 320,
+    "opening_plies": 8,
+    "jobs": 1,
+    "pass_threshold": 0.55
+  }
+}

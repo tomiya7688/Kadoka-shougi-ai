@@ -307,6 +307,14 @@ target_include_directories(kadoka_shogi_rating_store PUBLIC ${CMAKE_CURRENT_SOUR
 
 target_link_libraries(kadoka_shogi_rating_store PUBLIC kadoka_shogi_best_manifest)
 
+# { 責務: [kadoka_shogi_usi_import: USI 対局の games.jsonl を League の rating へ反映する（#517）], 依存: [kadoka_shogi_rating_store] }
+add_library(kadoka_shogi_usi_import STATIC tools/ai_league/src/usi_import.cpp)
+target_link_libraries(kadoka_shogi_usi_import PUBLIC kadoka_shogi_rating_store kadoka_shogi_json)
+
+# { 責務: [kadoka_yuki_league_record: ユキムラの USI 対局結果を League の参加者と rating に記録する CLI（#517）], 依存: [kadoka_shogi_usi_import] }
+add_executable(kadoka_yuki_league_record tools/ai_league/app/yuki_league_record_main.cpp)
+target_link_libraries(kadoka_yuki_league_record PRIVATE kadoka_shogi_usi_import)
+
 # { 責務: [kadoka_shogi_confidence_scorer: 探索根拠から信頼度を計算する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_confidence_scorer tools/confidence_scorer/src/confidence_scorer.cpp)
 
@@ -728,6 +736,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_yuki_participant_test tests/kadoka_yuki_participant_test.cpp)
   target_link_libraries(kadoka_yuki_participant_test PRIVATE kadoka_shogi_best_manifest)
   add_test(NAME kadoka_yuki_participant_test COMMAND kadoka_yuki_participant_test)
+
+  # { 責務: [kadoka_yuki_league_test: ユキムラの登録簿読込み・League 保存復元・USI 結果の反映を検証する（#517）], 依存: [kadoka_shogi_usi_import] [kadoka_shogi_league_scheduler] }
+  add_executable(kadoka_yuki_league_test tests/kadoka_yuki_league_test.cpp)
+  target_link_libraries(kadoka_yuki_league_test PRIVATE kadoka_shogi_usi_import kadoka_shogi_league_scheduler)
+  add_test(NAME kadoka_yuki_league_test COMMAND kadoka_yuki_league_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
@@ -1156,6 +1169,13 @@ endif()
 if(BUILD_TESTING)
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
+  # { 責務: [yuki_pool_test: ユキムラの登録記録と pool_registry への追記を検証する（#517）] }
+  add_test(NAME yuki_pool_test COMMAND ${Python3_EXECUTABLE} -I
+                                       ${CMAKE_CURRENT_SOURCE_DIR}/tools/yuki_pool/test_yuki_pool.py)
+  # { 責務: [yuki_league_e2e_test: 偽 USI エンジンの対局から League の rating 記録と同一 compute 判定までを検証する（#517）] }
+  add_test(NAME yuki_league_e2e_test
+           COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/yuki_pool/test_yuki_league_e2e.py
+                   $<TARGET_FILE:kadoka_yuki_league_record>)
 endif()
 
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }

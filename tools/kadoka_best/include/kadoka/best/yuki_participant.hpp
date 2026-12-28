@@ -3,6 +3,7 @@
 #include "kadoka/best/participant_registry.hpp"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace kadoka::best {
@@ -10,7 +11,7 @@ namespace kadoka::best {
 /* {
   "責務": "[YukiPoolEntry: 公式ユキムラの AI Pool 登録記録（重みの sha256 と各設定 hash）を保持する。重みの計算本体は含めない]",
   "フィールド": "[weight_sha256: 重みファイルの sha256:<64桁小文字hex>] [search_config_hash: 探索設定の config hash] [orchestrator_config_hash: orchestrator 設定の config hash] [time_control_config_hash: 時間制御設定の config hash]",
-  "補足": "[学習済み重みと yuki_pool.py（#517 の依存先）が main に無いため、値は呼出し側が与える。既定の値は持たない]"
+  "補足": "[値は yuki_pool.py が作る登録記録か呼出し側が与える。学習済み重みは #305 の依存のため既定の値は持たない]"
 } */
 struct YukiPoolEntry {
     std::string weight_sha256;
@@ -53,5 +54,14 @@ struct YukiPoolEntry {
   "エラー": "[不正な登録記録、または同じIDの登録済みは std::invalid_argument]"
 } */
 ParticipantId register_yuki_participant(ParticipantRegistry& registry, const YukiPoolEntry& entry);
+
+/* {
+  "責務": "[parse_yuki_pool_registry: yuki_pool.py が書く pool_registry.json から登録記録の一覧を復元する]",
+  "引数": "[document: pool_registry.json の内容]",
+  "戻り値": "[登録順の YukiPoolEntry 一覧]",
+  "処理": "[1: JSON を解析し schema_version=1 を確かめる 2: 各エントリを読み、登録記録として検証する 3: 保存された model_version が重み由来の値と一致し、重複しないことを確かめる]",
+  "エラー": "[構文・構造・値が不正なら std::invalid_argument]"
+} */
+[[nodiscard]] std::vector<YukiPoolEntry> parse_yuki_pool_registry(std::string_view document);
 
 } // namespace kadoka::best

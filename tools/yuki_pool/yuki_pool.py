@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""公式ユキムラの AI Pool 登録記録（重みの sha256 と各設定 hash）を作って標準出力へ書く CLI（#517）。"""
+"""公式ユキムラの AI Pool 登録記録（重みの sha256 と各設定 hash）を作って標準出力へ書き、指定時は pool_registry.json へ追記する CLI（#517）。"""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -18,6 +19,8 @@ READ_CHUNK_BYTES = 1 << 20
 # 終了コード。引数の形式の誤り（必須引数の欠落など）は argparse により 2 で終わる（EXIT_INVALID は使わない）。
 EXIT_OK = 0
 EXIT_INVALID = 1
+# pool_registry.json の版。構造を変えたら上げる。
+REGISTRY_SCHEMA_VERSION = 1
 
 
 # {
@@ -31,7 +34,7 @@ def is_valid_hash(value: str) -> bool:
 
 
 # {
-#   "責務": {"sha256_of_file": "重みファイルの sha256 を、ファイル全体をチャンクで読んで求める"},
+#   "責務": {"sha256_of_file": "重みや manifest のファイルの sha256 を、ファイル全体をチャンクで読んで求める"},
 #   "処理": ["通常ファイルか確かめ、通常ファイルでなければ ValueError にする", "ファイルを READ_CHUNK_BYTES ずつ開いて読む", "sha256 に順に流し込む", "sha256:<hex> 形式で返す"],
 #   "引数": {"path": "重みファイルのパス"},
 #   "戻り値": {"weight_sha256": "sha256:<64桁小文字hex>"},
@@ -39,7 +42,7 @@ def is_valid_hash(value: str) -> bool:
 # }
 def sha256_of_file(path: Path) -> str:
     if not path.is_file():
-        raise ValueError(f"weight must be a regular file: {path}")
+        raise ValueError(f"input must be a regular file: {path}")
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(READ_CHUNK_BYTES), b""):
@@ -91,11 +94,73 @@ def build_pool_record(
 
 
 # {
+#   "責務": {"load_registry": "pool_registry.json を読み、構造を検査する。ファイルが無ければ空の登録簿を返す"},
+#   "処理": ["ファイルが無ければ空の登録簿を作る", "JSON を読む", "schema_version と entries の配列、各エントリの model_version を検査する"],
+#   "引数": {"path": "pool_registry.json のパス"},
+#   "戻り値": {"registry": "schema_version と entries を持つ辞書"},
+#   "エラー": {"ValueError": "JSON や構造が不正なとき", "OSError": "ファイルを読めないとき"}
+# }
+def load_registry(path: Path) -> dict:
+    if not path.exists():
+        return {"schema_version": REGISTRY_SCHEMA_VERSION, "entries": []}
+    registry = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(registry, dict) or registry.get("schema_version") != REGISTRY_SCHEMA_VERSION:
+        raise ValueError(f"unsupported pool registry schema: {path}")
+    entries = registry.get("entries")
+    if not isinstance(entries, list) or not all(
+        isinstance(entry, dict) and isinstance(entry.get("model_version"), str) for entry in entries
+    ):
+        raise ValueError(f"pool registry entries are invalid: {path}")
+    return registry
+
+
+# {
+#   "責務": {"check_verdict": "2件目以降の登録が、直前の採用版より強いという同一 compute の判定を持つことを確かめる"},
+#   "処理": ["判定ファイルを読む", "adopted が真かを確かめる", "判定の候補と基準の重み hash が、今回の版と直前の版に一致するかを確かめる"],
+#   "引数": {"verdict_path": "yuki_same_compute.py の出力。無ければ None", "record": "今回の登録記録", "previous": "直前の登録エントリ"},
+#   "戻り値": [],
+#   "エラー": {"ValueError": "判定が無い、不採用、または重みが一致しないとき", "OSError": "判定ファイルを読めないとき"}
+# }
+def check_verdict(verdict_path: Path | None, record: dict, previous: dict) -> None:
+    if verdict_path is None:
+        raise ValueError("--verdict is required when the pool already has an adopted version")
+    verdict = json.loads(verdict_path.read_text(encoding="utf-8"))
+    if not isinstance(verdict, dict) or verdict.get("adopted") is not True:
+        raise ValueError("verdict does not adopt the candidate")
+    if verdict.get("candidate_weight_sha256") != record["weight_sha256"]:
+        raise ValueError("verdict candidate weight does not match the registered weight")
+    if verdict.get("baseline_weight_sha256") != previous.get("weight_sha256"):
+        raise ValueError("verdict baseline weight does not match the latest adopted version")
+
+
+# {
+#   "責務": {"append_to_registry": "登録記録を pool_registry.json へ追記する"},
+#   "処理": ["登録簿を読む", "同じ model_version があれば拒否する", "既存の版があれば同一 compute の判定を確かめる", "末尾に追記し、一時ファイルから置き換える"],
+#   "引数": {"registry_path": "pool_registry.json のパス", "record": "manifest_sha256 を含む登録記録", "verdict_path": "同一 compute の判定ファイル（初回は None でよい）"},
+#   "戻り値": [],
+#   "副作用": {"registry_path": "親ディレクトリを作り、ファイルを置き換える"},
+#   "エラー": {"ValueError": "重複、構造の不正、判定の不足", "OSError": "読み書きできないとき"}
+# }
+def append_to_registry(registry_path: Path, record: dict, verdict_path: Path | None) -> None:
+    registry = load_registry(registry_path)
+    entries = registry["entries"]
+    if any(entry["model_version"] == record["model_version"] for entry in entries):
+        raise ValueError(f"model_version is already registered: {record['model_version']}")
+    if entries:
+        check_verdict(verdict_path, record, entries[-1])
+    entries.append(record)
+    registry_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = registry_path.with_name(registry_path.name + ".tmp")
+    temporary.write_text(json.dumps(registry, ensure_ascii=True, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(temporary, registry_path)
+
+
+# {
 #   "責務": {"main": "コマンドライン引数から登録記録を作り、JSON として標準出力へ書く"},
-#   "処理": ["引数を読む", "build_pool_record で記録を作る", "JSON を標準出力へ書く"],
+#   "処理": ["引数を読む", "build_pool_record で記録を作る", "--manifest があれば manifest の sha256 を記録に加える", "--registry があれば pool_registry.json へ追記する", "JSON を標準出力へ書く"],
 #   "引数": {"argv": "コマンドライン引数（省略時は sys.argv）"},
 #   "戻り値": {"exit_code": "成功時 0、入力の不備や読込失敗時 1、必須引数の欠落など引数の形式の誤りは argparse により 2"},
-#   "補足": ["登録先 official/yuki/pool_registry.json への書込みは行わない（ファイル構造は仕様不足のため、#517）"]
+#   "補足": ["--registry の指定時は --manifest が必須。指定が無ければファイルは書かない（#517）"]
 # }
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ユキムラの登録記録を作る")
@@ -103,7 +168,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--search-config-hash", required=True)
     parser.add_argument("--orchestrator-config-hash", required=True)
     parser.add_argument("--time-control-config-hash", required=True)
+    parser.add_argument("--manifest", type=Path, help="公式 AI manifest のファイル")
+    parser.add_argument("--registry", type=Path, help="追記先の pool_registry.json")
+    parser.add_argument("--verdict", type=Path, help="yuki_same_compute.py の判定（2件目以降は必須）")
     args = parser.parse_args(argv)
+    if args.registry is not None and args.manifest is None:
+        parser.error("--registry requires --manifest")
     try:
         record = build_pool_record(
             args.weight,
@@ -111,6 +181,10 @@ def main(argv: list[str] | None = None) -> int:
             args.orchestrator_config_hash,
             args.time_control_config_hash,
         )
+        if args.manifest is not None:
+            record["manifest_sha256"] = sha256_of_file(args.manifest)
+        if args.registry is not None:
+            append_to_registry(args.registry, record, args.verdict)
     except (ValueError, OSError) as error:
         print(f"yuki_pool: {error}", file=sys.stderr)
         return EXIT_INVALID
