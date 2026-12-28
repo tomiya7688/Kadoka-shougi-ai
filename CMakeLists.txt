@@ -1272,3 +1272,26 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_diffu_search: 離散拡散で未来系列を復元して現在手を選ぶ公式AI 誰も知らないせかいの token・系列dataset・denoiser・Engine・評価を提供する（Issue #444）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] [kadoka_shogi_champion_gate] }
+add_library(
+  kadoka_shogi_diffu_search
+  tools/diffu_search/src/tokens.cpp tools/diffu_search/src/dataset.cpp tools/diffu_search/src/diffusion.cpp
+  tools/diffu_search/src/denoiser.cpp tools/diffu_search/src/engine.cpp tools/diffu_search/src/experiment.cpp)
+add_dependencies(kadoka_shogi_diffu_search kadoka_rule_check)
+target_include_directories(kadoka_shogi_diffu_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/diffu_search/include)
+target_link_libraries(kadoka_shogi_diffu_search PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest
+                                                       kadoka_shogi_champion_gate kadoka_shogi_rating_store)
+
+# { 責務: [kadoka_diffu_search: 誰も知らないせかいの USI エンジンと学習の実行ファイル], 依存: [kadoka_shogi_diffu_search] }
+find_package(Threads REQUIRED)
+add_executable(kadoka_diffu_search tools/diffu_search/src/main.cpp)
+target_include_directories(kadoka_diffu_search PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
+target_link_libraries(kadoka_diffu_search PRIVATE kadoka_shogi_diffu_search Threads::Threads)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_diffu_search_test: token往復・打ち成り・再生診断・未来漏洩・拡散遷移・勾配・学習・中断・同seed・ablation・Champion・登録を検証する], 依存: [kadoka_shogi_diffu_search] }
+  add_executable(kadoka_diffu_search_test tests/diffu_search_test.cpp)
+  target_link_libraries(kadoka_diffu_search_test PRIVATE kadoka_shogi_diffu_search)
+  add_test(NAME kadoka_diffu_search_test COMMAND kadoka_diffu_search_test)
+endif()
