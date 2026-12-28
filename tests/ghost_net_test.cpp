@@ -106,5 +106,30 @@ int main() {
         assert(near(mean_abs_channel_correlation({{1.0}, {2.0}}), 0.0));
     }
 
+    {
+        const std::vector<double> a{1.0, -1.0, 1.0, -1.0};
+        const std::vector<double> b{1.0, 1.0, -1.0, -1.0};
+        const std::vector<double> c{1.0, -1.0, -1.0, 1.0};
+        const std::vector<double> scaled_a{2.0, -2.0, 2.0, -2.0};
+        const std::vector<double> base{1.0, 2.0, 3.0, 4.0};
+        const std::vector<double> constant{3.0, 3.0, 3.0, 3.0};
+
+        // 同一方向のチャンネルは 1 に潰れる（effective rank 1）。
+        assert(near(effective_rank({base, base}), 1.0, 1e-6));
+        assert(near(effective_rank({base}), 1.0, 1e-6));
+        // 互いに直交し等分散の 2 本は 2、3 本は 3（独立な自由度の数）。
+        assert(near(effective_rank({a, b}), 2.0, 1e-6));
+        assert(near(effective_rank({a, b, c}), 3.0, 1e-6));
+        // 分散が 4 倍違う直交 2 本は、分散比 0.8 : 0.2 のエントロピーの指数になる。
+        const double expected = std::exp(-(0.8 * std::log(0.8) + 0.2 * std::log(0.2)));
+        assert(near(effective_rank({scaled_a, b}), expected, 1e-6));
+        // 異常系: チャンネル 0、サンプル 2 未満、総分散 0 は 0 を返す。
+        assert(near(effective_rank({}), 0.0));
+        assert(near(effective_rank({{1.0}, {2.0}}), 0.0));
+        assert(near(effective_rank({constant, constant}), 0.0));
+        // 一部のチャンネルだけ分散 0 の場合は、残りの分散で数える。
+        assert(near(effective_rank({constant, a, b}), 2.0, 1e-6));
+    }
+
     return 0;
 }

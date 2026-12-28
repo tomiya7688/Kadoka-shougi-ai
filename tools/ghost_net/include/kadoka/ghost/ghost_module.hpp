@@ -110,9 +110,25 @@ struct GhostModuleCost {
   ],
   "引数": { "activations": "activations[channel][sample] の活性。全チャンネルのサンプル数は同じであること" },
   "戻り値": { "mean_abs_correlation": "[0,1] の平均。チャンネルが 2 未満かサンプルが 2 未満なら 0" },
-  "補足": ["値が大きいほど似た特徴が並ぶ（冗長）。effective rank など他の指標は未実装（#401）"]
+  "補足": ["値が大きいほど似た特徴が並ぶ（冗長）。effective_rank も併せて見る（#401）"]
 }
 */
 [[nodiscard]] double mean_abs_channel_correlation(const std::vector<std::vector<double>>& activations);
+
+/*
+{
+  "責務": { "effective_rank": "チャンネル共分散行列の固有値分布から effective rank（Roy & Vetterli 2007 の定義）を返し、特徴の実効的な自由度を冗長性の指標にする" },
+  "処理": [
+    "サンプル方向の共分散行列（チャンネル x チャンネル、標本分散の分母 S - 1）を作る",
+    "Jacobi 法（巡回回転）で対称行列の固有値を求める。収束は非対角成分の二乗和が 1e-24 以下、または 100 掃引まで",
+    "負に丸まった固有値（数値誤差）は 0 とし、固有値の総和で正規化した確率 p_i を作る",
+    "exp(-sum p_i ln p_i) を返す（p_i が 0 の項は 0 とみなす）"
+  ],
+  "引数": { "activations": "activations[channel][sample] の活性。全チャンネルのサンプル数は同じであること" },
+  "戻り値": { "effective_rank": "1 以上 C 以下の値。全チャンネルが独立で等分散なら C に近づき、全てが同一方向なら 1 に近づく。チャンネルが 0 か、サンプルが 2 未満か、総分散が 0 なら 0" },
+  "補足": ["mean_abs_channel_correlation と違い、3 チャンネル以上の線形従属（相関は低いが張る空間が狭い場合）も検出できる", "分散 0 の全チャンネルは 0 を返す（相関指標の 0 とは意味が異なる）"]
+}
+*/
+[[nodiscard]] double effective_rank(const std::vector<std::vector<double>>& activations);
 
 } // namespace kadoka::shogi::ghost

@@ -33,7 +33,7 @@ Board-GhostNet を組む開発者向けの仕様です。`ghost_module_spec_erro
 
 ## チャンネル冗長性
 
-`mean_abs_channel_correlation` は、チャンネルの組ごとのサンプル方向の Pearson 相関の絶対値の平均を返します。分散 0 のチャンネルは相関 0 として扱います。effective rank などの指標は未実装です（#401）。
+`mean_abs_channel_correlation` は、チャンネルの組ごとのサンプル方向の Pearson 相関の絶対値の平均を返します。分散 0 のチャンネルは相関 0 として扱います。`effective_rank` は共分散行列の固有値分布から effective rank（exp(エントロピー)）を返します。全チャンネルが独立で等分散なら C に近づき、同一方向なら 1 に近づきます。
 
 ## 未実装（依存先あり）
 
