@@ -3,6 +3,8 @@
 #include "kadoka/eggra_bank/debt_ledger.hpp"
 #include "kadoka/eggra_bank/debt_model.hpp"
 #include "kadoka/eggra_bank/loan_policy.hpp"
+#include "kadoka/eggra_bank/pure_registry.hpp"
+#include "kadoka/eggra_bank/telemetry.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -106,6 +108,9 @@ void test_status_transitions() {
     CHECK(allocations.size() == 1);
     CHECK(ledger.status(id, 30) == DebtStatus::Closed);
     CHECK(near(ledger.outstanding(id, 30), 0.0));
+    // 完済した債務は後の手数でも利息が付かない
+    CHECK(ledger.status(id, 40) == DebtStatus::Closed);
+    CHECK(near(ledger.total_outstanding(40), 0.0));
     CHECK(throws_invalid([&] { (void)ledger.status(99, 30); }));
 }
 
@@ -260,6 +265,32 @@ void test_bank_score() {
     CHECK(throws_invalid([&] { (void)bank_score(1.0, approved, -1.0, policy); }));
 }
 
+// 種類を限った返済、Pure/Reference、telemetry の行を確かめる。
+void test_type_repay_pure_telemetry() {
+    DebtLedger ledger;
+    ledger.issue(DebtType::Material, 2.0, 1, make_plan(RepaymentSource::MaterialRecovery, 3.0, 9, 0.8));
+    ledger.issue(DebtType::KingSafety, 1.0, 1, make_plan(RepaymentSource::KingAttackGain, 3.0, 9, 0.8));
+    const auto parts = ledger.repay_type(DebtType::Material, 5.0, 1);
+    CHECK(parts.size() == 1 && parts[0].id == 1 && near(parts[0].amount, 2.0));
+    CHECK(near(ledger.total_outstanding(1), 1.0));
+
+    PureInput input;
+    input.request = {DebtType::Material, 8.0, 10, make_plan(RepaymentSource::MaterialRecovery, 30.0, 30, 0.9)};
+    input.ply = 20;
+    input.base_value = 1.0;
+    const double expected[] = {8.0, 14.4, 27.0, 12.8, 0.1, 1.0, 2.9};
+    for (std::size_t i = 0; i < kPureReferenceIds.size(); ++i) {
+        CHECK(near(evaluate_pure(kPureReferenceIds[i], input), expected[i]));
+    }
+    CHECK(throws_invalid([&] { (void)evaluate_pure("unknown", input); }));
+
+    BankEvent event;
+    const std::string line = event_to_json_line(event);
+    CHECK(line.find("\"schema\":\"eggra_bank_telemetry_v1\",\"event\":\"LOAN_ISSUED\"") != std::string::npos);
+    event.amount = std::nan("");
+    CHECK(throws_invalid([&] { (void)event_to_json_line(event); }));
+}
+
 } // namespace
 
 int main() {
@@ -273,6 +304,7 @@ int main() {
     test_loan_approval_and_preview();
     test_loan_rejections();
     test_bank_score();
+    test_type_repay_pure_telemetry();
     if (g_failures != 0) {
         std::cerr << g_failures << " 件の検査が失敗しました\n";
         return 1;

@@ -39,7 +39,8 @@ struct LedgerConfig {
     "issued_ply": "発行した手数",
     "repaid": "これまでに返済された累計額",
     "declared_default": "破綻が明示されたかどうか",
-    "plan": "発行時の返済計画（満期は plan.expected_maturity）"
+    "plan": "発行時の返済計画（満期は plan.expected_maturity）",
+    "settled": "完済が確定したかどうか（確定後は利息が付かず、残高は常に0）"
   },
   "補足": ["残高 outstanding は保持せず、元本・利率・返済累計から手数ごとに求める（二重計上と食い違いを防ぐ）"]
 }
@@ -53,6 +54,7 @@ struct DebtEntry {
     double repaid = 0.0;
     bool declared_default = false;
     RepaymentPlan plan{};
+    bool settled = false;
 };
 
 /*
@@ -166,6 +168,22 @@ class DebtLedger {
 
     /*
     {
+      "責務": { "repay_type": "指定した種類の債務だけに返済額を配分する（種類ごとの返済検出に使う）" },
+      "処理": ["repay と同じ順序で、種類が一致する債務だけに配分する"],
+      "引数": {
+        "type": "返済先の債務の種類",
+        "amount": "返済に充てる額（0 以上）",
+        "ply": "返済した手数"
+      },
+      "戻り値": { "allocations": "配分先と配分額の一覧（配分順）" },
+      "副作用": { "entries_": "返済累計を増やし、完済した債務を確定する" },
+      "エラー": { "invalid_argument": "返済額が 0 以上の有限値でない" }
+    }
+    */
+    std::vector<RepaymentAllocation> repay_type(DebtType type, double amount, int ply);
+
+    /*
+    {
       "責務": { "mark_default": "債務を破綻として明示する（返済計画の崩壊を Core の結果から知らせる入口）" },
       "引数": { "id": "破綻させる債務の識別子" },
       "戻り値": {},
@@ -264,6 +282,21 @@ class DebtLedger {
     [[nodiscard]] const LedgerConfig& config() const noexcept;
 
   private:
+    /*
+    {
+      "責務": { "allocate": "repay と repay_type の共通の配分処理" },
+      "引数": {
+        "only": "配分先を限る種類（nullptr なら全種類）",
+        "amount": "返済に充てる額",
+        "ply": "返済した手数"
+      },
+      "戻り値": { "allocations": "配分順の一覧" },
+      "副作用": { "entries_": "返済累計と完済の確定を更新する" },
+      "エラー": { "invalid_argument": "返済額が 0 以上の有限値でない" }
+    }
+    */
+    std::vector<RepaymentAllocation> allocate(const DebtType* only, double amount, int ply);
+
     LedgerConfig config_{};
     std::vector<DebtEntry> entries_{};
     DebtId next_id_ = 1;

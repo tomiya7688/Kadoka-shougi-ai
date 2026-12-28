@@ -18,6 +18,10 @@ bool is_in_progress(DebtStatus status) {
 
 // 残高 = 必要返済額 - 返済累計 を0以上で返す。
 double balance_of(const DebtEntry& entry, int ply) {
+    // 完済が確定した債務には利息を付けない
+    if (entry.settled) {
+        return 0.0;
+    }
     const double required = required_repayment(entry.principal, entry.interest_rate, entry.issued_ply, ply);
     return std::max(0.0, required - entry.repaid);
 }
@@ -76,13 +80,21 @@ DebtId DebtLedger::issue(DebtType type, double principal, int issued_ply, const 
 }
 
 std::vector<RepaymentAllocation> DebtLedger::repay(double amount, int ply) {
+    return allocate(nullptr, amount, ply);
+}
+
+std::vector<RepaymentAllocation> DebtLedger::repay_type(DebtType type, double amount, int ply) {
+    return allocate(&type, amount, ply);
+}
+
+std::vector<RepaymentAllocation> DebtLedger::allocate(const DebtType* only, double amount, int ply) {
     if (!std::isfinite(amount) || amount < 0.0) {
         throw std::invalid_argument("返済額は0以上の有限値である必要があります");
     }
     // 残高が正の債務の添字を集める
     std::vector<std::size_t> order;
     for (std::size_t i = 0; i < entries_.size(); ++i) {
-        if (balance_of(entries_[i], ply) > kBalanceEpsilon) {
+        if ((only == nullptr || entries_[i].type == *only) && balance_of(entries_[i], ply) > kBalanceEpsilon) {
             order.push_back(i);
         }
     }
@@ -110,6 +122,7 @@ std::vector<RepaymentAllocation> DebtLedger::repay(double amount, int ply) {
         const double pay = std::min(balance_of(entry, ply), remaining);
         entry.repaid += pay;
         remaining -= pay;
+        entry.settled = balance_of(entry, ply) <= kBalanceEpsilon;
         allocations.push_back(RepaymentAllocation{entry.id, pay});
     }
     return allocations;
