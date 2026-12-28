@@ -161,15 +161,16 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
-# { 責務: [kadoka_shogi_obake_nana: 夜のおばけ なな の昼夜状態機械・駒追跡・合法候補順位と Engine を提供する（Issue #467）], 依存: [kadoka_shogi_core] }
-add_library(kadoka_shogi_obake_nana tools/obake_nana/src/obake_nana.cpp)
+# { 責務: [kadoka_shogi_obake_nana: 夜のおばけ なな の昼夜状態機械・駒追跡・合法候補順位・Engine と Registry 登録を提供する（Issue #467）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_obake_nana tools/obake_nana/src/obake_nana.cpp
+                                    tools/obake_nana/src/obake_nana_registry.cpp)
 set_target_properties(kadoka_shogi_obake_nana PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_obake_nana kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_obake_nana PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/obake_nana/include)
 
-target_link_libraries(kadoka_shogi_obake_nana PUBLIC kadoka_shogi_core)
+target_link_libraries(kadoka_shogi_obake_nana PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
 
 add_library(
   kadoka_shogi_training_recipe

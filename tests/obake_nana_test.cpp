@@ -1,7 +1,9 @@
 #undef NDEBUG
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/obake_nana/obake_nana.hpp"
+#include "kadoka/obake_nana/obake_nana_registry.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -406,6 +408,44 @@ void test_rejects_bad_input() {
     expect(threw, "non-legal transition must throw");
 }
 
+// {
+//   責務: [test_registry_registration: 夜のおばけ なな の設定を ParticipantRegistry へ登録し、ID・重複・設定差分を検証する（Issue #467）]
+//   処理: [1: 既定設定を登録しIDを確認する 2: 同じ設定の再登録が失敗することを確認する 3: seed を変えると別IDになることを確認する 4: period 0 が失敗することを確認する]
+//   引数: [なし]
+//   戻り値: [なし]
+// }
+void test_registry_registration() {
+    kadoka::best::ParticipantRegistry registry;
+    const kadoka::best::ParticipantId id = register_obake_nana(registry, ObakeNanaConfig{});
+    expect(registry.find(id) != nullptr, "registered obake_nana must be found by id");
+    const kadoka::best::Participant* found = registry.find(id);
+    expect(found != nullptr && found->family == "obake_nana", "family must be obake_nana");
+    expect(found != nullptr && found->kind == kadoka::best::ParticipantKind::classical, "kind must be classical");
+
+    bool threw = false;
+    try {
+        (void)register_obake_nana(registry, ObakeNanaConfig{});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "duplicate registration must throw");
+
+    ObakeNanaConfig other{};
+    other.seed = 2;
+    const kadoka::best::ParticipantId other_id = register_obake_nana(registry, other);
+    expect(!(other_id == id), "different seed must give a different participant id");
+
+    ObakeNanaConfig bad{};
+    bad.period = 0;
+    threw = false;
+    try {
+        (void)make_obake_nana_participant(bad);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "period 0 must be rejected by participant creation");
+}
+
 } // namespace
 
 int main() {
@@ -420,6 +460,7 @@ int main() {
     test_promotion_updates_type();
     test_reproducible_self_play();
     test_rejects_bad_input();
+    test_registry_registration();
     if (failures != 0) {
         std::fprintf(stderr, "obake_nana_test: %d failure(s)\n", failures);
         return EXIT_FAILURE;

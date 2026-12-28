@@ -1,6 +1,6 @@
 # 夜のおばけ なな v1
 
-- 状態: v1 実装（基本版）。リーグ登録と固有評価は未達
+- 状態: v1 実装（基本版）。Registry 登録は実装済み。リーグ対局ハーネスと固有評価は未達
 - 最終確認日: 2026-12-20
 
 ## 要約
@@ -50,7 +50,7 @@
 
 ## 未達
 
-- リーグ登録（`ParticipantRegistry` と `ai_league` の対局ハーネス）: 未達（#467）。
+- リーグ対局ハーネス（`ai_league` への接続）: 未達（#467）。Registry 登録（`ParticipantRegistry`）は `register_obake_nana` で実装済み。
 - 評価指標（夜の前進率、昼の帰宅方向率、帰宅成功率、帰宅不能率、周期遵守、合法性、fallback率、勝率）: 未達（#428 の固有目的評価に従う）。
 - リーグ棋譜の metadata への周期・位相の保存: 未達（#467）。
 - 千日手の履歴つき判定は Core の判定を使う後続の段階で扱う（#217）。
@@ -60,4 +60,5 @@
 - ヘッダ: `tools/obake_nana/include/kadoka/obake_nana/obake_nana.hpp`
 - 実装: `tools/obake_nana/src/obake_nana.cpp`
 - 試験: `tests/obake_nana_test.cpp`（ターゲット `obake_nana_test`）
+- Registry 登録: `tools/obake_nana/include/kadoka/obake_nana/obake_nana_registry.hpp`、実装 `tools/obake_nana/src/obake_nana_registry.cpp`（family `obake_nana`、layer raw、kind classical、設定 hash は seed・周期・初期位相・勝利機会優先から作る）
 - CMake ターゲット: `kadoka_shogi_obake_nana`
