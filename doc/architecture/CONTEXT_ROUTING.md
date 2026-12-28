@@ -34,7 +34,7 @@
 
 - ソース: `runtime/src/turn_runner.cpp` と `runtime/include/`
 - テスト: `tests/runtime_turn_runner_test.cpp`
-- 文書: `doc/specifications/ENGINE_RUNTIME.md`、`doc/architecture/ARCHITECTURE.md`
+- 文書: `doc/specifications/ENGINE_RUNTIME.ja.md`（日本語正本）、`doc/architecture/ARCHITECTURE.md`
 - 不変条件: エンジンの出力は、coreの合法性で検証されるまで非権威的です。
 
 ## protocol
