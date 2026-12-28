@@ -39,6 +39,12 @@ constexpr std::uint64_t kComponentBudget = 2;
 constexpr std::uint64_t kComponentPersona = 3;
 /* {"責務": "kComponentOpening: 序盤の手数を決める乱数の構成要素の番号", "補足": "対局開始時（手数0）の seed を使う"} */
 constexpr std::uint64_t kComponentOpening = 4;
+/* {"責務": "kComponentRoot: 根の手の抽選の構成要素の番号", "補足": "局面ごとの seed を使う"} */
+constexpr std::uint64_t kComponentRoot = 5;
+/* {"責務": "kComponentLeaf: 葉の雑音の構成要素の番号", "補足": "局面ごとの seed を使う"} */
+constexpr std::uint64_t kComponentLeaf = 6;
+/* {"責務": "kMaxLeafNoise: 葉の雑音の幅の上限。詰み点より十分小さく保つ（初期値、#352）"} */
+constexpr int kMaxLeafNoise = 100000;
 
 /* {"責務": "kTermNames: 評価項目の ID（make_evaluator_from_spec の名前）。Dirichlet の成分と同じ順", "補足": "alpha_beta の評価項目6種と同じ名前"} */
 constexpr std::array<std::string_view, 6> kTermNames = {"material",     "king_safety",  "mobility",
@@ -76,25 +82,74 @@ std::uint64_t mix64(std::uint64_t value) {
     return value ^ (value >> 31);
 }
 
+/* {"責務": "Mt19937Source: 既定の乱数源（mt19937_64）", "フィールド": {"engine_": "乱数の内部状態"}} */
+class Mt19937Source final : public RandomSource {
+  public:
+    /* {"責務": "Mt19937Source: seed で状態を初期化する", "引数": {"seed": "seed"}, "戻り値": {}, "副作用": "なし", "エラー": "なし"} */
+    explicit Mt19937Source(std::uint64_t seed) : engine_(seed) {}
+    /* {"責務": "next: 次の乱数を返す", "引数": {}, "戻り値": {"value": "64bit値"}, "副作用": "状態が進む", "エラー": "なし"} */
+    std::uint64_t next() override {
+        return engine_();
+    }
+
+  private:
+    std::mt19937_64 engine_;
+};
+
+/* {"責務": "open_source: 注入口から乱数源を作る", "処理": ["1: create を呼び、空なら例外にする"], "引数": {"provider": "注入口", "seed": "seed"}, "戻り値": {"source": "乱数源"}, "副作用": "なし", "エラー": "乱数源が空なら logic_error"} */
+std::unique_ptr<RandomSource> open_source(const RandomSourceProvider& provider, std::uint64_t seed) {
+    auto source = provider.create(seed);
+    if (!source)
+        throw std::logic_error("random source provider returned no source");
+    return source;
+}
+
+/* {"責務": "NoisyEvaluator: 葉の評価値に局面ごとに固定の一様雑音を足す（同じ seed と局面なら同じ値）", "フィールド": {"base_": "元の評価関数", "seed_": "雑音の seed", "amplitude_": "雑音の幅"}} */
+class NoisyEvaluator final : public alpha_beta::Evaluator {
+  public:
+    /* {"責務": "NoisyEvaluator: 元の評価関数と雑音の条件を保持する", "引数": {"base": "元の評価関数", "seed": "雑音の seed", "amplitude": "雑音の幅（0以上）"}, "戻り値": {}, "副作用": "なし", "エラー": "なし"} */
+    NoisyEvaluator(const alpha_beta::Evaluator& base, std::uint64_t seed, int amplitude)
+        : base_(base), seed_(seed), amplitude_(amplitude) {}
+
+    /* {"責務": "evaluate: 元の評価値に雑音を足す", "処理": ["1: 手数を除いた SFEN を FNV-1a で数値にする", "2: seed と混ぜて [-幅, +幅] の値にする"], "引数": {"position": "局面"}, "戻り値": {"score": "雑音を足した評価値"}, "副作用": "なし", "エラー": "なし"} */
+    int evaluate(const shogi::Position& position) const override {
+        const std::string sfen = position.to_sfen();
+        const std::size_t length = sfen.find_last_of(' ');
+        std::uint64_t hash = 0xCBF29CE484222325ULL;
+        for (std::size_t i = 0; i < sfen.size() && i < length; ++i) {
+            hash ^= static_cast<unsigned char>(sfen[i]);
+            hash *= 0x100000001B3ULL;
+        }
+        const auto width = static_cast<std::uint64_t>(amplitude_) * 2 + 1;
+        const int noise = static_cast<int>(mix64(seed_ ^ hash) % width) - amplitude_;
+        return base_.evaluate(position) + noise;
+    }
+
+  private:
+    const alpha_beta::Evaluator& base_;
+    std::uint64_t seed_;
+    int amplitude_;
+};
+
 /* {"責務": "next_unit: 乱数から [0, 1) の一様な実数を作る（53bit）", "処理": ["1: 上位53bitを 2^-53 倍する"], "引数": {"rng": "乱数生成器（進む）"}, "戻り値": {"unit": "[0,1) の値"}, "副作用": "rng が1つ進む", "エラー": "なし"} */
-double next_unit(std::mt19937_64& rng) {
-    return static_cast<double>(rng() >> 11) * (1.0 / 9007199254740992.0);
+double next_unit(RandomSource& rng) {
+    return static_cast<double>(rng.next() >> 11) * (1.0 / 9007199254740992.0);
 }
 
 /* {"責務": "next_positive_unit: 乱数から (0, 1] の一様な実数を作る（log に渡せる値）", "処理": ["1: [0,1) の値を 1 から引く"], "引数": {"rng": "乱数生成器（進む）"}, "戻り値": {"unit": "(0,1] の値"}, "副作用": "rng が1つ進む", "エラー": "なし"} */
-double next_positive_unit(std::mt19937_64& rng) {
+double next_positive_unit(RandomSource& rng) {
     return 1.0 - next_unit(rng);
 }
 
 /* {"責務": "next_normal: 標準正規分布の乱数を Box-Muller で作る", "処理": ["1: 2つの一様な実数を作る", "2: 対数と余弦で正規乱数を作る"], "引数": {"rng": "乱数生成器（進む）"}, "戻り値": {"value": "標準正規分布に従う値"}, "副作用": "rng が2つ進む", "エラー": "なし"} */
-double next_normal(std::mt19937_64& rng) {
+double next_normal(RandomSource& rng) {
     const double u1 = next_positive_unit(rng);
     const double u2 = next_unit(rng);
     return std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * 3.14159265358979323846 * u2);
 }
 
 /* {"責務": "next_gamma: 形状 shape のガンマ乱数を Marsaglia-Tsang の方法で作る", "処理": ["1: shape が1未満なら shape+1 から作り、一様な累乗を掛ける", "2: 棄却法で正規乱数と一様乱数から作る"], "引数": {"rng": "乱数生成器（進む）", "shape": "形状（0より大きい）"}, "戻り値": {"value": "ガンマ分布に従う値（0以上）"}, "副作用": "rng が進む", "エラー": "なし"} */
-double next_gamma(std::mt19937_64& rng, double shape) {
+double next_gamma(RandomSource& rng, double shape) {
     if (shape < 1.0)
         return next_gamma(rng, shape + 1.0) * std::pow(next_positive_unit(rng), 1.0 / shape);
     const double d = shape - 1.0 / 3.0;
@@ -114,7 +169,7 @@ double next_gamma(std::mt19937_64& rng, double shape) {
 }
 
 /* {"責務": "sample_dirichlet: Dirichlet 分布から重みの組（和が1）をサンプルする", "処理": ["1: 各 alpha についてガンマ乱数を作る", "2: 和で割って正規化する（和が0なら一様）"], "引数": {"rng": "乱数生成器（進む）", "alpha": "各成分のパラメータ（0より大きい）"}, "戻り値": {"weights": "成分ごとの重み（和は1）"}, "副作用": "rng が進む", "エラー": "なし"} */
-std::vector<double> sample_dirichlet(std::mt19937_64& rng, const std::array<double, 6>& alpha) {
+std::vector<double> sample_dirichlet(RandomSource& rng, const std::array<double, 6>& alpha) {
     std::vector<double> weights(alpha.size());
     double total = 0.0;
     for (std::size_t i = 0; i < alpha.size(); ++i) {
@@ -206,6 +261,8 @@ void validate_config(const RandomFamilyConfig& config) {
     for (const int ply : config.branch_plies)
         if (ply < 0)
             fail("branch_plies must be 0 or more");
+    if (config.sites.leaf.noise_amplitude < 0 || config.sites.leaf.noise_amplitude > kMaxLeafNoise)
+        fail("leaf noise_amplitude must be 0 or more and 100000 or less");
 }
 
 /* {"責務": "phase_of: 手数から局面の段階を決める", "処理": ["1: 手数が序盤の終わりより小さければ序盤", "2: 終盤の始まり以上なら終盤", "3: それ以外は中盤"], "引数": {"config": "段階の境界を持つ設定", "ply": "手数"}, "戻り値": {"phase": "段階"}, "副作用": "なし", "エラー": "なし"} */
@@ -338,10 +395,18 @@ void record_value(DecisionTrace& trace, std::string name, double value) {
     trace.sampled_values.emplace_back(std::move(name), value);
 }
 
-/* {"責務": "evaluate_recorded: 評価を行い、探索ノード数を記録に加える", "処理": ["1: score_candidates を呼ぶ", "2: 使ったノード数を trace.nodes に加える"], "引数": {"trace": "記録（変更される）", "position": "根の局面", "evaluator": "評価関数", "depth": "探索の深さ", "node_limit": "ノード上限"}, "戻り値": {"scored": "候補の評価"}, "副作用": "trace.nodes が増える", "エラー": "なし"} */
+/* {"責務": "LeafNoise: 1回の決定で使う葉の雑音の条件", "フィールド": {"seed": "雑音の seed", "amplitude": "雑音の幅（0なら雑音なし）"}} */
+struct LeafNoise {
+    std::uint64_t seed = 0;
+    int amplitude = 0;
+};
+
+/* {"責務": "evaluate_recorded: 葉の雑音を反映して評価し、探索ノード数を記録に加える", "処理": ["1: 雑音があれば評価関数を包む", "2: score_candidates を呼ぶ", "3: 使ったノード数を trace.nodes に加える"], "引数": {"trace": "記録（変更される）", "position": "根の局面", "evaluator": "評価関数", "depth": "探索の深さ", "node_limit": "ノード上限", "noise": "葉の雑音"}, "戻り値": {"scored": "候補の評価"}, "副作用": "trace.nodes が増える", "エラー": "なし"} */
 Scored evaluate_recorded(DecisionTrace& trace, const shogi::Position& position, const alpha_beta::Evaluator& evaluator,
-                         int depth, std::int64_t node_limit) {
-    Scored scored = score_candidates(position, trace.candidates, evaluator, depth, node_limit);
+                         int depth, std::int64_t node_limit, const LeafNoise& noise) {
+    const NoisyEvaluator noisy(evaluator, noise.seed, noise.amplitude);
+    const alpha_beta::Evaluator& used = noise.amplitude > 0 ? noisy : evaluator;
+    Scored scored = score_candidates(position, trace.candidates, used, depth, node_limit);
     trace.nodes += scored.nodes;
     return scored;
 }
@@ -357,9 +422,10 @@ std::string spec_from_weights(const std::vector<double>& weights) {
     return spec;
 }
 
-/* {"責務": "build_distribution: 方式ごとに候補の確率分布を作る。必要な乱数のサンプルと評価も行う", "処理": ["1: 方式ごとの評価と条件を行い、確率分布を作る", "2: 必要な値は trace の sampled_values に記録する", "3: 評価を行った時は scored に結果を入れる"], "引数": {"config": "設定", "position": "局面", "ply": "手数", "rng": "手の抽選に使う乱数（進む）", "trace": "記録（変更される）", "scored": "評価の結果（評価していなければ空のまま）"}, "戻り値": {"probabilities": "候補ごとの確率（候補の生成順）"}, "副作用": "rng・trace・scored が変わる", "エラー": "なし"} */
+/* {"責務": "build_distribution: 方式ごとに候補の確率分布を作る。必要な乱数のサンプルと評価も行う", "処理": ["1: 方式ごとの評価と条件を行い、確率分布を作る", "2: 必要な値は trace の sampled_values に記録する", "3: 評価を行った時は scored に結果を入れる"], "引数": {"config": "設定", "position": "局面", "ply": "手数", "rng": "手の抽選に使う乱数（進む）", "provider": "乱数源の注入口", "noise": "葉の雑音", "trace": "記録（変更される）", "scored": "評価の結果（評価していなければ空のまま）"}, "戻り値": {"probabilities": "候補ごとの確率（候補の生成順）"}, "副作用": "rng・trace・scored が変わる", "エラー": "なし"} */
 std::vector<double> build_distribution(const RandomFamilyConfig& config, const shogi::Position& position, int ply,
-                                       std::mt19937_64& rng, DecisionTrace& trace, Scored& scored) {
+                                       const RandomSourceProvider& provider, const LeafNoise& noise, RandomSource& rng,
+                                       DecisionTrace& trace, Scored& scored) {
     const std::size_t n = trace.candidates.size();
     const auto default_evaluator = alpha_beta::make_evaluator_from_spec(kDefaultSpec);
     bool fallback = false;
@@ -369,7 +435,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
         return std::vector<double>(n, 1.0 / static_cast<double>(n));
 
     case Family::RandomAvoid: {
-        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit, noise);
         const int threshold = blunder_threshold(config.avoid_preset);
         record_value(trace, "blunder_threshold", threshold);
         std::vector<bool> mask(n, false);
@@ -381,7 +447,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
     }
 
     case Family::Softmax: {
-        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit, noise);
         record_value(trace, "temperature", config.softmax_temperature);
         const auto [values, indices] = complete_subset(scored);
         if (values.empty())
@@ -390,7 +456,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
     }
 
     case Family::TopK: {
-        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit, noise);
         const auto [values, indices] = complete_subset(scored);
         if (values.empty())
             return greedy_distribution(scored, trace.fallback);
@@ -407,13 +473,13 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
     }
 
     case Family::EpsilonGreedy: {
-        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit, noise);
         record_value(trace, "epsilon", config.epsilon);
         return mix_epsilon(greedy_distribution(scored, trace.fallback), config.epsilon);
     }
 
     case Family::RankRandom: {
-        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit, noise);
         record_value(trace, "lambda", config.rank_lambda);
         const auto [values, indices] = complete_subset(scored);
         if (values.empty())
@@ -422,7 +488,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
     }
 
     case Family::ConfidenceRandom: {
-        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit, noise);
         /* 最善と次善の差（gap）が小さいほど、一様抽選の確率を上げる。候補が1つ以下なら gap は0とみなす。 */
         auto [values, indices] = complete_subset(scored);
         std::sort(values.begin(), values.end(), std::greater<int>());
@@ -435,7 +501,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
     }
 
     case Family::PhaseRandom: {
-        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit, noise);
         const auto index = static_cast<std::size_t>(phase_of(config, ply));
         const double epsilon = config.phase_epsilon[index];
         record_value(trace, "epsilon", epsilon);
@@ -444,13 +510,14 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
 
     case Family::SearchBudgetRandom: {
         /* 着手ごとに探索の深さを [min, max] から一様に決め、その深さの評価で最善を選ぶ。 */
-        std::mt19937_64 budget_rng(derive_seed(config.global_seed, config.participant_id, config.game_id,
-                                               static_cast<std::uint64_t>(ply), kComponentBudget));
+        const auto budget_rng =
+            open_source(provider, derive_seed(config.global_seed, config.participant_id, config.game_id,
+                                              static_cast<std::uint64_t>(ply), kComponentBudget));
         const int span = config.budget_max_depth - config.budget_min_depth + 1;
-        const int offset = std::min(static_cast<int>(next_unit(budget_rng) * span), span - 1);
+        const int offset = std::min(static_cast<int>(next_unit(*budget_rng) * span), span - 1);
         const int depth = config.budget_min_depth + offset;
         record_value(trace, "depth", depth);
-        scored = evaluate_recorded(trace, position, *default_evaluator, depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *default_evaluator, depth, config.node_limit, noise);
         return greedy_distribution(scored, trace.fallback);
     }
 
@@ -461,7 +528,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
             record_value(trace, "weight_" + std::string(kTermNames[i]), weights[i]);
         const std::string spec = spec_from_weights(weights);
         const auto evaluator = alpha_beta::make_evaluator_from_spec(spec);
-        scored = evaluate_recorded(trace, position, *evaluator, config.child_depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *evaluator, config.child_depth, config.node_limit, noise);
         return greedy_distribution(scored, trace.fallback);
     }
 
@@ -469,30 +536,30 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
         /* 対局開始時（手数0）の seed で人格を1つ選ぶ。対局中は同じ人格を使う。 */
         const std::uint64_t seed =
             derive_seed(config.global_seed, config.participant_id, config.game_id, 0, kComponentPersona);
-        const std::size_t index = static_cast<std::size_t>(seed % kPersonas.size());
+        const std::size_t index = static_cast<std::size_t>(open_source(provider, seed)->next() % kPersonas.size());
         record_value(trace, "persona_index", static_cast<double>(index));
         const auto evaluator = alpha_beta::make_evaluator_from_spec(std::string(kPersonas[index].spec));
-        scored = evaluate_recorded(trace, position, *evaluator, config.child_depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *evaluator, config.child_depth, config.node_limit, noise);
         return greedy_distribution(scored, trace.fallback);
     }
 
     case Family::OpeningRandom: {
         /* 対局開始時（手数0）の seed で序盤の手数 N を決め、手数 N 未満は一様、以後は最善を選ぶ。 */
-        std::mt19937_64 opening_rng(
-            derive_seed(config.global_seed, config.participant_id, config.game_id, 0, kComponentOpening));
+        const auto opening_rng = open_source(
+            provider, derive_seed(config.global_seed, config.participant_id, config.game_id, 0, kComponentOpening));
         const int span = config.opening_max_plies - config.opening_min_plies + 1;
-        const int offset = std::min(static_cast<int>(next_unit(opening_rng) * span), span - 1);
+        const int offset = std::min(static_cast<int>(next_unit(*opening_rng) * span), span - 1);
         const int opening_plies = config.opening_min_plies + offset;
         record_value(trace, "opening_plies", opening_plies);
         if (ply < opening_plies)
             return std::vector<double>(n, 1.0 / static_cast<double>(n));
-        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit, noise);
         return greedy_distribution(scored, trace.fallback);
     }
 
     case Family::BranchRandom: {
         /* 指定の分岐手数だけ上位K手から一様に選び、それ以外は最善を選ぶ。定跡からの分岐検出は未実装（#352）。 */
-        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit);
+        scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit, noise);
         const bool branch =
             std::find(config.branch_plies.begin(), config.branch_plies.end(), ply) != config.branch_plies.end();
         record_value(trace, "branch", branch ? 1.0 : 0.0);
@@ -509,46 +576,113 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
 
 } /* namespace */
 
-/* {"責務": "RandomFamilySelector: 設定を検証して選択器を作る", "引数": {"config": "方式と全パラメータ"}, "戻り値": {"selector": "作った選択器"}, "副作用": "なし", "エラー": "設定が範囲外なら invalid_argument"} */
-RandomFamilySelector::RandomFamilySelector(RandomFamilyConfig config) : config_(std::move(config)) {
-    validate_config(config_);
+/* {"責務": "default_random_source_provider: 既定の乱数源（mt19937_64）の注入口を返す", "処理": ["1: 版名と生成関数を組にする"], "引数": {}, "戻り値": {"provider": "既定の注入口"}, "副作用": "なし", "エラー": "なし"} */
+RandomSourceProvider default_random_source_provider() {
+    return {std::string(kRngVersion),
+            [](std::uint64_t seed) -> std::unique_ptr<RandomSource> { return std::make_unique<Mt19937Source>(seed); }};
 }
 
-/* {"責務": "select: 局面と手数から、設定の方式で1手を選ぶ", "処理": ["1: 手数が負なら例外にする", "2: 合法手を生成する。無ければ空の結果を返す", "3: 方式に応じた確率分布を作る（評価は記録用にも行う）", "4: seedから作った乱数で1回抽選し、記録を埋める"], "引数": {"position": "局面（変更しない）", "ply": "手数（0以上）"}, "戻り値": {"result": "選んだ手と記録"}, "副作用": "なし", "エラー": "手数が負なら invalid_argument"} */
+/* {"責務": "RandomFamilySelector: 設定と乱数源を検証して選択器を作る", "引数": {"config": "方式と全パラメータ", "provider": "乱数源の注入口"}, "戻り値": {"selector": "作った選択器"}, "副作用": "なし", "エラー": "設定が範囲外、版名が不正、生成関数が空なら invalid_argument"} */
+RandomFamilySelector::RandomFamilySelector(RandomFamilyConfig config, RandomSourceProvider provider)
+    : config_(std::move(config)), provider_(std::move(provider)) {
+    validate_config(config_);
+    /* 版名は記録の JSON にそのまま書くため、エスケープが必要な文字を拒否する。 */
+    const bool unsafe = std::any_of(provider_.version.begin(), provider_.version.end(), [](char c) {
+        return c == '"' || c == '\\' || static_cast<unsigned char>(c) < 0x20;
+    });
+    if (!provider_.create || provider_.version.empty() || unsafe)
+        throw std::invalid_argument("random source provider needs a plain version and a create function");
+}
+
+/* {"責務": "select: 局面と手数から、設定の方式と乱数の場所で1手を選ぶ", "処理": ["1: 手数が負なら例外にする", "2: 合法手を生成する。無ければ空の結果を返す", "3: 根の指定があれば対象の手を抽選する", "4: 対象の手に方式の確率分布を作る（葉の指定があれば評価に雑音を足す）", "5: 着手選択の乱数が無効なら最善手に確率1を与える", "6: 1回抽選し、全合法手の長さの記録を埋める"], "引数": {"position": "局面（変更しない）", "ply": "手数（0以上）"}, "戻り値": {"result": "選んだ手と記録"}, "副作用": "なし", "エラー": "手数が負なら invalid_argument"} */
 SelectionResult RandomFamilySelector::select(const shogi::Position& position, int ply) const {
     if (ply < 0)
         throw std::invalid_argument("ply must be 0 or more");
 
     SelectionResult out;
     DecisionTrace& trace = out.trace;
+    const auto seed_for = [&](std::uint64_t component) {
+        return derive_seed(config_.global_seed, config_.participant_id, config_.game_id,
+                           static_cast<std::uint64_t>(ply), component);
+    };
     trace.family_name = std::string(family_name(config_.family));
     trace.location = primary_location(config_.family);
-    trace.rng_version = std::string(kRngVersion);
+    trace.rng_version = provider_.version;
     trace.ply = ply;
     trace.phase = phase_of(config_, ply);
-    trace.seed = derive_seed(config_.global_seed, config_.participant_id, config_.game_id,
-                             static_cast<std::uint64_t>(ply), kComponentMove);
+    trace.seed = seed_for(kComponentMove);
     trace.candidates = shogi::generate_legal_moves(position);
     if (trace.candidates.empty())
         return out;
 
     const std::size_t n = trace.candidates.size();
-    std::mt19937_64 rng(trace.seed);
+    /* 根の乱数: 非復元抽選で対象を選び、生成順に戻す。 */
+    std::vector<std::size_t> included(n);
+    std::iota(included.begin(), included.end(), std::size_t{0});
+    const std::size_t sample_size = config_.sites.root.sample_size;
+    if (sample_size > 0 && sample_size < n) {
+        const auto root_rng = open_source(provider_, seed_for(kComponentRoot));
+        for (std::size_t i = 0; i < sample_size; ++i) {
+            const auto offset = static_cast<std::size_t>(next_unit(*root_rng) * static_cast<double>(n - i));
+            std::swap(included[i], included[i + std::min(offset, n - i - 1)]);
+        }
+        included.resize(sample_size);
+        std::sort(included.begin(), included.end());
+    }
+    trace.root_included.assign(n, false);
+    DecisionTrace subset = trace;
+    subset.candidates.clear();
+    for (const std::size_t index : included) {
+        trace.root_included[index] = true;
+        subset.candidates.push_back(trace.candidates[index]);
+    }
+
+    LeafNoise noise;
+    noise.amplitude = config_.sites.leaf.noise_amplitude;
+    if (noise.amplitude > 0)
+        noise.seed = open_source(provider_, seed_for(kComponentLeaf))->next();
+    record_value(subset, "root_sample_size", static_cast<double>(included.size()));
+    record_value(subset, "leaf_noise_amplitude", noise.amplitude);
+
+    const auto rng = open_source(provider_, trace.seed);
     Scored scored;
-    std::vector<double> probabilities = build_distribution(config_, position, ply, rng, trace, scored);
+    std::vector<double> probabilities =
+        build_distribution(config_, position, ply, provider_, noise, *rng, subset, scored);
 
     /* 方式が評価しなかった時も、記録（regret・候補の評価）のため既定の評価で求める。 */
     if (scored.score.empty()) {
         const auto default_evaluator = alpha_beta::make_evaluator_from_spec(kDefaultSpec);
-        scored = evaluate_recorded(trace, position, *default_evaluator, config_.child_depth, config_.node_limit);
+        scored =
+            evaluate_recorded(subset, position, *default_evaluator, config_.child_depth, config_.node_limit, noise);
     }
-    trace.scores = scored.score;
-    trace.complete = scored.complete;
+    /* 着手選択の乱数を切る時は、最大評価の先頭の手だけにする（評価が無ければ方式の分布を使う）。 */
+    if (!config_.sites.selection.enabled) {
+        std::optional<std::size_t> first_best;
+        for (std::size_t i = 0; i < scored.score.size(); ++i)
+            if (scored.complete[i] && (!first_best || scored.score[i] > scored.score[*first_best]))
+                first_best = i;
+        if (first_best) {
+            probabilities.assign(probabilities.size(), 0.0);
+            probabilities[*first_best] = 1.0;
+        } else {
+            subset.fallback = true;
+        }
+    }
 
-    const double u = next_unit(rng);
+    trace.sampled_values = std::move(subset.sampled_values);
+    trace.nodes = subset.nodes;
+    trace.fallback = subset.fallback;
+    trace.scores.assign(n, 0);
+    trace.complete.assign(n, false);
+    for (std::size_t i = 0; i < included.size(); ++i) {
+        trace.scores[included[i]] = scored.score[i];
+        trace.complete[included[i]] = scored.complete[i];
+    }
+    trace.probabilities = expand_subset(n, included, probabilities);
+
+    const double u = next_unit(*rng);
     record_value(trace, "unit_draw", u);
-    const std::size_t index = sample_index(probabilities, u);
-    trace.probabilities = probabilities;
+    const std::size_t index = sample_index(trace.probabilities, u);
     trace.selected_index = index;
     trace.selected = trace.candidates[index];
     out.move = trace.candidates[index];
@@ -560,7 +694,8 @@ SelectionResult RandomFamilySelector::select(const shogi::Position& position, in
     trace.best_score = best;
     if (best && trace.complete[index])
         trace.regret = *best - trace.scores[index];
-    trace.stochastic = std::count_if(probabilities.begin(), probabilities.end(), [](double p) { return p > 0.0; }) > 1;
+    trace.stochastic =
+        std::count_if(trace.probabilities.begin(), trace.probabilities.end(), [](double p) { return p > 0.0; }) > 1;
     return out;
 }
 
@@ -871,6 +1006,9 @@ std::string trace_to_json(const DecisionTrace& trace) {
     out << "],\"candidates\":[";
     for (std::size_t i = 0; i < trace.candidates.size(); ++i)
         out << (i > 0 ? "," : "") << '"' << shogi::move_to_usi(trace.candidates[i]) << '"';
+    out << "],\"root_included\":[";
+    for (std::size_t i = 0; i < trace.root_included.size(); ++i)
+        out << (i > 0 ? "," : "") << (trace.root_included[i] ? "true" : "false");
     out << "],\"scores\":[";
     for (std::size_t i = 0; i < trace.scores.size(); ++i)
         out << (i > 0 ? "," : "") << trace.scores[i];
@@ -890,31 +1028,69 @@ std::string trace_to_json(const DecisionTrace& trace) {
     return out.str();
 }
 
-/* {"責務": "benchmark_families: 同じ局面列に各方式を適用し、強さと多様性の指標を求める（同じ seed の規則で再現する）", "処理": ["1: 各方式の選択器を作る", "2: 各局面（手数は局面の添字）で select し、後悔と確率分布を集める", "3: 確率分布のエントロピーの平均と、選んだ手の種類の割合を求める", "4: mark_pareto_frontier で非支配かを判定する"], "引数": {"configs": "方式ごとの設定", "positions": "局面の列（変更しない）"}, "戻り値": {"rows": "方式ごとの指標（configs と同じ順）"}, "副作用": "なし", "エラー": "設定が不正なら invalid_argument"} */
+/* {"責務": "expected_regret: 確率分布に従って指した時の、最善との評価差の期待値を返す", "処理": ["1: 確定した評価を ±score_clip に丸め、最大値を求める", "2: 確率が正の手の (最大 - 評価) を確率で重み付けして足す"], "引数": {"scores": "基準の評価値", "complete": "評価が確定したか", "probabilities": "選択確率", "score_clip": "丸めの上限（1以上）"}, "戻り値": {"regret": "期待後悔。確率が正の手に未確定があれば空"}, "副作用": "なし", "エラー": "長さが違う、または score_clip が1未満なら invalid_argument"} */
+std::optional<double> expected_regret(std::span<const int> scores, const std::vector<bool>& complete,
+                                      std::span<const double> probabilities, int score_clip) {
+    if (scores.size() != complete.size() || scores.size() != probabilities.size() || score_clip < 1)
+        throw std::invalid_argument("expected_regret needs equal lengths and a positive score_clip");
+    std::optional<int> best;
+    for (std::size_t i = 0; i < scores.size(); ++i) {
+        if (!complete[i]) {
+            if (probabilities[i] > 0.0)
+                return std::nullopt;
+            continue;
+        }
+        const int score = std::clamp(scores[i], -score_clip, score_clip);
+        if (!best || score > *best)
+            best = score;
+    }
+    if (!best)
+        return std::nullopt;
+    double regret = 0.0;
+    for (std::size_t i = 0; i < scores.size(); ++i)
+        if (probabilities[i] > 0.0)
+            regret += probabilities[i] * (*best - std::clamp(scores[i], -score_clip, score_clip));
+    return regret;
+}
+
+/* {"責務": "benchmark_families: 同じ局面列に各方式を適用し、基準評価に対する強さと多様性の指標を求める", "処理": ["1: 各局面の基準評価を1回だけ求める", "2: 各方式で select し、期待後悔・エントロピー・選んだ手を集める", "3: mark_pareto_frontier で非支配かを判定する"], "引数": {"configs": "方式ごとの設定", "positions": "局面の列（手数は添字。変更しない）", "reference": "強さの基準評価"}, "戻り値": {"rows": "方式ごとの指標（configs と同じ順）"}, "副作用": "なし", "エラー": "設定か基準が不正なら invalid_argument"} */
 std::vector<FamilyBenchmarkRow> benchmark_families(std::span<const RandomFamilyConfig> configs,
-                                                   std::span<const shogi::Position> positions) {
+                                                   std::span<const shogi::Position> positions,
+                                                   const StrengthReference& reference) {
+    if (reference.depth < 1 || reference.depth > kMaxSearchDepth || reference.node_limit < 1 ||
+        reference.score_clip < 1)
+        throw std::invalid_argument("strength reference is out of range");
+    const auto evaluator = alpha_beta::make_evaluator_from_spec(reference.evaluator_spec);
+    std::vector<Scored> baselines;
+    baselines.reserve(positions.size());
+    for (const shogi::Position& position : positions)
+        baselines.push_back(score_candidates(position, shogi::generate_legal_moves(position), *evaluator,
+                                             reference.depth, reference.node_limit));
+
     std::vector<FamilyBenchmarkRow> rows;
     for (const RandomFamilyConfig& config : configs) {
         const RandomFamilySelector selector(config);
         FamilyBenchmarkRow row;
         row.name = std::string(family_name(config.family));
-        std::map<std::string, std::size_t> chosen;
+        std::set<std::string> chosen;
         double regret_sum = 0.0;
-        std::size_t regret_count = 0;
         double entropy_sum = 0.0;
         for (std::size_t index = 0; index < positions.size(); ++index) {
             const SelectionResult result = selector.select(positions[index], static_cast<int>(index));
+            if (!result.move)
+                continue;
             ++row.decisions;
             entropy_sum += entropy(result.trace.probabilities);
-            if (result.move)
-                ++chosen[shogi::move_to_usi(*result.move)];
-            if (result.trace.regret) {
-                regret_sum += static_cast<double>(*result.trace.regret);
-                ++regret_count;
+            chosen.insert(shogi::move_to_usi(*result.move));
+            const auto regret = expected_regret(baselines[index].score, baselines[index].complete,
+                                                result.trace.probabilities, reference.score_clip);
+            if (regret) {
+                regret_sum += *regret;
+                ++row.strength_decisions;
             }
         }
-        if (regret_count > 0)
-            row.mean_regret = regret_sum / static_cast<double>(regret_count);
+        if (row.strength_decisions > 0)
+            row.mean_regret = regret_sum / static_cast<double>(row.strength_decisions);
         if (row.decisions > 0) {
             row.move_entropy = entropy_sum / static_cast<double>(row.decisions);
             row.distinct_ratio = static_cast<double>(chosen.size()) / static_cast<double>(row.decisions);
@@ -928,9 +1104,10 @@ std::vector<FamilyBenchmarkRow> benchmark_families(std::span<const RandomFamilyC
 /* {"責務": "mark_pareto_frontier: 強さ（後悔の小ささ）と多様性（エントロピーの大きさ）の Pareto 前線を印す", "処理": ["1: 各行について、他の行が両方で劣らず片方で勝つかを調べる", "2: 支配されない行の pareto_optimal を true にする"], "引数": {"rows": "指標の行（変更される）"}, "戻り値": {}, "副作用": "rows の pareto_optimal が変わる", "エラー": "なし"} */
 void mark_pareto_frontier(std::vector<FamilyBenchmarkRow>& rows) {
     for (FamilyBenchmarkRow& row : rows) {
-        bool dominated = false;
+        /* 強さが定まらない行（strength_decisions が0）は、前線にも支配の比較にも入れない。 */
+        bool dominated = row.strength_decisions == 0;
         for (const FamilyBenchmarkRow& other : rows) {
-            if (&other == &row)
+            if (&other == &row || other.strength_decisions == 0)
                 continue;
             const bool no_worse = other.mean_regret <= row.mean_regret && other.move_entropy >= row.move_entropy;
             const bool better = other.mean_regret < row.mean_regret || other.move_entropy > row.move_entropy;

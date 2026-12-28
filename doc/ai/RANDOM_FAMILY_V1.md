@@ -3,8 +3,8 @@
 ## 要約
 
 - 目的: 乱数を入れる場所を分けた探索AI群（R0〜R12）を作り、強さ（後悔の小ささ）と多様性（確率分布のエントロピー）の組で比較できるようにします。
-- 状態: 実装済み（部分）。方式と記録・指標の核、R0〜R12 の Registry 登録は実装しました。GUI、MINOR との比較、定跡の読み込みは未実装です（後述の「未達」）。定跡の手数ごとの手の数から分岐点を求める部品は実装しました。
-- 最終確認日: 2026-12-24
+- 状態: 実装済み（部分）。方式と記録・指標の核、R0〜R12 の Registry 登録、乱数の場所（根・葉・着手選択）の分離指定、乱数源の注入、基準評価による Strength × Diversity は実装しました。GUI、MINOR との比較、定跡の読み込みは未実装です（後述の「未達」）。定跡の手数ごとの手の数から分岐点を求める部品は実装しました。
+- 最終確認日: 2026-12-28
 - 親ページ: [設計書の目次](../README.md)
 - 関連機能・ADR: [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、[移動選択 v1](../training/MOVE_SELECTOR_V1.md)、Issue #352（親 #205、関連 #207 #317 #323 #351 #350 #16 #473 #428 #217）
 
@@ -12,7 +12,7 @@
 
 - 解決する問題: 単一の「ランダムAI」では、生成される探索分布や棋譜の多様性を制御できません。乱数を入れる場所ごとに方式を分け、同じ条件で比べられるようにします。
 - 対象: 方式の選択（R0〜R12）、設定の検査、seed による再現、選択の記録（provenance）、RandomnessBudget、DatasetValue の式、強さと多様性の指標と Pareto 前線、AI creation tool 向けの対応表。
-- 対象外: 対局の組み合わせ（PairingValue）、family cap の運用、Registry 登録、#323 の画面、#351 の MINOR との比較。
+- 対象外: 対局の組み合わせ（PairingValue）、family cap の運用、#323 の画面、#351 の MINOR との比較。
 
 ## 乱数を入れる場所（11分類）
 
@@ -40,6 +40,33 @@
 - 方式ごと: `avoid_preset`（loose / standard / strict）、`softmax_temperature`（T。0は最善の手の一様抽選）、`top_k`・`adaptive_top_k`・`adaptive_margin`、`epsilon`、`rank_lambda`、`confidence_scale`・`confidence_max_epsilon`、`phase_epsilon`（序盤・中盤・終盤）、`opening_plies_end`・`endgame_start_ply`、`budget_min_depth`・`budget_max_depth`、`evaluator_alpha`（Dirichlet の6成分）、`opening_min_plies`・`opening_max_plies`、`branch_plies`。
 
 値の範囲は `validate_config` が検査し、範囲外は `invalid_argument` にします。
+
+## 乱数の場所の分離指定
+
+`RandomFamilyConfig.sites`（`RandomSites`）で、方式とは独立に3か所を指定します。同じ seed で1か所だけを変える対照実験ができます。
+
+| 場所 | 指定 | 動き | 既定（乱数の追加なし） |
+| --- | --- | --- | --- |
+| 根 | `root.sample_size` | 合法手を非復元抽選し、対象の手だけを評価して選びます。対象外の確率は0です。0 または合法手数以上なら全手です。 | 0 |
+| 葉 | `leaf.noise_amplitude` | 評価値に -幅〜+幅 の雑音を足します。雑音は決定の seed と局面（手数を除く SFEN）で固定です。詰み点には足しません。 | 0 |
+| 着手選択 | `selection.enabled` | false なら方式の分布を使わず、最大評価の手（同点は生成順の先）を選びます。 | true |
+
+- 記録は、全合法手の `candidates` と根の対象 `root_included`、`root_sample_size`、`leaf_noise_amplitude` を残します。
+- 記録の `regret` と `best_score` は、根の対象内かつ雑音込みの値です。強さの比較には次の基準評価を使います。
+- 葉の雑音の幅の上限 100000 は初期値です（#352）。
+- 3つの指定は Registry の `search_config_hash` に含めます。
+
+採用した案と退けた案は次のとおりです。
+
+- 採用: 方式（Family）と直交する設定にします。退けた案は、根・葉の乱数を新しい Family にする案です（方式との組み合わせを作れず、効果を分けて測れないためです）。
+- 採用: 葉の雑音は局面の関数にします。退けた案は、評価のたびに乱数列を進める案です（探索順や枝刈りで値が変わり、再現と同一局面の一貫性が崩れるためです）。
+- 採用: 根は指定した手数の非復元抽選にします。退けた案は、手ごとに確率で残す案です（対象が0手になる場合の扱いが要るためです）。
+
+## 乱数源の注入
+
+`RandomFamilySelector` は `RandomSourceProvider`（版名と、seed から `RandomSource` を作る関数）を受け取ります。根・葉・着手選択・探索量・人格・序盤の抽選がこの乱数源を使います。省略時は mt19937_64 です。seed は注入に関係なく `derive_seed` で作ります。版名は記録の `rng_version` に書くため、空と、引用符・逆斜線・制御文字を含む名前は拒否します。同じ seed には同じ列を返すことが再現の条件です。`benchmark_families` と Registry 登録は既定の乱数源を使います。
+
+退けた案は、`std::function<double()>` を1本だけ渡す案です。呼び出し順に結果が依存し、決定と構成要素ごとの再現ができないためです。
 
 ## 抽選の仕組み
 
@@ -92,15 +119,21 @@
 - `measure_dataset_coverage` は、呼び出し側が作る鍵（局面の鍵・手の鍵）から一意な局面数・一意な辺数（局面と手の組）・基準集合に無い新しい辺数を数えます。Core に依存しない部品です。
 - 各項目は 0 以上 1 以下の割合を返す純粋関数です（`coverage_gain_score`・`novelty_score`・`relabel_utility_score`・`diversity_score`・`corruption_cost_score`。共通部分は `unit_ratio`）。重みは `DatasetValueWeights` で、既定値は仮の 1.0（#352）です。`weighted_dataset_value` が重み付きの和を返します。定義と既定値は次の節を正とします。
 
-## 指標と Pareto 前線
+## 指標と Pareto 前線（Strength × Diversity）
 
 `benchmark_families` は同じ局面列に各方式を適用し、次を集計します。
 
-- 平均の後悔（強さの損失。小さいほど強い）。
-- 平均のエントロピー（決定ごとの確率分布。大きいほど多様）。
-- 異なる選択手の割合（決定数に対する比）。
+- 強さの損失 `mean_regret`: 全方式で共通の基準評価 `StrengthReference`（乱数なし）に対する期待後悔 Σ P(a) × (最大 − s(a)) の局面平均です。小さいほど強いです。評価値は ±`score_clip`（初期値 3000、#352）に丸めます。確率が正の手の基準評価が未確定の局面は除き、残った数を `strength_decisions` にします。
+- 多様性 `move_entropy`: 決定ごとの確率分布のエントロピーの平均です。大きいほど多様です。
+- `distinct_ratio`: 異なる選択手の数 ÷ 決定数です。
 
-`mark_pareto_frontier` は、後悔の小ささと多様性の大きさの両方で他に支配されない方式に `pareto_optimal` を付けます。局面の手数は、列の添字とします。
+合法手の無い局面は数えません。局面の手数は、列の添字とします。`mark_pareto_frontier` は、両方の指標で他に支配されない方式に `pareto_optimal` を付けます。`strength_decisions` が0の行は前線に入れません。
+
+退けた案は次のとおりです。
+
+- 各方式の記録の `regret` を平均する案。Evaluator Mix や葉の雑音では自分の評価が基準になり、後悔がほぼ0になって比較できないためです。
+- 選んだ1手の後悔を使う案。確率分布が分かるため、期待値の方が抽選の偶然に左右されません。
+- Rating を強さにする案。対局が必要です（依存: #351）。
 
 ## 純粋部品の既定値と退けた案
 
@@ -121,9 +154,13 @@ Issue #352 で仕様が未定の項目は、次の仮の定義で純粋関数に
 
 ## 未達と後回し
 
-Issue #352 の完了条件21件のうち、次は未達です。
+Issue #352 の完了条件21件のうち、次は未達です。依存先の Issue 番号を併記します。
 
-- 対局ハーネスへの接続（登録した個体を対局に使う処理）は未実装（依存: #351 の対局ハーネス、対局評価）。
+- 探索族（Alpha-Beta 以外の MCTS などの探索量の乱数化）は未実装です（依存: #210）。R8 はαβ探索の深さだけです。
+- 共通 Strategy・Game Adapter への接続は未実装です（依存: #208、履歴と終局判定は #217）。
+- Median-Band Random との比較は未実装です（依存: #354）。
+- RandomAvoid の専用の悪手ラベル・evaluator variant との統合は未実装です（依存: #207）。R1 は評価値の閾値だけです。
+- 対局ハーネスへの接続（登録した個体を対局に使う処理）は未実装（依存: #208、#351 の対局ハーネス、対局評価）。
 - #323 の画面（dashboard）は未実装（依存: #323 の画面基盤）。本設計は JSON の記録と指標の値までです。
 - #351 の MINOR との比較は未実装（依存: #351 の coverage-aware の方式と対局評価）。
 - 定跡の読み込みは未実装（依存: 定跡のファイル形式と読み込み。`detect_branch_plies` は手数ごとの定跡手の数の列を受け取り、2手以上の手数を分岐点として返す純粋部分。その結果を R12 の `branch_plies` に渡す接続も後続）。
@@ -154,7 +191,7 @@ Issue #352 の完了条件21件のうち、次は未達です。
 
 ## 検証
 
-- 単体テスト: `kadoka_random_family_test`（`tests/random_family_test.cpp`）が、一様・seed 再現・Softmax・Top-K・Rank・Epsilon・RandomAvoid・段階・探索量・重み・人格・序盤・分岐・記録・予算・DatasetValue の部品（一意な局面・辺）・指標・不正入力・詰みの局面（合法手なし）の空の記録を検証します。
+- 単体テスト: `kadoka_random_family_test`（`tests/random_family_test.cpp`）が、一様・seed 再現・Softmax・Top-K・Rank・Epsilon・RandomAvoid・段階・探索量・重み・人格・序盤・分岐・記録・予算・DatasetValue の部品（一意な局面・辺）・乱数源の注入・根と葉と着手選択の指定・期待後悔・指標・不正入力・詰みの局面（合法手なし）の空の記録、先後反転で候補が各手番の合法手と一致することを検証します。
 - Registry 登録: `kadoka_random_family_registry_test`（`tests/random_family_registry_test.cpp`）が、13方式のIDの一意性と再現性、対局ごとの識別子が ID に入らないこと、二重登録と範囲外の拒否、保存形式の往復を検証します。
 - 実行: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`ctest -R random_family`。
 

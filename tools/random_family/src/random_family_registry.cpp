@@ -68,6 +68,9 @@ std::map<std::string, std::string> search_config_map(const RandomFamilyConfig& c
         {"opening_min_plies", std::to_string(config.opening_min_plies)},
         {"opening_max_plies", std::to_string(config.opening_max_plies)},
         {"branch_plies", join_numbers(config.branch_plies)},
+        {"root_sample_size", std::to_string(config.sites.root.sample_size)},
+        {"leaf_noise_amplitude", std::to_string(config.sites.leaf.noise_amplitude)},
+        {"selection_random", config.sites.selection.enabled ? "true" : "false"},
     };
 }
 

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -281,12 +282,15 @@ void test_pareto_and_benchmark() {
     using namespace kadoka::random_family;
     std::vector<FamilyBenchmarkRow> rows(3);
     rows[0].name = "a";
+    rows[0].strength_decisions = 1;
     rows[0].mean_regret = 1.0;
     rows[0].move_entropy = 1.0;
     rows[1].name = "b";
+    rows[1].strength_decisions = 1;
     rows[1].mean_regret = 2.0;
     rows[1].move_entropy = 0.5;
     rows[2].name = "c";
+    rows[2].strength_decisions = 1;
     rows[2].mean_regret = 0.5;
     rows[2].move_entropy = 0.2;
     mark_pareto_frontier(rows);
@@ -416,7 +420,160 @@ void test_terminal_position() {
     }
 }
 
-} /* namespace */
+/* {"責務": "test_terminal_and_side_flip: 詰みの局面（合法手が空）と先後反転の局面で、選択と記録が定義どおりかを検証する", "処理": ["1: 後手玉が詰んでいる局面で、全方式が手を返さず候補・確率が空になることを確かめる", "2: 同じ盤面を先手番と後手番にした時、候補がその手番の合法手と一致し、確率が1になることを確かめる", "3: 先後で候補の集合が異なることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_terminal_and_side_flip() {
+    // 後手玉（1a）が詰んでいる局面（#352: alpha_beta_search_test の詰み局面と同じ）。
+    const Position mated = Position::from_sfen("8k/7G1/7L1/9/9/9/9/9/K8 w - 1");
+    require(kadoka::shogi::generate_legal_moves(mated).empty(), "fixture must be a checkmate with no legal moves");
+    const Family families[] = {Family::Uniform,
+                               Family::RandomAvoid,
+                               Family::Softmax,
+                               Family::TopK,
+                               Family::EpsilonGreedy,
+                               Family::RankRandom,
+                               Family::ConfidenceRandom,
+                               Family::PhaseRandom,
+                               Family::SearchBudgetRandom,
+                               Family::EvaluatorMix,
+                               Family::Persona,
+                               Family::OpeningRandom,
+                               Family::BranchRandom};
+    for (const Family family : families) {
+        const SelectionResult result = RandomFamilySelector(base_config(family)).select(mated, 20);
+        require(!result.move.has_value(), "a terminal position must give no move");
+        require(result.trace.candidates.empty() && result.trace.probabilities.empty(),
+                "a terminal position must give empty candidates and probabilities");
+        require(!result.trace.selected_index.has_value(), "a terminal position must have no selected index");
+    }
+
+    // 同じ盤面で手番だけを変える（先後反転）。候補は各手番の合法手と一致する。
+    const Position black = Position::from_sfen("4k4/9/9/9/9/9/9/9/4KG3 b - 1");
+    const Position white = Position::from_sfen("4k4/9/9/9/9/9/9/9/4KG3 w - 1");
+    const RandomFamilySelector uniform(base_config(Family::Uniform));
+    const SelectionResult black_result = uniform.select(black, 0);
+    const SelectionResult white_result = uniform.select(white, 0);
+    require(black_result.trace.candidates.size() == kadoka::shogi::generate_legal_moves(black).size(),
+            "black candidates must match black's legal moves");
+    require(white_result.trace.candidates.size() == kadoka::shogi::generate_legal_moves(white).size(),
+            "white candidates must match white's legal moves");
+    check_distribution(black_result.trace);
+    check_distribution(white_result.trace);
+    require(black_result.move.has_value() && white_result.move.has_value(), "both sides must have a move");
+    std::vector<std::string> black_usi;
+    std::vector<std::string> white_usi;
+    for (const auto& move : black_result.trace.candidates)
+        black_usi.push_back(kadoka::shogi::move_to_usi(move));
+    for (const auto& move : white_result.trace.candidates)
+        white_usi.push_back(kadoka::shogi::move_to_usi(move));
+    require(black_usi != white_usi, "side to move must change the candidate set");
+}
+
+/* {"責務": "CountingSource: 呼ぶたびに seed から1ずつ増える、試験用の決定的な乱数源", "フィールド": {"state_": "次に返す値"}} */
+class CountingSource final : public kadoka::random_family::RandomSource {
+  public:
+    /* {"責務": "CountingSource: 初期値を保持する", "引数": {"state": "初期値"}, "戻り値": {}, "副作用": "なし", "エラー": "なし"} */
+    explicit CountingSource(std::uint64_t state) : state_(state) {}
+    /* {"責務": "next: 現在値を返して1増やす", "引数": {}, "戻り値": {"value": "現在値"}, "副作用": "状態が進む", "エラー": "なし"} */
+    std::uint64_t next() override {
+        return state_++;
+    }
+
+  private:
+    std::uint64_t state_;
+};
+
+/* {"責務": "test_random_source_injection: 注入した乱数源が抽選と版の記録に使われ、不正な注入口は拒否されることを検証する", "処理": ["1: 常に0から始まる乱数源で、一様抽選が先頭の手を選ぶことを確かめる", "2: 版名が記録されることを確かめる", "3: 空の生成関数と引用符を含む版名の拒否を確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_random_source_injection() {
+    using namespace kadoka::random_family;
+    const RandomSourceProvider zero{"test-zero/v1", [](std::uint64_t) { return std::make_unique<CountingSource>(0); }};
+    const Position position = Position::from_sfen(kStartSfen);
+    const SelectionResult result = RandomFamilySelector(base_config(Family::Uniform), zero).select(position, 0);
+    require(result.trace.selected_index == 0U, "a zero source must draw the first candidate");
+    require(result.trace.rng_version == "test-zero/v1", "the injected version must be recorded");
+
+    for (const RandomSourceProvider& bad : {RandomSourceProvider{"v", {}}, RandomSourceProvider{"a\"b", zero.create},
+                                            RandomSourceProvider{"", zero.create}}) {
+        bool rejected = false;
+        try {
+            const RandomFamilySelector selector(base_config(Family::Uniform), bad);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, "an invalid provider must be rejected");
+    }
+}
+
+/* {"責務": "test_random_sites: 根・葉・着手選択の乱数が独立に指定でき、再現することを検証する", "処理": ["1: 根の抽選数だけが対象になり、対象外の確率が0であることを確かめる", "2: 葉の雑音が同じ seed で再現し、評価値が幅の中で変わることを確かめる", "3: 着手選択を切ると最善手の1手に確率1が乗ることを確かめる", "4: 負の雑音幅を拒否することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_random_sites() {
+    using namespace kadoka::random_family;
+    const Position position = Position::from_sfen(kStartSfen);
+
+    RandomFamilyConfig root = base_config(Family::Uniform);
+    root.sites.root.sample_size = 4;
+    const SelectionResult sampled = RandomFamilySelector(root).select(position, 2);
+    check_distribution(sampled.trace);
+    std::size_t included = 0;
+    for (std::size_t i = 0; i < sampled.trace.candidates.size(); ++i) {
+        included += sampled.trace.root_included[i] ? 1 : 0;
+        require(near(sampled.trace.probabilities[i], sampled.trace.root_included[i] ? 0.25 : 0.0),
+                "only the sampled root moves must share the probability");
+    }
+    require(included == 4 && sampled.trace.candidates.size() == 30, "root sampling must keep all candidates recorded");
+
+    const RandomFamilyConfig plain = base_config(Family::Softmax);
+    RandomFamilyConfig leaf = plain;
+    leaf.sites.leaf.noise_amplitude = 50;
+    const SelectionResult clean = RandomFamilySelector(plain).select(position, 2);
+    const SelectionResult noisy = RandomFamilySelector(leaf).select(position, 2);
+    require(trace_to_json(noisy.trace) == trace_to_json(RandomFamilySelector(leaf).select(position, 2).trace),
+            "leaf noise must be reproducible");
+    require(noisy.trace.scores != clean.trace.scores, "leaf noise must change the scores");
+    for (std::size_t i = 0; i < noisy.trace.scores.size(); ++i)
+        require(std::abs(noisy.trace.scores[i] - clean.trace.scores[i]) <= 50,
+                "depth 1 scores must move at most by the noise amplitude");
+
+    RandomFamilyConfig fixed = base_config(Family::Uniform);
+    fixed.sites.selection.enabled = false;
+    const SelectionResult greedy = RandomFamilySelector(fixed).select(position, 2);
+    check_distribution(greedy.trace);
+    require(!greedy.trace.stochastic && greedy.trace.regret == 0, "disabled selection must take one best move");
+
+    fixed.sites.leaf.noise_amplitude = -1;
+    bool rejected = false;
+    try {
+        const RandomFamilySelector selector(fixed);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "a negative noise amplitude must be rejected");
+}
+
+/* {"責務": "test_strength_and_diversity: 期待後悔の手計算と、基準評価による強さ・多様性を検証する", "処理": ["1: 期待後悔が確率の重み付き和になり、丸めと未確定が反映されることを確かめる", "2: 着手選択を切った基準同条件の個体は後悔0・エントロピー0になることを確かめる", "3: 一様抽選は多様性が高く後悔が小さくならないことを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_strength_and_diversity() {
+    using namespace kadoka::random_family;
+    const std::vector<int> scores = {100, 0, 9000};
+    const std::vector<double> probabilities = {0.5, 0.5, 0.0};
+    require(near(*expected_regret(scores, {true, true, false}, probabilities, 3000), 50.0),
+            "expected regret must weigh the gaps by probability");
+    require(near(*expected_regret(scores, {true, true, true}, probabilities, 3000), 2950.0),
+            "scores must be clipped before the regret");
+    require(!expected_regret(scores, {false, true, true}, probabilities, 3000),
+            "an unscored move with probability must give no regret");
+
+    RandomFamilyConfig greedy = base_config(Family::Uniform);
+    greedy.sites.selection.enabled = false;
+    const std::vector<RandomFamilyConfig> configs = {greedy, base_config(Family::Uniform)};
+    const std::vector<Position> positions = {Position::from_sfen(kStartSfen)};
+    StrengthReference reference;
+    reference.depth = 1;
+    const auto rows = benchmark_families(configs, positions, reference);
+    require(rows[0].strength_decisions == 1 && near(rows[0].mean_regret, 0.0) && near(rows[0].move_entropy, 0.0),
+            "the reference greedy player must have no regret and no diversity");
+    require(near(rows[1].move_entropy, std::log(30.0)) && rows[1].mean_regret >= 0.0,
+            "uniform play must have the maximum diversity");
+}
+
+} // namespace
 
 /* {"責務": "main: Random Family の全検証を実行し、失敗があれば終了コードを1にする", "処理": ["1: 各検証を順に実行する", "2: 失敗を標準エラーに出す"], "引数": {}, "戻り値": {"exit_code": "0なら全て通過"}, "副作用": "標準出力・標準エラーへ結果を書く", "エラー": "検証が失敗すると1"} */
 int main() {
@@ -434,7 +591,11 @@ int main() {
         test_dataset_value_parts();
         test_branch_plies_detection();
         test_invalid_inputs();
+        test_random_source_injection();
+        test_random_sites();
+        test_strength_and_diversity();
         test_terminal_position();
+        test_terminal_and_side_flip();
     } catch (const std::exception& error) {
         std::cerr << "random_family_test failed: " << error.what() << '\n';
         return 1;

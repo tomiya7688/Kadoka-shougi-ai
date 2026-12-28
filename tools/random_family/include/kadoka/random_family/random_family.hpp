@@ -3,12 +3,15 @@
 /* {"責務": "Random Family（Issue #352）の選択器を提供する。乱数を入れる場所（合法手・候補・確率変換・順位・不確かさ・局面・探索量・評価重み・人格・定跡・分岐）を分けたR0〜R12の方式を、同じ設定の形で選べるようにする。各選択は確率分布を先に作り、その分布から1回だけ抽選する", "依存": ["kadoka_shogi_core（合法手の生成と局面遷移）", "kadoka_shogi_alpha_beta（候補の評価・評価項目・重み付き評価関数）"], "補足": "設計は doc/ai/RANDOM_FAMILY_V1.md。登録（Registry）・GUI・MINOR比較は本ヘッダの範囲外（#351・#323・#352 の未達項目）"} */
 
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/alpha_beta/evaluation_terms.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -66,7 +69,48 @@ enum class GamePhase {
     Endgame,
 };
 
-/* {"責務": "RandomFamilyConfig: Random Family の方式と全パラメータ（config schema）を保持する", "フィールド": {"family": "方式", "global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "child_depth": "候補の着手後をαβ探索する深さ（1以上64以下、既定2）", "node_limit": "候補1手あたりの探索ノード上限（1以上）", "avoid_preset": "RandomAvoid の悪手回避の強さ", "softmax_temperature": "Softmax の温度T（0以上。0は最善の手の一様抽選）", "top_k": "Top-K の K（1以上）", "adaptive_top_k": "trueならKを最善との差が adaptive_margin 以内の候補数にする", "adaptive_margin": "adaptive_top_k の評価差（0以上）", "epsilon": "Epsilon-Greedy の確率（0以上1以下）", "rank_lambda": "Rank Random の lambda（0以上）", "confidence_scale": "Confidence Random の評価差の尺度（0より大きい）", "confidence_max_epsilon": "Confidence Random の epsilon の上限（0以上1以下）", "phase_epsilon": "段階ごとの epsilon（序盤・中盤・終盤の順、各0以上1以下）", "opening_plies_end": "序盤の終わりの手数（この手数未満が序盤）", "endgame_start_ply": "終盤の始まりの手数", "budget_min_depth": "探索量の下限の深さ（1以上）", "budget_max_depth": "探索量の上限の深さ（下限以上64以下）", "evaluator_alpha": "評価項目の重みの Dirichlet パラメータ（6項目、各0より大きい）", "opening_min_plies": "序盤ランダムの手数の下限", "opening_max_plies": "序盤ランダムの手数の上限（下限以上）", "branch_plies": "分岐点として乱数化する手数の列"}} */
+/* {"責務": "RandomSource: 抽選に使う64bit乱数列の境界。実装を差し替えて決定的な乱数源を注入する"} */
+class RandomSource {
+  public:
+    /* {"責務": "~RandomSource: 派生クラスを基底ポインタ経由で安全に破棄する", "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "なし"} */
+    virtual ~RandomSource() = default;
+
+    /* {"責務": "next: 乱数列の次の値を返す", "処理": ["1: 内部状態を1つ進める"], "引数": {}, "戻り値": {"value": "64bit全域の一様な値"}, "副作用": "内部状態が進む", "エラー": "実装に依存"} */
+    [[nodiscard]] virtual std::uint64_t next() = 0;
+};
+
+/* {"責務": "RandomSourceProvider: seed から乱数源を作る注入口", "フィールド": {"version": "乱数の版（記録の rng_version。引用符・逆斜線・制御文字は不可）", "create": "seed から乱数源を作る関数。同じ seed には同じ列を返すこと"}} */
+struct RandomSourceProvider {
+    std::string version;
+    std::function<std::unique_ptr<RandomSource>(std::uint64_t)> create;
+};
+
+/* {"責務": "default_random_source_provider: 既定の乱数源（mt19937_64）の注入口を返す", "処理": ["1: 版名と生成関数を組にする"], "引数": {}, "戻り値": {"provider": "既定の注入口"}, "副作用": "なし", "エラー": "なし"} */
+[[nodiscard]] RandomSourceProvider default_random_source_provider();
+
+/* {"責務": "RootRandomness: 根の乱数（探索する根の手を抽選で絞る）の指定", "フィールド": {"sample_size": "評価と選択の対象にする根の手の数。0なら全合法手（乱数なし）"}} */
+struct RootRandomness {
+    std::size_t sample_size = 0;
+};
+
+/* {"責務": "LeafRandomness: 葉の乱数（評価値への雑音）の指定", "フィールド": {"noise_amplitude": "葉の評価値に足す一様雑音の幅（-幅以上+幅以下、0以上100000以下。0は雑音なし）"}} */
+struct LeafRandomness {
+    int noise_amplitude = 0;
+};
+
+/* {"責務": "SelectionRandomness: 着手選択の乱数の指定", "フィールド": {"enabled": "trueなら方式の確率分布から抽選する。falseなら最大評価の手（同点は生成順の先）を必ず選ぶ"}} */
+struct SelectionRandomness {
+    bool enabled = true;
+};
+
+/* {"責務": "RandomSites: 乱数を入れる場所（根・葉・着手選択）を分けて指定する", "フィールド": {"root": "根の指定", "leaf": "葉の指定", "selection": "着手選択の指定"}} */
+struct RandomSites {
+    RootRandomness root{};
+    LeafRandomness leaf{};
+    SelectionRandomness selection{};
+};
+
+/* {"責務": "RandomFamilyConfig: Random Family の方式と全パラメータ（config schema）を保持する", "フィールド": {"family": "方式", "global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "child_depth": "候補の着手後をαβ探索する深さ（1以上64以下、既定2）", "node_limit": "候補1手あたりの探索ノード上限（1以上）", "avoid_preset": "RandomAvoid の悪手回避の強さ", "softmax_temperature": "Softmax の温度T（0以上。0は最善の手の一様抽選）", "top_k": "Top-K の K（1以上）", "adaptive_top_k": "trueならKを最善との差が adaptive_margin 以内の候補数にする", "adaptive_margin": "adaptive_top_k の評価差（0以上）", "epsilon": "Epsilon-Greedy の確率（0以上1以下）", "rank_lambda": "Rank Random の lambda（0以上）", "confidence_scale": "Confidence Random の評価差の尺度（0より大きい）", "confidence_max_epsilon": "Confidence Random の epsilon の上限（0以上1以下）", "phase_epsilon": "段階ごとの epsilon（序盤・中盤・終盤の順、各0以上1以下）", "opening_plies_end": "序盤の終わりの手数（この手数未満が序盤）", "endgame_start_ply": "終盤の始まりの手数", "budget_min_depth": "探索量の下限の深さ（1以上）", "budget_max_depth": "探索量の上限の深さ（下限以上64以下）", "evaluator_alpha": "評価項目の重みの Dirichlet パラメータ（6項目、各0より大きい）", "opening_min_plies": "序盤ランダムの手数の下限", "opening_max_plies": "序盤ランダムの手数の上限（下限以上）", "branch_plies": "分岐点として乱数化する手数の列", "sites": "根・葉・着手選択の乱数の指定"}} */
 struct RandomFamilyConfig {
     Family family = Family::Uniform;
     std::uint64_t global_seed = 0;
@@ -92,9 +136,10 @@ struct RandomFamilyConfig {
     int opening_min_plies = 8;
     int opening_max_plies = 16;
     std::vector<int> branch_plies{};
+    RandomSites sites{};
 };
 
-/* {"責務": "DecisionTrace: 1手の選択の記録（seed・サンプル値・候補集合・確率分布・選んだ手）を保持する。データセットの provenance に使う", "フィールド": {"family_name": "方式の機械名（pure_..._v1）", "source_family": "常に random_exploration（探索用の棋譜であることを示す tag）", "location": "この方式の主な乱数の場所", "seed": "この決定に使った seed", "rng_version": "乱数の版（再現の条件）", "ply": "手数", "phase": "局面の段階", "sampled_values": "方式がサンプルした値の名前と値の列", "candidates": "合法手（生成順）", "scores": "候補ごとの評価値（手番側の視点。未完了は0）", "complete": "候補ごとに評価が確定したか", "probabilities": "候補ごとの選択確率（candidates と同じ順）", "selected_index": "選んだ手の candidates 上の添字（無ければ空）", "selected": "選んだ手", "best_score": "確定した候補の最大評価（無ければ空）", "regret": "最大評価から選んだ手の評価を引いた値（確定した場合のみ）", "fallback": "方式の条件を満たさず代わりの分布を使ったならtrue", "stochastic": "確率が正の手が2つ以上ならtrue", "nodes": "評価に使った探索ノード数の合計"}} */
+/* {"責務": "DecisionTrace: 1手の選択の記録（seed・サンプル値・候補集合・確率分布・選んだ手）を保持する。データセットの provenance に使う", "フィールド": {"family_name": "方式の機械名（pure_..._v1）", "source_family": "常に random_exploration（探索用の棋譜であることを示す tag）", "location": "この方式の主な乱数の場所", "seed": "この決定に使った seed", "rng_version": "乱数の版（再現の条件）", "ply": "手数", "phase": "局面の段階", "sampled_values": "方式がサンプルした値の名前と値の列", "candidates": "合法手（生成順）", "root_included": "候補ごとに根の抽選で対象になったか", "scores": "候補ごとの評価値（手番側の視点。未完了は0）", "complete": "候補ごとに評価が確定したか", "probabilities": "候補ごとの選択確率（candidates と同じ順）", "selected_index": "選んだ手の candidates 上の添字（無ければ空）", "selected": "選んだ手", "best_score": "確定した候補の最大評価（無ければ空）", "regret": "最大評価から選んだ手の評価を引いた値（確定した場合のみ）", "fallback": "方式の条件を満たさず代わりの分布を使ったならtrue", "stochastic": "確率が正の手が2つ以上ならtrue", "nodes": "評価に使った探索ノード数の合計"}} */
 struct DecisionTrace {
     std::string family_name;
     std::string source_family = "random_exploration";
@@ -105,6 +150,7 @@ struct DecisionTrace {
     GamePhase phase = GamePhase::Middlegame;
     std::vector<std::pair<std::string, double>> sampled_values{};
     std::vector<Move> candidates{};
+    std::vector<bool> root_included{};
     std::vector<int> scores{};
     std::vector<bool> complete{};
     std::vector<double> probabilities{};
@@ -123,11 +169,12 @@ struct SelectionResult {
     DecisionTrace trace{};
 };
 
-/* {"責務": "RandomFamilySelector: 設定に従って、局面から Random Family の1手を選ぶ", "処理": ["1: 設定を検証する", "2: 方式ごとに候補の確率分布を作る", "3: その分布から1回抽選し、選んだ手と記録を返す"], "フィールド": {"config_": "検証済みの設定"}} */
+/* {"責務": "RandomFamilySelector: 設定に従って、局面から Random Family の1手を選ぶ", "処理": ["1: 設定を検証する", "2: 方式ごとに候補の確率分布を作る", "3: その分布から1回抽選し、選んだ手と記録を返す"], "フィールド": {"config_": "検証済みの設定", "provider_": "乱数源の注入口"}} */
 class RandomFamilySelector {
   public:
-    /* {"責務": "RandomFamilySelector: 設定を検証して選択器を作る", "引数": {"config": "方式と全パラメータ"}, "戻り値": {"selector": "作った選択器"}, "副作用": "なし", "エラー": "設定が範囲外なら invalid_argument"} */
-    explicit RandomFamilySelector(RandomFamilyConfig config);
+    /* {"責務": "RandomFamilySelector: 設定と乱数源を検証して選択器を作る", "引数": {"config": "方式と全パラメータ", "provider": "乱数源の注入口（省略時は既定）"}, "戻り値": {"selector": "作った選択器"}, "副作用": "なし", "エラー": "設定が範囲外、版名が不正、生成関数が空なら invalid_argument"} */
+    explicit RandomFamilySelector(RandomFamilyConfig config,
+                                  RandomSourceProvider provider = default_random_source_provider());
 
     /* {"責務": "select: 局面と手数から、設定の方式で1手を選ぶ", "処理": ["1: 手数が負なら例外にする", "2: 合法手を生成する。無ければ空の結果を返す", "3: 方式に応じて評価し、確率分布を作る", "4: seedから作った乱数で1回抽選する"], "引数": {"position": "局面（変更しない）", "ply": "手数（0以上）"}, "戻り値": {"result": "選んだ手と記録"}, "副作用": "なし", "エラー": "手数が負なら invalid_argument"} */
     [[nodiscard]] SelectionResult select(const shogi::Position& position, int ply) const;
@@ -137,6 +184,7 @@ class RandomFamilySelector {
 
   private:
     RandomFamilyConfig config_;
+    RandomSourceProvider provider_;
 };
 
 /* {"責務": "derive_seed: 大域seed・参加者・対局・手数・構成要素から、1つの決定に使う seed を作る", "処理": ["1: 大域seedを splitmix64 で混ぜる", "2: 参加者・対局・手数・構成要素を順に混ぜ込む（段ごとに混ぜるので入れ替えた組は別の seed になる）"], "引数": {"global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "ply": "手数（対局開始時の値は0）", "component_id": "構成要素の番号（方式ごとの乱数を分けるため）"}, "戻り値": {"seed": "決定に使う seed"}, "副作用": "なし", "エラー": "なし"} */
@@ -251,19 +299,33 @@ struct DatasetCoverage {
 /* {"責務": "trace_to_json: 選択の記録を provenance 用の1行のJSON文字列にする", "処理": ["1: seed・rng版・段階・方式・source_family を並べる", "2: サンプル値・候補・評価・確率・選んだ手を並べる"], "引数": {"trace": "選択の記録"}, "戻り値": {"json": "1行のJSON文字列"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] std::string trace_to_json(const DecisionTrace& trace);
 
-/* {"責務": "FamilyBenchmarkRow: 方式ごとの Strength × Diversity の指標を保持する", "フィールド": {"name": "方式の機械名", "decisions": "決定の数", "mean_regret": "平均の後悔（強さの損失。小さいほど強い）", "move_entropy": "選んだ手の経験分布のエントロピー（多様性。大きいほど多様）", "distinct_ratio": "異なる選択手の数 ÷ 決定数", "pareto_optimal": "他のどの方式より強さと多様性の両方で劣らず、片方で勝るなら false（非支配ならtrue）"}} */
+/* {"責務": "StrengthReference: 強さを測る共通の基準評価（全方式で同じ。乱数を含まない）", "フィールド": {"evaluator_spec": "評価項目の spec", "depth": "着手後の探索深さ（1以上64以下）", "node_limit": "候補1手あたりのノード上限（1以上）", "score_clip": "後悔の計算前に評価値を丸める絶対値の上限（1以上。詰み点が平均を支配しないため。初期値 3000、#352）"}} */
+struct StrengthReference {
+    std::string evaluator_spec{alpha_beta::kDefaultEvalSpec};
+    int depth = 2;
+    std::int64_t node_limit = 1000000;
+    int score_clip = 3000;
+};
+
+/* {"責務": "FamilyBenchmarkRow: 方式ごとの Strength × Diversity の指標を保持する", "フィールド": {"name": "方式の機械名", "decisions": "合法手があった決定の数", "strength_decisions": "基準評価で後悔が定まった決定の数", "mean_regret": "基準評価での期待後悔の平均（強さの損失。小さいほど強い）", "move_entropy": "決定ごとの確率分布のエントロピーの平均（多様性）", "distinct_ratio": "異なる選択手の数 ÷ 決定数", "pareto_optimal": "非支配ならtrue（strength_decisions が0の行は常にfalse）"}} */
 struct FamilyBenchmarkRow {
     std::string name;
     std::size_t decisions = 0;
+    std::size_t strength_decisions = 0;
     double mean_regret = 0.0;
     double move_entropy = 0.0;
     double distinct_ratio = 0.0;
     bool pareto_optimal = false;
 };
 
-/* {"責務": "benchmark_families: 同じ局面列に各方式を適用し、強さと多様性の指標を求める（同じ seed の規則で再現する）", "処理": ["1: 各方式の選択器を作る", "2: 各局面で select し、後悔と選んだ手を集める", "3: 選んだ手の経験分布のエントロピーを求める", "4: mark_pareto_frontier で非支配かを判定する"], "引数": {"configs": "方式ごとの設定", "positions": "局面の列（変更しない）"}, "戻り値": {"rows": "方式ごとの指標（configs と同じ順）"}, "副作用": "なし", "エラー": "設定が不正なら invalid_argument"} */
+/* {"責務": "expected_regret: 確率分布に従って指した時の、最善との評価差の期待値を返す", "処理": ["1: 確定した評価を ±score_clip に丸め、最大値を求める", "2: 確率が正の手の (最大 - 評価) を確率で重み付けして足す"], "引数": {"scores": "基準の評価値", "complete": "評価が確定したか", "probabilities": "選択確率", "score_clip": "丸めの上限（1以上）"}, "戻り値": {"regret": "期待後悔。確率が正の手に未確定があれば空"}, "副作用": "なし", "エラー": "長さが違う、または score_clip が1未満なら invalid_argument"} */
+[[nodiscard]] std::optional<double> expected_regret(std::span<const int> scores, const std::vector<bool>& complete,
+                                                    std::span<const double> probabilities, int score_clip);
+
+/* {"責務": "benchmark_families: 同じ局面列に各方式を適用し、基準評価に対する強さと多様性の指標を求める", "処理": ["1: 各局面の基準評価を1回だけ求める", "2: 各方式で select し、期待後悔・エントロピー・選んだ手を集める", "3: mark_pareto_frontier で非支配かを判定する"], "引数": {"configs": "方式ごとの設定", "positions": "局面の列（手数は添字。変更しない）", "reference": "強さの基準評価"}, "戻り値": {"rows": "方式ごとの指標（configs と同じ順）"}, "副作用": "なし", "エラー": "設定か基準が不正なら invalid_argument"} */
 [[nodiscard]] std::vector<FamilyBenchmarkRow> benchmark_families(std::span<const RandomFamilyConfig> configs,
-                                                                 std::span<const shogi::Position> positions);
+                                                                 std::span<const shogi::Position> positions,
+                                                                 const StrengthReference& reference = {});
 
 /* {"責務": "mark_pareto_frontier: 強さ（後悔の小ささ）と多様性（エントロピーの大きさ）の Pareto 前線を印す", "処理": ["1: 各行について、片方で劣らず片方で勝つ行があるか調べる", "2: 無ければ pareto_optimal を true にする"], "引数": {"rows": "指標の行（変更される）"}, "戻り値": {}, "副作用": "rows の pareto_optimal が変わる", "エラー": "なし"} */
 void mark_pareto_frontier(std::vector<FamilyBenchmarkRow>& rows);
