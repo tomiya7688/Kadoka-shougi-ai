@@ -83,12 +83,14 @@ struct LeagueGameLog {
 /*
 {
   "責務": { "LeagueRun": "対局ハーネスの結果を保持する" },
-  "フィールド": { "registry_text": "ParticipantRegistry の保存形式", "games": "対局ログ" }
+  "フィールド": { "registry_text": "ParticipantRegistry の保存形式", "games": "対局ログ", "match_limits": "全局で使った実効上限", "match_limits_hash": "実効上限の識別子" }
 }
 */
 struct LeagueRun {
     std::string registry_text;
     std::vector<LeagueGameLog> games;
+    std::string match_limits;
+    std::string match_limits_hash;
 };
 
 /*
@@ -97,6 +99,7 @@ struct LeagueRun {
   "処理": [
     "個体数と Engine を検証し、Registry へ登録する",
     "create_schedule で先後バランス済みの総当たりを作る",
+    "実効上限を記録し、計画の match_rules_hash と違えば std::invalid_argument にする",
     "各局を開始局面から run_headless_match で対局し、ログを作る"
   ],
   "引数": {

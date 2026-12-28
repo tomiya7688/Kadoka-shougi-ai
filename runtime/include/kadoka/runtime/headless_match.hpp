@@ -5,6 +5,7 @@
 #include "kadoka/runtime/match_clock.hpp"
 #include "kadoka/runtime/turn_runner.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -25,7 +26,9 @@ enum class AutomaticImpasseRule : std::uint8_t {
     "max_plies": "管理上の手数上限。std::nullopt は無制限、0 は対局を開始せず PlyLimit",
     "automatic_impasse_rule": "JSA 500手規則の有効・無効。手数上限の有無とは独立",
     "mutual_impasse_policy": "合意持将棋が受理された時に使う点数方針",
-    "cancel_requested": "管理上の停止要求。true を返すと Unresolved（Cancelled）で止まる。空なら要求なし"
+    "cancel_requested": "管理上の停止要求。true を返すと Unresolved（Cancelled）で止まる。空なら要求なし",
+    "mutual_impasse_agreement_enabled": "合意持将棋を認めるか。false なら申し出を受理しない",
+    "max_match_duration": "管理上の対局実行時間の上限。std::nullopt は無制限、0 は最初の非終局出力で停止"
   },
   "補足": [
     "既定値の 3 回と 512 手は従来の安全上限で、既定の挙動を変えない",
@@ -53,8 +56,18 @@ struct MatchLimits {
     // Used only after an explicit offer is accepted by the opponent.
     MutualImpassePolicy mutual_impasse_policy{MutualImpassePolicy::Jsa24Point};
     std::function<bool()> cancel_requested{};
+    bool mutual_impasse_agreement_enabled{true};
+    std::optional<std::chrono::milliseconds> max_match_duration{};
 };
 
+/* {
+  "責務": {"MatchResult": "1局の結果、合法手の履歴、時計、実効上限の記録をまとめる"},
+  "フィールド": {
+    "limits_record": "この対局に使った describe_match_limits の正規化文字列",
+    "limits_hash": "limits_record の識別子"
+  },
+  "補足": ["上限の記録は run_headless_match が必ず埋める"]
+} */
 struct MatchResult {
     GameOutcome outcome{};
     Position final_position{};
@@ -65,6 +78,8 @@ struct MatchResult {
     // Runtime diagnostic only. Set when execution stops because the side to
     // move could not continue, without implying an official game loss.
     std::optional<Color> stopped_side{};
+    std::string limits_record{};
+    std::string limits_hash{};
 };
 
 // Runs a GUI-free match using the same validated runtime path for both engines.
@@ -77,7 +92,8 @@ struct MatchResult {
   "処理": [
     "1: 手数上限と再試行上限は、無制限を文字列 unlimited、有限を整数で書く",
     "2: 500手規則と合意持将棋の点数方針を、固定の英字名で書く",
-    "3: 停止要求（cancel_requested）と探索・時計の設定は含めない"
+    "3: 持ち時間、対局実行時間の上限、合意持将棋の可否も書く",
+    "4: 停止要求（cancel_requested）と探索の設定は含めない"
   ],
   "引数": {"limits": "記録する対局上限"},
   "戻り値": {"text": "schema match_limits.v1 を含む JSON 風の正規化文字列"},

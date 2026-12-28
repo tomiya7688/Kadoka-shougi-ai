@@ -144,6 +144,33 @@ def load_games(paths: list[Path]) -> tuple[list[dict], int]:
 
 
 # {
+#   "責務": {"load_match_limits": "対局行に記録された実効上限を重複なく集める"},
+#   "処理": ["書き出し対象の行の match_limits_hash と match_limits を読む", "識別子順に並べる"],
+#   "引数": {"paths": "games.jsonl のパスの列（load_games で検査済み）"},
+#   "戻り値": {"records": "hash と record を持つ辞書の配列。記録が無ければ空"},
+#   "エラー": {"ExportError": "hash と record の片方だけがある時、同じ hash に違う record がある時"},
+#   "補足": ["記録の無い行から値を推測しない"]
+# }
+def load_match_limits(paths: list[Path]) -> list[dict]:
+    records: dict[str, str] = {}
+    for path in paths:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if not is_exportable(row):
+                continue
+            digest, record = row.get("match_limits_hash"), row.get("match_limits")
+            if digest is None and record is None:
+                continue
+            if not isinstance(digest, str) or not isinstance(record, str):
+                raise ExportError(f"match_limits_hash と match_limits は両方を文字列で記録してください: {path}")
+            if records.setdefault(digest, record) != record:
+                raise ExportError(f"同じ match_limits_hash に異なる内容があります: {path}")
+    return [{"hash": digest, "record": records[digest]} for digest in sorted(records)]
+
+
+# {
 #   "責務": {"encode_games": "対局データを games.jsonl の本文（UTF-8）にする"},
 #   "処理": ["1局ずつ JSON 1行にする", "改行で連結する"],
 #   "引数": {"games": "書き出す対局データの配列"},
@@ -190,7 +217,7 @@ def build_manifest(
 
 # {
 #   "責務": {"export": "games.jsonl とマニフェストを出力先へ書き出す"},
-#   "処理": ["入力を読み対象行を集める", "対象が0件ならファイルを作らずエラーにする", "既存の出力があれば上書きせずエラーにする", "games.jsonl を書き、その SHA-256 を求める", "マニフェストを書く"],
+#   "処理": ["入力を読み対象行を集める", "対象が0件ならファイルを作らずエラーにする", "既存の出力があれば上書きせずエラーにする", "games.jsonl を書き、その SHA-256 を求める", "行に実効上限があれば match_limits として添える", "マニフェストを書く"],
 #   "引数": {"args": "検査済みの CLI 引数"},
 #   "戻り値": {"manifest": "書き出したマニフェストの辞書"},
 #   "副作用": {"出力先": "--out-dir に games.jsonl と manifest.json を作る（無ければディレクトリも作る）"},
@@ -198,6 +225,7 @@ def build_manifest(
 # }
 def export(args: argparse.Namespace) -> dict:
     games, skipped_count = load_games([Path(p) for p in args.games_files])
+    match_limits = load_match_limits([Path(p) for p in args.games_files])
     if not games:
         raise ExportError("書き出せる対局が1件もありません（全行がスキップされました）")
 
@@ -213,6 +241,8 @@ def export(args: argparse.Namespace) -> dict:
     games_sha256 = hashlib.sha256(data).hexdigest()
     created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest = build_manifest(args, games_sha256, len(games), skipped_count, created_at)
+    if match_limits:
+        manifest["match_limits"] = match_limits
 
     out_dir.mkdir(parents=True, exist_ok=True)
     games_path.write_bytes(data)

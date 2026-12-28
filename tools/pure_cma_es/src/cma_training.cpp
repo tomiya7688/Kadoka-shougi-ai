@@ -329,6 +329,8 @@ const char* reason_name(shogi::runtime::GameEndReason reason) {
         return "ply_limit";
     case shogi::runtime::GameEndReason::Cancelled:
         return "cancelled";
+    case shogi::runtime::GameEndReason::MatchDurationLimit:
+        return "match_duration_limit";
     }
     return "unknown";
 }
@@ -827,7 +829,7 @@ best::Participant make_fixed_opponent_participant(const MatchBudget& budget) {
 //   エラー: [std::invalid_argument: 個体が2未満・Engine が空・個体が不正]
 // }
 LeagueRun run_league(const std::vector<LeagueEntrant>& entrants, const league::SchedulerOptions& options,
-                     const MatchBudget& budget, unsigned opening_plies) {
+                     const MatchBudget& budget, unsigned opening_plies, const shogi::runtime::LeagueConfig* rules) {
     validate_budget(budget);
     if (entrants.size() < 2) {
         throw std::invalid_argument("pure_cma_es league needs at least two entrants");
@@ -842,12 +844,20 @@ LeagueRun run_league(const std::vector<LeagueEntrant>& entrants, const league::S
         engines[entrant.participant.id.value] = entrant.engine;
     }
     const std::vector<league::MatchConfig> schedule = league::create_schedule(registry, options);
-    const shogi::runtime::MatchLimits limits = make_match_limits(budget);
+    // 共通設定がある時は規則をそこから取り、予算からは探索設定だけを使う。
+    const shogi::runtime::MatchLimits limits =
+        rules == nullptr ? make_match_limits(budget)
+                         : rules->to_match_limits(to_search_limits(budget), to_search_limits(budget));
+    const std::string limits_hash = shogi::runtime::match_limits_hash(limits);
+    if (!options.match_rules_hash.empty() && options.match_rules_hash != limits_hash) {
+        throw std::invalid_argument("pure_cma_es league match rules differ from the scheduled rules");
+    }
 
     LeagueRun run;
     run.registry_text = best::serialize_registry(registry);
     std::ostringstream log;
     log << "kadoka.pure_cma_es.game_log.v1\n";
+    log << "match_limits\t" << limits_hash << '\t' << shogi::runtime::describe_match_limits(limits) << '\n';
     for (const league::MatchConfig& match : schedule) {
         const shogi::Position opening = make_opening(derive_seed(match.seed, kLeagueSeedDomain, 0), opening_plies);
         const shogi::runtime::MatchResult played = shogi::runtime::run_headless_match(

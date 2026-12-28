@@ -108,6 +108,12 @@ LeagueRun run_flat_monte_carlo_league(const std::vector<LeagueEntrant>& entrants
 
     LeagueRun run;
     run.registry_text = best::serialize_registry(registry);
+    // 全局で使う実効上限を記録し、計画側の規則と食い違う実行は拒否する。
+    run.match_limits = runtime::describe_match_limits(limits);
+    run.match_limits_hash = runtime::match_limits_hash(limits);
+    if (!options.match_rules_hash.empty() && options.match_rules_hash != run.match_limits_hash) {
+        throw std::invalid_argument("league match rules differ from the scheduled rules");
+    }
     for (const league::MatchConfig& match : schedule) {
         const runtime::MatchResult played = runtime::run_headless_match(
             *engines.at(match.black.value), *engines.at(match.white.value), opening, limits);

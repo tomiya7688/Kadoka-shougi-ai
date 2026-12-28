@@ -57,6 +57,19 @@ class RatingStore {
     explicit RatingStore(const std::vector<best::ParticipantId>& participants);
 
     // {
+    //   責務: [set_match_rules_hash: rating pool の対局規則を固定し、異なる規則の混在を拒否する]
+    //   引数: [hash: runtime の match_limits_hash（fnv1a64:と16桁の16進数）]
+    //   エラー: [std::invalid_argument: 形式不正、設定済みの値との不一致、対局記録後の新規設定]
+    // }
+    void set_match_rules_hash(std::string_view hash);
+
+    // {
+    //   責務: [match_rules_hash: rating pool の対局規則hashを参照する]
+    //   戻り値: [未設定なら空文字列]
+    // }
+    [[nodiscard]] const std::string& match_rules_hash() const noexcept;
+
+    // {
     //   責務: [find: ParticipantIdから最新rating snapshotを検索する]
     //   引数: [participant: 検索する個体ID]
     //   戻り値: [登録済みsnapshot、または未登録ならnullptr]
@@ -84,12 +97,13 @@ class RatingStore {
   private:
     std::map<std::string, RatingSnapshot> participants_;
     std::vector<RatingHistoryEntry> history_;
+    std::string match_rules_hash_;
 };
 
 // {
 //   責務: [serialize_rating_store: snapshotと再生可能な対局履歴をversion付き形式へ変換する]
 //   引数: [store: 保存するRatingStore]
-//   戻り値: [UTF-8のkadoka.rating_store.v1文書]
+//   戻り値: [UTF-8のkadoka.rating_store.v1文書。対局規則が設定済みならR行を含む]
 // }
 [[nodiscard]] std::string serialize_rating_store(const RatingStore& store);
 

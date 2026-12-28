@@ -14,15 +14,16 @@ namespace kadoka::league {
 enum class ScheduleMode { round_robin, random };
 
 // {
-//   責務: [SchedulerOptions: 対局カード生成方式と再現用seedを保持する]
+//   責務: [SchedulerOptions: 対局カード生成方式、再現用seed、共通の対局規則hashを保持する]
 // }
 struct SchedulerOptions {
     ScheduleMode mode = ScheduleMode::round_robin;
     std::uint64_t seed = 0;
+    std::string match_rules_hash{};
 };
 
 // {
-//   責務: [MatchConfig: 1局の両参加者、先後、個別時間設定、再現用seedを保持する]
+//   責務: [MatchConfig: 1局の両参加者、先後、個別時間設定、再現用seed、共通の対局規則hashを保持する]
 // }
 struct MatchConfig {
     std::string match_id;
@@ -31,6 +32,7 @@ struct MatchConfig {
     std::string black_time_control_config_hash;
     std::string white_time_control_config_hash;
     std::uint64_t seed = 0;
+    std::string match_rules_hash{};
 };
 
 // {

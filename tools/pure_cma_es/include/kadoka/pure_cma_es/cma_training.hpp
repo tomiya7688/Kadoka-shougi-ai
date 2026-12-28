@@ -10,6 +10,7 @@
 #include "kadoka/engine.hpp"
 #include "kadoka/league/match_scheduler.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/runtime/league_config.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -497,11 +498,12 @@ using GameObserver =
     "各個体を登録する（IDの重複・不正は例外）",
     "create_schedule で先後バランス済みの総当たりを作る",
     "各局を match の seed から作った開始局面で headless 対局する",
-    "ログを再現可能な順に並べて保存形式にする"
+    "ログを再現可能な順に並べて保存形式にする",
+    "rules があれば対局規則をそこから取り、実効上限と識別子をログへ書く。計画の識別子と違えば拒否する"
   ],
   "引数": {
     "entrants": "個体と Engine の対応", "options": "対局計画の方式とseed", "budget": "全局共通の予算",
-    "opening_plies": "開始局面の無作為手数"
+    "opening_plies": "開始局面の無作為手数", "rules": "共通リーグ設定（省略時は予算の手数上限を使う）"
   },
   "戻り値": { "run": "Registry の保存形式・対局ログ" },
   "副作用": { "Engine": "search が呼ばれる" },
@@ -509,6 +511,7 @@ using GameObserver =
 }
 */
 [[nodiscard]] LeagueRun run_league(const std::vector<LeagueEntrant>& entrants, const league::SchedulerOptions& options,
-                                   const MatchBudget& budget, unsigned opening_plies);
+                                   const MatchBudget& budget, unsigned opening_plies,
+                                   const shogi::runtime::LeagueConfig* rules = nullptr);
 
 } // namespace kadoka::pure_cma_es

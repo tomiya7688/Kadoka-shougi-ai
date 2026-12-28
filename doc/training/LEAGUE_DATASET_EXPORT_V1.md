@@ -63,6 +63,8 @@ python3 tools/league_dataset/export_games.py <games.jsonl>... \
 
 ### `<dataset_id>.manifest.json`
 
+入力の行に `match_limits_hash` と `match_limits`（[リーグ共通設定](../specifications/LEAGUE_CONFIG_V1.md) の実効値）がある時は、重複を除いて `match_limits` 配列（`hash` と `record`）に記録します。片方だけの行と、同じ `hash` で内容が違う行はエラーです。記録の無い行から値を推測しません。データ生成では、上限を有限値か `unlimited` で明示した設定を使います。
+
 | 項目                                               | 内容                                   |
 | ------------------------------------------------ | ------------------------------------ |
 | `dataset_id`                                     | 指定された ID                             |

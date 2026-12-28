@@ -5,6 +5,7 @@
 #include "kadoka/runtime/impasse_outcome.hpp"
 #include "kadoka/terminal.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -70,16 +71,25 @@ bool ply_limit_reached(std::size_t accepted_plies, const MatchLimits& limits) {
 }
 
 /* {
-  "責務": {"cancellation_requested": "管理上の停止要求が出ているかを問い合わせる"},
-  "処理": ["1: 停止要求関数が空なら要求なしとする", "2: 関数があれば呼び出して結果を返す"],
-  "引数": {"limits": "対局の上限（cancel_requested を含む）"},
-  "戻り値": {"requested": "停止要求があれば true"},
-  "副作用": ["cancel_requested を1回呼び出す"],
+  "責務": {"administrative_stop": "管理上の停止要求と対局実行時間の上限を調べる"},
+  "処理": ["1: 停止要求関数が真なら Cancelled を返す", "2: 実行時間の上限に達していれば MatchDurationLimit を返す", "3: どちらでもなければ空を返す"],
+  "引数": {"limits": "対局の上限", "started": "対局の開始時刻"},
+  "戻り値": {"reason": "停止理由。停止しないなら std::nullopt"},
+  "副作用": ["cancel_requested を最大1回呼び出す"],
   "エラー": {},
-  "補足": ["公式の終局を判定した後に呼ぶ。正式終局はキャンセルより優先する"]
+  "補足": ["公式の終局を判定した後に呼ぶ。正式終局を優先する"]
 } */
-bool cancellation_requested(const MatchLimits& limits) {
-    return limits.cancel_requested && limits.cancel_requested();
+std::optional<GameEndReason> administrative_stop(const MatchLimits& limits,
+                                                 std::chrono::steady_clock::time_point started) {
+    if (limits.cancel_requested && limits.cancel_requested()) {
+        return GameEndReason::Cancelled;
+    }
+    if (limits.max_match_duration.has_value() &&
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started) >=
+            *limits.max_match_duration) {
+        return GameEndReason::MatchDurationLimit;
+    }
+    return std::nullopt;
 }
 
 /* {
@@ -98,16 +108,16 @@ void increment_saturating(std::uint32_t& counter) {
 }
 
 /* {
-  "責務": {"mark_cancelled": "管理上の停止要求で対局を Unresolved として確定する"},
-  "処理": ["1: 結果を Unresolved（Cancelled）にする", "2: 停止した手番を記録する"],
-  "引数": {"side": "停止時に手番だった側", "result": "確定させる対局結果"},
+  "責務": {"mark_stopped": "管理上の停止で対局を Unresolved として確定する"},
+  "処理": ["1: 結果を指定理由の Unresolved にする", "2: 停止した手番を記録する"],
+  "引数": {"reason": "Cancelled または MatchDurationLimit", "side": "停止時に手番だった側", "result": "確定させる対局結果"},
   "戻り値": [],
   "副作用": {"result": "outcome と stopped_side を書き換える"},
   "エラー": {},
   "補足": ["真の引分・敗北ではない。勝敗の集計では Unresolved として扱う"]
 } */
-void mark_cancelled(Color side, MatchResult& result) {
-    result.outcome = make_unresolved_outcome(GameEndReason::Cancelled);
+void mark_stopped(GameEndReason reason, Color side, MatchResult& result) {
+    result.outcome = make_unresolved_outcome(reason);
     result.stopped_side = side;
 }
 
@@ -128,10 +138,22 @@ bool apply_automatic_impasse_if_ready(const std::vector<Position>& history, cons
 
 } // namespace
 
+/* {
+  "責務": {"run_headless_match": "2つの Engine を検証済みの経路で1局対戦させる"},
+  "処理": ["1: 実効上限を結果へ記録する", "2: 合法手だけを確定し、正式終局を判定する", "3: 非終局の時だけ停止要求・実行時間・手数の上限を適用する"],
+  "引数": {"black_engine": "先手", "white_engine": "後手", "initial_position": "開始局面", "limits": "対局の上限"},
+  "戻り値": {"result": "結果、合法手の列、時計、実効上限の記録"},
+  "副作用": ["Engine の search と応答関数を呼ぶ"],
+  "エラー": {"std::invalid_argument": "上限に未知の列挙値がある時"},
+  "補足": ["MatchLimits は const 参照で、Engine は上書きできない"]
+} */
 MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const Position& initial_position,
                                const MatchLimits& limits) {
     MatchResult result;
     result.final_position = initial_position;
+    result.limits_record = describe_match_limits(limits);
+    result.limits_hash = match_limits_hash(limits);
+    const auto started = std::chrono::steady_clock::now();
 
     MatchClock clock{limits.black_time_control, limits.white_time_control};
     result.clock = clock.snapshot();
@@ -190,7 +212,8 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
 
             if (turn.status == TurnStatus::MutualImpasseOffered) {
                 // 合意持将棋の申し出は、局面が合意の条件を満たす時だけ相手に確かめる。
-                if (is_mutual_impasse_agreement_position(result.final_position)) {
+                if (limits.mutual_impasse_agreement_enabled &&
+                    is_mutual_impasse_agreement_position(result.final_position)) {
                     Engine& opponent = engine_for(opposite(side), black_engine, white_engine);
                     const MutualImpasseResponse response =
                         opponent.respond_to_mutual_impasse_offer(result.final_position);
@@ -204,8 +227,8 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
                 }
 
                 // 受理されなかった申し出は、再試行の前に停止要求を確かめる。
-                if (cancellation_requested(limits)) {
-                    mark_cancelled(side, result);
+                if (const auto stop = administrative_stop(limits, started)) {
+                    mark_stopped(*stop, side, result);
                     return result;
                 }
                 continue;
@@ -214,16 +237,16 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
             if (turn.status == TurnStatus::IllegalMove) {
                 // 不正着手は履歴に入れず、時計だけ消費した上で再試行する。
                 increment_saturating(illegal_counter_for(side, result));
-                if (cancellation_requested(limits)) {
-                    mark_cancelled(side, result);
+                if (const auto stop = administrative_stop(limits, started)) {
+                    mark_stopped(*stop, side, result);
                     return result;
                 }
                 continue;
             }
 
             // 正式終局の判定の後で、確定前の合法手だけを停止要求で破棄する。
-            if (cancellation_requested(limits)) {
-                mark_cancelled(side, result);
+            if (const auto stop = administrative_stop(limits, started)) {
+                mark_stopped(*stop, side, result);
                 return result;
             }
 
@@ -323,12 +346,37 @@ std::string policy_name(MutualImpassePolicy policy) {
 
 } // namespace
 
+/* {
+  "責務": {"time_control_text": "任意の持ち時間を JSON 風の値にする"},
+  "処理": ["1: 時計が無ければ null を返す", "2: あれば main_ms と byoyomi_ms を書く"],
+  "引数": {"control": "記録する持ち時間"},
+  "戻り値": {"text": "JSON 風の値"},
+  "副作用": [],
+  "エラー": {},
+  "補足": []
+} */
+static std::string time_control_text(const std::optional<PlayerTimeControl>& control) {
+    if (!control.has_value()) {
+        return "null";
+    }
+    return "{\"main_ms\":" + std::to_string(control->main_time.count()) +
+           ",\"byoyomi_ms\":" + std::to_string(control->byoyomi.count()) + "}";
+}
+
 std::string describe_match_limits(const MatchLimits& limits) {
     std::string text = "{\"schema\":\"match_limits.v1\"";
     text += ",\"max_engine_attempts_per_turn\":" + limit_text(limits.max_engine_attempts_per_turn);
     text += ",\"max_plies\":" + limit_text(limits.max_plies);
     text += ",\"automatic_impasse_rule\":\"" + rule_name(limits.automatic_impasse_rule) + "\"";
-    text += ",\"mutual_impasse_policy\":\"" + policy_name(limits.mutual_impasse_policy) + "\"}";
+    text += ",\"mutual_impasse_policy\":\"" + policy_name(limits.mutual_impasse_policy) + "\"";
+    text +=
+        std::string(",\"mutual_impasse_agreement\":") + (limits.mutual_impasse_agreement_enabled ? "true" : "false");
+    text += ",\"black_time_control\":" + time_control_text(limits.black_time_control);
+    text += ",\"white_time_control\":" + time_control_text(limits.white_time_control);
+    text += ",\"max_match_duration_ms\":";
+    text += limits.max_match_duration.has_value() ? std::to_string(limits.max_match_duration->count())
+                                                  : std::string("\"unlimited\"");
+    text += "}";
     return text;
 }
 

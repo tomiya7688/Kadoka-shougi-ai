@@ -6,6 +6,7 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/runtime/headless_match.hpp"
+#include "kadoka/runtime/league_config.hpp"
 #include "kadoka/tabu/pure_tabu_engine.hpp"
 
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -209,7 +211,8 @@ double percentile95(std::vector<double> times) {
     "seed: 基準seed（引数2、既定1）",
     "node_limit: 両者の探索ノード数（引数3、既定20000）",
     "max_plies: 手数の上限（引数4、既定200）",
-    "time_ms: 1手の時間上限（引数5、既定0=ノード上限のみ。指定時はノード上限を実質無効にして同一時間で比べる）"
+    "time_ms: 1手の時間上限（引数5、既定0=ノード上限のみ。指定時はノード上限を実質無効にして同一時間で比べる）",
+    "config: 共通リーグ設定ファイル（引数6、省略可）。指定時は対局規則と上限をすべて設定から取り、引数4は使わない"
   ],
   "戻り値": "正常終了時0、不正な引数は2",
   "処理": [
@@ -241,6 +244,16 @@ int main(int argc, char** argv) {
     std::uint64_t tabu_moves = 0, tabu_blunders = 0, tabu_nodes = 0;
     std::uint64_t base_moves = 0, base_blunders = 0, base_nodes = 0;
 
+    std::optional<kadoka::shogi::runtime::LeagueConfig> config;
+    if (argc > 6) {
+        try {
+            config = kadoka::shogi::runtime::load_league_config(argv[6]);
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << "\n";
+            return 2;
+        }
+    }
+
     for (int game = 0; game < games; ++game) {
         const std::uint64_t game_seed = seed + static_cast<std::uint64_t>(game);
         const Position start = opening_position(game_seed, 4);
@@ -264,7 +277,13 @@ int main(int argc, char** argv) {
             limits.white_search.time_limit = std::chrono::milliseconds(time_ms);
         }
         limits.max_plies = max_plies;
+        if (config) {
+            limits = config->to_match_limits(limits.black_search, limits.white_search);
+        }
         const MatchResult match = run_headless_match(black, white, start, limits);
+        if (game == 0) {
+            std::cout << "match_limits_hash=" << match.limits_hash << " match_limits=" << match.limits_record << "\n";
+        }
         illegal_outputs += match.black_illegal_outputs + match.white_illegal_outputs;
 
         const auto& tabu_series = timed_tabu.times_ms;

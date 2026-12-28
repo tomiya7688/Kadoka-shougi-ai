@@ -91,6 +91,23 @@ class ExportGamesTest(unittest.TestCase):
         self.assertNotIn("opponent_model_id", manifest)
 
     # {
+    #   "責務": {"test_records_match_limits": "行の実効上限がマニフェストへ写ることと、片方だけの記録を拒否することを確かめる"},
+    #   "処理": ["上限付きの行を書いて CLI を実行する", "片方だけの行で失敗することを確かめる"]
+    # }
+    def test_records_match_limits(self) -> None:
+        row = {"moves": ["7g7f"], "result": "draw", "reason": "max", "plies": 1,
+               "match_limits_hash": "fnv1a64:0123456789abcdef", "match_limits": "{}"}
+        self.games_path.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n", encoding="utf-8")
+        code, err = run_cli([str(self.games_path), "--out-dir", str(self.out_dir), *BASE_ARGS])
+        self.assertEqual(code, 0, err)
+        manifest = json.loads((self.out_dir / "sample_set-1.manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["match_limits"], [{"hash": row["match_limits_hash"], "record": "{}"}])
+        del row["match_limits"]
+        self.games_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        code, _ = run_cli([str(self.games_path), "--out-dir", str(self.root / "other"), *BASE_ARGS])
+        self.assertNotEqual(code, 0)
+
+    # {
     #   "責務": {"test_records_generator_and_opponent_pairs": "生成モデルと相手を対で指定した時だけ記録されることを確かめる"},
     #   "処理": ["両方の対を付けて実行する", "マニフェストに4項目が入ることを確かめる"]
     # }

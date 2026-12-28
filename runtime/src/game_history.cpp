@@ -211,6 +211,8 @@ const char* reason_name(GameEndReason reason) {
         return "ply_limit";
     case GameEndReason::Cancelled:
         return "cancelled";
+    case GameEndReason::MatchDurationLimit:
+        return "match_duration_limit";
     }
     throw std::invalid_argument("unknown GameEndReason");
 }
@@ -238,6 +240,8 @@ GameEndReason parse_reason(std::string_view value) {
         return GameEndReason::PlyLimit;
     if (value == "cancelled")
         return GameEndReason::Cancelled;
+    if (value == "match_duration_limit")
+        return GameEndReason::MatchDurationLimit;
     throw std::invalid_argument("unknown terminal reason");
 }
 
@@ -509,6 +513,15 @@ BoardStateRecord deserialize_board_state_record(std::string_view json) {
     return record;
 }
 
+/* {
+  "責務": {"serialize_game_aux_record": "補助イベントを JSON 1行にする"},
+  "処理": ["1: 形を検査する", "2: 固定順で書き、match_limits があれば添える"],
+  "引数": {"record": "書くイベント"},
+  "戻り値": {"json": "JSON 文字列"},
+  "副作用": [],
+  "エラー": {"std::invalid_argument": "形が不正な時"},
+  "補足": []
+} */
 std::string serialize_game_aux_record(const GameAuxRecord& record) {
     validate_game_id(record.game_id);
 
@@ -560,10 +573,23 @@ std::string serialize_game_aux_record(const GameAuxRecord& record) {
     } else {
         out += "null";
     }
+    if (!record.match_limits.empty()) {
+        out += ",\"match_limits\":";
+        append_json_string(out, record.match_limits);
+    }
     out += '}';
     return out;
 }
 
+/* {
+  "責務": {"deserialize_game_aux_record": "JSON 1行から補助イベントを読む"},
+  "処理": ["1: 版と必須項目を検査する", "2: 任意の match_limits は終局イベントだけに許す"],
+  "引数": {"json": "JSON 文字列"},
+  "戻り値": {"record": "読んだイベント"},
+  "副作用": [],
+  "エラー": {"std::invalid_argument": "形式が不正な時"},
+  "補足": []
+} */
 GameAuxRecord deserialize_game_aux_record(std::string_view json) {
     const JsonValue root = internal_json::parse_json_value(json);
     validate_schema(root, "kadoka.game_aux");
@@ -601,6 +627,13 @@ GameAuxRecord deserialize_game_aux_record(std::string_view json) {
     const JsonValue& terminal = require_field(root, "terminal");
     if (terminal.kind != JsonValue::Kind::Null) {
         record.terminal = parse_terminal(terminal);
+    }
+
+    if (const JsonValue* match_limits = optional_field(root, "match_limits"); match_limits != nullptr) {
+        record.match_limits = require_string(*match_limits, "match_limits");
+        if (record.event_type != GameAuxEventType::Terminal) {
+            throw std::invalid_argument("match_limits is only allowed on a terminal event");
+        }
     }
 
     if (record.event_type == GameAuxEventType::Action) {
@@ -743,7 +776,16 @@ ActionResult GameHistoryRecorder::apply_and_record(Color actor, const PlayerActi
     return application.result;
 }
 
-void GameHistoryRecorder::record_terminal(const GameOutcome& outcome) {
+/* {
+  "責務": {"record_terminal": "終局と実効上限を棋譜へ追加する"},
+  "処理": ["1: 順序を検査して終局イベントを追加する", "2: match_limits を添える"],
+  "引数": {"outcome": "終局結果", "match_limits": "実効上限の正規化文字列（空可）"},
+  "戻り値": [],
+  "副作用": {"events_": "終局イベントが増える"},
+  "エラー": {"std::logic_error": "順序が不正な時"},
+  "補足": []
+} */
+void GameHistoryRecorder::record_terminal(const GameOutcome& outcome, std::string match_limits) {
     if (terminal_recorded_) {
         throw std::logic_error("terminal already recorded");
     }
@@ -760,6 +802,7 @@ void GameHistoryRecorder::record_terminal(const GameOutcome& outcome) {
     });
     terminal_recorded_ = true;
     terminal_pending_ = false;
+    events_.back().match_limits = std::move(match_limits);
 }
 
 } // namespace kadoka::shogi::runtime

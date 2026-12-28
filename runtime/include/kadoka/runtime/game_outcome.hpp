@@ -28,6 +28,7 @@ enum class GameEndReason : std::uint8_t {
     EngineAttemptLimit,
     PlyLimit,
     Cancelled,
+    MatchDurationLimit,
 };
 
 struct GameOutcome {

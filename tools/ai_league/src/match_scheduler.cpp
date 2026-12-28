@@ -96,6 +96,7 @@ std::vector<MatchConfig> create_schedule(const best::ParticipantRegistry& regist
     for (std::size_t index = 0; index < matches.size(); ++index) {
         matches[index].match_id = format_match_id(index + 1);
         matches[index].seed = generator();
+        matches[index].match_rules_hash = options.match_rules_hash;
     }
     return matches;
 }

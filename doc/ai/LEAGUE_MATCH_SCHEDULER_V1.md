@@ -28,9 +28,7 @@ randomモードは残数を `n` とするFisher-Yates手順を降順で適用し
 
 ## 対局上限の扱い（#548）
 
-`MatchConfig` は対局上限を持ちません。手数上限と再試行上限は、呼び出し側が `runtime::MatchLimits` として対局の実行時に渡します。公式リーグは両方を無制限にでき、データ生成とbenchmarkは有限値を明示して選びます。個別の AI が上限を上書きしてはいけません。
-
-接続の仮定: 共通の `LeagueConfig` は main にまだ無いため、今は設定型を追加していません。接続時は `LeagueConfig` から `MatchLimits` を作り、`describe_match_limits()` と `match_limits_hash()` の結果を各対局の記録に保存します。詳細は [Headless Match Runtime](../specifications/HEADLESS_MATCH_RUNTIME.ja.md) を参照してください。
+対局規則と上限は [リーグ共通設定](../specifications/LEAGUE_CONFIG_V1.md) の `LeagueConfig` が持ちます。`SchedulerOptions::match_rules_hash` に識別子を渡すと、全 `MatchConfig` へ同じ値が写ります。runner は実際に使う上限の識別子と照合し、違えば実行を拒否します。個別の AI は上限を上書きできません。
 
 ## C++ API
 

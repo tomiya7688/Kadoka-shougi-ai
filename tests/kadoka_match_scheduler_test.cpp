@@ -138,6 +138,12 @@ int main() {
     const auto second_random = kadoka::league::create_schedule(registry, random_options);
     expect(first_random.size() == round_robin.size(), "random mode should preserve full pair coverage");
     expect_pairwise_color_balance(first_random);
+    // 共通の対局規則hashは全カードへ同じ値が写る。
+    SchedulerOptions ruled_options{ScheduleMode::round_robin, 1};
+    ruled_options.match_rules_hash = "fnv1a64:0123456789abcdef";
+    for (const auto& match : kadoka::league::create_schedule(registry, ruled_options)) {
+        expect(match.match_rules_hash == ruled_options.match_rules_hash, "match rules hash should reach every match");
+    }
     using ParticipantPair = std::pair<kadoka::best::ParticipantId, kadoka::best::ParticipantId>;
     std::vector<ParticipantPair> expected_random_pairs;
     const auto& participants = registry.participants();
