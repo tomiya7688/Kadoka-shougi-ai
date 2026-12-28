@@ -10,6 +10,7 @@ LEDGER = "doc/development/AI_AUDIT_LEDGER.md"
 QUEUE = "doc/development/PURE_TECHNIQUE_AI_QUEUE.md"
 DATA_LEAGUE = "doc/development/AI_AUDIT_500_DATA_LEAGUE.md"
 PRESET_OVERLAP = "doc/development/AI_AUDIT_302_PRESET_OVERLAP.md"
+PURE_AUDIT = "doc/development/AI_AUDIT_473_PURE.md"
 AUDIT_HEADING = "## 再監査（#505）"
 # 個別 Issue の番号と、監査の節を持つ文書。監査を追加したらここに足す。
 ISSUE_AUDITS = {358: "doc/ai/tree/NOT_MINUS_V1.md", 359: "doc/ai/tree/DYNAMIC_MACHINE_V1.md"}
@@ -42,6 +43,15 @@ def pure_candidates(text):
 
 
 # {
+#   "責務": "Pure 監査文書の節の見出しから、監査済みの識別子を取り出す",
+#   "引数": { "text": "監査文書の本文" },
+#   "戻り値": "出現順の識別子の一覧（重複を含む）"
+# }
+def audited_pure(text):
+    return re.findall(r"^### (pure_[a-z0-9_]+)$", text, re.MULTILINE)
+
+
+# {
 #   "責務": "Issue カタログの本文から Issue の番号、題名、分類を取り出す",
 #   "引数": { "text": "カタログ1ファイルの本文" },
 #   "戻り値": "(番号, 題名, 分類) の一覧。分類の行が無い節は「不明」"
@@ -61,7 +71,7 @@ def catalog_issues(text):
 #   "責務": "リポジトリの文書を読み、監査台帳の本文を組み立てる",
 #   "引数": { "root": "リポジトリのルート" },
 #   "戻り値": "台帳の Markdown 本文",
-#   "エラー": "監査済みとした文書に監査の節や参加者の行が無い、または候補が重複する場合は ValueError"
+#   "エラー": "監査の節や参加者の行が無い、候補や監査の節が重複する、監査の節が候補にない場合は ValueError"
 # }
 def build(root):
     root = Path(root)
@@ -78,6 +88,9 @@ def build(root):
     pure = pure_candidates(read(QUEUE))
     if len(pure) != len(set(pure)):
         raise ValueError("Pure 候補が重複しています")
+    audited = audited_pure(read(PURE_AUDIT))
+    if len(audited) != len(set(audited)) or set(audited) - set(pure):
+        raise ValueError("Pure の監査の節が重複するか、候補にありません")
     issues = {}
     for path in sorted((root / "doc/ai_catalog").glob("ISSUES_*.md")):
         for number, title, kind in catalog_issues(path.read_text(encoding="utf-8")):
@@ -91,7 +104,7 @@ def build(root):
         "- 目的: [Issue #505](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/505) の対象と、監査済み・未監査を記録します。",
         f"- 状態: 監査中。`python3 tools/ai_audit_ledger.py` で生成します。手で編集しません。",
         "- 最終確認日: 2026-12-28",
-        f"- 関連: [データ生成60参加者の監査]({Path(DATA_LEAGUE).name})、[Preset の照合]({Path(PRESET_OVERLAP).name})",
+        f"- 関連: [データ生成60参加者の監査]({Path(DATA_LEAGUE).name})、[Preset の照合]({Path(PRESET_OVERLAP).name})、[Pure 候補の監査]({Path(PURE_AUDIT).name})",
         "",
         "## 要約",
         "",
@@ -100,7 +113,7 @@ def build(root):
         "| 対象 | 件数 | 監査済み | 未監査 |",
         "| --- | --- | --- | --- |",
         f"| #205 系（カタログの開いている Issue。基盤・ツールを除く） | {len(targets)} | {done} | {len(targets) - done} |",
-        f"| Pure / Reference 候補 | {len(pure)} | 0 | {len(pure)} |",
+        f"| Pure / Reference 候補 | {len(pure)} | {len(audited)} | {len(pure) - len(audited)} |",
         f"| #500 データ生成参加者 | {len(ids)} | {len(ids)} | 0 |",
         "| #302 技術 Preset の照合 | 1 | 1 | 0 |",
         "",
@@ -115,7 +128,7 @@ def build(root):
         "| 識別子 | 状態 |",
         "| --- | --- |",
     ]
-    out += [f"| `{name}` | 未監査 |" for name in pure]
+    out += [f"| `{name}` | {'監査済み' if name in audited else '未監査'} |" for name in pure]
     out += ["", "## #205 系の Issue", "", "| Issue | 分類 | 状態 | 題名 |", "| --- | --- | --- | --- |"]
     for number in sorted(targets):
         title, kind = targets[number]

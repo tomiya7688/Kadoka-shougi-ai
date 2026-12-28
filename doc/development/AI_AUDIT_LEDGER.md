@@ -3,7 +3,7 @@
 - 目的: [Issue #505](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/505) の対象と、監査済み・未監査を記録します。
 - 状態: 監査中。`python3 tools/ai_audit_ledger.py` で生成します。手で編集しません。
 - 最終確認日: 2026-12-28
-- 関連: [データ生成60参加者の監査](AI_AUDIT_500_DATA_LEAGUE.md)、[Preset の照合](AI_AUDIT_302_PRESET_OVERLAP.md)
+- 関連: [データ生成60参加者の監査](AI_AUDIT_500_DATA_LEAGUE.md)、[Preset の照合](AI_AUDIT_302_PRESET_OVERLAP.md)、[Pure 候補の監査](AI_AUDIT_473_PURE.md)
 
 ## 要約
 
@@ -12,7 +12,7 @@
 | 対象                                 | 件数  | 監査済み | 未監査 |
 | ---------------------------------- | --- | ---- | --- |
 | #205 系（カタログの開いている Issue。基盤・ツールを除く） | 216 | 2    | 214 |
-| Pure / Reference 候補                | 59  | 0    | 59  |
+| Pure / Reference 候補                | 59  | 30   | 29  |
 | #500 データ生成参加者                      | 60  | 60   | 0   |
 | #302 技術 Preset の照合                 | 1   | 1    | 0   |
 
@@ -24,67 +24,67 @@
 
 ## Pure / Reference 候補
 
-| 識別子                                  | 状態  |
-| ------------------------------------ | --- |
-| `pure_continual_learning`            | 未監査 |
-| `pure_decision_transformer`          | 未監査 |
-| `pure_trajectory_transformer`        | 未監査 |
-| `pure_episodic_memory`               | 未監査 |
-| `pure_information_gain_search`       | 未監査 |
-| `pure_meta_learning`                 | 未監査 |
-| `pure_novelty_search`                | 未監査 |
-| `pure_quality_diversity`             | 未監査 |
-| `pure_successor_features_gpi`        | 未監査 |
-| `pure_uniform_random`                | 未監査 |
-| `pure_softmax_move_sampling`         | 未監査 |
-| `pure_epsilon_greedy`                | 未監査 |
-| `pure_genetic_programming_evaluator` | 未監査 |
-| `pure_minimax`                       | 未監査 |
-| `pure_alpha_beta`                    | 未監査 |
-| `pure_mcts_uct`                      | 未監査 |
-| `pure_mcts_puct`                     | 未監査 |
-| `pure_proof_number_search`           | 未監査 |
-| `pure_evaluation`                    | 未監査 |
-| `pure_policy`                        | 未監査 |
-| `pure_value`                         | 未監査 |
-| `pure_policy_value`                  | 未監査 |
-| `pure_tree`                          | 未監査 |
-| `pure_random_avoid`                  | 未監査 |
-| `pure_td_lambda`                     | 未監査 |
-| `pure_q_learning`                    | 未監査 |
-| `pure_sarsa`                         | 未監査 |
-| `pure_dqn`                           | 未監査 |
-| `pure_reinforce`                     | 未監査 |
-| `pure_actor_critic`                  | 未監査 |
-| `pure_ppo`                           | 未監査 |
-| `pure_supervised_policy`             | 未監査 |
-| `pure_cfr`                           | 未監査 |
-| `pure_muzero`                        | 未監査 |
-| `pure_alphazero`                     | 未監査 |
-| `pure_expert_iteration`              | 未監査 |
-| `pure_nnue`                          | 未監査 |
-| `pure_median_rank_random`            | 未監査 |
-| `pure_median_score_random`           | 未監査 |
-| `pure_topk_random`                   | 未監査 |
-| `pure_rank_sampling`                 | 未監査 |
-| `pure_uncertainty_random`            | 未監査 |
-| `pure_random_branch_point`           | 未監査 |
-| `pure_beam_search`                   | 未監査 |
-| `pure_flat_monte_carlo`              | 未監査 |
-| `pure_decision_tree`                 | 未監査 |
-| `pure_random_forest`                 | 未監査 |
-| `pure_gradient_boosting`             | 未監査 |
-| `pure_svm`                           | 未監査 |
-| `pure_knn`                           | 未監査 |
-| `pure_naive_bayes`                   | 未監査 |
-| `pure_best_first_search`             | 未監査 |
-| `pure_ssstar`                        | 未監査 |
-| `pure_simulated_annealing`           | 未監査 |
-| `pure_tabu_search`                   | 未監査 |
-| `pure_cma_es`                        | 未監査 |
-| `pure_cross_entropy_method`          | 未監査 |
-| `pure_thompson_sampling`             | 未監査 |
-| `pure_exp3`                          | 未監査 |
+| 識別子                                  | 状態   |
+| ------------------------------------ | ---- |
+| `pure_continual_learning`            | 未監査  |
+| `pure_decision_transformer`          | 未監査  |
+| `pure_trajectory_transformer`        | 未監査  |
+| `pure_episodic_memory`               | 未監査  |
+| `pure_information_gain_search`       | 未監査  |
+| `pure_meta_learning`                 | 未監査  |
+| `pure_novelty_search`                | 未監査  |
+| `pure_quality_diversity`             | 未監査  |
+| `pure_successor_features_gpi`        | 未監査  |
+| `pure_uniform_random`                | 未監査  |
+| `pure_softmax_move_sampling`         | 未監査  |
+| `pure_epsilon_greedy`                | 未監査  |
+| `pure_genetic_programming_evaluator` | 未監査  |
+| `pure_minimax`                       | 監査済み |
+| `pure_alpha_beta`                    | 監査済み |
+| `pure_mcts_uct`                      | 監査済み |
+| `pure_mcts_puct`                     | 監査済み |
+| `pure_proof_number_search`           | 監査済み |
+| `pure_evaluation`                    | 監査済み |
+| `pure_policy`                        | 監査済み |
+| `pure_value`                         | 監査済み |
+| `pure_policy_value`                  | 監査済み |
+| `pure_tree`                          | 監査済み |
+| `pure_random_avoid`                  | 監査済み |
+| `pure_td_lambda`                     | 監査済み |
+| `pure_q_learning`                    | 監査済み |
+| `pure_sarsa`                         | 監査済み |
+| `pure_dqn`                           | 監査済み |
+| `pure_reinforce`                     | 監査済み |
+| `pure_actor_critic`                  | 監査済み |
+| `pure_ppo`                           | 監査済み |
+| `pure_supervised_policy`             | 監査済み |
+| `pure_cfr`                           | 監査済み |
+| `pure_muzero`                        | 監査済み |
+| `pure_alphazero`                     | 監査済み |
+| `pure_expert_iteration`              | 監査済み |
+| `pure_nnue`                          | 監査済み |
+| `pure_median_rank_random`            | 監査済み |
+| `pure_median_score_random`           | 監査済み |
+| `pure_topk_random`                   | 監査済み |
+| `pure_rank_sampling`                 | 監査済み |
+| `pure_uncertainty_random`            | 監査済み |
+| `pure_random_branch_point`           | 監査済み |
+| `pure_beam_search`                   | 未監査  |
+| `pure_flat_monte_carlo`              | 未監査  |
+| `pure_decision_tree`                 | 未監査  |
+| `pure_random_forest`                 | 未監査  |
+| `pure_gradient_boosting`             | 未監査  |
+| `pure_svm`                           | 未監査  |
+| `pure_knn`                           | 未監査  |
+| `pure_naive_bayes`                   | 未監査  |
+| `pure_best_first_search`             | 未監査  |
+| `pure_ssstar`                        | 未監査  |
+| `pure_simulated_annealing`           | 未監査  |
+| `pure_tabu_search`                   | 未監査  |
+| `pure_cma_es`                        | 未監査  |
+| `pure_cross_entropy_method`          | 未監査  |
+| `pure_thompson_sampling`             | 未監査  |
+| `pure_exp3`                          | 未監査  |
 
 ## #205 系の Issue
 

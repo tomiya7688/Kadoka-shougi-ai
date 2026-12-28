@@ -33,6 +33,16 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(59, len(set(names)))
 
     # {
+    #   "責務": "監査文書の30件が重複せず、現行の Pure 候補に含まれることを確かめる"
+    # }
+    def test_audited_pure(self):
+        audited = ledger.audited_pure((ROOT / ledger.PURE_AUDIT).read_text(encoding="utf-8"))
+        names = ledger.pure_candidates((ROOT / ledger.QUEUE).read_text(encoding="utf-8"))
+        self.assertEqual(30, len(audited))
+        self.assertEqual(30, len(set(audited)))
+        self.assertLessEqual(set(audited), set(names))
+
+    # {
     #   "責務": "カタログの節から番号と分類を読み、分類が無い節は不明にすることを確かめる"
     # }
     def test_catalog_issues(self):
