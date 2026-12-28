@@ -563,7 +563,146 @@ void test_game_reset() {
     expect(state.next_id == 20, "new game ids restart after the 19 initial pieces");
 }
 
+/*
+{
+  "責務": { "test_analyze_excursion_and_return": "棋譜の解析で外出と帰宅、夜の前進、周期遵守が数えられることを確かめる" },
+  "処理": [
+    "period 1 で銀を 7i→6h（夜）、後手 3c3d、銀を 6h→7i（昼）と指した棋譜を解析する",
+    "理由・台詞・件数と、metadata を含む出力文字列を確かめる"
+  ]
+}
+*/
+void test_analyze_excursion_and_return() {
+    ObakeNanaConfig config;
+    config.period = 1;
+    ObakeNanaGame game;
+    game.initial = Position::startpos();
+    game.moves = {move_from(sq(7, 9), sq(6, 8)), move_from(sq(3, 3), sq(3, 4)), move_from(sq(6, 8), sq(7, 9))};
+    game.score = GameScore::Win;
+    const ObakeNanaGameReport report = analyze_game(game, config);
+    expect(report.records.size() == 2, "analysis records own moves only");
+    expect(report.records.front().reason == MoveReason::Excursion, "night move is an excursion");
+    expect(report.records.back().reason == MoveReason::Return, "day move is a return");
+    expect(report.records.back().line == "おうちにかえるの", "return line follows the actual move");
+    const ObakeNanaMetrics& metrics = report.metrics;
+    expect(metrics.night_turns == 1 && metrics.night_forward_moves == 1, "night forward count");
+    expect(metrics.day_turns == 1 && metrics.day_return_moves == 1, "day return count");
+    expect(metrics.outings_started == 1 && metrics.outings_returned == 1, "outing returns home");
+    expect(metrics.objective_turns == 2 && metrics.compliant_turns == 2, "cycle is kept");
+    expect(metrics.fallback_turns == 0 && metrics.wins == 1, "no fallback and one win");
+    const std::string text = format_game_report(report, config);
+    expect(text.find("period=1\ninitial_phase=night\n") == 0, "metadata keeps period and phase");
+    expect(text.find("\treturn\tおうちにかえるの\n") != std::string::npos, "log line is written");
+    expect(text.find("outings_returned=1\n") != std::string::npos, "metrics are written");
+}
+
+/*
+{
+  "責務": { "test_analyze_off_purpose_and_illegal": "目的を外した手の記録、対象なしの割合、非合法手の拒否を確かめる" },
+  "処理": [
+    "夜に玉を動かした棋譜は OffPurpose で周期遵守に数えない",
+    "着手が無い集計の割合は空になる",
+    "非合法手を含む棋譜と周期 0 は例外になる"
+  ]
+}
+*/
+void test_analyze_off_purpose_and_illegal() {
+    ObakeNanaGame game;
+    game.initial = Position::startpos();
+    game.moves = {move_from(sq(5, 9), sq(5, 8))};
+    game.illegal_outputs = 1;
+    const ObakeNanaGameReport report = analyze_game(game, ObakeNanaConfig{});
+    expect(report.records.front().reason == MoveReason::OffPurpose, "king move at night is off purpose");
+    expect(report.records.front().line.empty(), "off purpose move has no line");
+    expect(report.metrics.objective_turns == 1 && report.metrics.compliant_turns == 0, "off purpose is not compliant");
+    expect(report.metrics.illegal_outputs == 1, "illegal outputs are kept");
+    expect(!ratio(report.metrics.day_return_moves, report.metrics.day_turns).has_value(), "no day turns, no ratio");
+
+    game.moves = {move_from(sq(5, 9), sq(5, 1))};
+    bool threw = false;
+    try {
+        (void)analyze_game(game, ObakeNanaConfig{});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "illegal move in a record must throw");
+
+    ObakeNanaConfig zero;
+    zero.period = 0;
+    game.moves.clear();
+    threw = false;
+    try {
+        (void)analyze_game(game, zero);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "period 0 must throw even without moves");
+}
+
+/*
+{
+  "責務": { "test_analyze_capture_both_colors": "捕獲された駒は未帰宅のまま残り、後手では前進方向が反転し、複数局を足せることを確かめる" },
+  "処理": ["7g7f・3c3d・8h2b成・3a2b の棋譜を先手と後手の両方で解析して足す"]
+}
+*/
+void test_analyze_capture_both_colors() {
+    ObakeNanaGame game;
+    game.initial = Position::startpos();
+    game.moves = {move_from(sq(7, 7), sq(7, 6)), move_from(sq(3, 3), sq(3, 4)), move_from(sq(8, 8), sq(2, 2), true),
+                  move_from(sq(3, 1), sq(2, 2))};
+    ObakeNanaMetrics total = analyze_game(game, ObakeNanaConfig{}).metrics;
+    expect(total.outings_started == 2 && total.outings_returned == 0, "captured piece never returns");
+    game.color = Color::White;
+    const ObakeNanaMetrics white = analyze_game(game, ObakeNanaConfig{}).metrics;
+    expect(white.night_forward_moves == 2, "white advances toward larger ranks");
+    total.add(white);
+    expect(total.games == 2 && total.own_turns == 4 && total.night_forward_moves == 4, "games are summed");
+}
+
+/*
+{
+  "責務": { "test_analyze_matches_engine": "固定 seed の自己対局で、解析の行動ログが Engine の選択と一致することを確かめる" },
+  "処理": ["先後同じ Engine で 40 手指し、先手の Engine の記録と解析結果を手ごとに比べる"]
+}
+*/
+void test_analyze_matches_engine() {
+    ObakeNanaConfig config;
+    config.seed = 11;
+    ObakeNanaEngine engine(config);
+    std::vector<Position> history{Position::startpos()};
+    std::vector<ExcursionRecord> chosen;
+    ObakeNanaGame game;
+    game.initial = history.front();
+    for (int ply = 0; ply < 40; ++ply) {
+        const Position current = history.back();
+        if (generate_legal_moves(current).empty()) {
+            break;
+        }
+        const SearchRequest request{current, SearchLimits{}, SearchHistoryView{std::span<const Position>(history)}};
+        const SearchResult result = engine.search(request);
+        if (current.side_to_move() == Color::Black) {
+            chosen.push_back(engine.last_decision().record);
+        }
+        game.moves.push_back(result.best_move);
+        history.push_back(current.after_move(result.best_move));
+    }
+    const ObakeNanaGameReport report = analyze_game(game, config);
+    expect(report.records.size() == chosen.size(), "analysis has one record per engine decision");
+    for (std::size_t index = 0; index < chosen.size() && index < report.records.size(); ++index) {
+        const ExcursionRecord& lhs = report.records[index];
+        const ExcursionRecord& rhs = chosen[index];
+        expect(lhs.own_turn == rhs.own_turn && lhs.phase == rhs.phase && lhs.piece_id == rhs.piece_id &&
+                   lhs.reason == rhs.reason && lhs.line == rhs.line,
+               "analysis record matches the engine at own turn " + std::to_string(index));
+    }
+    expect(report.metrics.compliant_turns == report.metrics.objective_turns, "engine keeps the cycle");
+}
+
 int main() {
+    test_analyze_excursion_and_return();
+    test_analyze_off_purpose_and_illegal();
+    test_analyze_capture_both_colors();
+    test_analyze_matches_engine();
     test_repetition_keeps_legal_candidates();
     test_game_reset();
     test_phase_cycle();

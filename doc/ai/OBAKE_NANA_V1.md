@@ -1,7 +1,7 @@
 # 夜のおばけ なな v1
 
-- 状態: v1 実装（基本版）。Registry 登録は実装済み。対局ハーネスと固有評価は未達
-- 最終確認日: 2026-12-25
+- 状態: v1 実装（基本版）。Registry 登録は実装済み。固有評価の集計は実装済み。`ai_league` の対局接続は未達
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -56,13 +56,41 @@
 - `obake_nana_league_metadata` は棋譜・リーグ記録の metadata 用に `period` と `initial_phase` を返します。
 - 試験: `tests/obake_nana_registration_test.cpp`（ターゲット `obake_nana_registration_test`）。2026-12-25 に Release で単体ビルドし、両試験の終了コードが 0 であることを確認しました（#467）。
 
+## 棋譜の解析と固有評価
+
+`analyze_game` は開始局面と着手列だけから、なな の行動ログ（`ExcursionRecord`）と件数（`ObakeNanaMetrics`）を作ります。`format_game_report` は周期・初期位相・seed・勝利機会優先の metadata、行動ログ、件数を、棋譜に添える特殊行動データの文字列にします（#467）。
+
+解析の方式は次の 3 案を比べました。
+
+| 案 | 内容 | 判断 |
+| -- | ---- | ---- |
+| Engine が内部にログを蓄積する | 対局中に 1 手ずつ記録する | 不採用。非合法手の再試行で重複し、対局ごとのリセットが必要になる |
+| runtime の対局結果型へ組み込む | 共通の対局経路を変更する | 不採用。共通変更になり、他の AI に影響する（#217） |
+| 棋譜から再生して解析する | 開始局面と着手列を入力にする | 採用。対局経路に依存せず、同じ入力から同じ結果になる |
+
+割合は `ratio(分子, 分母)` で別々に求めます。分母が 0 の場合は空です。
+
+| 指標 | 分子 / 分母 |
+| ---- | ----------- |
+| 夜の前進率 | `night_forward_moves` / `night_turns`（打ちは前進に数えない） |
+| 昼の帰宅方向率 | `day_return_moves` / `day_turns` |
+| 帰宅成功率 | `outings_returned` / `outings_started` |
+| 帰宅不能率 | `cannot_return_turns` / `day_turns` |
+| 周期遵守 | `compliant_turns` / `objective_turns`（目的の手があった着手のうち、最高点の手を指した割合） |
+| 合法性 | `own_turns` / (`own_turns` + `illegal_outputs`) |
+| fallback 率 | `fallback_turns` / `own_turns` |
+| 勝率 | `wins` / (`wins` + `losses` + `draws`)（未決着は入れない） |
+
+- 帰宅不能率は、歩 1 枚ごとではなく昼の着手単位で数えます。行動ログの理由と一致させるためです。
+- 帰宅成功は、自分の着手で住処（塞がれていれば近傍）へ着いた場合に数えます。捕獲された駒と、対局終了時に外にいる駒は未帰宅です。
+- 目的の手があるのに別の手を指した着手は `OffPurpose` とし、台詞を付けません。表示と実際の行動を一致させるためです。Engine はこの理由を選びません。
+
 ## 未達
 
-依存先（main に無いもの）: 対局ハーネスは runtime 側の履歴渡し経路（#217）に依存し、評価指標は #428 に依存します。これらは本版では実装しません（#467）。
+接続部分だけが未接続です。依存先は main にありません（#467）。
 
-- `ai_league` の対局ハーネス: 未達（#467）。`runtime::run_headless_match` と `AIBackend` は `Engine::search(position, limits)` だけを呼び、対局履歴を渡さないため、履歴つき探索の本来の昼夜判定ができません。履歴を渡す経路の追加は runtime の共通変更になるため、別途判断が必要です。
-- リーグ棋譜の metadata への周期・位相の保存: 対局ハーネスの未達に従い未達（#467）。metadata の材料は `obake_nana_league_metadata` で用意済みです。
-- 評価指標（夜の前進率、昼の帰宅方向率、帰宅成功率、帰宅不能率、周期遵守、合法性、fallback率、勝率）: 未達（#428 の固有目的評価に従う）。
+- `ai_league` の対局接続: 未達（#467）。`runtime::run_headless_match` は `Engine::search(position, limits)` だけを呼び、対局履歴を渡しません。履歴を渡す経路は #217 の共通基盤に依存します。
+- リーグ棋譜への metadata と行動データの保存: 未達（#467）。保存先の対局記録の接続は上の対局接続と #428 に依存します。渡すデータは `obake_nana_league_metadata` と `format_game_report` で用意済みです。
 - 千日手の履歴つき判定（Core の `adjudicate_repetition`）は、試験で成立を確かめるだけです。探索は千日手を避けず、合法手を候補から外しません（#217）。千日手での期待手（避ける・選ぶ）は仕様不足のため未定です。
 
 ## 実装
@@ -71,4 +99,4 @@
 - 実装: `tools/obake_nana/src/obake_nana.cpp`
 - 試験: `tests/obake_nana_test.cpp`（ターゲット `obake_nana_test`）
 - CMake ターゲット: `kadoka_shogi_obake_nana`、`kadoka_shogi_obake_nana_registration`
-- 試験の範囲: 位相の周期、先後反転、帰宅、戻れない駒、捕獲、打ち、成り、住処が塞がれた時の近傍帰宅、勝利機会優先（詰み）、合法手が無い終局、王手回避、千日手の履歴で合法手を返すこと、同じ seed の再現、同じ Engine で新しい対局を渡した時の昼夜と ID の初期化（対局リセット）（`tests/obake_nana_test.cpp`）。千日手での行動の選好は仕様不足のため試験していません（#467）。
+- 試験の範囲: 位相の周期、先後反転、帰宅、戻れない駒、捕獲、打ち、成り、住処が塞がれた時の近傍帰宅、勝利機会優先（詰み）、合法手が無い終局、王手回避、千日手の履歴で合法手を返すこと、同じ seed の再現、同じ Engine で新しい対局を渡した時の昼夜と ID の初期化（対局リセット）、棋譜の解析（外出と帰宅、目的外の手、非合法手の拒否、捕獲と先後反転、複数局の加算、Engine の行動ログとの一致）（`tests/obake_nana_test.cpp`）。2026-12-28 に Release で単体ビルドし、`obake_nana_test` と `obake_nana_registration_test` の終了コードが 0 であることを確認しました（#467）。千日手での行動の選好は仕様不足のため試験していません（#467）。

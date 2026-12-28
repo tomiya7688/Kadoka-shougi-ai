@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <optional>
 #include <random>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -350,11 +351,157 @@ std::string make_trace(const EpisodeState& state, MoveReason reason, std::uint32
     return trace;
 }
 
+/*
+{
+  "責務": { "initial_state": "開始局面にある指定色の駒（玉を除く）へ ID を振り、出発升を住処にした状態を作る" },
+  "引数": { "first": "開始局面", "own": "追跡する色" },
+  "戻り値": { "state": "0 手目の状態（位相は呼び出し側で設定する）" },
+  "副作用": { "なし": "局面は変更しない" }
+}
+*/
+EpisodeState initial_state(const Position& first, Color own) {
+    EpisodeState state;
+    state.own = own;
+    for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+        for (std::uint8_t file = 1; file <= 9; ++file) {
+            const Square square{file, rank};
+            const Piece& piece = first.at(square);
+            if (piece.color == own && is_tracked_type(piece.type)) {
+                TrackedPiece tracked;
+                tracked.id = state.next_id++;
+                tracked.home = square;
+                tracked.current = square;
+                tracked.type = piece.type;
+                state.pieces.push_back(tracked);
+            }
+        }
+    }
+    return state;
+}
+
+/*
+{
+  "責務": { "apply_transition": "合法手 1 つ分の着手を追跡状態へ反映する" },
+  "処理": [
+    "自分の手は既着手数を増やし、打ちは新しい ID を追加、移動は現在升と駒種を更新する",
+    "相手の手で取られた自分の駒は active を false にする"
+  ],
+  "引数": { "state": "更新する状態", "prev": "着手前の局面", "move": "着手", "next": "着手後の局面" },
+  "副作用": { "state": "駒の追跡と既着手数を更新する" }
+}
+*/
+void apply_transition(EpisodeState& state, const Position& prev, const Move& move, const Position& next) {
+    if (prev.side_to_move() == state.own) {
+        ++state.own_turn;
+        if (move.is_drop()) {
+            TrackedPiece added;
+            added.id = state.next_id++;
+            added.home = move.to;
+            added.current = move.to;
+            added.type = next.at(move.to).type;
+            state.pieces.push_back(added);
+        } else if (TrackedPiece* piece = find_active_piece_mut(state, *move.from)) {
+            piece->current = move.to;
+            piece->type = next.at(move.to).type;
+        }
+        return;
+    }
+    const Piece& victim = prev.at(move.to);
+    if (!victim.empty() && victim.color == state.own) {
+        if (TrackedPiece* captured = find_active_piece_mut(state, move.to)) {
+            captured->active = false;
+        }
+    }
+}
+
+/*
+{
+  "責務": { "same_move": "2 つの手が同じ着手かを判定する" },
+  "引数": { "lhs": "一方の手", "rhs": "もう一方の手" },
+  "戻り値": { "same": "移動元・移動先・打つ駒種・成りが一致すれば true" }
+}
+*/
+bool same_move(const Move& lhs, const Move& rhs) {
+    return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
+}
+
+/*
+{
+  "責務": { "is_winning_move": "Core の終端判定で、指した側の勝ちになる手かを判定する" },
+  "引数": { "position": "着手前の局面", "move": "合法手" },
+  "戻り値": { "winning": "勝ちになるなら true" }
+}
+*/
+bool is_winning_move(const Position& position, const Move& move) {
+    const TerminalPositionResult terminal = adjudicate_terminal_position(position.after_move(move));
+    return terminal.winner.has_value() && *terminal.winner == position.side_to_move();
+}
+
+/*
+{
+  "責務": { "Scoring": "全合法手の点数と、その最高点などの要約を保持する" },
+  "フィールド": {
+    "candidates": "合法手ごとの評価",
+    "best": "最高点",
+    "cannot_return_seen": "戻れない駒が住処を離れている候補があれば true"
+  }
+}
+*/
+struct Scoring {
+    std::vector<CandidateScore> candidates;
+    int best{0};
+    bool cannot_return_seen{false};
+};
+
+/*
+{
+  "責務": { "score_all": "全合法手を現在の位相で点数化する" },
+  "引数": { "position": "移動前の局面", "state": "対局状態", "legal": "合法手", "phase": "位相" },
+  "戻り値": { "scoring": "候補ごとの点数と要約" },
+  "副作用": { "なし": "局面と状態は変更しない" }
+}
+*/
+Scoring score_all(const Position& position, const EpisodeState& state, const std::vector<Move>& legal, Phase phase) {
+    Scoring scoring;
+    scoring.candidates.reserve(legal.size());
+    for (const Move& move : legal) {
+        scoring.candidates.push_back(score_move(position, state, move, phase));
+        scoring.best = std::max(scoring.best, scoring.candidates.back().score);
+        scoring.cannot_return_seen = scoring.cannot_return_seen || scoring.candidates.back().cannot_return;
+    }
+    return scoring;
+}
+
+/*
+{
+  "責務": { "objective_possible": "位相の目的（夜は外出、昼は帰宅）を満たす合法手があるかを返す" },
+  "引数": { "scoring": "候補の要約", "phase": "位相" },
+  "戻り値": { "possible": "夜は最高点 1 以上、昼は 2 なら true" }
+}
+*/
+bool objective_possible(const Scoring& scoring, Phase phase) {
+    return phase == Phase::Night ? scoring.best >= 1 : scoring.best == 2;
+}
+
+/*
+{
+  "責務": { "fallback_reason": "目的を満たす手が無い時の理由を返す" },
+  "引数": { "scoring": "候補の要約", "phase": "位相" },
+  "戻り値": { "reason": "NoExcursion・CannotReturn・NoReturn のいずれか" }
+}
+*/
+MoveReason fallback_reason(const Scoring& scoring, Phase phase) {
+    if (phase == Phase::Night) {
+        return MoveReason::NoExcursion;
+    }
+    return scoring.cannot_return_seen ? MoveReason::CannotReturn : MoveReason::NoReturn;
+}
+
 } // namespace
 
 /*
 {
-  "責務": { "phase_of": "自分の既着手数から、設定された周期と初期位相で昼夜の位相を決める" },
+  "責務": { "phase_of":"自分の既着手数から、設定された周期と初期位相で昼夜の位相を決める" },
   "処理": [
     "period が 0 なら std::invalid_argument を投げる",
     "own_turn を period で割った区間番号が偶数なら初期位相、奇数なら反対の位相を返す"
@@ -402,6 +549,8 @@ std::string_view reason_name(MoveReason reason) {
         return "win_opportunity";
     case MoveReason::NoLegalMoves:
         return "no_legal_moves";
+    case MoveReason::OffPurpose:
+        return "off_purpose";
     }
     return "unknown";
 }
@@ -433,25 +582,7 @@ EpisodeState build_episode_state(std::span<const Position> history, const ObakeN
     if (history.empty()) {
         throw std::invalid_argument("obake_nana history must not be empty");
     }
-    EpisodeState state;
-    state.own = history.back().side_to_move();
-    const Position& first = history.front();
-    for (std::uint8_t rank = 1; rank <= 9; ++rank) {
-        for (std::uint8_t file = 1; file <= 9; ++file) {
-            const Square square{file, rank};
-            const Piece& piece = first.at(square);
-            if (piece.color == state.own && is_tracked_type(piece.type)) {
-                TrackedPiece tracked;
-                tracked.id = state.next_id++;
-                tracked.home = square;
-                tracked.current = square;
-                tracked.type = piece.type;
-                state.pieces.push_back(tracked);
-            }
-        }
-    }
-
-    std::uint32_t own_turn = 0;
+    EpisodeState state = initial_state(history.front(), history.back().side_to_move());
     for (std::size_t index = 0; index + 1 < history.size(); ++index) {
         const Position& prev = history[index];
         const Position& next = history[index + 1];
@@ -459,30 +590,9 @@ EpisodeState build_episode_state(std::span<const Position> history, const ObakeN
         if (!move.has_value()) {
             throw std::invalid_argument("obake_nana history transition must be a legal move");
         }
-        if (prev.side_to_move() == state.own) {
-            ++own_turn;
-            if (move->is_drop()) {
-                TrackedPiece added;
-                added.id = state.next_id++;
-                added.home = move->to;
-                added.current = move->to;
-                added.type = next.at(move->to).type;
-                state.pieces.push_back(added);
-            } else if (TrackedPiece* piece = find_active_piece_mut(state, *move->from)) {
-                piece->current = move->to;
-                piece->type = next.at(move->to).type;
-            }
-            continue;
-        }
-        const Piece& victim = prev.at(move->to);
-        if (!victim.empty() && victim.color == state.own) {
-            if (TrackedPiece* captured = find_active_piece_mut(state, move->to)) {
-                captured->active = false;
-            }
-        }
+        apply_transition(state, prev, *move, next);
     }
-    state.own_turn = own_turn;
-    state.phase = phase_of(own_turn, config);
+    state.phase = phase_of(state.own_turn, config);
     return state;
 }
 
@@ -533,8 +643,7 @@ ObakeNanaDecision choose_move(const Position& position, const EpisodeState& stat
 
     if (config.prefer_win_opportunity) {
         for (const Move& move : legal) {
-            const TerminalPositionResult terminal = adjudicate_terminal_position(position.after_move(move));
-            if (terminal.winner.has_value() && *terminal.winner == state.own) {
+            if (is_winning_move(position, move)) {
                 pool.push_back(move);
             }
         }
@@ -544,33 +653,22 @@ ObakeNanaDecision choose_move(const Position& position, const EpisodeState& stat
     }
 
     if (pool.empty()) {
-        std::vector<CandidateScore> scored;
-        scored.reserve(legal.size());
-        int best = 0;
-        bool cannot_return_seen = false;
-        for (const Move& move : legal) {
-            scored.push_back(score_move(position, state, move, state.phase));
-            best = std::max(best, scored.back().score);
-            cannot_return_seen = cannot_return_seen || scored.back().cannot_return;
-        }
-        if (state.phase == Phase::Night) {
-            reason = best >= 1 ? MoveReason::Excursion : MoveReason::NoExcursion;
-        } else if (best == 2) {
-            reason = MoveReason::Return;
+        const Scoring scoring = score_all(position, state, legal, state.phase);
+        if (!objective_possible(scoring, state.phase)) {
+            reason = fallback_reason(scoring, state.phase);
         } else {
-            reason = cannot_return_seen ? MoveReason::CannotReturn : MoveReason::NoReturn;
+            reason = state.phase == Phase::Night ? MoveReason::Excursion : MoveReason::Return;
         }
         // 目的を満たす候補が無いときは合法手全体から fallback する
-        for (const CandidateScore& candidate : scored) {
-            if (best == 0 || candidate.score == best) {
+        for (const CandidateScore& candidate : scoring.candidates) {
+            if (scoring.best == 0 || candidate.score == scoring.best) {
                 pool.push_back(candidate.move);
             }
         }
         // 選んだ手の駒 ID を記録するため、最初に同じ手を探す
         const Move chosen = pool[static_cast<std::size_t>(rng() % pool.size())];
-        for (const CandidateScore& candidate : scored) {
-            if (candidate.move.from == chosen.from && candidate.move.to == chosen.to &&
-                candidate.move.drop_piece == chosen.drop_piece && candidate.move.promote == chosen.promote) {
+        for (const CandidateScore& candidate : scoring.candidates) {
+            if (same_move(candidate.move, chosen)) {
                 piece_id = candidate.piece_id;
                 break;
             }
@@ -578,6 +676,8 @@ ObakeNanaDecision choose_move(const Position& position, const EpisodeState& stat
         decision.move = chosen;
     } else {
         decision.move = pool[static_cast<std::size_t>(rng() % pool.size())];
+        // 勝ち手でも、動かした追跡駒の ID を行動ログに残す（#467）
+        piece_id = score_move(position, state, decision.move, state.phase).piece_id;
     }
 
     decision.reason = reason;
@@ -685,6 +785,188 @@ SearchResult ObakeNanaEngine::search(const SearchRequest& request) {
 */
 const ObakeNanaDecision& ObakeNanaEngine::last_decision() const noexcept {
     return last_decision_;
+}
+
+/*
+{
+  "責務": { "add": "別の対局の件数を足して、複数局の集計にする" },
+  "引数": { "other": "足す件数" },
+  "副作用": { "フィールド": "other の件数を加算する" }
+}
+*/
+void ObakeNanaMetrics::add(const ObakeNanaMetrics& other) noexcept {
+    games += other.games;
+    wins += other.wins;
+    losses += other.losses;
+    draws += other.draws;
+    own_turns += other.own_turns;
+    illegal_outputs += other.illegal_outputs;
+    night_turns += other.night_turns;
+    night_forward_moves += other.night_forward_moves;
+    day_turns += other.day_turns;
+    day_return_moves += other.day_return_moves;
+    cannot_return_turns += other.cannot_return_turns;
+    fallback_turns += other.fallback_turns;
+    objective_turns += other.objective_turns;
+    compliant_turns += other.compliant_turns;
+    outings_started += other.outings_started;
+    outings_returned += other.outings_returned;
+}
+
+/*
+{
+  "責務": { "ratio": "件数の割合を返す" },
+  "引数": { "count": "分子", "total": "分母" },
+  "戻り値": { "ratio": "count / total。total が 0 なら空" }
+}
+*/
+std::optional<double> ratio(std::uint64_t count, std::uint64_t total) noexcept {
+    if (total == 0) {
+        return std::nullopt;
+    }
+    return static_cast<double>(count) / static_cast<double>(total);
+}
+
+/*
+{
+  "責務": { "analyze_game": "棋譜を再生し、なな の着手の行動ログと固有評価の件数を作る" },
+  "処理": [
+    "開始局面で駒を追跡し、着手を順に合法手と照合して適用する",
+    "なな の着手は Engine と同じ点数化で理由を決める。目的の手があるのに外した手は OffPurpose にする",
+    "住処にいた追跡駒が離れたら外出、外出中の駒が住処へ着いたら帰宅として数える"
+  ],
+  "引数": { "game": "解析する棋譜", "config": "対局で使った設定" },
+  "戻り値": { "report": "行動ログと件数" },
+  "副作用": { "なし": "引数を変更しない" },
+  "エラー": { "std::invalid_argument": "config.period が 0、または着手列に非合法手がある" }
+}
+*/
+ObakeNanaGameReport analyze_game(const ObakeNanaGame& game, const ObakeNanaConfig& config) {
+    (void)phase_of(0, config); // 着手が無い棋譜でも周期 0 は拒否する
+    ObakeNanaGameReport report;
+    ObakeNanaMetrics& metrics = report.metrics;
+    metrics.games = 1;
+    metrics.wins = game.score == GameScore::Win ? 1 : 0;
+    metrics.losses = game.score == GameScore::Loss ? 1 : 0;
+    metrics.draws = game.score == GameScore::Draw ? 1 : 0;
+    metrics.illegal_outputs = game.illegal_outputs;
+
+    Position position = game.initial;
+    EpisodeState state = initial_state(position, game.color);
+    std::set<std::uint32_t> away_pieces;
+    for (const Move& move : game.moves) {
+        const std::vector<Move> legal = generate_legal_moves(position);
+        if (std::none_of(legal.begin(), legal.end(), [&move](const Move& item) { return same_move(item, move); })) {
+            throw std::invalid_argument("obake_nana game record contains an illegal move");
+        }
+        const Position next = position.after_move(move);
+        if (position.side_to_move() == state.own) {
+            state.phase = phase_of(state.own_turn, config);
+            const bool night = state.phase == Phase::Night;
+            const Scoring scoring = score_all(position, state, legal, state.phase);
+            const CandidateScore chosen = score_move(position, state, move, state.phase);
+            const bool won = config.prefer_win_opportunity && is_winning_move(position, move);
+            const bool possible = objective_possible(scoring, state.phase);
+
+            MoveReason reason = MoveReason::OffPurpose;
+            if (won) {
+                reason = MoveReason::WinOpportunity;
+            } else if (chosen.score >= (night ? 1 : 2)) {
+                reason = night ? MoveReason::Excursion : MoveReason::Return;
+            } else if (!possible && chosen.score == scoring.best) {
+                reason = fallback_reason(scoring, state.phase);
+            }
+            report.records.push_back(
+                ExcursionRecord{state.own_turn, state.phase, chosen.piece_id, reason, reason_line(reason)});
+
+            ++metrics.own_turns;
+            if (night) {
+                ++metrics.night_turns;
+                if (!move.is_drop() && advances(state.own, *move.from, move.to)) {
+                    ++metrics.night_forward_moves;
+                }
+            } else {
+                ++metrics.day_turns;
+                metrics.day_return_moves += reason == MoveReason::Return ? 1 : 0;
+            }
+            metrics.cannot_return_turns += reason == MoveReason::CannotReturn ? 1 : 0;
+            if (reason == MoveReason::NoExcursion || reason == MoveReason::NoReturn ||
+                reason == MoveReason::CannotReturn) {
+                ++metrics.fallback_turns;
+            }
+            if (!won && possible) {
+                ++metrics.objective_turns;
+                metrics.compliant_turns += chosen.score == scoring.best ? 1 : 0;
+            }
+
+            const TrackedPiece* piece = move.is_drop() ? nullptr : find_active_piece(state, *move.from);
+            if (piece != nullptr) {
+                const std::vector<Square> targets = home_targets(position, *piece);
+                const bool from_home = target_distance(targets, *move.from) == 0;
+                const bool to_home = target_distance(targets, move.to) == 0;
+                if (from_home && !to_home && away_pieces.insert(piece->id).second) {
+                    ++metrics.outings_started;
+                } else if (to_home && away_pieces.erase(piece->id) != 0) {
+                    ++metrics.outings_returned;
+                }
+            }
+        }
+        apply_transition(state, position, move, next);
+        position = next;
+    }
+    return report;
+}
+
+/*
+{
+  "責務": { "format_game_report": "棋譜に添える特殊行動データを文字列にする" },
+  "処理": [
+    "設定の metadata を key=value の行で書く",
+    "行動ログを 1 手 1 行のタブ区切りで書く",
+    "件数を key=value の行で書く"
+  ],
+  "引数": { "report": "解析結果", "config": "対局で使った設定" },
+  "戻り値": { "text": "改行区切りの文字列" },
+  "副作用": { "なし": "引数を変更しない" }
+}
+*/
+std::string format_game_report(const ObakeNanaGameReport& report, const ObakeNanaConfig& config) {
+    std::string text;
+    const auto field = [&text](std::string_view key, const std::string& value) {
+        text += key;
+        text += '=';
+        text += value;
+        text += '\n';
+    };
+    const auto phase_name = [](Phase phase) { return std::string(phase == Phase::Night ? "night" : "day"); };
+    field("period", std::to_string(config.period));
+    field("initial_phase", phase_name(config.initial_phase));
+    field("seed", std::to_string(config.seed));
+    field("prefer_win_opportunity", config.prefer_win_opportunity ? "1" : "0");
+    for (const ExcursionRecord& record : report.records) {
+        text += "move\t" + std::to_string(record.own_turn) + '\t' + phase_name(record.phase) + '\t' +
+                std::to_string(record.piece_id) + '\t';
+        text += reason_name(record.reason);
+        text += '\t' + record.line + '\n';
+    }
+    const ObakeNanaMetrics& metrics = report.metrics;
+    field("games", std::to_string(metrics.games));
+    field("wins", std::to_string(metrics.wins));
+    field("losses", std::to_string(metrics.losses));
+    field("draws", std::to_string(metrics.draws));
+    field("own_turns", std::to_string(metrics.own_turns));
+    field("illegal_outputs", std::to_string(metrics.illegal_outputs));
+    field("night_turns", std::to_string(metrics.night_turns));
+    field("night_forward_moves", std::to_string(metrics.night_forward_moves));
+    field("day_turns", std::to_string(metrics.day_turns));
+    field("day_return_moves", std::to_string(metrics.day_return_moves));
+    field("cannot_return_turns", std::to_string(metrics.cannot_return_turns));
+    field("fallback_turns", std::to_string(metrics.fallback_turns));
+    field("objective_turns", std::to_string(metrics.objective_turns));
+    field("compliant_turns", std::to_string(metrics.compliant_turns));
+    field("outings_started", std::to_string(metrics.outings_started));
+    field("outings_returned", std::to_string(metrics.outings_returned));
+    return text;
 }
 
 } // namespace kadoka::shogi::obake_nana

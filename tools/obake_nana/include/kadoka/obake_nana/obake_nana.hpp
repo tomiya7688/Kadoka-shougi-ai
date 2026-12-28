@@ -5,6 +5,7 @@
 #include "kadoka/types.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -36,7 +37,8 @@ enum class Phase : std::uint8_t {
     "NoExcursion": "夜に、外出につながる合法手が無く、合法 fallback した",
     "NoReturn": "昼に、住処への距離を縮める合法手が無く、合法 fallback した",
     "WinOpportunity": "勝利機会優先の設定で、勝ちになる合法手を選んだ",
-    "NoLegalMoves": "合法手が無いため指す手が無い（終局）"
+    "NoLegalMoves": "合法手が無いため指す手が無い（終局）",
+    "OffPurpose": "目的に合う手があるのに別の手だった。棋譜の解析（analyze_game）でだけ使い、Engine は選ばない（#467）"
   }
 }
 */
@@ -48,6 +50,7 @@ enum class MoveReason : std::uint8_t {
     NoReturn,
     WinOpportunity,
     NoLegalMoves,
+    OffPurpose,
 };
 
 /*
@@ -312,5 +315,148 @@ class ObakeNanaEngine final : public Engine {
     ObakeNanaConfig config_{};
     ObakeNanaDecision last_decision_{};
 };
+
+/*
+{
+  "責務": { "GameScore": "解析対象の 1 局の結果を、なな の側から表す" },
+  "値": {
+    "Win": "なな の勝ち",
+    "Loss": "なな の負け",
+    "Draw": "引き分け・指し直し",
+    "Unresolved": "未決着（手数上限など）。勝率の分母に入れない"
+  }
+}
+*/
+enum class GameScore : std::uint8_t {
+    Win,
+    Loss,
+    Draw,
+    Unresolved,
+};
+
+/*
+{
+  "責務": { "ObakeNanaGame": "解析する 1 局の棋譜を保持する。対局経路に依存せず、開始局面と着手列だけで表す" },
+  "フィールド": {
+    "initial": "開始局面。ここにある駒の升を住処にする",
+    "moves": "両者の受理された着手（時系列）",
+    "color": "なな の手番の色",
+    "score": "なな から見た結果",
+    "illegal_outputs": "なな が出して受理されなかった着手の数（合法性の集計に使う）"
+  }
+}
+*/
+struct ObakeNanaGame {
+    Position initial{};
+    std::vector<Move> moves{};
+    Color color{Color::Black};
+    GameScore score{GameScore::Unresolved};
+    std::uint32_t illegal_outputs{0};
+};
+
+/*
+{
+  "責務": { "ObakeNanaMetrics": "固有評価の件数を保持する。割合は別々に求め、勝率と行動の指標を混ぜない（#428）" },
+  "フィールド": {
+    "games": "解析した対局数",
+    "wins": "勝ち数",
+    "losses": "負け数",
+    "draws": "引き分け数",
+    "own_turns": "なな の受理された着手数",
+    "illegal_outputs": "受理されなかった着手数",
+    "night_turns": "夜の着手数",
+    "night_forward_moves": "夜の着手のうち、盤上の駒が前進した数（打ちは前進に数えない）",
+    "day_turns": "昼の着手数",
+    "day_return_moves": "昼の着手のうち、住処への距離を縮めた数",
+    "cannot_return_turns": "理由が CannotReturn の数",
+    "fallback_turns": "理由が NoExcursion・NoReturn・CannotReturn の数",
+    "objective_turns": "目的に合う合法手があった着手数",
+    "compliant_turns": "そのうち目的の点数が最高の手を指した数（周期遵守）",
+    "outings_started": "追跡駒が住処から外へ出た回数",
+    "outings_returned": "外出した追跡駒が自分の着手で住処（塞がれていれば近傍）へ戻った回数"
+  }
+}
+*/
+struct ObakeNanaMetrics {
+    std::uint64_t games{0};
+    std::uint64_t wins{0};
+    std::uint64_t losses{0};
+    std::uint64_t draws{0};
+    std::uint64_t own_turns{0};
+    std::uint64_t illegal_outputs{0};
+    std::uint64_t night_turns{0};
+    std::uint64_t night_forward_moves{0};
+    std::uint64_t day_turns{0};
+    std::uint64_t day_return_moves{0};
+    std::uint64_t cannot_return_turns{0};
+    std::uint64_t fallback_turns{0};
+    std::uint64_t objective_turns{0};
+    std::uint64_t compliant_turns{0};
+    std::uint64_t outings_started{0};
+    std::uint64_t outings_returned{0};
+
+    /*
+    {
+      "責務": { "add": "別の対局の件数を足して、複数局の集計にする" },
+      "引数": { "other": "足す件数" },
+      "副作用": { "フィールド": "other の件数を加算する" }
+    }
+    */
+    void add(const ObakeNanaMetrics& other) noexcept;
+};
+
+/*
+{
+  "責務": { "ratio": "件数の割合を返す" },
+  "引数": { "count": "分子", "total": "分母" },
+  "戻り値": { "ratio": "count / total。total が 0 なら空（対象なしを 0 と区別する）" }
+}
+*/
+[[nodiscard]] std::optional<double> ratio(std::uint64_t count, std::uint64_t total) noexcept;
+
+/*
+{
+  "責務": { "ObakeNanaGameReport": "1 局分の行動ログと固有評価の件数を保持する" },
+  "フィールド": {
+    "records": "なな の着手ごとの行動ログ（時系列）",
+    "metrics": "この局の件数"
+  }
+}
+*/
+struct ObakeNanaGameReport {
+    std::vector<ExcursionRecord> records{};
+    ObakeNanaMetrics metrics{};
+};
+
+/*
+{
+  "責務": { "analyze_game": "棋譜を再生し、なな の着手の行動ログと固有評価の件数を作る" },
+  "処理": [
+    "開始局面で駒を追跡し、着手を順に合法手と照合して適用する",
+    "なな の着手は、Engine と同じ点数化で理由と台詞を決める（表示と実際の行動を一致させる）",
+    "追跡駒の外出と帰宅を数える。捕獲されて戻らない外出は未帰宅のままにする"
+  ],
+  "引数": { "game": "解析する棋譜", "config": "対局で使った周期・初期位相・勝利機会優先の設定" },
+  "戻り値": { "report": "行動ログと件数" },
+  "副作用": { "なし": "引数を変更しない" },
+  "エラー": { "std::invalid_argument": "config.period が 0、または着手列に非合法手がある" }
+}
+*/
+[[nodiscard]] ObakeNanaGameReport analyze_game(const ObakeNanaGame& game, const ObakeNanaConfig& config);
+
+/*
+{
+  "責務": { "format_game_report": "棋譜に添える特殊行動データ（周期・位相の metadata、行動ログ、件数）を文字列にする" },
+  "処理": [
+    "先頭に period・initial_phase・seed・prefer_win_opportunity を key=value の行で書く",
+    "行動ログを 1 手 1 行のタブ区切り（move、own_turn、位相、駒 ID、理由、台詞）で書く",
+    "件数を key=value の行で書く"
+  ],
+  "引数": { "report": "analyze_game の結果", "config": "対局で使った設定" },
+  "戻り値": { "text": "改行区切りの文字列。同じ入力なら同じ出力" },
+  "副作用": { "なし": "引数を変更しない" }
+}
+*/
+[[nodiscard]] std::string format_game_report(const ObakeNanaGameReport& report, const ObakeNanaConfig& config);
 
 } // namespace kadoka::shogi::obake_nana
