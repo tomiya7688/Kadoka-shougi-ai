@@ -3,6 +3,7 @@
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
@@ -94,6 +95,84 @@ double max_immediate_loss(const shogi::Position& after, const shogi::Color mover
     return loss;
 }
 
+// {
+//   責務: [OwnSafety: ある局面で一方の側が相手から受けている脅威を保持する],
+//   フィールド: [hanging_value: 相手が取り得る自駒の価値総量] [defenders: 自玉周辺の自駒の数（玉を除く）]
+//              [attacked: 自玉の周辺と玉の升のうち相手が利く升の数]
+// }
+struct OwnSafety {
+    double hanging_value = 0.0;
+    int defenders = 0;
+    int attacked = 0;
+};
+
+// {
+//   責務: [with_side_to_move: 駒配置と持ち駒を保ったまま、指定の側を手番にした局面を作る],
+//   処理: [1: 手番が同じならそのまま返す] [2: 違えば SFEN の手番欄を差し替えて読み直す],
+//   引数: [position: 元の局面] [side: 手番にする側],
+//   戻り値: [position: 手番を差し替えた局面],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+shogi::Position with_side_to_move(const shogi::Position& position, const shogi::Color side) {
+    if (position.side_to_move() == side)
+        return position;
+    std::string sfen = position.to_sfen();
+    // SFEN の手番欄は、盤面欄の直後の1文字である。
+    sfen[sfen.find(' ') + 1] = side == shogi::Color::Black ? 'b' : 'w';
+    return shogi::Position::from_sfen(sfen);
+}
+
+// {
+//   責務: [measure_safety: 指定の側の自駒と自玉が相手から受けている脅威を数える],
+//   処理: [1: 相手を手番にして盤上の駒の擬似合法手を生成し、利く升を記録する（打ちは利きではないため除く）]
+//         [2: 利かれている自駒の価値を1駒1回だけ足す] [3: 自玉の3x3の範囲で守備駒と利かれている升を数える],
+//   引数: [position: 調べる局面] [owner: 守る側],
+//   戻り値: [safety: 脅威の集計。玉が無ければ玉の周辺の値は 0],
+//   副作用: [なし],
+//   エラー: [なし],
+//   補足: [合法手ではなく擬似合法手を使う。王手中の局面の手番を差し替えると玉を取る手が現れ、合法手生成が扱えないため。
+//         相手自身の駒がある升は利きに数えない]
+// }
+OwnSafety measure_safety(const shogi::Position& position, const shogi::Color owner) {
+    const shogi::Position threat = with_side_to_move(position, shogi::opposite(owner));
+    std::array<bool, 81> reached{};
+    for (const Move& move : shogi::generate_pseudo_legal_moves(threat)) {
+        if (!move.is_drop())
+            reached[static_cast<std::size_t>((move.to.rank - 1) * 9 + (move.to.file - 1))] = true;
+    }
+
+    OwnSafety safety;
+    std::optional<shogi::Square> king;
+    for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+        for (std::uint8_t file = 1; file <= 9; ++file) {
+            const shogi::Piece& piece = position.at(shogi::Square{file, rank});
+            if (piece.empty() || piece.color != owner)
+                continue;
+            if (piece.type == shogi::PieceType::King)
+                king = shogi::Square{file, rank};
+            if (reached[static_cast<std::size_t>((rank - 1) * 9 + (file - 1))])
+                safety.hanging_value += piece_loss_value(piece.type);
+        }
+    }
+    if (!king.has_value())
+        return safety;
+
+    for (int rank = king->rank - 1; rank <= king->rank + 1; ++rank) {
+        for (int file = king->file - 1; file <= king->file + 1; ++file) {
+            if (rank < 1 || rank > 9 || file < 1 || file > 9)
+                continue;
+            const shogi::Piece& piece =
+                position.at(shogi::Square{static_cast<std::uint8_t>(file), static_cast<std::uint8_t>(rank)});
+            if (!piece.empty() && piece.color == owner && piece.type != shogi::PieceType::King)
+                ++safety.defenders;
+            if (reached[static_cast<std::size_t>((rank - 1) * 9 + (file - 1))])
+                ++safety.attacked;
+        }
+    }
+    return safety;
+}
+
 } // namespace
 
 // {
@@ -175,16 +254,19 @@ std::optional<Move> select_safe_move(const BadMoveEvaluation& evaluation, const 
 }
 
 // {
-//   責務: [RuleBasedBadMoveEvaluator: 駒損の上限価値を指定して作る],
-//   処理: [1: full_loss_value が正の有限値か確かめる],
-//   引数: [full_loss_value: badness が 1 になる駒損の価値（既定は飛車相当の 10）],
+//   責務: [RuleBasedBadMoveEvaluator: 特徴を正規化する上限値を指定して作る],
+//   処理: [1: 2つの上限値が正の有限値か確かめる],
+//   引数: [full_loss_value: 駒の価値の特徴が 1 になる値] [full_exposure_count: 玉の露出が 1 になる数],
 //   戻り値: [evaluator: 作った評価器],
 //   副作用: [なし],
 //   エラー: [std::invalid_argument: 値が正の有限値でない場合]
 // }
-RuleBasedBadMoveEvaluator::RuleBasedBadMoveEvaluator(const double full_loss_value) : full_loss_value_(full_loss_value) {
+RuleBasedBadMoveEvaluator::RuleBasedBadMoveEvaluator(const double full_loss_value, const double full_exposure_count)
+    : full_loss_value_(full_loss_value), full_exposure_count_(full_exposure_count) {
     if (!std::isfinite(full_loss_value_) || full_loss_value_ <= 0.0)
         throw std::invalid_argument("full_loss_value は正の有限値である必要があります");
+    if (!std::isfinite(full_exposure_count_) || full_exposure_count_ <= 0.0)
+        throw std::invalid_argument("full_exposure_count は正の有限値である必要があります");
 }
 
 // {
@@ -198,8 +280,42 @@ std::string_view RuleBasedBadMoveEvaluator::name() const noexcept {
 }
 
 // {
-//   責務: [evaluate: 各合法手の着手後の即時駒損から悪手評価を求める],
-//   処理: [1: 各合法手について着手後の局面を作る] [2: 相手の合法手の取りで失う駒の最大価値を求める] [3: 入力順に評価を並べる],
+//   責務: [observe: 各合法手の特徴を合成せずに返す],
+//   処理: [1: 着手前の脅威を1回数える] [2: 各合法手の着手後の局面で駒損と脅威を求める] [3: 着手前から悪化した分を入力順に並べる],
+//   引数: [position: 評価の基準となる局面（変更しない）] [legal_moves: 評価対象の合法手],
+//   戻り値: [features: 合法手ごとの特徴],
+//   副作用: [なし],
+//   エラー: [着手が盤外などで不正な場合は shogi 側の std::invalid_argument を送出する]
+// }
+std::vector<RuleBasedMoveFeatures> RuleBasedBadMoveEvaluator::observe(const shogi::Position& position,
+                                                                      std::span<const Move> legal_moves) const {
+    std::vector<RuleBasedMoveFeatures> features;
+    features.reserve(legal_moves.size());
+    if (legal_moves.empty())
+        return features;
+
+    const shogi::Color mover = position.side_to_move();
+    const OwnSafety before = measure_safety(position, mover);
+    for (const Move& move : legal_moves) {
+        // 着手後の局面は別に作るため、入力の局面は変更されない。
+        const shogi::Position after = position.after_move(move);
+        const OwnSafety now = measure_safety(after, mover);
+
+        RuleBasedMoveFeatures feature;
+        feature.move = move;
+        feature.material_loss = max_immediate_loss(after, mover);
+        // 守備駒の減少と利きの増加は、それぞれ改善しても相殺しない。
+        feature.king_exposure =
+            std::max(0, before.defenders - now.defenders) + std::max(0, now.attacked - before.attacked);
+        feature.hanging_increase = std::max(0.0, now.hanging_value - before.hanging_value);
+        features.push_back(feature);
+    }
+    return features;
+}
+
+// {
+//   責務: [evaluate: 各合法手の特徴を観測して悪手評価を求める],
+//   処理: [1: observe で特徴を得る] [2: 正規化した特徴の最大を [0, 1] に丸めて badness とする] [3: 入力順に評価を並べる],
 //   引数: [position: 評価の基準となる局面（変更しない）] [legal_moves: 評価対象の合法手],
 //   戻り値: [evaluation: 合法手ごとの評価],
 //   副作用: [なし],
@@ -210,15 +326,13 @@ BadMoveEvaluation RuleBasedBadMoveEvaluator::evaluate(const shogi::Position& pos
     BadMoveEvaluation evaluation;
     evaluation.moves.reserve(legal_moves.size());
 
-    const shogi::Color mover = position.side_to_move();
-    for (const Move& move : legal_moves) {
-        // 着手後の局面は別に作るため、入力の局面は変更されない。
-        const shogi::Position after = position.after_move(move);
-        const double loss = max_immediate_loss(after, mover);
-
+    for (const RuleBasedMoveFeatures& feature : observe(position, legal_moves)) {
         BadMoveScore score;
-        score.move = move;
-        score.badness = std::min(1.0, loss / full_loss_value_);
+        score.move = feature.move;
+        // 特徴は重なり合うため、重み付き和ではなく最大を取り、二重に数えない。
+        score.badness = std::min(
+            1.0, std::max({feature.material_loss / full_loss_value_, feature.hanging_increase / full_loss_value_,
+                           feature.king_exposure / full_exposure_count_}));
         // 参照実装は risk と collapse を計算しないため、未計算として残す。
         score.risk = std::nullopt;
         score.collapse = std::nullopt;

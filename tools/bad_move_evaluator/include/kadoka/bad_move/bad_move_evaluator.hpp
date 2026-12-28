@@ -120,22 +120,39 @@ struct SafetySelectionConfig {
                                                    const SafetySelectionConfig& config);
 
 // {
-//   責務: [RuleBasedBadMoveEvaluator: 着手後の相手の合法な取りによる即時駒損から badness を求める決定的な参照実装],
-//   処理: [1: 着手後の局面で相手の合法手を生成する] [2: 相手の取りで失う自駒の価値の最大を求める]
-//         [3: 価値を full_loss_value で割って [0, 1] に丸め badness とする] [4: confidence は 1、risk と collapse は未計算（nullopt）],
-//   フィールド: [full_loss_value_: badness が 1 になる駒損の価値（正の有限値）]
+//   責務: [RuleBasedMoveFeatures: 参照評価器が1つの合法手から観測した特徴を、合成前の値のまま保持する],
+//   フィールド: [move: 評価対象の合法手] [material_loss: 相手の次の取りで失う自駒の最大価値]
+//              [king_exposure: 自玉周辺の守備駒の減少数と、相手が利く升の増加数の和]
+//              [hanging_increase: 相手から取られ得る自駒の価値総量の増加分（減った場合は 0）],
+//   補足: [犠牲が正当かどうかは判定しない]
+// }
+struct RuleBasedMoveFeatures {
+    Move move{};
+    double material_loss = 0.0;
+    double king_exposure = 0.0;
+    double hanging_increase = 0.0;
+};
+
+// {
+//   責務: [RuleBasedBadMoveEvaluator: 即時駒損・玉の露出・取られ得る駒の増加から badness を求める決定的な参照実装],
+//   処理: [1: 3つの特徴を合法手ごとに観測する] [2: 駒の価値の特徴は full_loss_value、玉の露出は full_exposure_count で割る]
+//         [3: 正規化した3値の最大を [0, 1] に丸めて badness とする] [4: confidence は 1、risk と collapse は未計算（nullopt）],
+//   フィールド: [full_loss_value_: 駒の価値の特徴が 1 になる値（正の有限値）]
+//              [full_exposure_count_: 玉の露出が 1 になる数（正の有限値）]
 // }
 class RuleBasedBadMoveEvaluator final : public BadMoveEvaluator {
   public:
     // {
-    //   責務: [RuleBasedBadMoveEvaluator: 駒損の上限価値を指定して作る],
-    //   処理: [1: full_loss_value が正の有限値か確かめる],
-    //   引数: [full_loss_value: badness が 1 になる駒損の価値（既定は飛車相当の 10）],
+    //   責務: [RuleBasedBadMoveEvaluator: 特徴を正規化する上限値を指定して作る],
+    //   処理: [1: 2つの上限値が正の有限値か確かめる],
+    //   引数: [full_loss_value: 駒の価値の特徴が 1 になる値（既定は飛車相当の 10）]
+    //         [full_exposure_count: 玉の露出が 1 になる数（既定は玉の隣接升数の 8）],
     //   戻り値: [evaluator: 作った評価器],
     //   副作用: [なし],
     //   エラー: [std::invalid_argument: 値が正の有限値でない場合]
     // }
-    explicit RuleBasedBadMoveEvaluator(double full_loss_value = 10.0);
+    explicit RuleBasedBadMoveEvaluator(double full_loss_value = 10.0, // 仮の値。Issue #198 で学習評価へ置き換える
+                                       double full_exposure_count = 8.0); // 仮の値。Issue #198 で学習評価へ置き換える
 
     // {
     //   責務: [name: 評価器の表示名を返す],
@@ -146,8 +163,8 @@ class RuleBasedBadMoveEvaluator final : public BadMoveEvaluator {
     [[nodiscard]] std::string_view name() const noexcept override;
 
     // {
-    //   責務: [evaluate: 各合法手の着手後の即時駒損から悪手評価を求める],
-    //   処理: [1: 各合法手について着手後の局面を作る] [2: 相手の合法手の取りで失う駒の最大価値を求める] [3: 入力順に評価を並べる],
+    //   責務: [evaluate: 各合法手の特徴を観測して悪手評価を求める],
+    //   処理: [1: observe で特徴を得る] [2: 正規化した特徴の最大を badness とする] [3: 入力順に評価を並べる],
     //   引数: [position: 評価の基準となる局面（変更しない）] [legal_moves: 評価対象の合法手],
     //   戻り値: [evaluation: 合法手ごとの評価],
     //   副作用: [なし],
@@ -156,8 +173,20 @@ class RuleBasedBadMoveEvaluator final : public BadMoveEvaluator {
     [[nodiscard]] BadMoveEvaluation evaluate(const shogi::Position& position,
                                              std::span<const Move> legal_moves) const override;
 
+    // {
+    //   責務: [observe: 各合法手の特徴を合成せずに返す（評価の根拠の確認と教師データの材料に使う）],
+    //   処理: [1: 着手前の特徴を1回求める] [2: 各合法手の着手後の局面を作り、着手前との差を求める] [3: 入力順に並べる],
+    //   引数: [position: 評価の基準となる局面（変更しない）] [legal_moves: 評価対象の合法手],
+    //   戻り値: [features: 合法手ごとの特徴。候補が空なら空],
+    //   副作用: [なし],
+    //   エラー: [着手が盤外などで不正な場合は shogi 側の std::invalid_argument を送出する]
+    // }
+    [[nodiscard]] std::vector<RuleBasedMoveFeatures> observe(const shogi::Position& position,
+                                                             std::span<const Move> legal_moves) const;
+
   private:
     double full_loss_value_;
+    double full_exposure_count_;
 };
 
 } // namespace kadoka::bad_move

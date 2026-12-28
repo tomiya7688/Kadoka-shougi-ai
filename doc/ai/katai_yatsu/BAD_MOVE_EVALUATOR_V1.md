@@ -2,7 +2,7 @@
 
 - 目的: 公式AI「かたいやつ」の核として、合法手ごとの badness / risk / collapse / confidence を返す交換可能な評価I/F `BadMoveEvaluator` と、安全手選択 helper を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）。学習Evaluator・Score Fusion・Full Engine は後続Issueです。
-- 最終確認日: 2026-12-21
+- 最終確認日: 2026-12-28
 - 親ページ: [悪手ラベル生成器 v1](../../training/BAD_MOVE_LABEL_GENERATOR_V1.md)
 
 > **この文書は日本語正本（canonical document）です。**
@@ -42,21 +42,35 @@
 `SafetySelectionConfig` は `unsafe_threshold`（既定 0.5）と `min_confidence`（既定 0.0）を持ちます。`select_safe_move` は次の順で選びます。
 
 1. `confidence >= min_confidence` の評価を有効とします。
-2. `badness < unsafe_threshold` の有効な手があれば、その中で badness が最小の手を選びます。
-3. 無ければ有効な手の中で badness 最小（least-bad）の手を選びます。全手が危険でも投了せず、最もマシな手を返します。
-4. 同点は入力順で先の手を選びます。
-5. 有効な候補が無ければ `nullopt` を返します。
+1. `badness < unsafe_threshold` の有効な手があれば、その中で badness が最小の手を選びます。
+1. 無ければ有効な手の中で badness 最小（least-bad）の手を選びます。全手が危険でも投了せず、最もマシな手を返します。
+1. 同点は入力順で先の手を選びます。
+1. 有効な候補が無ければ `nullopt` を返します。
 
 ## 参照評価器（RuleBasedBadMoveEvaluator）
 
 学習不要で決定的な参照実装です。目的は棋力ではなく、I/F を実戦経路へ接続できることを示し、テストの fixture として使い、後から学習Evaluatorへ交換できることです。
 
-- v1 では「着手後の即時駒損」だけを計算します。着手後の局面で相手の合法手を生成し、相手が取れる自駒の価値の最大を求めます。
-- badness は `駒損 / full_loss_value` を `[0, 1]` に丸めた値です。既定の `full_loss_value` は 10（飛車相当）です。
+次の3つの特徴を合法手ごとに観測します。`observe` は合成前の値を返します。
+
+| 特徴                 | 内容                              | 正規化                            |
+| ------------------ | ------------------------------- | ------------------------------ |
+| `material_loss`    | 着手後、相手の次の合法な取りで失う自駒の最大価値        | `full_loss_value`（既定 10）で割る    |
+| `hanging_increase` | 相手から取られ得る自駒の価値総量の増加分            | `full_loss_value` で割る          |
+| `king_exposure`    | 自玉の3x3の範囲で、守備駒の減少数と相手が利く升の増加数の和 | `full_exposure_count`（既定 8）で割る |
+
+- badness は正規化した3値の最大を `[0, 1]` に丸めた値です。
 - 駒の目安価値は歩 1、香・桂 3、銀・金・成駒 5、角 8、飛・馬 10、龍 12、玉 0 です。
+- 正規化の上限値と駒の価値は仮の値で、[Issue #198](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/198) の学習評価で置き換えます。
 - confidence は 1、risk と collapse は `nullopt` です。
-- 玉周辺の守備変化と「取られ得る駒の総量の増加」は後続Issueで追加します。v1 ではまだ含みません。
-- 犠牲の正当性は断定しません。駒損が出る手も、後続の評価で扱えるように別の特徴として出力する設計です。
+- 犠牲の正当性は断定しません。
+
+### 仕様の選択と理由
+
+- **合成は最大値**: 3特徴は重なります（動かした駒を取られる手は、駒損と取られ得る量の両方に出ます）。重み付き和は二重に数え、根拠のない重みも必要になるため退けました。駒損だけを badness にして他を参考値にする案は、本文の「最低限入れる候補」が判定に効かないため退けました。
+- **利きは擬似合法手で数える**: 着手前の局面は手番を差し替えて調べます。王手中は玉を取る手が現れて合法手生成が扱えないため、盤上の駒の擬似合法手を使います。ピンされた駒の利きも数え、相手自身の駒がある升は数えません。
+- **改善は相殺しない**: 守備駒が減っても利きが減れば帳消し、とはしません。危険を見落とさない側を選びます。
+- **強制勝ちの例外と勝ち筋の優先は helper に入れない**: 本文の実装着手仕様 v2 にありますが、この評価I/Fは勝ちの情報を持ちません。[Issue #200](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/200) の選択段で扱います。
 
 ## Risk Search との接続境界
 
@@ -98,6 +112,15 @@ Mistake Collector（false negative / false positive の収集）
 
 特に false negative（安全と判定したのに崩壊した手）は、「かたいやつ」で最重要の hard sample です。
 
+## 未接続の接続口
+
+| 接続口                                                                  | 接続先                                                                            |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `BadMoveEvaluator` の実戦経路、`select_safe_move` の呼び出し、履歴付き局面と予算・取消・trace | [#200](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/200)（Full Engine） |
+| `risk` を埋める RiskSearch の正規化 adapter                                  | [#200](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/200)              |
+| 学習評価器と `collapse` の予測                                                | [#198](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/198)              |
+| badness / risk / collapse の融合                                        | [#199](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/199)              |
+
 ## 非対象
 
 - 学習モデル本体、neural architecture、Dataset Recipe
@@ -115,8 +138,10 @@ Mistake Collector（false negative / false positive の収集）
 - `validate_evaluation` が欠落・重複・順序違い・未知の手・risk の範囲外を検出する。
 - 参照評価器が決定的で、入力局面を変えず、risk と collapse を未計算のままにする。
 - 参照評価器の駒損（歩 1 を 0.1）と、安全手の選択を確かめる。
+- 玉の露出（守備駒が離れる手、利きへ近づく手、先後反転で同じ値）を確かめる。
+- 利きが開いて別の駒が取られ得る手と、王手中の局面の観測を確かめる。
 - 初期局面で評価件数と順序が入力と一致し、駒損が 0 になる。
-- 駒損の上限価値に 0 以下や非有限値を指定すると拒否する。
+- 正規化の上限値に 0 以下や非有限値を指定すると拒否する。
 
 ## 関連
 

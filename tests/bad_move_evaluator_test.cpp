@@ -18,6 +18,7 @@ namespace {
 using kadoka::bad_move::BadMoveEvaluation;
 using kadoka::bad_move::BadMoveScore;
 using kadoka::bad_move::RuleBasedBadMoveEvaluator;
+using kadoka::bad_move::RuleBasedMoveFeatures;
 using kadoka::bad_move::SafetySelectionConfig;
 using kadoka::bad_move::select_safe_move;
 using kadoka::bad_move::validate_evaluation;
@@ -326,8 +327,13 @@ void test_rule_based_deterministic_and_empty() {
     for (std::size_t i = 0; i < legal.size(); ++i) {
         require(same_square_move(first.moves[i].move, legal[i]), "output order must match input order");
         require(first.moves[i].badness == second.moves[i].badness, "repeated evaluation must be deterministic");
-        // 初期局面の初手では取り合いが起きないため、どの手も駒損は無い。
-        require(first.moves[i].badness == 0.0, "startpos first moves must not lose material");
+        // 初手では取り合いが起きないため、守備駒が玉から離れる分だけが badness になる（最大でも1枚分）。
+        require(first.moves[i].badness <= 0.125, "startpos first moves must stay safe");
+    }
+
+    for (const auto& feature : evaluator.observe(position, legal)) {
+        require(feature.material_loss == 0.0 && feature.hanging_increase == 0.0,
+                "startpos first moves must not lose material");
     }
 
     const BadMoveEvaluation empty = evaluator.evaluate(position, std::span<const Move>{});
@@ -354,7 +360,73 @@ void test_rule_based_rejects_bad_scale() {
             rejected = true;
         }
         require(rejected, "non-positive or non-finite full_loss_value must be rejected");
+
+        rejected = false;
+        try {
+            RuleBasedBadMoveEvaluator evaluator(10.0, scale);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, "non-positive or non-finite full_exposure_count must be rejected");
     }
+}
+
+// {
+//   責務: [feature_of: 指定の移動元と行先を持つ手の特徴を観測する],
+//   処理: [1: 局面の合法手をすべて観測する] [2: 移動元と行先が一致する特徴を返す],
+//   引数: [sfen: 局面] [from: 移動元] [to: 行先],
+//   戻り値: [feature: 一致した手の特徴],
+//   副作用: [なし],
+//   エラー: [一致する合法手が無ければruntime_error]
+// }
+RuleBasedMoveFeatures feature_of(const std::string& sfen, const Square from, const Square to) {
+    const Position position = Position::from_sfen(sfen);
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
+    for (const auto& feature : RuleBasedBadMoveEvaluator{}.observe(position, legal)) {
+        if (feature.move.from == from && feature.move.to == to && !feature.move.promote)
+            return feature;
+    }
+    throw std::runtime_error("expected move is not legal: " + sfen);
+}
+
+// {
+//   責務: [test_rule_based_king_exposure: 守備駒が玉から離れる手と、玉が利きへ近づく手を露出として数えることを確かめる],
+//   処理: [1: 金が玉の隣から離れる手を観測する] [2: 玉が飛の利きの隣へ出る手を観測する] [3: 後手番の対称局面も同じ値になるか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_rule_based_king_exposure() {
+    // 先手玉5i・金4i。金が3hへ出ると守備駒が1枚減る。
+    const auto leave = feature_of("4k4/9/9/9/9/9/9/9/4KG3 b - 1", Square{4, 9}, Square{3, 8});
+    require(leave.king_exposure == 1.0, "guard leaving the king must count as exposure");
+    require(leave.material_loss == 0.0 && leave.hanging_increase == 0.0, "guard move loses no material");
+    // 盤を180度回した後手番の同じ形。
+    const auto mirrored = feature_of("3gk4/9/9/9/9/9/9/9/4K4 w - 1", Square{6, 1}, Square{7, 2});
+    require(mirrored.king_exposure == leave.king_exposure, "color symmetry must give the same exposure");
+    // 後手飛が2aから2筋を支配する。玉が4hから3hへ出ると、隣の2筋の3升が利きの中に入る。
+    const auto approach = feature_of("4k2r1/9/9/9/9/9/9/5K3/9 b - 1", Square{4, 8}, Square{3, 8});
+    require(approach.king_exposure == 3.0, "king approaching an attacked file must count attacked squares");
+}
+
+// {
+//   責務: [test_rule_based_hanging_increase: 動かした駒以外が取られ得るようになる手を検出し、王手中でも観測できることを確かめる],
+//   処理: [1: 飛の利きを止めている歩の後ろの銀がある局面を観測する] [2: 王手中の局面を例外なく観測する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_rule_based_hanging_increase() {
+    // 後手飛9f、先手歩5f、先手銀1f。歩が5eへ進むと銀が取られ得る。
+    const auto opened = feature_of("4k4/9/9/9/9/r3P3S/9/9/4K4 b - 1", Square{5, 6}, Square{5, 5});
+    // 歩1が安全になり銀5が取られ得るので、増加分は4。
+    require(opened.hanging_increase == 4.0, "discovered attack must increase hanging value");
+    require(opened.material_loss == 5.0, "the silver can be captured next");
+    // 王手中の局面（後手飛5e）。玉を横へ逃げる手を観測できる。
+    const auto evade = feature_of("4k4/9/9/9/4r4/9/9/9/4K4 b - 1", Square{5, 9}, Square{4, 9});
+    require(evade.material_loss == 0.0 && evade.king_exposure == 0.0, "evasion must be safe");
 }
 
 } // namespace
@@ -372,6 +444,8 @@ int main() {
         test_rule_based_hanging_pawn();
         test_rule_based_deterministic_and_empty();
         test_rule_based_rejects_bad_scale();
+        test_rule_based_king_exposure();
+        test_rule_based_hanging_increase();
     } catch (const std::exception& error) {
         std::cerr << "bad_move_evaluator_test failed: " << error.what() << '\n';
         return 1;
