@@ -133,9 +133,10 @@ Registry の個体 ID は [競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V
 
 ## 未完了（#493）
 
+Registry の `kind`、`layer`、`orchestrator_config_hash`、非学習型の `model_id` は [全候補判定台帳](PURE_AI_LEDGER.md) の「Registry の共通の決定」で決めました。下の表の「未決定の扱い」の欄より、その決定を優先します。
+
 - 個別 Issue を持たない候補（表の #473 の行）について、個別 Issue を作るか、既存設計へ統合するかを判断します。
 - 照合候補（#207、#354、#555〜#558 の行）が同一の手法かを判定します。
-- Registry の `kind`、`layer`、`orchestrator_config_hash`、非学習型の `model_id` の扱いを決めます。
 - 候補ごとの欠落リストを作り、主担当が承認します。承認日は [PURE_REFERENCE_AI_DESIGN.md](PURE_REFERENCE_AI_DESIGN.md) と同じ形式で書きます。
 - 中断要求の API の扱いは、#498 の決定を待ちます。
 

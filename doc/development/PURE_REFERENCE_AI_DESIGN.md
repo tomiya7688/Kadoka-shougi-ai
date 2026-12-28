@@ -618,6 +618,8 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 
 ## 候補別の設計不足一覧（#473）
 
+下の表は第1版の記録です。全候補の判定と、43件の目的・学習・比較対象・Registry の決定は [全候補判定台帳](PURE_AI_LEDGER.md) を正とします。
+
 - 状態: 第1版（文書のみ）。名前なし Pure 候補は [PURE_TECHNIQUE_AI_QUEUE.md](PURE_TECHNIQUE_AI_QUEUE.md) の59件を対象にする。
 - 照合の方法: 各候補の識別子を `doc/` 全体で検索し、個別の設計節または設計文書があるかを見た。FIRST_LEAGUE_ROSTER.md と AI_BUILD_QUEUE.md は名簿・台帳なので、設計ありとは数えない。
 - 件数: 設計節が本文書にある候補は16件（#474〜#489）。残る43件（第6次・第7次の既存候補）は、個別の設計文書が無い。その初期方針は Issue [#493](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/493) にあり、個別の確定設計は未作成である（#473）。
