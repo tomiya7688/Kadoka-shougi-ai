@@ -1,0 +1,3 @@
+# Issue #151 の下限版。CI が最初に導入する。下限を変える時は python_trust_check.py の MINIMUMS も合わせる。
+pip>=26.2.2
+certifi>=2026.10.19

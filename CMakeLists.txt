@@ -1149,6 +1149,12 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
+  # { 責務: [python_trust_check_test: Python環境の版と信頼ストア検査の単体試験をCTestに登録する], 依存: [python3] }
+  add_test(NAME python_trust_check_test COMMAND ${Python3_EXECUTABLE}
+                                                ${CMAKE_CURRENT_SOURCE_DIR}/tests/python_trust_check_test.py)
+endif()
+
+if(BUILD_TESTING)
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
 endif()

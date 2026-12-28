@@ -29,6 +29,12 @@ jobs:
         with:
           python-version: "3.11"
 
+      # Issue #151: pip と certifi の下限版を保証してから、実際に使われる版を検査する。
+      - name: Upgrade and verify Python trust tooling
+        run: |
+          python -m pip install --upgrade -r tools/requirements-security.txt
+          python tools/python_trust_check/script/python_trust_check.py --versions-only --require pip --require certifi
+
       - name: Install C++, CMake, and Markdown quality tools
         run: |
           python -m pip install --no-deps -r tools/requirements-format.txt
