@@ -39,6 +39,10 @@ RelabelRecordは以下をまとめて返します。
 
 [再評価Priority Sampler v1](RELABEL_PRIORITY_SAMPLER_V1.md) は、信頼度・disagreementから元サンプルを重複なく選びます。抽選結果のcandidate indexから `RelabelSource` を取得し、この文書の再評価APIへ渡せます。
 
+## 候補手の集約
+
+[教師候補手の異尺度集約と欠損監査 v1](TEACHER_CANDIDATE_BUNDLE_V1.md) は、`RelabelRecord` を変更せずに教師内順位、欠損と失敗の内訳、合意度を求めます。
+
 ## バッチ実行
 
 [再評価バッチ実行 v1](RELABEL_BATCH_V1.md) に、queue、予算、保存先と再開cursorの契約を定義します。
