@@ -28,11 +28,11 @@ AI ごとの照合、接続、登録、fixture、学習プロファイルは、[
 全 AI は、次の共通仕様に従って接続します。個別の AI で違う方針を取る時は、欠落リストに理由を書き、主担当が承認します。
 
 1. **Engine 接続**: 各 AI は、既存の `Engine` 派生、または既存の外部エンジン adapter を使います。AI 独自の評価値は、`score_cp` と混同しません。校正できる場合だけ `score_cp` へ変換します。固有の目的値は、別の trace に残します。`SearchResult` に存在しない seed・cancel・version は、勝手に追加しません。設定と実行 context で管理します。共通の変更は、別 Issue で承認を得ます（K-04）。
-1. **履歴の扱い**: `SearchRequest` の参照・span を、対局の後に保存しません。永続化するのは、所有する局面表現と履歴 key です。履歴が必要な AI は、legacy overload で偽の履歴を作りません。対応可否を明示します（K-02、K-03）。
-1. **終局と合法手**: 終局時は、既存の `EngineAction` と対局側の規約を使います。合法手が無い時に `Move{}` を返すことを、合法な fallback とみなしません。通常の局面では、予算の開始前に合法な fallback を確保します。意図的な誤ルールの AI は、既存の候補拒否の契約を優先します。隠れた合法手の選択で、キャラクターを変えません。
-1. **学習型**: 学習型は、固有の目的・データ選択・採用 gate を設定します。非学習型に、学習を強制しません。悪手ラベルは、判定元を付けた教師候補です。共通の正解とはみなしません（[#52](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/52)・[#297](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/297)）。
-1. **欠落リスト**: 各 AI の欠落リストには、既存のファイルと型、追加予定のモジュール、依存、固有アルゴリズムの fixture、データ形式、予算停止、リーグ登録、学習の有無を書きます。既存設計の省略は、承認なしに行いません。
-1. **ParticipantRegistry 登録**: 登録は、family、`kind`、`layer`、`model_id`、`model_version`、`search_config_hash`、`orchestrator_config_hash`、`time_control_config_hash` を既存仕様に従って設定します。participant ID は、8 field からの sha256 で作ります。
+2. **履歴の扱い**: `SearchRequest` の参照・span を、対局の後に保存しません。永続化するのは、所有する局面表現と履歴 key です。履歴が必要な AI は、legacy overload で偽の履歴を作りません。対応可否を明示します（K-02、K-03）。
+3. **終局と合法手**: 終局時は、既存の `EngineAction` と対局側の規約を使います。合法手が無い時に `Move{}` を返すことを、合法な fallback とみなしません。通常の局面では、予算の開始前に合法な fallback を確保します。意図的な誤ルールの AI は、既存の候補拒否の契約を優先します。隠れた合法手の選択で、キャラクターを変えません。
+4. **学習型**: 学習型は、固有の目的・データ選択・採用 gate を設定します。非学習型に、学習を強制しません。悪手ラベルは、判定元を付けた教師候補です。共通の正解とはみなしません（[#52](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/52)・[#297](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/297)）。
+5. **欠落リスト**: 各 AI の欠落リストには、既存のファイルと型、追加予定のモジュール、依存、固有アルゴリズムの fixture、データ形式、予算停止、リーグ登録、学習の有無を書きます。既存設計の省略は、承認なしに行いません。
+6. **ParticipantRegistry 登録**: 登録は、family、`kind`、`layer`、`model_id`、`model_version`、`search_config_hash`、`orchestrator_config_hash`、`time_control_config_hash` を既存仕様に従って設定します。participant ID は、8 field からの sha256 で作ります。
 
 ## 3. 設計欠落一覧
 
