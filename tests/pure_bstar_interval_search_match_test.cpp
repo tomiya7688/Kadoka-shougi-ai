@@ -1,14 +1,19 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/population/pvs_search.hpp"
+#include "kadoka/pure_best_first/core_engine.hpp"
 #include "kadoka/pure_bstar/core_engine.hpp"
 #include "kadoka/usi.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <new>
 #include <optional>
 #include <random>
 #include <span>
@@ -19,9 +24,88 @@
 
 namespace {
 
+/*
+{
+  "責務": { "g_live_bytes": "このテストプロセスで確保中のヒープのバイト数（探索のメモリ測定用、#553）" }
+}
+*/
+std::atomic<std::size_t> g_live_bytes{0};
+
+/*
+{
+  "責務": { "g_peak_bytes": "直近の測定開始からの確保中バイト数の最大値（#553）" }
+}
+*/
+std::atomic<std::size_t> g_peak_bytes{0};
+
+/*
+{
+  "責務": { "kAllocationHeader": "確保した大きさを記録する先頭領域の大きさ。返すポインタの整列を保つ" }
+}
+*/
+constexpr std::size_t kAllocationHeader = alignof(std::max_align_t);
+
+} // namespace
+
+/*
+{
+  "責務": { "operator new": "確保量を数える置換版の確保関数。探索ごとのヒープの最大増分を測る（#553）" },
+  "処理": ["大きさの記録領域を足して確保し、確保中の量と最大値を更新する"],
+  "引数": { "size": "要求バイト数" },
+  "戻り値": { "pointer": "記録領域の直後の領域" },
+  "副作用": "g_live_bytes と g_peak_bytes を更新する",
+  "エラー": { "std::bad_alloc": "確保に失敗した時" },
+  "補足": ["配列版と nothrow 版は標準の定義がこの関数を呼ぶ。過大整列の確保は数えない"]
+}
+*/
+void* operator new(std::size_t size) {
+    void* raw = std::malloc(size + kAllocationHeader);
+    if (raw == nullptr)
+        throw std::bad_alloc();
+    *static_cast<std::size_t*>(raw) = size;
+    const std::size_t live = g_live_bytes.fetch_add(size) + size;
+    std::size_t peak = g_peak_bytes.load();
+    while (live > peak && !g_peak_bytes.compare_exchange_weak(peak, live)) {
+    }
+    return static_cast<char*>(raw) + kAllocationHeader;
+}
+
+/*
+{
+  "責務": { "operator delete": "置換版の確保関数で得た領域を解放し、確保中の量を減らす" },
+  "処理": ["記録領域から大きさを読み、確保中の量を減らして解放する"],
+  "引数": { "pointer": "解放する領域（空なら何もしない）" },
+  "戻り値": {},
+  "副作用": "g_live_bytes を更新する"
+}
+*/
+void operator delete(void* pointer) noexcept {
+    if (pointer == nullptr)
+        return;
+    void* raw = static_cast<char*>(pointer) - kAllocationHeader;
+    g_live_bytes.fetch_sub(*static_cast<std::size_t*>(raw));
+    std::free(raw);
+}
+
+/*
+{
+  "責務": { "operator delete（大きさ指定）": "大きさ指定の解放も同じ記録領域を使う解放へ委譲する" },
+  "引数": { "pointer": "解放する領域", "size": "使わない" },
+  "戻り値": {},
+  "副作用": "g_live_bytes を更新する"
+}
+*/
+void operator delete(void* pointer, std::size_t) noexcept {
+    operator delete(pointer);
+}
+
+namespace {
+
 using kadoka::alpha_beta::AlphaBetaSearch;
 using kadoka::alpha_beta::MaterialEvaluator;
 using kadoka::alpha_beta::SearchOptions;
+using kadoka::pure_best_first::PureBestFirstSearchEngine;
+using kadoka::pure_bstar::PureBStarConfig;
 using kadoka::pure_bstar::PureBStarIntervalEngine;
 using kadoka::shogi::Color;
 using kadoka::shogi::Move;
@@ -48,24 +132,28 @@ constexpr std::uint32_t kUnseenSeed = 553; // #553 固定 seed
   "責務": { "Opponent": "B*型区間探索の相手の種類を表す" },
   "値": {
     "AlphaBeta": "固定評価（MaterialEvaluator）の深さ2の αβ 探索（既知の基準）",
+    "Pvs": "同じ固定評価の深さ2の主変化探索（PVS、#325 の実装）",
+    "BestFirst": "#482 の Best-First 探索の名前なしAI（同じ固定評価）",
     "Unseen": "学習・調整の対象外の、固定 seed の乱数で合法手を選ぶ相手（未見相手）"
   }
 }
 */
-enum class Opponent { AlphaBeta, Unseen };
+enum class Opponent { AlphaBeta, Unseen, Pvs, BestFirst }; // PN-MCTS は main に無いため未接続（#436）
 
 /*
 {
   "責務": { "MatchSetting": "1つの比較条件（相手と予算の種類）を表す" },
   "フィールド": {
     "opponent": "相手の種類",
-    "use_time": "時間上限で比較するか（false ならノード上限で比較する）"
+    "use_time": "時間上限で比較するか（false ならノード上限で比較する）",
+    "half_width": "B*型区間探索の経験的区間の片側の幅。既定の 300 以外は区間の ablation"
   }
 }
 */
 struct MatchSetting {
     Opponent opponent;
     bool use_time;
+    double half_width = PureBStarConfig{}.empirical_half_width;
 };
 
 /*
@@ -81,6 +169,9 @@ struct MatchSetting {
     "blunders": "B*型区間探索の悪手の数",
     "bstar_nodes": "B*型区間探索の展開・ノードの合計",
     "bstar_time_us": "B*型区間探索の1手ごとの時間（マイクロ秒）",
+    "bstar_peak_bytes": "B*型区間探索の1手のヒープ最大増分の、局内の最大値",
+    "opponent_time_us": "相手の1手ごとの時間（マイクロ秒）",
+    "opponent_peak_bytes": "相手の1手のヒープ最大増分の、局内の最大値",
     "ended_by": "終局の理由（ply_cap・no_legal_move）",
     "winner": "勝者（black・white・draw）"
   }
@@ -96,6 +187,9 @@ struct GameRecord {
     int blunders = 0;
     std::uint64_t bstar_nodes = 0;
     std::vector<std::int64_t> bstar_time_us{};
+    std::size_t bstar_peak_bytes = 0;
+    std::vector<std::int64_t> opponent_time_us{};
+    std::size_t opponent_peak_bytes = 0;
     std::string ended_by{};
     std::string winner{};
     std::vector<std::string> usi_moves{};
@@ -105,13 +199,30 @@ struct GameRecord {
 {
   "責務": { "setting_name": "比較条件の名前を返す（出力と集計の見出し）" },
   "引数": { "setting": "比較条件" },
-  "戻り値": { "name": "相手と予算の種類を連結した名前" },
+  "戻り値": { "name": "相手と予算の種類を連結した名前。区間の幅が既定でない時は幅を足す" },
   "副作用": "なし"
 }
 */
 std::string setting_name(const MatchSetting& setting) {
-    const std::string opponent = setting.opponent == Opponent::AlphaBeta ? "alpha_beta" : "unseen";
-    return opponent + (setting.use_time ? "_equal_time" : "_equal_nodes");
+    std::string name;
+    switch (setting.opponent) {
+    case Opponent::AlphaBeta:
+        name = "alpha_beta";
+        break;
+    case Opponent::Unseen:
+        name = "unseen";
+        break;
+    case Opponent::Pvs:
+        name = "pvs";
+        break;
+    case Opponent::BestFirst:
+        name = "best_first";
+        break;
+    }
+    name += setting.use_time ? "_equal_time" : "_equal_nodes";
+    if (setting.half_width != PureBStarConfig{}.empirical_half_width)
+        name += "_hw" + std::to_string(static_cast<int>(setting.half_width));
+    return name;
 }
 
 /*
@@ -191,7 +302,8 @@ std::string decide_winner(const Position& position, bool no_legal_move) {
 {
   "責務": { "choose_opponent_move": "相手の種類に応じて、相手番の手を1つ選ぶ" },
   "処理": [
-    "AlphaBeta なら深さ2の αβ で選ぶ（時間上限か、ノード上限で予算を決める）",
+    "AlphaBeta なら深さ2の αβ、Pvs なら深さ2の PVS で選ぶ（時間上限か、ノード上限で予算を決める）",
+    "BestFirst なら Best-First の Engine を履歴つきで呼ぶ（時間上限か、展開回数の上限）",
     "Unseen なら固定 seed の乱数で合法手から一様に選ぶ"
   ],
   "引数": {
@@ -200,22 +312,33 @@ std::string decide_winner(const Position& position, bool no_legal_move) {
     "legal": "合法手の一覧（空でないこと）",
     "rng": "未見相手の乱数（局ごとに作る）",
     "use_time": "時間上限で比較するか",
-    "nodes": "相手の消費量（展開・ノード数）の出力先"
+    "best_first": "Best-First の Engine（局ごとに作る）",
+    "history": "初期局面から現局面までの局面列",
+    "limits": "B*型区間探索と同じ探索の制限"
   },
   "戻り値": { "move": "選んだ手（合法手のいずれか）" },
-  "副作用": "rng の状態を進める。nodes に消費量を書く"
+  "副作用": "rng の状態を進める"
 }
 */
 Move choose_opponent_move(Opponent opponent, const Position& position, const std::vector<Move>& legal,
-                          std::mt19937& rng, bool use_time, std::uint64_t& nodes) {
+                          std::mt19937& rng, bool use_time, PureBestFirstSearchEngine& best_first,
+                          const std::vector<Position>& history, const SearchLimits& limits) {
     if (opponent == Opponent::Unseen) {
         std::uniform_int_distribution<std::size_t> pick(0, legal.size() - 1);
-        nodes = 0;
         return legal[pick(rng)];
     }
-    const auto result = use_time ? baseline_search(position, 2, 100000000, kTimeBudgetMs)
-                                 : baseline_search(position, 2, kNodeBudget, std::nullopt);
-    nodes = result.nodes;
+    if (opponent == Opponent::BestFirst) {
+        const SearchRequest request{position, limits, SearchHistoryView{std::span<const Position>(history)}};
+        return best_first.search(request).best_move;
+    }
+    SearchOptions options;
+    options.max_depth = 2;
+    options.node_limit = static_cast<std::int64_t>(use_time ? 100000000 : kNodeBudget);
+    if (use_time)
+        options.time_limit_ms = kTimeBudgetMs;
+    const MaterialEvaluator evaluator;
+    const auto result = opponent == Opponent::Pvs ? kadoka::population::pvs_search(evaluator, position, options)
+                                                  : AlphaBetaSearch(evaluator).search(position, options);
     if (!result.best_move.has_value())
         return legal.front();
     return *result.best_move;
@@ -227,6 +350,7 @@ Move choose_opponent_move(Opponent opponent, const Position& position, const std
   "処理": [
     "先手が初手を指し、以後は手番側の探索器で手を選ぶ（B* は履歴つき探索で選ぶ）",
     "選ばれた手が合法手の中にあるかを確かめ、B* の手は悪手かを判定して記録する",
+    "両者の1手の時間とヒープ最大増分を記録する",
     "合法手が無ければ、その手番側の負けとして終え、最大手数に達しても終える"
   ],
   "引数": {
@@ -246,7 +370,10 @@ GameRecord play_game(const MatchSetting& setting, const int game_index, const Mo
     record.game_index = game_index;
     record.opening = kadoka::shogi::move_to_usi(opening);
     record.bstar_is_black = bstar_is_black;
-    PureBStarIntervalEngine engine;
+    PureBStarConfig config;
+    config.empirical_half_width = setting.half_width;
+    PureBStarIntervalEngine engine(config);
+    PureBestFirstSearchEngine best_first;
     std::mt19937 rng(kUnseenSeed + static_cast<std::uint32_t>(game_index));
     SearchLimits limits;
     if (setting.use_time)
@@ -266,6 +393,8 @@ GameRecord play_game(const MatchSetting& setting, const int game_index, const Mo
         std::optional<Move> chosen;
         std::uint64_t nodes = 0;
         std::int64_t time_us = 0;
+        const std::size_t base_bytes = g_live_bytes.load();
+        g_peak_bytes.store(base_bytes);
         const bool bstar_turn = (position.side_to_move() == Color::Black) == bstar_is_black;
         const auto start = std::chrono::steady_clock::now();
         if (ply == 0) {
@@ -276,10 +405,12 @@ GameRecord play_game(const MatchSetting& setting, const int game_index, const Mo
             chosen = result.best_move;
             nodes = result.nodes;
         } else {
-            chosen = choose_opponent_move(setting.opponent, position, legal, rng, setting.use_time, nodes);
+            chosen = choose_opponent_move(setting.opponent, position, legal, rng, setting.use_time, best_first, history,
+                                          limits);
         }
         time_us =
             std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
+        const std::size_t peak_bytes = g_peak_bytes.load() - base_bytes;
         const std::string usi = chosen.has_value() ? kadoka::shogi::move_to_usi(*chosen) : std::string{};
         const bool is_legal = chosen.has_value() && std::any_of(legal.begin(), legal.end(), [&](const Move& move) {
                                   return kadoka::shogi::move_to_usi(move) == usi;
@@ -291,8 +422,12 @@ GameRecord play_game(const MatchSetting& setting, const int game_index, const Mo
         if (bstar_turn && ply > 0) {
             record.bstar_nodes += nodes;
             record.bstar_time_us.push_back(time_us);
+            record.bstar_peak_bytes = std::max(record.bstar_peak_bytes, peak_bytes);
             if (ply > 0 && is_blunder(position, *chosen))
                 record.blunders += 1;
+        } else if (ply > 0) {
+            record.opponent_time_us.push_back(time_us);
+            record.opponent_peak_bytes = std::max(record.opponent_peak_bytes, peak_bytes);
         }
         record.usi_moves.push_back(usi);
         position = position.after_move(*chosen);
@@ -325,10 +460,23 @@ double p95(std::vector<double> values) {
 
 /*
 {
-  "責務": { "summarize": "比較条件の全局から、B*型区間探索の勝率・悪手率・計算量・p95時間・不正手を集計して標準出力へ書く" },
+  "責務": { "p100": "時間の列の最大値を求める" },
+  "引数": { "values": "時間の列（ミリ秒）" },
+  "戻り値": { "maximum": "最大値。空なら0" },
+  "副作用": "なし"
+}
+*/
+double p100(const std::vector<double>& values) {
+    return values.empty() ? 0.0 : *std::max_element(values.begin(), values.end());
+}
+
+/*
+{
+  "責務": { "summarize": "比較条件の全局から、B*型区間探索の勝率・悪手率・計算量・時間・メモリ・停止遵守・不正手を集計して標準出力へ書く" },
   "処理": [
     "各局の勝者から、B*型区間探索の勝ち数と引き分け数を数える（引き分けは0.5勝）",
     "全手の記録から、悪手数・消費量・時間を集計する",
+    "両者の p95・最大時間、ヒープ最大増分、時間上限を超えた手の数（時間の比較の時）を集計する",
     "不正手の合計を書く（合格条件は 0）"
   ],
   "引数": { "setting": "比較条件", "games": "その比較の全局" },
@@ -344,6 +492,9 @@ int summarize(const MatchSetting& setting, const std::vector<GameRecord>& games)
     int illegal_total = 0;
     std::uint64_t nodes = 0;
     std::vector<double> times_ms;
+    std::vector<double> opponent_ms;
+    std::size_t peak_bytes = 0;
+    std::size_t opponent_peak_bytes = 0;
     for (const auto& game : games) {
         const std::string bstar_color = game.bstar_is_black ? "black" : "white";
         if (game.winner == "draw")
@@ -356,6 +507,10 @@ int summarize(const MatchSetting& setting, const std::vector<GameRecord>& games)
         nodes += game.bstar_nodes;
         for (const auto time_us : game.bstar_time_us)
             times_ms.push_back(static_cast<double>(time_us) / 1000.0);
+        for (const auto time_us : game.opponent_time_us)
+            opponent_ms.push_back(static_cast<double>(time_us) / 1000.0);
+        peak_bytes = std::max(peak_bytes, game.bstar_peak_bytes);
+        opponent_peak_bytes = std::max(opponent_peak_bytes, game.opponent_peak_bytes);
     }
     const double games_count = static_cast<double>(games.size());
     const double rate = games.empty() ? 0.0 : (wins + 0.5 * draws) / games_count;
@@ -364,13 +519,22 @@ int summarize(const MatchSetting& setting, const std::vector<GameRecord>& games)
     std::cout << "stats setting=" << setting_name(setting) << " games=" << games.size() << " wins=" << wins
               << " draws=" << draws << " win_rate=" << rate << " blunder_rate=" << blunder_rate
               << " consumption_per_move=" << nodes_per_move << " p95_ms=" << p95(times_ms)
-              << " illegal=" << illegal_total << '\n';
+              << " illegal=" << illegal_total << " max_ms=" << p100(times_ms) << " peak_kib=" << peak_bytes / 1024
+              << " opponent_p95_ms=" << p95(opponent_ms) << " opponent_max_ms=" << p100(opponent_ms)
+              << " opponent_peak_kib=" << opponent_peak_bytes / 1024;
+    if (setting.use_time) {
+        const auto over = [](double time_ms) { return time_ms > static_cast<double>(kTimeBudgetMs); };
+        std::cout << " over_limit=" << std::count_if(times_ms.begin(), times_ms.end(), over) << '/' << times_ms.size()
+                  << " opponent_over_limit=" << std::count_if(opponent_ms.begin(), opponent_ms.end(), over) << '/'
+                  << opponent_ms.size();
+    }
+    std::cout << '\n';
     return illegal_total;
 }
 
 /*
 {
-  "責務": { "test_match_settings": "先後交換・未見相手・同一予算の対局で、不正手が無く、固定ノード数の局が再現することを確かめて集計する" },
+  "責務": { "test_match_settings": "先後交換・未見相手・既存手法・区間の幅の ablation の対局で、不正手が無く、固定ノード数の局が再現することを確かめて集計する" },
   "処理": [
     "初手を間引きして、各比較条件で先後を入れ替えた対局を行う",
     "全局で不正手が0、全局に手があること、固定ノード数の局は再実行で同じ手順になることを確かめる",
@@ -383,9 +547,9 @@ int summarize(const MatchSetting& setting, const std::vector<GameRecord>& games)
 }
 */
 void test_match_settings() {
-    // 初手の間引き間隔。既定 3（約20局/比較）。環境変数 KADOKA_PURE_BSTAR_OPENING_STRIDE=1 で全初手（60局/比較）にする（#553）
+    // 初手の間引き間隔。既定 10（6局/比較）で CI の時間を抑え、測定は 3（20局/比較）で行う。環境変数 KADOKA_PURE_BSTAR_OPENING_STRIDE=1 で全初手（60局/比較）にする（#553）
     const char* stride_text = std::getenv("KADOKA_PURE_BSTAR_OPENING_STRIDE"); // #553 環境変数
-    const std::size_t stride = stride_text != nullptr ? std::max<std::size_t>(1, std::stoul(stride_text)) : 3;
+    const std::size_t stride = stride_text != nullptr ? std::max<std::size_t>(1, std::stoul(stride_text)) : 10;
     const auto all_openings = kadoka::shogi::generate_legal_moves(Position::startpos());
     std::vector<Move> openings;
     for (std::size_t i = 0; i < all_openings.size(); i += stride)
@@ -395,6 +559,12 @@ void test_match_settings() {
         {Opponent::AlphaBeta, false},
         {Opponent::Unseen, false},
         {Opponent::AlphaBeta, true},
+        {Opponent::BestFirst, false},
+        {Opponent::BestFirst, true},
+        {Opponent::Pvs, false},
+        {Opponent::Pvs, true},
+        {Opponent::AlphaBeta, false, 0.0},   // 区間なしの ablation（#553）
+        {Opponent::AlphaBeta, false, 100.0}, // 狭い区間の ablation（#553）
     };
     for (const auto& setting : settings) {
         std::vector<GameRecord> games;
