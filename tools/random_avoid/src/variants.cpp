@@ -45,6 +45,7 @@ shogi::Position flip_side(const shogi::Position& position) {
 
 } /* namespace */
 
+/* { "責務": "variant_name: variantの表示名を返す（引数・戻り値・エラーは宣言を参照）" } */
 std::string_view variant_name(const EvaluatorVariant variant) noexcept {
     switch (variant) {
     case EvaluatorVariant::material:
@@ -61,6 +62,7 @@ std::string_view variant_name(const EvaluatorVariant variant) noexcept {
     return "balanced";
 }
 
+/* { "責務": "parse_variant: 表示名からvariantを返す（引数・戻り値・エラーは宣言を参照）" } */
 EvaluatorVariant parse_variant(const std::string_view name) {
     for (const auto variant : {EvaluatorVariant::material, EvaluatorVariant::king_safety, EvaluatorVariant::tactical,
                                EvaluatorVariant::mobility, EvaluatorVariant::balanced}) {
@@ -70,6 +72,7 @@ EvaluatorVariant parse_variant(const std::string_view name) {
     throw std::invalid_argument("unknown evaluator variant: " + std::string(name));
 }
 
+/* { "責務": "variant_weights: 基準variantの重みを返す（引数・戻り値・エラーは宣言を参照）" } */
 VariantWeights variant_weights(const EvaluatorVariant variant) noexcept {
     switch (variant) {
     case EvaluatorVariant::material:
@@ -86,6 +89,7 @@ VariantWeights variant_weights(const EvaluatorVariant variant) noexcept {
     return {0.35, 0.35, 0.2, 0.1}; /* 仮の値 #207 */
 }
 
+/* { "責務": "compute_features: 1手の特徴量を求める（引数・戻り値・エラーは宣言を参照）" } */
 MoveFeatures compute_features(const shogi::Position& position, const shogi::Move& move) {
     MoveFeatures features;
     const shogi::Color mover = position.side_to_move();
@@ -129,6 +133,7 @@ MoveFeatures compute_features(const shogi::Position& position, const shogi::Move
     return features;
 }
 
+/* { "責務": "combined_badness: 特徴量を重みで混合する（引数・戻り値・エラーは宣言を参照）" } */
 double combined_badness(const MoveFeatures& features, const VariantWeights& weights) noexcept {
     if (weights.king > 0.0 && features.king >= 1.0)
         return 1.0;
@@ -140,6 +145,7 @@ double combined_badness(const MoveFeatures& features, const VariantWeights& weig
     return std::clamp(sum / total, 0.0, 1.0);
 }
 
+/* { "責務": "weights_text: 重みをカンマ区切りの文字列にする（引数・戻り値・エラーは宣言を参照）" } */
 std::string weights_text(const VariantWeights& weights) {
     std::string text;
     for (const double value : {weights.material, weights.king, weights.tactical, weights.mobility}) {
@@ -152,6 +158,7 @@ std::string weights_text(const VariantWeights& weights) {
     return text;
 }
 
+/* { "責務": "WeightedVariantEvaluator: 重みを検査して評価器を作る（引数・戻り値・エラーは宣言を参照）" } */
 WeightedVariantEvaluator::WeightedVariantEvaluator(std::string name, const VariantWeights weights)
     : name_(std::move(name)), weights_(weights) {
     double total = 0.0;
@@ -164,10 +171,12 @@ WeightedVariantEvaluator::WeightedVariantEvaluator(std::string name, const Varia
         throw std::invalid_argument("variant weights must have a positive sum");
 }
 
+/* { "責務": "name: 評価器名を返す（引数・戻り値・エラーは宣言を参照）" } */
 std::string_view WeightedVariantEvaluator::name() const noexcept {
     return name_;
 }
 
+/* { "責務": "evaluate: 合法手ごとの悪さを返す（引数・戻り値・エラーは宣言を参照）" } */
 bad_move::BadMoveEvaluation WeightedVariantEvaluator::evaluate(const shogi::Position& position,
                                                                std::span<const shogi::Move> legal_moves) const {
     bad_move::BadMoveEvaluation evaluation;
@@ -181,6 +190,7 @@ bad_move::BadMoveEvaluation WeightedVariantEvaluator::evaluate(const shogi::Posi
     return evaluation;
 }
 
+/* { "責務": "make_variant_evaluator: 基準variantの評価器を作る（引数・戻り値・エラーは宣言を参照）" } */
 std::unique_ptr<bad_move::BadMoveEvaluator> make_variant_evaluator(const EvaluatorVariant variant) {
     return std::make_unique<WeightedVariantEvaluator>("variant_" + std::string(variant_name(variant)),
                                                       variant_weights(variant));

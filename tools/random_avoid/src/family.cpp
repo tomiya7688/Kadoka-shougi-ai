@@ -243,6 +243,7 @@ std::string json_object(const std::map<std::string, std::string>& map) {
 
 } /* namespace */
 
+/* { "責務": "mode_name: 方式の識別名を返す（引数・戻り値・エラーは宣言を参照）" } */
 std::string_view mode_name(const RandomMode mode) noexcept {
     switch (mode) {
     case RandomMode::uniform:
@@ -275,6 +276,7 @@ std::string_view mode_name(const RandomMode mode) noexcept {
     return "pure_uniform_random_v1";
 }
 
+/* { "責務": "config_to_map: 設定を文字列の表にする（引数・戻り値・エラーは宣言を参照）" } */
 std::map<std::string, std::string> config_to_map(const RandomFamilyConfig& config) {
     std::map<std::string, std::string> map = {{"schema", std::string(kFamilySchemaVersion)},
                                               {"mode", std::string(mode_name(config.mode))},
@@ -285,6 +287,7 @@ std::map<std::string, std::string> config_to_map(const RandomFamilyConfig& confi
     return map;
 }
 
+/* { "責務": "config_from_map: 表から設定を復元して検査する（引数・戻り値・エラーは宣言を参照）" } */
 RandomFamilyConfig config_from_map(const std::map<std::string, std::string>& map) {
     const auto schema = map.find("schema");
     if (schema == map.end() || schema->second != kFamilySchemaVersion)
@@ -320,6 +323,7 @@ RandomFamilyConfig config_from_map(const std::map<std::string, std::string>& map
     return config;
 }
 
+/* { "責務": "validate_config: 設定の値域を検査する（引数・戻り値・エラーは宣言を参照）" } */
 void validate_config(const RandomFamilyConfig& config) {
     for (const double value : {config.threshold, config.epsilon, config.epsilon_middle, config.epsilon_end}) {
         if (!(value >= 0.0 && value <= 1.0))
@@ -339,6 +343,7 @@ void validate_config(const RandomFamilyConfig& config) {
         throw std::invalid_argument("unknown budget unit");
 }
 
+/* { "責務": "default_candidates: 悪さの符号反転を評価値にした候補を作る（引数・戻り値・エラーは宣言を参照）" } */
 std::vector<Candidate> default_candidates(const shogi::Position& position, std::span<const Move> legal_moves,
                                           const VariantWeights& weights) {
     std::vector<Candidate> candidates;
@@ -347,6 +352,7 @@ std::vector<Candidate> default_candidates(const shogi::Position& position, std::
     return candidates;
 }
 
+/* { "責務": "sample_family: 方式の分布から1手を抽選する（引数・戻り値・エラーは宣言を参照）" } */
 FamilyDecision sample_family(const RandomFamilyConfig& config, const RandomSeedKey& key, const std::uint64_t game_id,
                              const std::uint64_t ply, const shogi::Position& position,
                              std::vector<Candidate> candidates, const std::uint64_t games_played) {
@@ -511,6 +517,7 @@ FamilyDecision sample_family(const RandomFamilyConfig& config, const RandomSeedK
     return decision;
 }
 
+/* { "責務": "add: 抽選結果を集計に加える（引数・戻り値・エラーは宣言を参照）" } */
 void RandomnessBudget::add(const FamilyDecision& decision) noexcept {
     if (!decision.selected)
         return;
@@ -530,6 +537,7 @@ void RandomnessBudget::add(const FamilyDecision& decision) noexcept {
     surprisal_sum -= std::log(std::max(1e-12, decision.probabilities[decision.greedy_index]));
 }
 
+/* { "責務": "provenance_json: 抽選を1行のJSONにする（引数・戻り値・エラーは宣言を参照）" } */
 std::string provenance_json(const RandomFamilyConfig& config, const RandomSeedKey& key, const std::uint64_t game_id,
                             const std::uint64_t ply, const shogi::Position& position, const FamilyDecision& decision) {
     const std::map<std::string, std::string> map = config_to_map(config);
@@ -563,6 +571,7 @@ std::string provenance_json(const RandomFamilyConfig& config, const RandomSeedKe
     return line + ",\"teacher_label\":null}";
 }
 
+/* { "責務": "make_participant: 設定から参加者を作る（引数・戻り値・エラーは宣言を参照）" } */
 best::Participant make_participant(const RandomFamilyConfig& config, const std::string& match_config_hash) {
     validate_config(config);
     best::Participant participant;
@@ -578,6 +587,7 @@ best::Participant make_participant(const RandomFamilyConfig& config, const std::
     return participant;
 }
 
+/* { "責務": "register_variant_population: 12個体を登録する（引数・戻り値・エラーは宣言を参照）" } */
 std::vector<RandomFamilyConfig> register_variant_population(best::ParticipantRegistry& registry,
                                                             const std::string& match_config_hash) {
     std::vector<RandomFamilyConfig> configs;

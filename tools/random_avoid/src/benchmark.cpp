@@ -51,12 +51,14 @@ double mean_entropy(const VariantReport& report) {
 
 } /* namespace */
 
+/* { "責務": "uniform_policy: 一様乱数の相手を返す（引数・戻り値・エラーは宣言を参照）" } */
 Policy uniform_policy() {
     return
         [](const shogi::Position&, std::span<const Move> legal, const RandomSeedKey& key, const std::uint64_t game_id,
            const std::uint64_t ply) { return *choose_uniform(key, game_id, ply, legal).selected; };
 }
 
+/* { "責務": "run_comparison: 同じ条件で個体を対局させる（引数・戻り値・エラーは宣言を参照）" } */
 std::vector<VariantReport> run_comparison(std::span<const RandomFamilyConfig> configs, const Policy& opponent,
                                           const ComparisonOptions& options) {
     if (!opponent)
@@ -137,6 +139,7 @@ std::vector<VariantReport> run_comparison(std::span<const RandomFamilyConfig> co
     return reports;
 }
 
+/* { "責務": "pareto_front: Pareto最適な個体を返す（引数・戻り値・エラーは宣言を参照）" } */
 std::vector<std::size_t> pareto_front(std::span<const VariantReport> reports) {
     std::vector<std::size_t> front;
     for (std::size_t i = 0; i < reports.size(); ++i) {
@@ -151,6 +154,7 @@ std::vector<std::size_t> pareto_front(std::span<const VariantReport> reports) {
     return front;
 }
 
+/* { "責務": "reports_json: 比較結果をJSONにする（引数・戻り値・エラーは宣言を参照）" } */
 std::string reports_json(std::span<const VariantReport> reports) {
     std::string json = "[";
     for (const VariantReport& report : reports) {
@@ -181,6 +185,7 @@ std::string reports_json(std::span<const VariantReport> reports) {
     return json + "]";
 }
 
+/* { "責務": "run_ablation: 個体ごとの寄与を求める（引数・戻り値・エラーは宣言を参照）" } */
 std::vector<std::pair<std::string, double>>
 run_ablation(std::span<const VariantReport> reports,
              const std::function<double(std::span<const std::string>)>& train_and_evaluate) {
