@@ -2,7 +2,7 @@
 
 - 目的: Issue #400 のリリカルスライム（軽量な Policy/Value 推論を大量の探索へ変換する公式AI）の設計を定め、今回実装した部品と未実装の範囲を明記します。
 - 状態: 設計（一部実装済み。達成状況は後述）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -110,6 +110,10 @@ depthwise convolution が GTX1080 で速いとは仮定しません。batch 1 �
 
 CPU の Full Engine でも、小さいネットワークに多くの探索を組み合わせて成立するかを測ります（未実装）。
 
+測定の道具として `lyrical_slime_board_mobilenet_bench` を追加しました。規模 XS / S / M / L ごとに、V2 相当（ReLU6・SE なし）と V3 風（h-swish・SE あり）の順伝播の遅延（中央値・p95）、パラメータ数、eval/s を表示します。CTest には登録しません（CPU の速度は環境で変わるため）。実行は `taskset -c 0` で1コアへ固定して行います。
+
+この作業環境では負荷平均が 12〜22（4コア）あり、同じ条件でも遅延が大きく揺れたため（例: V2-S の中央値が 2 ms と 2.1 ms、V3-S が 30 ms と 46 ms）、測定値は採用しません。無負荷の機で再測定し、その値で規模と段数を定めます（#400）。
+
 ## 蒸留（Distillation）
 
 teacher は泉・ウィード・プロペラ・ensemble / reanalysis とし、student をリリカルスライムにします。architecture の純粋比較では蒸留を OFF にし、公式の最強 preset では ON にできます（未実装）。
@@ -143,7 +147,7 @@ teacher は泉・ウィード・プロペラ・ensemble / reanalysis とし、st
 | dynamic widening              | 未実装  | 探索の実装が必要                                         |
 | AlphaBeta / PUCT comparison   | 未実装  | 探索の実装が必要                                         |
 | GTX1080 benchmark             | 未実装  | 実機の測定が必要                                         |
-| CPU benchmark                 | 未実装  | 実機の測定が必要                                         |
+| CPU benchmark                 | 一部実装 | 測定ツールを追加。負荷の高い環境のため実測値は未採用。無負荷の機で再測定が必要（#400） |
 | distillation                  | 未実装  | teacher の用意が必要                                   |
 | quantization research         | 未実装  | 研究段階                                             |
 | Pure / Reference              | 未実装  | #317 の登録が必要                                      |
@@ -153,11 +157,12 @@ teacher は泉・ウィード・プロペラ・ensemble / reanalysis とし、st
 
 - 試験: `tests/lyrical_slime_board_mobilenet_test.cpp`（CTest 名 `lyrical_slime_board_mobilenet_test`）
 - 内容: depthwise の単一インパルス（手計算）、盤端のパディング、1x1 畳み込みの手計算値、大きさと kernel の検証、順伝播の形状と値域（tanh）、同じ seed の決定性と違う seed での差、不正な設定と入力の拒否、規模 preset の単調増加、h-swish と SE の切り替え（出力の変化、重みの数、決定性、縮小率の検査）。
+- 測定: `lyrical_slime_board_mobilenet_bench`（CTest には登録しません。表示のみで、合否は判定しません）。
 - 未検証: 先後反転、取消、空候補、同点、終局の扱い（探索と Core adapter の段で試験します）。
 
 ## 次の段（未実装の範囲）
 
-1. Core adapter: 局面と履歴（`SearchHistoryView`）から特徴面を作り、Policy の logit を合法手へ対応づける。取消・空候補・同点・終局・先後反転を試験する。
+1. Core adapter: 局面と履歴（`SearchHistoryView`）から特徴面を作り、Policy の logit を合法手へ対応づける。取消・空候補・同点・終局・先後反転を試験する。依存: 共通契約の feature schema v1 と action encoding/version が未実装です。doc/ai_catalog/ISSUES_428-357.md に未実装として記録されており、泉（#397）と共有する契約のため、この段は止めています（#400）。
 1. Registry 登録と固定条件の対局（同じ時間、同じノード数）。
 1. 探索方式（AlphaBeta / PUCT）と計測（SearchCapacity、ExplorationGain）。
 1. CPU と GTX1080 の測定。測定の結果で規模と段数を決める。

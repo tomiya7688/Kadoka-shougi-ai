@@ -103,6 +103,10 @@ add_library(kadoka_lyrical_slime tools/lyrical_slime/src/board_mobilenet.cpp)
 
 target_include_directories(kadoka_lyrical_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/lyrical_slime/include)
 
+# { 責務: [lyrical_slime_board_mobilenet_bench: Board-MobileNet の CPU 順伝播の遅延（中央値・p95）を規模別に測る。CTest には登録しない（Issue #400）], 依存: [kadoka_lyrical_slime] }
+add_executable(lyrical_slime_board_mobilenet_bench tools/lyrical_slime/bench/board_mobilenet_bench.cpp)
+target_link_libraries(lyrical_slime_board_mobilenet_bench PRIVATE kadoka_lyrical_slime)
+
 add_library(
   kadoka_shogi_training_parser
   tools/training_parser/src/core_history_parser.cpp tools/training_parser/src/parser.cpp
