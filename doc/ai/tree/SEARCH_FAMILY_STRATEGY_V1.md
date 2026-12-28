@@ -19,39 +19,39 @@
 
 ## 仕様の選択（案の比較）
 
-| 論点 | 案 | 判定 | 理由 |
-| --- | --- | --- | --- |
-| 共通型の形 | (a) 状態と手の型を持つ抽象クラス `Searcher<State, Action>` | **採用** | 共通層に将棋の型を置かない（#208 の原則）。ゲームごとに State と Action を差し替えられる。 |
-| | (b) 既存の `TreeSearchStrategy` を広げる | 却下 | `TreeSearchStrategy` は子の選択だけの境界で、探索全体（深さ・停止・報告）を表せない。既存の利用者を壊す。 |
-| | (c) `std::function` で型を消す | 却下 | 呼び出しごとに型の消去のコストがかかり、契約の型検査が弱くなる。 |
-| 信頼度 `confidence` | (a) 完了率を confidence とする | 却下 | 完了率は「どこまで探索したか」で、「指す手が正しい確率」ではない。誤った意味で読まれる。 |
-| | (b) 校正済みの値を出す family だけ入れ、他は空にする | **採用** | 校正の方法は未定義で、仮の係数は手抜きにあたる（NO_SHORTCUT_RULES）。空を正直に返す。 |
-| | (c) 仮の係数で埋める | 却下 | 根拠がなく、比較に使うと誤った結果になる。 |
-| 停止理由 | (a) αβ探索の API に停止理由を足す | 却下 | 既存の `SearchResult` を変えると、既存の利用者（USI エンジン等）の範囲が広がる。v1 の範囲外。 |
-| | (b) 既存の結果から推定する | **採用** | αβ探索は「ノード上限」か「時間上限」でしか止まらない（`alpha_beta_search.hpp` の規則）。結果と合法手の有無で決められる。両方に達した場合はノード上限を優先する（時間上限かどうかは区別できない）。 |
-| 完了率 | depth_reached / max_depth | **採用** | 深さの進み具合を 0〜1 で表す。αβ探索の結果だけで決まる。 |
-| 予算の単位 | node_limit を全 family の共通の予算とする | **採用（暫定）** | 既存の αβ 探索の単位と合う。MCTS の反復回数や Beam の幅への対応は、#210 の残件で決める。 |
+| 論点                | 案                                                         | 判定             | 理由                                                                                                                                                                                               |
+| ------------------- | ---------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 共通型の形          | (a) 状態と手の型を持つ抽象クラス `Searcher<State, Action>` | **採用**         | 共通層に将棋の型を置かない（#208 の原則）。ゲームごとに State と Action を差し替えられる。                                                                                                         |
+|                     | (b) 既存の `TreeSearchStrategy` を広げる                   | 却下             | `TreeSearchStrategy` は子の選択だけの境界で、探索全体（深さ・停止・報告）を表せない。既存の利用者を壊す。                                                                                          |
+|                     | (c) `std::function` で型を消す                             | 却下             | 呼び出しごとに型の消去のコストがかかり、契約の型検査が弱くなる。                                                                                                                                   |
+| 信頼度 `confidence` | (a) 完了率を confidence とする                             | 却下             | 完了率は「どこまで探索したか」で、「指す手が正しい確率」ではない。誤った意味で読まれる。                                                                                                           |
+|                     | (b) 校正済みの値を出す family だけ入れ、他は空にする       | **採用**         | 校正の方法は未定義で、仮の係数は手抜きにあたる（NO_SHORTCUT_RULES）。空を正直に返す。                                                                                                              |
+|                     | (c) 仮の係数で埋める                                       | 却下             | 根拠がなく、比較に使うと誤った結果になる。                                                                                                                                                         |
+| 停止理由            | (a) αβ探索の API に停止理由を足す                          | 却下             | 既存の `SearchResult` を変えると、既存の利用者（USI エンジン等）の範囲が広がる。v1 の範囲外。                                                                                                      |
+|                     | (b) 既存の結果から推定する                                 | **採用**         | αβ探索は「ノード上限」か「時間上限」でしか止まらない（`alpha_beta_search.hpp` の規則）。結果と合法手の有無で決められる。両方に達した場合はノード上限を優先する（時間上限かどうかは区別できない）。 |
+| 完了率              | depth_reached / max_depth                                  | **採用**         | 深さの進み具合を 0〜1 で表す。αβ探索の結果だけで決まる。                                                                                                                                           |
+| 予算の単位          | node_limit を全 family の共通の予算とする                  | **採用（暫定）** | 既存の αβ 探索の単位と合う。MCTS の反復回数や Beam の幅への対応は、#210 の残件で決める。                                                                                                           |
 
 ## 共通設定
 
-| 名前 | 種類 | 規則 |
-| --- | --- | --- |
-| `SearchFamily` | 列挙 | `AlphaBeta`、`Mcts`、`Expectimax`、`BeamBestFirst` の4種類です。 |
-| `ComputeBudget` | 構造体 | `node_limit` は 1 以上（既定 1000000）。`time_limit_ms` は空（時間制限なし）か 1 以上です。 |
-| `SearchSettings` | 構造体 | `family`（既定 AlphaBeta）、`max_depth`（1 以上、既定 3）、`budget`。 |
-| `StopReason` | 列挙 | `Completed`（最大の深さまで完了）、`NodeLimit`、`TimeLimit`、`NoAction`（合法手が無い）。 |
-| `SearchReport<Action>` | 構造体 | `best_action`、`score`、`depth_reached`、`nodes`、`completion_ratio`、`confidence`、`stop_reason`。 |
-| `Searcher<State, Action>` | 抽象クラス | `family()`、`name()`、`search(root, settings)`。 |
-| `validate_settings` | 関数 | 上の値域を検査し、外れたら `std::invalid_argument` を投げます。 |
+| 名前                      | 種類       | 規則                                                                                                |
+| ------------------------- | ---------- | --------------------------------------------------------------------------------------------------- |
+| `SearchFamily`            | 列挙       | `AlphaBeta`、`Mcts`、`Expectimax`、`BeamBestFirst` の4種類です。                                    |
+| `ComputeBudget`           | 構造体     | `node_limit` は 1 以上（既定 1000000）。`time_limit_ms` は空（時間制限なし）か 1 以上です。         |
+| `SearchSettings`          | 構造体     | `family`（既定 AlphaBeta）、`max_depth`（1 以上、既定 3）、`budget`。                               |
+| `StopReason`              | 列挙       | `Completed`（最大の深さまで完了）、`NodeLimit`、`TimeLimit`、`NoAction`（合法手が無い）。           |
+| `SearchReport<Action>`    | 構造体     | `best_action`、`score`、`depth_reached`、`nodes`、`completion_ratio`、`confidence`、`stop_reason`。 |
+| `Searcher<State, Action>` | 抽象クラス | `family()`、`name()`、`search(root, settings)`。                                                    |
+| `validate_settings`       | 関数       | 上の値域を検査し、外れたら `std::invalid_argument` を投げます。                                     |
 
 ## 方式ごとの対応
 
-| 方式 | 停止条件 | confidence | 予算の対応 | v1 の状態 |
-| --- | --- | --- | --- | --- |
-| AlphaBeta（Minimax・NegaMax を含む） | 最大の深さ、ノード上限、時間上限 | 空（未定義） | node_limit と time_limit_ms を `SearchOptions` に写す | 実装済み（`AlphaBetaSearcher`） |
-| Mcts（UCT・PUCT） | 未定。反復回数の上限を想定 | 未定。訪問数の偏りは候補であり、校正は未実施 | 未定。node_limit を反復回数に流用するかを #210 で決める | 方式の値だけ予約。実装なし |
-| Expectimax（chance-node） | 未定。最大の深さを想定 | 未定 | 未定。chance-node の展開数を node_limit に数えるかを #210 で決める | 方式の値だけ予約。実装なし |
-| BeamBestFirst | 未定。幅と深さを想定 | 未定 | 未定。幅の上限を #210 で決める | 方式の値だけ予約。実装なし |
+| 方式                                 | 停止条件                         | confidence                                   | 予算の対応                                                         | v1 の状態                       |
+| ------------------------------------ | -------------------------------- | -------------------------------------------- | ------------------------------------------------------------------ | ------------------------------- |
+| AlphaBeta（Minimax・NegaMax を含む） | 最大の深さ、ノード上限、時間上限 | 空（未定義）                                 | node_limit と time_limit_ms を `SearchOptions` に写す              | 実装済み（`AlphaBetaSearcher`） |
+| Mcts（UCT・PUCT）                    | 未定。反復回数の上限を想定       | 未定。訪問数の偏りは候補であり、校正は未実施 | 未定。node_limit を反復回数に流用するかを #210 で決める            | 方式の値だけ予約。実装なし      |
+| Expectimax（chance-node）            | 未定。最大の深さを想定           | 未定                                         | 未定。chance-node の展開数を node_limit に数えるかを #210 で決める | 方式の値だけ予約。実装なし      |
+| BeamBestFirst                        | 未定。幅と深さを想定             | 未定                                         | 未定。幅の上限を #210 で決める                                     | 方式の値だけ予約。実装なし      |
 
 ## 規則
 
