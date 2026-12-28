@@ -89,6 +89,14 @@ int main() {
     assert(!validate_training_only_pair(treat, control, spec, spec2).empty());
     assert(!validate_training_only_pair(control, control, spec, spec).empty());
 
+    // fair-compute: 5項目すべての一致を個別に検査する
+    assert(validate_fair_compute(spec, spec).empty());
+    assert(validate_fair_compute(spec, spec2).size() == 1);
+    auto spec3 = spec;
+    spec3.hardware = "gpu1";
+    spec3.inference_time_ms = "200";
+    assert(validate_fair_compute(spec, spec3).size() == 2);
+
     // dashboard と regression
     const auto rows = build_dashboard({{"pure_a", "official_x", true, 6, 2, 2}, {"pure_a", "pure_b", false, 1, 1, 0}});
     assert(rows.size() == 1 && rows[0].official_games == 10 && rows[0].official_win_rate == 0.7);

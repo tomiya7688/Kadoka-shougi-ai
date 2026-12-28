@@ -637,9 +637,38 @@ Pure / Reference AI の共通 manifest、安定した個体 ID、Dataset 出自�
 - #205 配下で main に実装が無い Technique（Decision / Trajectory Transformer、Meta-learning など）の個体は未登録です（後続: #205）。
 - 本番 `ai_league` のスケジューラへの常設投入と、実対局成績を dashboard へ流す配線は未実装です（後続: #317、#473）。
 
-### 仕様不足（#317）
+### 完了条件の判定（#317）
 
-- 依存: #302 の Preset / Template 契約が未実装のため、Preset との接続（完了条件「#302 Preset/Template との接続」）は未完了です。
-- 依存: #205 配下の未実装 Technique（Decision / Trajectory Transformer、Meta-learning など）は Technique 本体が main に無いため、個体登録は未完了です。
-- 依存: #473 の本番 `ai_league` 常設投入と実対局成績の dashboard 配線が未実装のため、「initial Pure AI batch の League 投入」「Pure vs official AI 比較 dashboard」「regression monitoring の運用」は未完了です。
-- 承認待ち: main にある pure_cma_es（#486）は承認欄が「未承認」のため、初期バッチへ追加していません。承認の判断が必要です。
+| 完了条件 | 判定 | 根拠 |
+|---|---|---|
+| 共通 manifest | 達成 | `validate_technique_manifest`。試験 `pure_reference_manifest_test` |
+| stable participant identity | 達成 | `make_participant`。表示名と helper の並びに依存しない hash |
+| technique provenance schema | 達成 | `make_provenance` と `validate_provenance` |
+| Minimal / Reference / Tuned Pure 区分 | 達成 | `TechniqueTier`。Minimal の League 登録は拒否 |
+| League registration contract | 達成 | `register_for_league`。層と段階を検査 |
+| training-only 比較規約 | 達成 | `validate_training_only_pair` |
+| fair-compute 規約 | 達成 | `validate_fair_compute`。5項目の完全一致を試験で確認 |
+| #205 配下への適用 | 一部 | main に実装がある5手法のみ。他は #205 の依存先 |
+| #302 Preset / Template 接続 | 未達（依存） | #302 は open で、Preset 契約が未実装 |
+| initial Pure AI batch の League 投入 | 登録契約まで達成 | `register_initial_batch`。本番スケジューラへの投入は #473 |
+| Pure vs official AI 比較 dashboard | 集計と描画まで達成 | `build_dashboard` と `render_dashboard`。実データの配線は #473 |
+| regression monitoring | 判定関数まで達成 | `detect_regression`。定期実行と閾値の運用は #473 |
+
+### 選んだ仕様と退けた案（#317）
+
+| 論点 | 採用 | 退けた案 | 理由 |
+|---|---|---|---|
+| 勝率の引分 | 引分を0.5勝として数える | 引分を除外 / W・D・L を別表示 | 期待得点と同じ尺度で、1つの数として比較できる。除外すると引分の多い個体の勝率が偏る |
+| 公平計算の一致条件 | 5項目（architecture、dataset、学習計算量、推論時間、hardware）の完全一致 | 推論時間に許容差を設ける | 推論時間の実測値は環境で揺れ、測定基盤は #473 で作る。許容差の数値は根拠が無いため決めない |
+| 個体 ID | manifest 全体の hash | 表示名 / checkpoint パスのみ | 表示名は変更で ID が変わる。checkpoint だけでは設定違いを区別できない |
+| regression の閾値 | コードに既定値を置かず引数で受ける | コードに既定値を置く | 閾値は実対局の分散を見て決める。現時点で測った値が無いため（#473） |
+| 初期バッチの対象 | main に実装がある5手法 | #205 の全候補を枠として登録 | 実装の無い個体を常設すると League の対局が動かない（#205） |
+| Minimal 層 | League へ常設しない | 常設する | 本文の「League 常設は原則 Reference」に従う |
+| pure_cma_es（#486） | 初期バッチに含めない | 含める | 承認欄が「未承認」のため。承認は人の確認の対象 |
+
+### 依存先と未解決点（#317）
+
+- 依存: #302 の Preset / Template 契約が未実装のため、Preset との接続は未完了です。
+- 依存: #205 配下の未実装 Technique（Decision / Trajectory Transformer、Meta-learning など）は本体が main に無いため、個体登録は未完了です。
+- 依存: #473 の本番 `ai_league` 常設投入、実対局成績の dashboard 配線、regression の閾値決定が未実装です。
+- 承認待ち: pure_cma_es（#486）の承認欄が「未承認」です。
