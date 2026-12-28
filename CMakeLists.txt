@@ -761,6 +761,12 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_relabeler_test PRIVATE kadoka_shogi_relabeler)
   add_test(NAME kadoka_relabeler_test COMMAND kadoka_relabeler_test)
 
+  # { 責務: [kadoka_teacher_consensus_relabel_compare_test: 固定seedで既存relabelingの記録と教師合意を比較する（Issue #563）], 依存: [kadoka_shogi_relabeler] [kadoka_shogi_teacher_consensus] }
+  add_executable(kadoka_teacher_consensus_relabel_compare_test tests/teacher_consensus_relabel_compare_test.cpp)
+  target_link_libraries(kadoka_teacher_consensus_relabel_compare_test PRIVATE kadoka_shogi_relabeler
+                                                                              kadoka_shogi_teacher_consensus)
+  add_test(NAME kadoka_teacher_consensus_relabel_compare_test COMMAND kadoka_teacher_consensus_relabel_compare_test)
+
   add_executable(core_smoke_test tests/core_smoke_test.cpp)
   target_link_libraries(core_smoke_test PRIVATE kadoka_shogi_core)
   add_test(NAME core_smoke_test COMMAND core_smoke_test)
