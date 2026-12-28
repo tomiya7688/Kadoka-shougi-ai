@@ -467,6 +467,29 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_fuzzy_rule_audit_test COMMAND kadoka_fuzzy_rule_audit_test)
 endif()
 
+# { 責務: [kadoka_shogi_elder_piyoru: 長老ピヨル（#440）の特徴抽出・規則集・Engine・学習・archive・Champion管理を提供する], 依存: [core] [alpha_beta] [fuzzy_logic] [best_manifest] [champion_gate] }
+add_library(kadoka_shogi_elder_piyoru tools/fuzzy_logic/src/piyoru.cpp tools/fuzzy_logic/src/piyoru_knowledge.cpp)
+target_link_libraries(
+  kadoka_shogi_elder_piyoru PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_fuzzy_logic kadoka_shogi_best_manifest
+                                   kadoka_shogi_champion_gate)
+
+# { 責務: [kadoka_piyoru_usi: 長老ピヨルのUSI実行ファイルを作る], 依存: [kadoka_shogi_elder_piyoru] }
+add_executable(kadoka_piyoru_usi tools/fuzzy_logic/usi/main.cpp)
+target_include_directories(kadoka_piyoru_usi PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
+target_link_libraries(kadoka_piyoru_usi PRIVATE kadoka_shogi_elder_piyoru)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_fuzzy_piyoru_test: 特徴抽出・先後反転・探索・baseline・登録を検証する], 依存: [kadoka_shogi_elder_piyoru] }
+  add_executable(kadoka_fuzzy_piyoru_test tests/fuzzy_piyoru_test.cpp)
+  target_link_libraries(kadoka_fuzzy_piyoru_test PRIVATE kadoka_shogi_elder_piyoru)
+  add_test(NAME kadoka_fuzzy_piyoru_test COMMAND kadoka_fuzzy_piyoru_test)
+
+  # { 責務: [kadoka_fuzzy_piyoru_knowledge_test: 学習・構造候補・archive・昇格とrollbackを検証する], 依存: [kadoka_shogi_elder_piyoru] }
+  add_executable(kadoka_fuzzy_piyoru_knowledge_test tests/fuzzy_piyoru_knowledge_test.cpp)
+  target_link_libraries(kadoka_fuzzy_piyoru_knowledge_test PRIVATE kadoka_shogi_elder_piyoru)
+  add_test(NAME kadoka_fuzzy_piyoru_knowledge_test COMMAND kadoka_fuzzy_piyoru_knowledge_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
