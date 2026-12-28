@@ -257,6 +257,47 @@ void test_runner_rejects_bad_implementations() {
                    "空の出力を拒否していません");
 }
 
+/*
+{
+  "責務": "test_runner_replays_from_saved_manifest: 保存したmanifestだけから段階の入力が復元され、再実行が一致することを検証する",
+  "処理": [
+    "1: manifestを保存して読み直す",
+    "2: 渡された部品・版・設定・データ参照だけから出力を作る実装で、保存前後を実行する",
+    "3: 出力と digest が一致し、manifestの値が段階へ渡っていることを確認する"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "一時ディレクトリにファイルを作成し、終了時に削除する"
+}
+*/
+void test_runner_replays_from_saved_manifest() {
+    std::map<std::string, pipeline::StepFunction> implementations;
+    for (const std::string_view step : pipeline::kStepOrder) {
+        implementations.emplace(std::string(step), [](const pipeline::StepInput& input) {
+            std::string output = input.component_id + "@" + input.version;
+            for (const auto& [key, value] : input.config) {
+                output += ";" + key + "=" + value;
+            }
+            for (const pipeline::DatasetRef& dataset : input.datasets) {
+                output += ";" + dataset.name + ":" + dataset.reference;
+            }
+            return output;
+        });
+    }
+
+    const pipeline::PipelineManifest original = sample_manifest(7, "5");
+    const auto path = std::filesystem::temp_directory_path() / "kadoka_pipeline_manifest_replay_test.json";
+    pipeline::save_manifest(path, original);
+    const pipeline::PipelineManifest loaded = pipeline::load_manifest(path);
+    std::filesystem::remove(path);
+
+    const pipeline::RunRecord first = pipeline::run_pipeline(original, implementations);
+    const pipeline::RunRecord replayed = pipeline::run_pipeline(loaded, implementations);
+    expect(replayed.run_digest == first.run_digest, "保存したmanifestの再実行で digest が一致しません");
+    expect(replayed.steps[4].output == "move_selector@1;top_k=3;games-2026:datasets/games-2026.kif",
+           "manifestの部品・設定・データ参照が段階へ渡っていません");
+}
+
 } /* anonymous namespace */
 
 int main() {
@@ -264,5 +305,6 @@ int main() {
     test_manifest_rejects_invalid();
     test_runner_reproducible();
     test_runner_rejects_bad_implementations();
+    test_runner_replays_from_saved_manifest();
     return 0;
 }

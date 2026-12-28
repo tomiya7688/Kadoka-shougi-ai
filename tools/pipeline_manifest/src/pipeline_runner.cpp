@@ -59,6 +59,10 @@ RunRecord run_pipeline(const PipelineManifest& manifest, const std::map<std::str
         input.step = step.step;
         input.seed = manifest.seed;
         input.upstream = upstream;
+        input.component_id = step.component_id;
+        input.version = step.version;
+        input.config = step.config;
+        input.datasets = manifest.datasets;
 
         const std::string output = implementations.at(step.step)(input);
         if (output.empty()) {

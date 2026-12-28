@@ -16,7 +16,11 @@ namespace kadoka::pipeline {
   "フィールド": {
     "step": "実行する段階名",
     "seed": "manifestの乱数初期値",
-    "upstream": "これまでの段階名と出力の対応（先行段階のみ）"
+    "upstream": "これまでの段階名と出力の対応（先行段階のみ）",
+    "component_id": "manifestがこの段階に指定した部品の識別子",
+    "version": "manifestがこの段階に指定した部品の版",
+    "config": "manifestのこの段階の設定",
+    "datasets": "manifestのデータ参照（全段階へ同じ一覧を渡す）"
   }
 }
 */
@@ -24,6 +28,10 @@ struct StepInput {
     std::string step;
     std::uint64_t seed = 0;
     std::map<std::string, std::string> upstream;
+    std::string component_id;
+    std::string version;
+    std::map<std::string, std::string> config;
+    std::vector<DatasetRef> datasets;
 };
 
 /*
@@ -76,7 +84,7 @@ struct RunRecord {
   "処理": [
     "1: validate_manifest で manifest を検査する",
     "2: 実装の段階名がkStepOrderと過不足なく一致するか検査する",
-    "3: kStepOrder順に各段階の実装を呼び、先行段階の出力を upstream として渡す",
+    "3: kStepOrder順に各段階の実装を呼び、部品・版・設定・データ参照・seed と先行段階の出力を渡す",
     "4: 空の出力は不正として拒否する",
     "5: 段階の config_hash と出力から run_digest を計算して返す"
   ],
