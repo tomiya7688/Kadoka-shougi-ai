@@ -1,13 +1,75 @@
 #include "kadoka/stardust/specimen_archive.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace kadoka::stardust {
 
 namespace {
+
+// 保存形式の版の行
+constexpr std::string_view kArchiveHeader = "stardust_archive v1";
+
+/*
+{
+  "責務": "check_token: 識別子が保存形式の区切り文字を含まないことを確かめる",
+  "引数": { "token": "識別子" },
+  "戻り値": "なし",
+  "処理": ["1: タブと改行を探す"],
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "タブか改行を含む時" }
+}
+*/
+void check_token(std::string_view token) {
+    if (token.find_first_of("\t\r\n") != std::string_view::npos) {
+        throw std::invalid_argument("identifier must not contain tabs or newlines");
+    }
+}
+
+/*
+{
+  "責務": "split_fields: 1行をタブで分ける",
+  "引数": { "line": "行" },
+  "戻り値": { "fields": "項目の一覧（line を参照する）" },
+  "処理": ["1: タブの位置で順に切る"],
+  "副作用": "なし",
+  "エラー": "なし"
+}
+*/
+std::vector<std::string_view> split_fields(std::string_view line) {
+    std::vector<std::string_view> fields;
+    for (;;) {
+        const auto tab = line.find('\t');
+        fields.push_back(line.substr(0, tab));
+        if (tab == std::string_view::npos) {
+            return fields;
+        }
+        line.remove_prefix(tab + 1);
+    }
+}
+
+/*
+{
+  "責務": "parse_number: 10進の非負整数を読む",
+  "引数": { "field": "項目" },
+  "戻り値": { "value": "値" },
+  "処理": ["1: 全文字が数値として読めるか確かめる"],
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "数値でない、または範囲を超える時" }
+}
+*/
+std::uint32_t parse_number(std::string_view field) {
+    std::uint32_t value = 0;
+    const auto result = std::from_chars(field.data(), field.data() + field.size(), value);
+    if (field.empty() || result.ec != std::errc{} || result.ptr != field.data() + field.size()) {
+        throw std::invalid_argument("broken number in archive");
+    }
+    return value;
+}
 
 /*
 {
@@ -137,7 +199,7 @@ int difficulty_bin(int legal_move_count) {
   "エラー": { "std::invalid_argument": "方策または difficulty の範囲の外の時" }
 }
 */
-Descriptor describe(const StrategyParams& params, int difficulty) {
+Descriptor describe(const StrategyParams& params, int difficulty, int exchange) {
     check_params(params);
     check_axis(difficulty, kDifficultyBins, "difficulty");
 
@@ -151,14 +213,62 @@ Descriptor describe(const StrategyParams& params, int difficulty) {
     } else {
         descriptor.attack = 2;
     }
+    check_axis(exchange, kExchangeBins, "exchange");
     descriptor.difficulty = difficulty;
+    descriptor.exchange = exchange;
+    return descriptor;
+}
+
+/*
+{
+  "責務": "exchange_bin: 駒取りの割合から駒交換の区分を決める",
+  "処理": ["1: captures が moves 以下か確かめる", "2: 10%未満は0、20%未満は1、それ以外は2（暫定値 #556）"],
+  "引数": { "captures": "駒を取った手の数", "moves": "指した手の数" },
+  "戻り値": { "bin": "区分" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "captures が moves より大きい時" }
+}
+*/
+int exchange_bin(std::uint32_t captures, std::uint32_t moves) {
+    if (captures > moves) {
+        throw std::invalid_argument("captures must not exceed moves");
+    }
+    const auto scaled = static_cast<std::uint64_t>(captures) * 100;
+    if (moves == 0 || scaled < static_cast<std::uint64_t>(moves) * 10) { /* 暫定値 #556 */
+        return 0;
+    }
+    return scaled < static_cast<std::uint64_t>(moves) * 20 ? 1 : 2; /* 暫定値 #556 */
+}
+
+/*
+{
+  "責務": "descriptor_of: 区画番号から記述子を戻す",
+  "処理": ["1: 範囲を確かめる", "2: 下位の軸から順に割り戻す"],
+  "引数": { "index": "区画番号" },
+  "戻り値": { "descriptor": "記述子" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "index が範囲の外の時" }
+}
+*/
+Descriptor descriptor_of(std::size_t index) {
+    if (index >= kCellCount) {
+        throw std::invalid_argument("cell index is out of range");
+    }
+    int rest = static_cast<int>(index);
+    Descriptor descriptor;
+    descriptor.exchange = rest % kExchangeBins;
+    rest /= kExchangeBins;
+    descriptor.attack = rest % kAttackBins;
+    rest /= kAttackBins;
+    descriptor.style = rest % kStyleBins;
+    descriptor.difficulty = rest / kStyleBins;
     return descriptor;
 }
 
 /*
 {
   "責務": "cell_index: 記述子の区画番号を返す",
-  "処理": ["1: 各軸が範囲内か確かめる", "2: (difficulty * kStyleBins + style) * kAttackBins + attack を返す"],
+  "処理": ["1: 各軸が範囲内か確かめる", "2: ((difficulty * kStyleBins + style) * kAttackBins + attack) * kExchangeBins + exchange を返す"],
   "引数": { "descriptor": "区画を調べる記述子" },
   "戻り値": { "index": "区画番号" },
   "副作用": "なし",
@@ -167,7 +277,9 @@ Descriptor describe(const StrategyParams& params, int difficulty) {
 */
 std::size_t cell_index(const Descriptor& descriptor) {
     check_descriptor(descriptor);
-    const auto index = (descriptor.difficulty * kStyleBins + descriptor.style) * kAttackBins + descriptor.attack;
+    const auto index =
+        ((descriptor.difficulty * kStyleBins + descriptor.style) * kAttackBins + descriptor.attack) * kExchangeBins +
+        descriptor.exchange;
     return static_cast<std::size_t>(index);
 }
 
@@ -253,6 +365,10 @@ bool SpecimenArchive::offer(const Specimen& candidate, const Descriptor& descrip
     if (candidate.id.empty()) {
         throw std::invalid_argument("specimen id must not be empty");
     }
+    check_token(candidate.id);
+    for (const auto& entry : candidate.by_opponent) {
+        check_token(entry.first);
+    }
     auto& slot = cells_[cell_index(descriptor)];
     if (!slot.has_value() || better_candidate(candidate, *slot)) {
         slot = candidate;
@@ -272,6 +388,7 @@ bool SpecimenArchive::offer(const Specimen& candidate, const Descriptor& descrip
 }
 */
 bool SpecimenArchive::record_result(const Descriptor& descriptor, std::string_view opponent, Outcome outcome) {
+    check_token(opponent);
     auto& slot = cells_[cell_index(descriptor)];
     if (!slot.has_value()) {
         return false;
@@ -314,7 +431,7 @@ bool SpecimenArchive::record_result(const Descriptor& descriptor, std::string_vi
 std::optional<Specimen> SpecimenArchive::select(int difficulty, std::string_view opponent) const {
     check_axis(difficulty, kDifficultyBins, "difficulty");
 
-    const std::size_t per_difficulty = static_cast<std::size_t>(kStyleBins * kAttackBins);
+    const std::size_t per_difficulty = static_cast<std::size_t>(kStyleBins * kAttackBins * kExchangeBins);
     const std::size_t begin = static_cast<std::size_t>(difficulty) * per_difficulty;
 
     // 同じ難度の区画を先に、次に全区画を見る。同点は先に見た（区画番号の小さい）方を残す
@@ -400,6 +517,99 @@ std::string SpecimenArchive::digest_source() const {
         }
     }
     return text;
+}
+
+/*
+{
+  "責務": "SpecimenArchive::serialize: 標本箱を版付きのテキストにする",
+  "処理": ["1: 版の行を書く", "2: 区画番号順に cell 行、続けて相手ごとの opp 行を書く"],
+  "戻り値": { "text": "タブ区切りのテキスト" },
+  "副作用": "なし",
+  "エラー": "なし"
+}
+*/
+std::string SpecimenArchive::serialize() const {
+    std::string text = std::string(kArchiveHeader) + "\n";
+    const auto counts = [](const Record& record) {
+        return std::to_string(record.wins) + "\t" + std::to_string(record.draws) + "\t" + std::to_string(record.losses);
+    };
+    for (std::size_t index = 0; index < cells_.size(); ++index) {
+        const auto& slot = cells_[index];
+        if (!slot.has_value()) {
+            continue;
+        }
+        text += "cell\t" + std::to_string(index) + "\t" + slot->id + "\t" +
+                std::to_string(slot->params.material_percent) + "\t" + std::to_string(slot->params.mobility_weight) +
+                "\t" + counts(slot->total) + "\n";
+        for (const auto& [opponent, record] : slot->by_opponent) {
+            text += "opp\t" + std::to_string(index) + "\t" + opponent + "\t" + counts(record) + "\n";
+        }
+    }
+    return text;
+}
+
+/*
+{
+  "責務": "SpecimenArchive::parse: 保存テキストから標本箱を復元する",
+  "処理": ["1: 版の行を確かめる", "2: cell 行は範囲と区画の整合を確かめて入れる", "3: opp 行は直前までに入れた区画へ加える"],
+  "引数": { "text": "保存したテキスト" },
+  "戻り値": { "archive": "標本箱" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "版の違い、壊れた行、重複、区画と方策の不整合の時" }
+}
+*/
+SpecimenArchive SpecimenArchive::parse(std::string_view text) {
+    SpecimenArchive archive;
+    bool header = false;
+    while (!text.empty()) {
+        const auto end = text.find('\n');
+        if (end == std::string_view::npos) {
+            throw std::invalid_argument("archive text is truncated");
+        }
+        const std::string_view line = text.substr(0, end);
+        text.remove_prefix(end + 1);
+        if (!header) {
+            if (line != kArchiveHeader) {
+                throw std::invalid_argument("unsupported archive version");
+            }
+            header = true;
+            continue;
+        }
+        const auto fields = split_fields(line);
+        const bool is_cell = fields.size() == 8 && fields[0] == "cell";
+        if (!is_cell && !(fields.size() == 6 && fields[0] == "opp")) {
+            throw std::invalid_argument("broken archive line");
+        }
+        const std::size_t index = parse_number(fields[1]);
+        const Descriptor descriptor = descriptor_of(index);
+        const std::size_t first = is_cell ? 5 : 3;
+        const Record record{parse_number(fields[first]), parse_number(fields[first + 1]),
+                            parse_number(fields[first + 2])};
+        auto& slot = archive.cells_[index];
+        if (is_cell) {
+            Specimen specimen;
+            specimen.id = std::string(fields[2]);
+            specimen.params =
+                StrategyParams{static_cast<int>(parse_number(fields[3])), static_cast<int>(parse_number(fields[4]))};
+            specimen.total = record;
+            const Descriptor expected = describe(specimen.params, descriptor.difficulty, descriptor.exchange);
+            if (slot.has_value() || specimen.id.empty() || !(expected == descriptor)) {
+                throw std::invalid_argument("inconsistent archive cell");
+            }
+            check_token(specimen.id);
+            slot = std::move(specimen);
+        } else {
+            check_token(fields[2]);
+            if (!slot.has_value() || fields[2].empty() ||
+                !slot->by_opponent.emplace(std::string(fields[2]), record).second) {
+                throw std::invalid_argument("inconsistent archive opponent line");
+            }
+        }
+    }
+    if (!header) {
+        throw std::invalid_argument("archive text is empty");
+    }
+    return archive;
 }
 
 } // namespace kadoka::stardust

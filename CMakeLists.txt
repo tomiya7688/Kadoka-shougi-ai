@@ -593,10 +593,15 @@ target_link_libraries(kadoka_population_match PRIVATE kadoka_shogi_population)
 
 # { 責務: [kadoka_shogi_stardust_specimen: 星屑の標本箱（方策・記述子・標本箱）とCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_stardust_specimen tools/stardust_specimen/src/specimen_archive.cpp
-                                           tools/stardust_specimen/src/stardust_engine.cpp)
+                                           tools/stardust_specimen/src/stardust_engine.cpp
+                                           tools/stardust_specimen/src/stardust_training.cpp)
 target_include_directories(kadoka_shogi_stardust_specimen
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/stardust_specimen/include)
 target_link_libraries(kadoka_shogi_stardust_specimen PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_stardust_specimen: 星屑の標本箱の固定seed訓練とablation比較を実行する外部コマンド], 依存: [kadoka_shogi_stardust_specimen] }
+add_executable(kadoka_stardust_specimen tools/stardust_specimen/app/main.cpp)
+target_link_libraries(kadoka_stardust_specimen PRIVATE kadoka_shogi_stardust_specimen)
 
 # { 責務: [kadoka_shogi_pure_tabu_search: 根手を状態とするTabu Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search.cpp

@@ -3,6 +3,7 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/stardust/specimen_archive.hpp"
 #include "kadoka/stardust/stardust_engine.hpp"
+#include "kadoka/stardust/stardust_training.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -124,7 +125,7 @@ void test_difficulty_and_describe() {
 
 /*
 {
-  "責務": "test_cell_index: 36区画の番号が全て異なり、範囲内にあることを検証する",
+  "責務": "test_cell_index: 108区画の番号が全て異なり、範囲内にあることを検証する",
   "処理": ["1: 全ての軸の組み合わせの番号を集める", "2: 番号の数が区画数と一致し、最大が区画数未満であることを確かめる", "3: 範囲外の軸が拒否されることを確かめる"],
   "引数": "なし",
   "戻り値": "なし",
@@ -137,7 +138,9 @@ void test_cell_index() {
     for (int difficulty = 0; difficulty < kDifficultyBins; ++difficulty) {
         for (int style = 0; style < kStyleBins; ++style) {
             for (int attack = 0; attack < kAttackBins; ++attack) {
-                indices.insert(cell_index(Descriptor{style, attack, difficulty}));
+                for (int exchange = 0; exchange < kExchangeBins; ++exchange) {
+                    indices.insert(cell_index(Descriptor{style, attack, difficulty, exchange}));
+                }
             }
         }
     }
@@ -410,6 +413,72 @@ void test_options_and_registry() {
     expect(changed.id.value != participant.id.value, "changing the archive must change the participant id");
 }
 
+/*
+{
+  "責務": "test_exchange_axis_and_persistence: 駒交換の軸と、保存・復元を検証する",
+  "処理": ["1: 区分の境界と区画番号の往復を確かめる", "2: 保存して復元すると同じ内容になり、壊れた入力が拒否されることを確かめる"],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "検証が失敗した時" }
+}
+*/
+void test_exchange_axis_and_persistence() {
+    expect(exchange_bin(0, 0) == 0 && exchange_bin(9, 100) == 0, "a low capture rate is bin 0");
+    expect(exchange_bin(10, 100) == 1 && exchange_bin(19, 100) == 1, "a middle capture rate is bin 1");
+    expect(exchange_bin(20, 100) == 2, "a high capture rate is bin 2");
+    expect(throws([] { (void)exchange_bin(2, 1); }), "captures above moves must be rejected");
+    for (std::size_t index = 0; index < kCellCount; ++index) {
+        expect(cell_index(descriptor_of(index)) == index, "descriptor_of must invert cell_index");
+    }
+
+    SpecimenArchive archive;
+    const Specimen specimen = make_specimen("a", 120, 10);
+    const Descriptor descriptor = describe(specimen.params, 1, 2);
+    expect(archive.offer(specimen, descriptor), "offer must store the specimen");
+    expect(archive.record_result(descriptor, "rival", Outcome::Win), "a result must be recorded");
+    const std::string text = archive.serialize();
+    expect(SpecimenArchive::parse(text).digest_source() == archive.digest_source(), "parse must restore the archive");
+    expect(throws([] { (void)SpecimenArchive::parse("stardust_archive v0\n"); }), "another version must fail");
+    expect(throws([&text] { (void)SpecimenArchive::parse(text.substr(0, text.size() - 1)); }),
+           "a truncated text must fail");
+    expect(throws([&text] { (void)SpecimenArchive::parse(text + text.substr(text.find('\n') + 1)); }),
+           "a duplicated cell must fail");
+    expect(throws([&archive, &descriptor] { (void)archive.record_result(descriptor, "a\tb", Outcome::Win); }),
+           "a tab in an identifier must be rejected");
+}
+
+/*
+{
+  "責務": "test_training_and_comparison: 固定seedの訓練と、ablation比較の決定性・先後の局数を検証する",
+  "処理": ["1: 短い条件で2回訓練して同じ内容になることを確かめる", "2: 比較の局数が組数の2倍になることを確かめる"],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "検証が失敗した時" }
+}
+*/
+void test_training_and_comparison() {
+    TrainingRecipe recipe;
+    recipe.iterations = 2;
+    recipe.match.max_plies = 12;
+    recipe.match.node_limit = 100;
+    const SpecimenArchive trained = train_archive(recipe);
+    expect(trained.filled_count() >= 1, "training must store a specimen");
+    expect(trained.serialize() == train_archive(recipe).serialize(), "the same recipe must give the same archive");
+
+    StardustSpecimenEngine opponent{SpecimenArchive{}};
+    const Comparison comparison = compare_ablation(trained, opponent, recipe.match);
+    expect(comparison.with_archive.record.games() == 2 && comparison.ablation.record.games() == 2,
+           "each condition must play both colors");
+    expect(comparison.ablation.moves > 0 && comparison.ablation.nodes > 0, "speed counters must be filled");
+
+    MatchConfig broken = recipe.match;
+    broken.pairs = 0;
+    expect(throws([&opponent, &broken] { (void)play_match(opponent, opponent, broken); }),
+           "an invalid match config must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -422,6 +491,8 @@ int main() {
         test_invalid_limits_and_time_budget();
         test_cancel();
         test_options_and_registry();
+        test_exchange_axis_and_persistence();
+        test_training_and_comparison();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

@@ -25,8 +25,11 @@ inline constexpr int kStyleBins = 4;
 inline constexpr int kAttackBins = 3;
 // 局面難度の区分数（記述子の difficulty 軸）
 inline constexpr int kDifficultyBins = 3;
-// 区画の総数（36区画）
-inline constexpr std::size_t kCellCount = static_cast<std::size_t>(kStyleBins * kAttackBins * kDifficultyBins);
+// 駒交換の区分数（記述子の exchange 軸）
+inline constexpr int kExchangeBins = 3;
+// 区画の総数（108区画）
+inline constexpr std::size_t kCellCount =
+    static_cast<std::size_t>(kStyleBins * kAttackBins * kDifficultyBins * kExchangeBins);
 // 品質の事前分布の強さ K（暫定値 #556）
 inline constexpr double kPriorStrength = 10.0;
 
@@ -50,11 +53,12 @@ struct StrategyParams {
 
 /*
 {
-  "責務": { "Descriptor": "標本の区画を決める記述子（戦型・攻守・局面難度の区分）を保持する" },
+  "責務": { "Descriptor": "標本の区画を決める記述子（戦型・攻守・局面難度・駒交換の区分）を保持する" },
   "フィールド": {
     "style": "戦型の区分（0〜kStyleBins-1）",
     "attack": "攻守の区分（0〜kAttackBins-1。0が攻め、最大が守り）",
-    "difficulty": "局面難度の区分（0〜kDifficultyBins-1）"
+    "difficulty": "局面難度の区分（0〜kDifficultyBins-1）",
+    "exchange": "駒交換の区分（0〜kExchangeBins-1。対局で計測した駒取り率から決める）"
   }
 }
 */
@@ -62,6 +66,7 @@ struct Descriptor {
     int style = 0;
     int attack = 0;
     int difficulty = 0;
+    int exchange = 0;
 
     friend bool operator==(const Descriptor& lhs, const Descriptor& rhs) = default;
 };
@@ -79,24 +84,35 @@ struct Descriptor {
 
 /*
 {
-  "責務": { "describe": "方策と局面難度から記述子を決める" },
+  "責務": { "exchange_bin": "対局で計測した駒取りの割合から駒交換の区分を決める" },
+  "引数": { "captures": "駒を取った手の数", "moves": "指した手の数（captures 以上）" },
+  "戻り値": { "bin": "0（割合が10%未満または手が無い）、1（20%未満）、2（それ以外）。境界は暫定値 #556" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "captures が moves より大きい時" }
+}
+*/
+[[nodiscard]] int exchange_bin(std::uint32_t captures, std::uint32_t moves);
+
+/*
+{
+  "責務": { "describe": "方策・局面難度・駒交換の区分から記述子を決める" },
   "処理": [
     "1: 方策の範囲（material_percent 50〜150、mobility_weight 0〜30）を確かめる",
     "2: 戦型を mobility_weight / 8 を3で頭打ちにして決める",
     "3: 攻守を material_percent から決める（90未満は攻め、111以上は守り）"
   ],
-  "引数": { "params": "方策", "difficulty": "局面難度の区分（0〜2）" },
+  "引数": { "params": "方策", "difficulty": "局面難度の区分（0〜2）", "exchange": "駒交換の区分（0〜2、計測が無ければ0）" },
   "戻り値": { "descriptor": "記述子" },
   "副作用": "なし",
-  "エラー": { "std::invalid_argument": "方策の範囲の外、または difficulty の範囲の外の時" }
+  "エラー": { "std::invalid_argument": "方策の範囲の外、または difficulty・exchange の範囲の外の時" }
 }
 */
-[[nodiscard]] Descriptor describe(const StrategyParams& params, int difficulty);
+[[nodiscard]] Descriptor describe(const StrategyParams& params, int difficulty, int exchange = 0);
 
 /*
 {
   "責務": { "cell_index": "記述子の区画番号（0〜kCellCount-1）を返す" },
-  "処理": ["1: (difficulty * kStyleBins + style) * kAttackBins + attack を計算する"],
+  "処理": ["1: ((difficulty * kStyleBins + style) * kAttackBins + attack) * kExchangeBins + exchange を計算する"],
   "引数": { "descriptor": "区画を調べる記述子（各軸は範囲内であること）" },
   "戻り値": { "index": "区画番号" },
   "副作用": "なし",
@@ -104,6 +120,17 @@ struct Descriptor {
 }
 */
 [[nodiscard]] std::size_t cell_index(const Descriptor& descriptor);
+
+/*
+{
+  "責務": { "descriptor_of": "区画番号から記述子を戻す（cell_index の逆）" },
+  "引数": { "index": "区画番号（0〜kCellCount-1）" },
+  "戻り値": { "descriptor": "記述子" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "index が範囲の外の時" }
+}
+*/
+[[nodiscard]] Descriptor descriptor_of(std::size_t index);
 
 /*
 {
@@ -186,10 +213,11 @@ struct Specimen {
 /*
 {
   "責務": { "SpecimenArchive": "区画ごとに品質の最も高い標本を1体保存し、経験から更新し、局面と相手に応じて選ぶ" },
-  "フィールド": { "cells_": "36区画の標本（空の区画は std::nullopt）" },
+  "フィールド": { "cells_": "108区画の標本（空の区画は std::nullopt）" },
   "補足": [
     "区画の置き換えは、候補の品質が現在の標本より厳密に高い時だけ行う（同点は残す）",
-    "保存形式（JSON）は未実装（#556）"
+    "保存形式は版付きのタブ区切りテキスト（serialize / parse）",
+    "標本の id と相手の識別子は、タブと改行を含められない"
   ]
 }
 */
@@ -221,7 +249,7 @@ class SpecimenArchive {
 
     /*
     {
-      "責務": "select: 局面難度と相手に応じて標本を1体選ぶ",
+      "責務": "select: 局面難度と相手に応じて標本を1体選ぶ（駒交換の区分は局面から決まらないため全区分を対象にする）",
       "処理": [
         "1: 同じ難度の区画で、相手に応じた品質が最も高い標本を選ぶ（同点は区画番号の小さい方）",
         "2: 同じ難度の区画が空なら、全区画から同じ基準で選ぶ",
@@ -266,6 +294,29 @@ class SpecimenArchive {
     }
     */
     [[nodiscard]] std::string digest_source() const;
+
+    /*
+    {
+      "責務": "serialize: 標本箱を版付きのテキストにする",
+      "処理": ["1: 版の行を書く", "2: 区画番号順に cell 行と opp 行（タブ区切り）を書く"],
+      "戻り値": { "text": "parse で同じ内容に戻せる文字列" },
+      "副作用": "なし",
+      "エラー": "なし"
+    }
+    */
+    [[nodiscard]] std::string serialize() const;
+
+    /*
+    {
+      "責務": "parse: serialize の出力から標本箱を復元する",
+      "処理": ["1: 版を確かめる", "2: 各行の項目数・数値・範囲・区画と方策の整合を確かめて入れる"],
+      "引数": { "text": "保存したテキスト" },
+      "戻り値": { "archive": "復元した標本箱" },
+      "副作用": "なし",
+      "エラー": { "std::invalid_argument": "版の違い、壊れた行、区画の重複や方策との不整合の時" }
+    }
+    */
+    [[nodiscard]] static SpecimenArchive parse(std::string_view text);
 
   private:
     std::array<std::optional<Specimen>, kCellCount> cells_{};
