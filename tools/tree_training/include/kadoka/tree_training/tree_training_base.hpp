@@ -2,6 +2,7 @@
 
 #include "kadoka/tree/pure_tree.hpp"
 #include "kadoka/tree_strategy/tree_search_strategy.hpp"
+#include "kadoka/tuning/auto_tuning.hpp"
 
 #include <array>
 #include <cstddef>
@@ -414,6 +415,79 @@ std::vector<SourceWeights>
 run_weight_tuning(const SourceWeights& initial,
                   const std::vector<std::array<std::optional<double>, tree::kTreeSourceCount>>& rounds,
                   const WeightUpdateConfig& config);
+
+/*
+{
+  "責務": [
+    "WeightTuningRanges: 出所の重みの自動調整で探索する3つの調整値の範囲を持つ"
+  ],
+  "フィールド": [
+    "learning_rate: 学習率の探索範囲（名前は make_weight_tuning_space が learning_rate に揃える）",
+    "min_weight: 重みの下限の探索範囲（名前は min_weight に揃える）",
+    "max_weight: 重みの上限の探索範囲（名前は max_weight に揃える）"
+  ],
+  "補足": [
+    "既定値は持たない。範囲と分割数は呼び出し側が設定または実測で決める"
+  ]
+}
+*/
+struct WeightTuningRanges {
+    tuning::ParameterSpec learning_rate;
+    tuning::ParameterSpec min_weight;
+    tuning::ParameterSpec max_weight;
+};
+
+/*
+{
+  "責務": [
+    "make_weight_tuning_space: 出所の重みの調整値の範囲から、auto_tuning の探索空間を作る"
+  ],
+  "処理": [
+    "1: 各範囲の名前を learning_rate・min_weight・max_weight に揃える",
+    "2: tuning::validate_space で名前・範囲・分割数を検査する",
+    "3: 学習率、下限、上限の順で探索空間にまとめる"
+  ],
+  "引数": [
+    "ranges: 3つの調整値の範囲"
+  ],
+  "戻り値": [
+    "1: 探索空間（TuningStrategy へ渡せる形）"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "範囲が不正なら std::invalid_argument を送出する"
+  ]
+}
+*/
+[[nodiscard]] tuning::ParameterSpace make_weight_tuning_space(const WeightTuningRanges& ranges);
+
+/*
+{
+  "責務": [
+    "to_weight_update_config: 探索で得た候補設定を、出所の重みの調整値へ変換する"
+  ],
+  "処理": [
+    "1: 候補の値が learning_rate・min_weight・max_weight をそれぞれ1回ずつ持つか確認する",
+    "2: 学習率が0以上の有限値、下限が0以上の有限値、上限が下限以上の有限値か確認する",
+    "3: WeightUpdateConfig にまとめる"
+  ],
+  "引数": [
+    "candidate: TuningStrategy が生成した候補設定"
+  ],
+  "戻り値": [
+    "1: 出所の重みの調整値"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "名前の欠落・重複・未知の名前、または範囲外の値なら std::invalid_argument を送出する"
+  ]
+}
+*/
+[[nodiscard]] WeightUpdateConfig to_weight_update_config(const tuning::CandidateConfig& candidate);
 
 /*
 {

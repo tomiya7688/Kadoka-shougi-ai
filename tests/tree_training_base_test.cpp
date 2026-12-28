@@ -442,6 +442,62 @@ void weight_tuning_repeats_league_rounds() {
     expect_invalid([&] { run_weight_tuning(SourceWeights{}, {up, bad}, config); });
 }
 
+// 処理: 試験用の範囲（既定値ではない）から格子候補を作り、調整値へ変換して重み更新へ渡す。不正な候補と範囲は拒否する。
+void weight_tuning_space_feeds_grid_candidates() {
+    const std::size_t league = static_cast<std::size_t>(TreeSource::league);
+    using Gains = std::array<std::optional<double>, kTreeSourceCount>;
+    Gains up{};
+    up[league] = 0.5;
+
+    WeightTuningRanges ranges{};
+    ranges.learning_rate = {"learning_rate", 0.0, 1.0, 3};
+    ranges.min_weight = {"min_weight", 0.0, 0.5, 2};
+    ranges.max_weight = {"max_weight", 1.0, 2.0, 2};
+    const kadoka::tuning::ParameterSpace space = make_weight_tuning_space(ranges);
+    assert(space.parameters.size() == 3);
+    assert(space.parameters[0].name == "learning_rate");
+    assert(space.parameters[1].name == "min_weight");
+    assert(space.parameters[2].name == "max_weight");
+
+    const std::vector<kadoka::tuning::CandidateConfig> candidates =
+        kadoka::tuning::GridSearchStrategy{}.generate(space, 100, 0);
+    assert(candidates.size() == 12);
+    for (const auto& candidate : candidates) {
+        const WeightUpdateConfig config = to_weight_update_config(candidate);
+        assert(config.min_weight <= config.max_weight);
+        const std::vector<SourceWeights> history = run_weight_tuning(SourceWeights{}, {up}, config);
+        assert(history.size() == 2);
+    }
+
+    const std::vector<kadoka::tuning::CandidateConfig> again =
+        kadoka::tuning::GridSearchStrategy{}.generate(space, 100, 0);
+    assert(again.size() == candidates.size());
+    for (std::size_t index = 0; index < candidates.size(); ++index) {
+        assert(to_weight_update_config(again[index]).learning_rate ==
+               to_weight_update_config(candidates[index]).learning_rate);
+    }
+
+    kadoka::tuning::CandidateConfig inverted{};
+    inverted.values = {{"learning_rate", 0.1}, {"min_weight", 2.0}, {"max_weight", 1.0}};
+    expect_invalid([&] { static_cast<void>(to_weight_update_config(inverted)); });
+
+    kadoka::tuning::CandidateConfig unknown{};
+    unknown.values = {{"learning_rate", 0.1}, {"min_weight", 0.0}, {"other", 1.0}};
+    expect_invalid([&] { static_cast<void>(to_weight_update_config(unknown)); });
+
+    kadoka::tuning::CandidateConfig duplicate{};
+    duplicate.values = {{"learning_rate", 0.1}, {"learning_rate", 0.2}, {"max_weight", 1.0}};
+    expect_invalid([&] { static_cast<void>(to_weight_update_config(duplicate)); });
+
+    kadoka::tuning::CandidateConfig missing{};
+    missing.values = {{"learning_rate", 0.1}, {"min_weight", 0.0}};
+    expect_invalid([&] { static_cast<void>(to_weight_update_config(missing)); });
+
+    WeightTuningRanges no_steps = ranges;
+    no_steps.learning_rate.steps = 0;
+    expect_invalid([&] { static_cast<void>(make_weight_tuning_space(no_steps)); });
+}
+
 } // namespace
 
 int main() {
@@ -458,5 +514,6 @@ int main() {
     child_stats_feed_tree_strategy();
     league_gain_updates_weights();
     weight_tuning_repeats_league_rounds();
+    weight_tuning_space_feeds_grid_candidates();
     return 0;
 }

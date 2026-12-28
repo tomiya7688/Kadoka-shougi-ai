@@ -638,4 +638,104 @@ TreeTrainingBase load_checkpoint(const std::filesystem::path& path) {
     return TreeTrainingBase::read_checkpoint(input);
 }
 
+/*
+{
+  "責務": [
+    "make_weight_tuning_space: 出所の重みの調整値の範囲から、auto_tuning の探索空間を作る"
+  ],
+  "処理": [
+    "1: 各範囲の名前を learning_rate・min_weight・max_weight に揃える",
+    "2: tuning::validate_space で名前・範囲・分割数を検査する",
+    "3: 学習率、下限、上限の順で探索空間にまとめる"
+  ],
+  "引数": [
+    "ranges: 3つの調整値の範囲"
+  ],
+  "戻り値": [
+    "1: 探索空間"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "範囲が不正なら std::invalid_argument を送出する"
+  ]
+}
+*/
+tuning::ParameterSpace make_weight_tuning_space(const WeightTuningRanges& ranges) {
+    tuning::ParameterSpec learning_rate = ranges.learning_rate;
+    learning_rate.name = "learning_rate";
+    tuning::ParameterSpec min_weight = ranges.min_weight;
+    min_weight.name = "min_weight";
+    tuning::ParameterSpec max_weight = ranges.max_weight;
+    max_weight.name = "max_weight";
+
+    tuning::ParameterSpace space;
+    space.parameters = {learning_rate, min_weight, max_weight};
+    tuning::validate_space(space);
+    return space;
+}
+
+/*
+{
+  "責務": [
+    "to_weight_update_config: 探索で得た候補設定を、出所の重みの調整値へ変換する"
+  ],
+  "処理": [
+    "1: 候補の値を名前で振り分け、未知の名前と重複を拒否する",
+    "2: 学習率・下限・上限の範囲を検査する",
+    "3: WeightUpdateConfig にまとめる"
+  ],
+  "引数": [
+    "candidate: TuningStrategy が生成した候補設定"
+  ],
+  "戻り値": [
+    "1: 出所の重みの調整値"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "名前の欠落・重複・未知の名前、または範囲外の値なら std::invalid_argument を送出する"
+  ]
+}
+*/
+WeightUpdateConfig to_weight_update_config(const tuning::CandidateConfig& candidate) {
+    if (candidate.values.size() != 3) {
+        throw std::invalid_argument("候補の値は learning_rate・min_weight・max_weight の3つでなければなりません");
+    }
+    std::array<std::optional<double>, 3> slots{};
+    for (const auto& value : candidate.values) {
+        std::size_t slot = 0;
+        if (value.name == "learning_rate") {
+            slot = 0;
+        } else if (value.name == "min_weight") {
+            slot = 1;
+        } else if (value.name == "max_weight") {
+            slot = 2;
+        } else {
+            throw std::invalid_argument("未知のパラメータ名は使えません: " + value.name);
+        }
+        if (slots[slot].has_value()) {
+            throw std::invalid_argument("同じパラメータ名が重複しています: " + value.name);
+        }
+        slots[slot] = value.value;
+    }
+
+    WeightUpdateConfig config;
+    config.learning_rate = *slots[0];
+    config.min_weight = *slots[1];
+    config.max_weight = *slots[2];
+    if (!std::isfinite(config.learning_rate) || config.learning_rate < 0.0) {
+        throw std::invalid_argument("学習率は0以上の有限値でなければなりません");
+    }
+    if (!std::isfinite(config.min_weight) || config.min_weight < 0.0) {
+        throw std::invalid_argument("重みの下限は0以上の有限値でなければなりません");
+    }
+    if (!std::isfinite(config.max_weight) || config.max_weight < config.min_weight) {
+        throw std::invalid_argument("重みの上限は下限以上の有限値でなければなりません");
+    }
+    return config;
+}
+
 } // namespace kadoka::shogi::tree_training
