@@ -1163,6 +1163,18 @@ target_include_directories(kadoka_shogi_match_result_store
 
 target_link_libraries(kadoka_shogi_match_result_store PUBLIC kadoka_shogi_json kadoka_shogi_runtime)
 
+# { 責務: [kadoka_shogi_rating_rebuild: 対局結果の正本とRating履歴を照合して再構築する], 依存: [kadoka_shogi_rating_store] [kadoka_shogi_match_result_store] }
+add_library(kadoka_shogi_rating_rebuild tools/ai_league/src/rating_rebuild.cpp)
+add_dependencies(kadoka_shogi_rating_rebuild kadoka_rule_check)
+target_link_libraries(kadoka_shogi_rating_rebuild PUBLIC kadoka_shogi_rating_store kadoka_shogi_match_result_store)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_rating_rebuild_test: 正本からの再構築と破損検出を検証する], 依存: [kadoka_shogi_rating_rebuild] }
+  add_executable(kadoka_rating_rebuild_test tests/kadoka_rating_rebuild_test.cpp)
+  target_link_libraries(kadoka_rating_rebuild_test PRIVATE kadoka_shogi_rating_rebuild)
+  add_test(NAME kadoka_rating_rebuild_test COMMAND kadoka_rating_rebuild_test)
+endif()
+
 if(BUILD_TESTING)
   add_executable(match_result_store_test tests/match_result_store_test.cpp)
   target_link_libraries(match_result_store_test PRIVATE kadoka_shogi_match_result_store)
