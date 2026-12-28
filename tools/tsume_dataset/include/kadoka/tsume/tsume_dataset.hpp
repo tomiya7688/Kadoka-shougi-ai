@@ -1,8 +1,10 @@
 #pragma once
 
+#include "kadoka/blame/blame_assignment.hpp"
 #include "kadoka/dataset/dataset_recipe_resolver.hpp"
 #include "kadoka/dataset/dataset_splitter.hpp"
 #include "kadoka/mining/mistake_collector.hpp"
+#include "kadoka/position.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -40,6 +42,54 @@ enum class TsumeLabel : std::uint8_t { positive, negative, unknown };
 
 /*
 {
+  "責務": "AttackKind: 教師が何についての証明かを表す（証明状態とは独立の軸）",
+  "フィールド": {
+    "mate": "詰みの探索",
+    "hisshi": "必至の探索",
+    "escape_allowing": "相手の逃れを許す手。証明済みの勝ちにはできない",
+    "preparation": "攻撃準備の局面。正負を付けず unknown にする"
+  }
+}
+*/
+enum class AttackKind : std::uint8_t { mate, hisshi, escape_allowing, preparation };
+
+/*
+{
+  "責務": "YoseResult: 実戦で寄せが成功したかの観測を表す。証明ではないため正負のラベルには使わない",
+  "フィールド": {
+    "not_applicable": "寄せの観測の対象でない",
+    "succeeded": "終局までに寄せ切った",
+    "failed": "攻め側が負けた",
+    "undetermined": "引き分け・時間切れ・反則・中断などで判定できない"
+  }
+}
+*/
+enum class YoseResult : std::uint8_t { not_applicable, succeeded, failed, undetermined };
+
+/*
+{
+  "責務": "GameEnd: 攻め側から見た終局の理由を表す",
+  "フィールド": {
+    "attacker_mated_defender": "攻め側が詰ませた",
+    "defender_resigned": "受け側が投了した",
+    "attacker_lost": "攻め側が詰まされた、または投了した",
+    "draw": "千日手・持将棋などの引き分け",
+    "time_or_illegal": "どちらかの時間切れ・反則",
+    "aborted": "中断"
+  }
+}
+*/
+enum class GameEnd : std::uint8_t {
+    attacker_mated_defender,
+    defender_resigned,
+    attacker_lost,
+    draw,
+    time_or_illegal,
+    aborted
+};
+
+/*
+{
   "責務": "TsumeSample: 詰み教師の元になる1局面と、その証明状態を表す",
   "フィールド": {
     "provenance": "出所（データセットID、版、サンプルID）",
@@ -47,7 +97,12 @@ enum class TsumeLabel : std::uint8_t { positive, negative, unknown };
     "position_key": "局面の識別子。呼び出し側が定める（同一局面の分割漏洩の検査に使う）",
     "ply": "手数",
     "status": "証明状態",
-    "evidence_id": "証明記録への参照。決定的な状態（proved_mate・disproved_attack）では空にできない"
+    "evidence_id": "証明記録の内容の sha256（sha256: と小文字16進64桁）。決定的な状態では必須",
+    "kind": "何についての証明か",
+    "yose": "実戦の寄せの観測",
+    "solver_id": "証明器の識別子と版。決定的な状態では必須",
+    "source_ref": "棋譜・詰将棋の出典。空にできない",
+    "license": "利用条件。空にできない"
   }
 }
 */
@@ -58,6 +113,11 @@ struct TsumeSample {
     std::uint64_t ply = 0;
     ProofStatus status = ProofStatus::not_examined;
     std::string evidence_id;
+    AttackKind kind = AttackKind::mate;
+    YoseResult yose = YoseResult::not_applicable;
+    std::string solver_id;
+    std::string source_ref;
+    std::string license;
 };
 
 /*
@@ -70,7 +130,12 @@ struct TsumeSample {
     "ply": "手数",
     "label": "正負または unknown",
     "status": "元になった証明状態",
-    "evidence_id": "証明記録への参照"
+    "evidence_id": "証明記録への参照",
+    "kind": "何についての証明か",
+    "yose": "実戦の寄せの観測",
+    "solver_id": "証明器の識別子と版",
+    "source_ref": "出典",
+    "license": "利用条件"
   }
 }
 */
@@ -82,6 +147,11 @@ struct TsumeLabeledSample {
     TsumeLabel label = TsumeLabel::unknown;
     ProofStatus status = ProofStatus::not_examined;
     std::string evidence_id;
+    AttackKind kind = AttackKind::mate;
+    YoseResult yose = YoseResult::not_applicable;
+    std::string solver_id;
+    std::string source_ref;
+    std::string license;
 };
 
 /*
@@ -165,14 +235,14 @@ TsumeLabel label_from_status(ProofStatus status);
 {
   "責務": "label_sample: 1件の詰み教師の入力を検査し、ラベル付きの教師にする",
   "処理": [
-    "1: 出所の3つの識別子、game_id、position_key が空でないことを確認する",
-    "2: 決定的な状態なのに evidence_id が空なら拒否する",
+    "1: 出所の3つの識別子、game_id、position_key、source_ref、license が空でないことを確認する",
+    "2: 決定的な状態では evidence_id の形式と solver_id を検査し、kind と矛盾する状態を拒否する",
     "3: 証明状態からラベルを決めて入力の値を写す"
   ],
   "引数": { "sample": "詰み教師の入力1件" },
   "戻り値": { "labeled": "ラベル付きの教師" },
   "副作用": "なし",
-  "エラー": "識別子の空、または決定的な状態で証明記録がない場合は std::invalid_argument"
+  "エラー": "必須値の空、evidence_id の形式違反、kind と状態の矛盾は std::invalid_argument"
 }
 */
 TsumeLabeledSample label_sample(const TsumeSample& sample);
@@ -301,5 +371,99 @@ struct TsumeRecipeSource {
 }
 */
 dataset::DatasetRecipe make_tsume_recipe(std::span<const TsumeRecipeSource> sources);
+
+/*
+{
+  "責務": "LicenseFilterResult: 利用条件で教師を絞り込んだ結果を保持する",
+  "フィールド": {
+    "accepted": "許可された利用条件の教師（入力順）",
+    "excluded": "許可一覧にないため除外した件数"
+  }
+}
+*/
+struct LicenseFilterResult {
+    std::vector<TsumeLabeledSample> accepted;
+    std::size_t excluded = 0;
+};
+
+/*
+{
+  "責務": "filter_by_license: 呼び出し側が確認済みとした利用条件の教師だけを残す",
+  "処理": [
+    "1: license が許可一覧と完全一致する教師を残し、他は件数に数える"
+  ],
+  "引数": { "labeled": "ラベル付きの教師一覧", "allowed": "確認済みの利用条件の一覧" },
+  "戻り値": { "result": "残した教師と除外件数" },
+  "副作用": "なし"
+}
+*/
+LicenseFilterResult filter_by_license(std::span<const TsumeLabeledSample> labeled,
+                                      std::span<const std::string> allowed);
+
+/*
+{
+  "責務": "position_key_from: 局面から分割漏洩の検査に使う識別子を作る",
+  "処理": [
+    "1: SFEN から手数を除き、盤面・手番・持ち駒を残す"
+  ],
+  "引数": { "position": "Core の局面" },
+  "戻り値": { "key": "局面の識別子" },
+  "副作用": "なし"
+}
+*/
+std::string position_key_from(const shogi::Position& position);
+
+/*
+{
+  "責務": "judge_yose_result: 終局の理由から寄せの成否を判定する",
+  "処理": [
+    "1: 詰ませた・相手の投了は succeeded にする",
+    "2: 攻め側の負けは failed にする",
+    "3: それ以外は undetermined にする"
+  ],
+  "引数": { "end": "攻め側から見た終局の理由" },
+  "戻り値": { "result": "寄せの観測" },
+  "副作用": "なし"
+}
+*/
+YoseResult judge_yose_result(GameEnd end);
+
+/*
+{
+  "責務": "split_without_position_leak: 同じ局面を持つ対局を同じ組にまとめて分割し、局面の漏洩を防ぐ",
+  "処理": [
+    "1: 局面を共有する対局を推移的に1組にする",
+    "2: 組の最小の game_id を単位にして split_by_game で分割する",
+    "3: 割り当ての game_id を元の値へ戻し、対局数を数え直す"
+  ],
+  "引数": { "labeled": "ラベル付きの教師一覧", "seed": "抽選の乱数初期値", "ratios": "分割比率（組の数に適用する）" },
+  "戻り値": { "result": "分割結果" },
+  "副作用": "なし",
+  "エラー": "dataset::split_by_game の検査に従う。空の game_id は std::invalid_argument"
+}
+*/
+dataset::SplitResult split_without_position_leak(std::span<const TsumeLabeledSample> labeled, std::uint64_t seed,
+                                                 const dataset::SplitRatios& ratios);
+
+/*
+{
+  "責務": "attribute_missed_wins: 証明済みの勝ちを逃した手と、その前の攻め側の手へ責任を配る（n手帰属）",
+  "処理": [
+    "1: 手と逃した手数を検査する",
+    "2: 逃した手と偶奇が同じ手（攻め側の手）だけを残す",
+    "3: 逃した手数の次の手を崩壊（深刻度1）として assign_blame に渡す"
+  ],
+  "引数": {
+    "moves": "1対局の手（手数の昇順）",
+    "missed_plies": "勝ちを逃した手の手数（昇順、同じ攻め側のみ）",
+    "config": "遡る手数（両者の手を数える）と減衰"
+  },
+  "戻り値": { "result": "攻め側の手への責任配分" },
+  "副作用": "なし",
+  "エラー": "手数が昇順でない、逃した手数が手の一覧にない、攻め側が混在する場合と assign_blame の検査違反は std::invalid_argument"
+}
+*/
+blame::BlameResult attribute_missed_wins(std::span<const blame::MoveRecord> moves,
+                                         std::span<const std::size_t> missed_plies, const blame::BlameConfig& config);
 
 } /* namespace kadoka::tsume */

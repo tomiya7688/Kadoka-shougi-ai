@@ -1,6 +1,7 @@
 #include "kadoka/tsume/tsume_dataset.hpp"
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -59,6 +60,43 @@ std::tuple<std::string, std::string, std::string> provenance_key(const mining::S
     return {provenance.dataset_id, provenance.dataset_revision, provenance.sample_id};
 }
 
+/*
+{
+  "責務": "require_evidence_id: 証明記録の参照が内容の sha256 の形式であることを確認する",
+  "処理": [
+    "1: 接頭辞 sha256: と、小文字16進64桁を確認する"
+  ],
+  "引数": { "evidence_id": "証明記録への参照" },
+  "戻り値": {},
+  "エラー": "形式が違う場合は std::invalid_argument"
+}
+*/
+void require_evidence_id(const std::string& evidence_id) {
+    constexpr std::string_view prefix = "sha256:";
+    if (evidence_id.size() != prefix.size() + 64 || !evidence_id.starts_with(prefix) ||
+        evidence_id.find_first_not_of("0123456789abcdef", prefix.size()) != std::string::npos)
+        throw std::invalid_argument("evidence_id must be sha256:<64 lowercase hex>");
+}
+
+/*
+{
+  "責務": "find_root: 素集合の代表を求める（経路を短くする）",
+  "処理": [
+    "1: 親をたどって代表を返し、途中の親を祖父へ付け替える"
+  ],
+  "引数": { "parent": "対局IDから親の対局IDへの対応", "game": "対局ID" },
+  "戻り値": { "root": "代表の対局ID" },
+  "副作用": "parent を書き換える"
+}
+*/
+std::string find_root(std::map<std::string, std::string>& parent, std::string game) {
+    while (parent.at(game) != game) {
+        parent[game] = parent.at(parent.at(game));
+        game = parent.at(game);
+    }
+    return game;
+}
+
 } /* namespace */
 
 bool is_decisive(const ProofStatus status) {
@@ -84,9 +122,17 @@ TsumeLabeledSample label_sample(const TsumeSample& sample) {
     require_provenance(sample.provenance);
     require_text(sample.game_id, "game_id");
     require_text(sample.position_key, "position_key");
-    // 正負の結論には証明記録の参照が必要。参照のない結論は採らない。
-    if (is_decisive(sample.status))
-        require_text(sample.evidence_id, "evidence_id");
+    require_text(sample.source_ref, "source_ref");
+    require_text(sample.license, "license");
+    // 正負の結論には証明記録の参照と証明器が必要。根拠のない結論は採らない。
+    if (is_decisive(sample.status)) {
+        require_evidence_id(sample.evidence_id);
+        require_text(sample.solver_id, "solver_id");
+    }
+    if (sample.kind == AttackKind::escape_allowing && sample.status == ProofStatus::proved_mate)
+        throw std::invalid_argument("escape_allowing move cannot be a proved win");
+    if (sample.kind == AttackKind::preparation && is_decisive(sample.status))
+        throw std::invalid_argument("attack preparation must not have a decisive proof status");
 
     TsumeLabeledSample labeled;
     labeled.provenance = sample.provenance;
@@ -96,6 +142,11 @@ TsumeLabeledSample label_sample(const TsumeSample& sample) {
     labeled.label = label_from_status(sample.status);
     labeled.status = sample.status;
     labeled.evidence_id = sample.evidence_id;
+    labeled.kind = sample.kind;
+    labeled.yose = sample.yose;
+    labeled.solver_id = sample.solver_id;
+    labeled.source_ref = sample.source_ref;
+    labeled.license = sample.license;
     return labeled;
 }
 
@@ -239,6 +290,102 @@ dataset::DatasetRecipe make_tsume_recipe(std::span<const TsumeRecipeSource> sour
         recipe.sources.push_back(std::move(out));
     }
     return recipe;
+}
+
+LicenseFilterResult filter_by_license(std::span<const TsumeLabeledSample> labeled,
+                                      std::span<const std::string> allowed) {
+    LicenseFilterResult result;
+    for (const TsumeLabeledSample& item : labeled) {
+        if (std::find(allowed.begin(), allowed.end(), item.license) == allowed.end())
+            ++result.excluded;
+        else
+            result.accepted.push_back(item);
+    }
+    return result;
+}
+
+std::string position_key_from(const shogi::Position& position) {
+    // SFEN の末尾は手数。同じ局面は手数が違っても同じ識別子にする。
+    const std::string sfen = position.to_sfen();
+    return sfen.substr(0, sfen.rfind(' '));
+}
+
+YoseResult judge_yose_result(const GameEnd end) {
+    switch (end) {
+    case GameEnd::attacker_mated_defender:
+    case GameEnd::defender_resigned:
+        return YoseResult::succeeded;
+    case GameEnd::attacker_lost:
+        return YoseResult::failed;
+    case GameEnd::draw:
+    case GameEnd::time_or_illegal:
+    case GameEnd::aborted:
+        break;
+    }
+    return YoseResult::undetermined;
+}
+
+dataset::SplitResult split_without_position_leak(std::span<const TsumeLabeledSample> labeled, const std::uint64_t seed,
+                                                 const dataset::SplitRatios& ratios) {
+    std::map<std::string, std::string> parent;
+    std::map<std::string, std::string> game_of_position;
+    for (const TsumeLabeledSample& item : labeled) {
+        require_text(item.game_id, "game_id");
+        parent.emplace(item.game_id, item.game_id);
+        const auto [found, inserted] = game_of_position.emplace(item.position_key, item.game_id);
+        if (inserted)
+            continue;
+        std::string left = find_root(parent, item.game_id);
+        std::string right = find_root(parent, found->second);
+        // 代表を最小の game_id にして、入力順に依らない組の名前にする。
+        if (right < left)
+            std::swap(left, right);
+        parent[right] = left;
+    }
+
+    std::vector<dataset::SplitRecord> records;
+    std::map<std::string, std::string> game_of_record;
+    records.reserve(labeled.size());
+    for (const TsumeLabeledSample& item : labeled) {
+        const std::string record_id = make_record_id(item.provenance);
+        records.push_back({record_id, find_root(parent, item.game_id)});
+        game_of_record[record_id] = item.game_id;
+    }
+    dataset::SplitResult result = dataset::split_by_game(records, seed, ratios);
+
+    // 保存用には元の game_id が必要なため戻し、対局数を数え直す。
+    std::array<std::set<std::string>, 3> games;
+    for (dataset::SplitAssignment& assignment : result.assignments) {
+        assignment.game_id = game_of_record.at(assignment.record_id);
+        games.at(static_cast<std::size_t>(assignment.split)).insert(assignment.game_id);
+    }
+    for (std::size_t i = 0; i < games.size(); ++i)
+        result.game_counts.at(i) = games.at(i).size();
+    return result;
+}
+
+blame::BlameResult attribute_missed_wins(std::span<const blame::MoveRecord> moves,
+                                         std::span<const std::size_t> missed_plies, const blame::BlameConfig& config) {
+    for (std::size_t i = 1; i < moves.size(); ++i) {
+        if (moves[i].ply <= moves[i - 1].ply)
+            throw std::invalid_argument("move plies must be strictly increasing");
+    }
+    std::vector<blame::CollapseEvent> events;
+    for (std::size_t i = 0; i < missed_plies.size(); ++i) {
+        const std::size_t ply = missed_plies[i];
+        if (i > 0 && (ply <= missed_plies[i - 1] || ply % 2 != missed_plies.front() % 2))
+            throw std::invalid_argument("missed plies must increase and belong to one attacker");
+        if (std::none_of(moves.begin(), moves.end(), [ply](const blame::MoveRecord& move) { return move.ply == ply; }))
+            throw std::invalid_argument("missed ply is not in the move list");
+        // 逃した手そのものを候補に含めるため、崩壊は次の手で観測したとする。証明済みの勝ちの喪失は深刻度1。
+        events.push_back({ply + 1, 1.0});
+    }
+    std::vector<blame::MoveRecord> own_moves;
+    for (const blame::MoveRecord& move : moves) {
+        if (missed_plies.empty() || move.ply % 2 == missed_plies.front() % 2)
+            own_moves.push_back(move);
+    }
+    return blame::assign_blame(own_moves, events, config);
 }
 
 } /* namespace kadoka::tsume */

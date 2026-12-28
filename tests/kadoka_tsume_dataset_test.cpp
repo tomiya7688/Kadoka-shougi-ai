@@ -2,6 +2,7 @@
 #include "kadoka/tsume/tsume_dataset.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <span>
 #include <stdexcept>
@@ -39,7 +40,8 @@ void require(const bool condition, const std::string& message) {
 {
   "責務": "make_sample: 出所と局面を指定して詰み教師の入力を1件作る",
   "処理": [
-    "1: 出所、対局、局面、証明状態、証明記録を設定する"
+    "1: 出所、対局、局面、証明状態を設定する。証明記録は空でなければ内容ハッシュ形式にする",
+    "2: 証明器、出典、利用条件を設定する"
   ],
   "引数": { "id": "サンプルID", "game": "対局ID", "position": "局面ID", "status": "証明状態", "evidence": "証明記録ID" },
   "戻り値": { "sample": "詰み教師の入力1件" },
@@ -54,7 +56,10 @@ TsumeSample make_sample(const std::string& id, const std::string& game, const st
     sample.position_key = position;
     sample.ply = 1;
     sample.status = status;
-    sample.evidence_id = evidence;
+    sample.evidence_id = evidence.empty() ? "" : "sha256:" + std::string(64, 'a');
+    sample.solver_id = "solver-test/1";
+    sample.source_ref = "test-source";
+    sample.license = "test-license";
     return sample;
 }
 
@@ -372,6 +377,140 @@ void test_recipe_resolution() {
     expect_invalid([&] { kadoka::tsume::make_tsume_recipe(blank); }, "empty dataset_id must be rejected");
 }
 
+/*
+{
+  "責務": "test_kind_and_rights: 攻撃の種類と状態の矛盾、証明根拠と出典の欠落、利用条件の絞り込みを確認する",
+  "処理": [
+    "1: 逃れを許す手の勝ち証明と、攻撃準備の決定的な状態を拒否する",
+    "2: 不正な evidence_id、空の solver_id・source_ref・license を拒否する",
+    "3: 許可していない利用条件を除外する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "エラー": "期待と異なる場合は runtime_error"
+}
+*/
+void test_kind_and_rights() {
+    using kadoka::tsume::AttackKind;
+    auto escape = make_sample("a", "g", "p", ProofStatus::disproved_attack, "e");
+    escape.kind = AttackKind::escape_allowing;
+    require(kadoka::tsume::label_sample(escape).label == TsumeLabel::negative, "disproved escape move is negative");
+    escape.status = ProofStatus::proved_mate;
+    expect_invalid([&] { kadoka::tsume::label_sample(escape); }, "escape move cannot be a win");
+    auto preparation = make_sample("a", "g", "p", ProofStatus::not_examined, "");
+    preparation.kind = AttackKind::preparation;
+    require(kadoka::tsume::label_sample(preparation).label == TsumeLabel::unknown, "preparation is unknown");
+    preparation = make_sample("a", "g", "p", ProofStatus::proved_mate, "e");
+    preparation.kind = AttackKind::preparation;
+    expect_invalid([&] { kadoka::tsume::label_sample(preparation); }, "preparation cannot be decisive");
+
+    const auto base = make_sample("a", "g", "p", ProofStatus::proved_mate, "e");
+    for (const auto field :
+         {&TsumeSample::evidence_id, &TsumeSample::solver_id, &TsumeSample::source_ref, &TsumeSample::license}) {
+        auto broken = base;
+        broken.*field = "";
+        expect_invalid([&] { kadoka::tsume::label_sample(broken); }, "missing evidence or rights must be rejected");
+    }
+    auto malformed = base;
+    malformed.evidence_id = "sha256:XYZ";
+    expect_invalid([&] { kadoka::tsume::label_sample(malformed); }, "malformed evidence_id must be rejected");
+
+    const std::vector<TsumeLabeledSample> labeled{kadoka::tsume::label_sample(base)};
+    const std::vector<std::string> allowed{"test-license"};
+    require(kadoka::tsume::filter_by_license(labeled, allowed).accepted.size() == 1, "allowed license is kept");
+    require(kadoka::tsume::filter_by_license(labeled, {}).excluded == 1, "unconfirmed license is excluded");
+}
+
+/*
+{
+  "責務": "test_position_key_and_yose: 局面の識別子が手数に依らないことと、終局理由からの寄せ判定を確認する",
+  "処理": [
+    "1: 手数だけ違う局面が同じ識別子になり、手番が違えば変わることを確認する",
+    "2: 終局理由ごとの判定を確認する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "エラー": "期待と異なる場合は runtime_error"
+}
+*/
+void test_position_key_and_yose() {
+    using kadoka::shogi::Position;
+    using kadoka::tsume::GameEnd;
+    using kadoka::tsume::judge_yose_result;
+    using kadoka::tsume::position_key_from;
+    using kadoka::tsume::YoseResult;
+    const std::string board = "4k4/9/9/9/9/9/9/9/4K4";
+    const auto first = position_key_from(Position::from_sfen(board + " b - 1"));
+    require(first == position_key_from(Position::from_sfen(board + " b - 9")), "ply must not change the key");
+    require(first != position_key_from(Position::from_sfen(board + " w - 1")), "side to move changes the key");
+    require(judge_yose_result(GameEnd::attacker_mated_defender) == YoseResult::succeeded, "mate succeeds");
+    require(judge_yose_result(GameEnd::defender_resigned) == YoseResult::succeeded, "resignation succeeds");
+    require(judge_yose_result(GameEnd::attacker_lost) == YoseResult::failed, "loss fails");
+    require(judge_yose_result(GameEnd::draw) == YoseResult::undetermined, "draw is undetermined");
+    require(judge_yose_result(GameEnd::time_or_illegal) == YoseResult::undetermined, "timeout is undetermined");
+}
+
+/*
+{
+  "責務": "test_split_without_position_leak: 局面を共有する対局が推移的に同じ分割へ入り、漏洩がなく入力順に依らないことを確認する",
+  "処理": [
+    "1: 局面を鎖状に共有する対局群を分割し、漏洩と検査違反がないことを確認する",
+    "2: 逆順の入力でも同じ割り当てになることを確認する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "エラー": "期待と異なる場合は runtime_error"
+}
+*/
+void test_split_without_position_leak() {
+    std::vector<TsumeSample> samples;
+    for (int i = 0; i < 40; ++i) {
+        // 対局 2n と 2n+1 が局面を共有し、さらに一部の組を別の局面でつなぐ。
+        const std::string game = "game-" + std::to_string(i / 2);
+        const std::string position = i % 2 == 0 ? "shared-" + std::to_string(i / 8) : "own-" + std::to_string(i);
+        samples.push_back(make_sample("s" + std::to_string(100 + i), game, position, ProofStatus::proved_mate, "e"));
+    }
+    auto labeled = kadoka::tsume::label_samples(samples);
+    const kadoka::dataset::SplitRatios ratios{};
+    const auto first = kadoka::tsume::split_without_position_leak(labeled, 3, ratios);
+    kadoka::dataset::validate_split_result(first);
+    require(kadoka::tsume::find_position_leaks(labeled, first).empty(), "no position may cross splits");
+    std::reverse(labeled.begin(), labeled.end());
+    const auto second = kadoka::tsume::split_without_position_leak(labeled, 3, ratios);
+    require(kadoka::dataset::to_manifest_json(first) == kadoka::dataset::to_manifest_json(second),
+            "split must not depend on input order");
+}
+
+/*
+{
+  "責務": "test_missed_win_attribution: 逃した手と直前の攻め側の手だけに責任が配られることを確認する",
+  "処理": [
+    "1: 手6で逃した場合、手4と手6に1対4で配られることを確認する",
+    "2: 一覧にない手数と攻め側の混在を拒否する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "エラー": "期待と異なる場合は runtime_error"
+}
+*/
+void test_missed_win_attribution() {
+    std::vector<kadoka::blame::MoveRecord> moves;
+    for (std::size_t ply = 0; ply < 8; ++ply)
+        moves.push_back({ply, "m" + std::to_string(ply)});
+    const kadoka::blame::BlameConfig config{};
+    const std::vector<std::size_t> missed{6};
+    const auto result = kadoka::tsume::attribute_missed_wins(moves, missed, config);
+    require(result.shares.size() == 2 && result.shares[0].ply == 4 && result.shares[1].ply == 6,
+            "only the attacker's moves within the horizon are blamed");
+    // 距離は手4が3、手6が1。割合 0.5 を2手分掛けて 0.25 対 1 になる。
+    require(std::abs(result.shares[0].blame - 0.2) < 1e-12 && std::abs(result.shares[1].blame - 0.8) < 1e-12,
+            "blame decays with distance");
+    const std::vector<std::size_t> absent{20};
+    expect_invalid([&] { kadoka::tsume::attribute_missed_wins(moves, absent, config); }, "unknown ply");
+    const std::vector<std::size_t> mixed{5, 6};
+    expect_invalid([&] { kadoka::tsume::attribute_missed_wins(moves, mixed, config); }, "mixed attackers");
+}
+
 } // namespace
 
 int main() {
@@ -383,6 +522,10 @@ int main() {
         test_position_leak_detection();
         test_failure_collection();
         test_recipe_resolution();
+        test_kind_and_rights();
+        test_position_key_and_yose();
+        test_split_without_position_leak();
+        test_missed_win_attribution();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_tsume_dataset_test: " << error.what() << '\n';
         return 1;
