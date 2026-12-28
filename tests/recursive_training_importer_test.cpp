@@ -212,6 +212,53 @@ int main() {
     }
 
     {
+        // 同じ木を作成順を変えて2回作り、import順序が作成順に依存しないことを確認する。
+        const std::string id_a = game_id(60);
+        const std::string id_b = game_id(61);
+
+        const auto import_sequence = [&](const char* label, bool reverse_creation) {
+            TempTree tree{label};
+            const auto write_game_a = [&] {
+                write_text(tree.root / "game-a" / "board.jsonl", board_jsonl(id_a));
+                write_text(tree.root / "game-a" / "aux.jsonl", aux_jsonl(id_a));
+            };
+            const auto write_game_b = [&] {
+                write_text(tree.root / "sub" / "game-b" / "board.jsonl", board_jsonl(id_b));
+                write_text(tree.root / "sub" / "game-b" / "aux.jsonl", aux_jsonl(id_b));
+            };
+            if (reverse_creation) {
+                write_game_b();
+                write_game_a();
+            } else {
+                write_game_a();
+                write_game_b();
+            }
+
+            CollectingParsedRecordSink sink;
+            const ImportSummary summary = importer.import_folder(tree.root, sink);
+            assert(summary.imported_games == 2);
+            assert(summary.errors == 0);
+
+            std::vector<std::string> sequence;
+            for (const ParsedRecord& record : sink.records()) {
+                sequence.push_back(record.provenance.locations[0].source_name + "|" + record.game_id.value_or("") +
+                                   "|" + std::to_string(record.ply.value_or(0)));
+            }
+            return sequence;
+        };
+
+        const std::vector<std::string> forward = import_sequence("order_forward", false);
+        const std::vector<std::string> reversed = import_sequence("order_reverse", true);
+
+        // 1 game は BoardState の2 record を出すため、2 game で4 record になる。
+        assert(forward.size() == 4);
+        assert(forward == reversed);
+        // root相対generic pathの昇順で処理されるため、game-a が sub/game-b より先に出る。
+        assert(forward[0].rfind("game-a/board.jsonl|", 0) == 0);
+        assert(forward[2].rfind("sub/game-b/board.jsonl|", 0) == 0);
+    }
+
+    {
         TempTree tree{"duplicate"};
         const std::string id = game_id(20);
 

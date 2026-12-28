@@ -1,7 +1,7 @@
 # Recursive Training Data Import v1
 
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-28
 
 ## 目的
 
@@ -85,6 +85,16 @@ Pass 1はRecordを保持しない。これによりfile全体をvector化せず�
 
 I/Oは2倍になるが、1.0.0では安全なpartial-failure semanticsを優先する。
 
+### 検討した案
+
+| 案 | 内容 | 判定 |
+| --- | --- | --- |
+| A | 1 pass で caller sink へ流し、失敗時は途中 record を取り消せないまま継続 | 不採用。壊れた game の前半 record が caller に残るため、正常 game だけの保証ができない |
+| B | pair ごとに全 record を メモリへ溜め、成功後にまとめて流す | 不採用。大規模 fixture をメモリへ載せない原則に反する |
+| C | 2 pass（preflight で検証し、成功時のみ本番 pass） | 採用。I/Oは2倍だが、メモリは一定で、壊れた game を caller へ一切流さない |
+
+採用根拠: 本Issue（#109）の「全ファイルをメモリへ載せることを前提にしない」と「一部壊れても他の正常対局を継続import」を同時に満たせる案は C だけである。
+
 ## partial failure
 
 good-a がvalid、brokenがmalformed、good-bがvalidなら、good-aをimportし、brokenをdiagnosticへ残し、good-bを継続importする。root全体を失敗させない。
@@ -124,7 +134,7 @@ diagnosticには severity / code / root相対path / game_id / message を保持�
 2. pairを directory + game_id のmap順で処理
 3. CoreHistoryParserがply順にRecordをemit
 
-同じdataset treeなら同じimport順序になる。
+同じdataset treeなら同じimport順序になる。作成順を変えた2つの木でも同じ順序になることを、テスト（recursive_training_importer_test の order_forward / order_reverse）で確認する。
 
 ## 大規模data
 
