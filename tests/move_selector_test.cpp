@@ -240,12 +240,24 @@ void test_fallback_used_when_primary_empty() {
 //   エラー: [不一致ならruntime_error]
 // }
 void test_fallback_prefers_primary() {
-    // 代わりは最低点を返す選択器にして、主の結果と区別できるようにする。
+    // {
+    //   責務: [LowestSelector: 主の結果と区別できるように、最低点の手を返す検査用の選択器],
+    //   フィールド: [なし]
+    // }
     class LowestSelector final : public MoveSelector {
       public:
+        // {
+        //   責務: [name: 表示名を返す],
+        //   戻り値: [name: "lowest"]
+        // }
         [[nodiscard]] std::string name() const override {
             return "lowest";
         }
+        // {
+        //   責務: [select: 最低点の手を返す],
+        //   引数: [candidates: スコア付きの候補手],
+        //   戻り値: [move: 最低点の手。候補が無ければ nullopt]
+        // }
         [[nodiscard]] std::optional<Move> select(std::span<const ScoredMove> candidates) override {
             const ScoredMove* lowest = nullptr;
             for (const auto& candidate : candidates) {

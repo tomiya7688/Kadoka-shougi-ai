@@ -26,6 +26,7 @@
 | 名前                                          | 種類                                                                                 | 役割                                                                  |
 | ------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `ScoredMove`                                | 構造体                                                                                | 候補手 `move` と、有限の実数のスコア `score` の組です。                                |
+| `make_scored_moves(moves, scores)`          | 関数（接続の口） | 候補手の列と点数の列を、順序を保って `ScoredMove` の列にします。個数が違えば `std::invalid_argument` です。 |
 | `MoveSelector`                              | 抽象クラス                                                                              | `name()` で表示名を返し、`select(candidates)` で1手を返します。                     |
 | `ArgmaxSelector`                            | 実装                                                                                 | 状態を持ちません。                                                           |
 | `TopKSelector(k, seed)`                     | 実装                                                                                 | `k` が 0 のときは `std::invalid_argument` になります。                         |
@@ -72,13 +73,13 @@
 - 2 実装: `ArgmaxSelector` と `TopKSelector` を実装済みです（#44）。`NearBestRandomizer` と `FallbackSelector` は追加の実装です（#44）。
 - deterministic tests: `kadoka_move_selector_test` で、seed の再現性と非有限値の除外を検査します（#44）。
 
-## 依存で未実施の部分
+## 依存で未接続の部分（#43）
 
-- 学習出力（学習器が出すスコア）から、この Selector へ接続する部分のうち、変換の口 `make_scored_moves` は実装済みです（#44）。学習器の実行と結果の取り込みは未実装です（#44）。依存先は学習の実行基盤 `tools/heavy_job/run_heavy_slot.sh` で、main に入っていません（#44）。依存先の Issue 番号は未確認です。open Issue の題名と本文を `run_heavy_slot` と `heavy_job` で検索しても該当が無いためです（#44）。
-- そのため、学習を実行した結果を使う検査は行いません。学習を実行するのは runner が main に入った後です（#44）。
-- 接続は、runner が main に入った後の別の作業で扱います（#44）。
+- 学習器の出力をこの Selector へ渡す口は `make_scored_moves` です。口は実装と検査が済んでいます（#44）。
+- 学習器を実際に呼ぶ接続は未接続です。依存先は Trainer の共通I/F（#43、open）です。`Trainer::predict` は特徴量の列から値を 1 つ返すだけで、候補手を特徴量へ変換する規則がまだありません（#43）。
+- 接続後の「学習器の出力から着手まで」の検査も、同じ理由で行っていません（#43）。
 
-## 接続規則（runner 着後に適用する案）
+## 接続規則（#43 の接続で適用する仕様）
 
 - 入力: 学習器が出した候補手の列と点数の列を、純粋関数 `make_scored_moves(moves, scores)` で `ScoredMove` の列にします。並び順は学習器の出力順のままにします（同点の扱いが並び順に依存するため）（#44）。個数が違えば `std::invalid_argument` になり、接続の不整合として扱います（#44）。
 - 点数: NaN と無限大は Selector 側で除外されるため、接続側では変換のみ行い、補正しません（#44）。
