@@ -367,4 +367,65 @@ double aggregate_fitness(const std::vector<MatchRecord>& records, const FitnessP
 */
 bool is_genetic_collapse(const DiversityMetrics& metrics, double min_mean_distance);
 
+/*
+{
+  "責務": { "ChampionRecord": "Champion に昇格した個体と、昇格した世代を表す" },
+  "フィールド": {
+    "id": "昇格した個体のID",
+    "generation": "昇格した世代番号（昇格順に単調非減少であること）"
+  }
+}
+*/
+struct ChampionRecord {
+    std::uint64_t id = 0;
+    std::uint32_t generation = 0;
+};
+
+/*
+{
+  "責務": { "HallOfFathers": "歴代の重要な祖先（初代・最長在位・最多子孫・最大の有益な突然変異・現 Champion）を表す（GUI・研究用の記録）" },
+  "フィールド": {
+    "first_champion": "初代 Champion のID（Champion がいなければ未設定）",
+    "current_champion": "現在の Champion のID（Champion がいなければ未設定）",
+    "longest_champion": "最長在位の Champion のID（同点は先に在位した方。Champion がいなければ未設定）",
+    "longest_reign": "最長在位の世代数（次の昇格までの世代数。最後の Champion は現世代まで）",
+    "most_descendants_ancestor": "子孫数が最も多い個体のID（子孫が無ければ未設定。同点は ID の小さい方）",
+    "descendant_count": "その個体の子孫数（自分を除く）",
+    "largest_beneficial_mutation": "突然変異を持つ個体のうち、適応度の上昇（自分の適応度 − 両親の高い方の適応度）が最大の個体のID（正の上昇が無ければ未設定。同点は ID の小さい方）",
+    "mutation_gain": "その適応度の上昇量"
+  },
+  "補足": [
+    "最大の有益な突然変異は個体単位で近似する。どの遺伝子の突然変異が効いたかは区別しない",
+    "在位・子孫数は系譜と昇格記録から求める。対局による検証（昇格判定）は別段（Issue #393 の未実装欄）"
+  ]
+}
+*/
+struct HallOfFathers {
+    std::optional<std::uint64_t> first_champion{};
+    std::optional<std::uint64_t> current_champion{};
+    std::optional<std::uint64_t> longest_champion{};
+    std::uint32_t longest_reign = 0;
+    std::optional<std::uint64_t> most_descendants_ancestor{};
+    std::size_t descendant_count = 0;
+    std::optional<std::uint64_t> largest_beneficial_mutation{};
+    double mutation_gain = 0.0;
+};
+
+/*
+{
+  "責務": { "build_hall_of_fathers": "Champion の昇格記録と系譜・適応度から、歴代の重要な祖先を求める" },
+  "処理": [
+    "Champion の列を検査する（個体IDが存在する、世代が現世代以下、昇格順に世代が減らない）",
+    "初代と現在の Champion を列の先頭と末尾から取る",
+    "各 Champion の在位世代数（次の昇格まで。最後は現世代まで）を求め、最長を選ぶ（同点は先）",
+    "全個体の祖先を辿って子孫数を数え、最多の個体を選ぶ（同点は ID の小さい方）",
+    "突然変異を持ち適応度が未設定でない個体について、両親の高い方からの上昇が最大の個体を選ぶ（正の上昇のみ）"
+  ],
+  "引数": { "state": "GA の状態", "champions": "Champion の昇格記録の列（昇格順）" },
+  "戻り値": { "halls": "歴代の記録" },
+  "エラー": { "std::invalid_argument": "Champion の個体IDが存在しない、世代が現世代を超える、または昇格世代が減る場合" }
+}
+*/
+HallOfFathers build_hall_of_fathers(const GaState& state, const std::vector<ChampionRecord>& champions);
+
 } // namespace kadoka::pure_ga

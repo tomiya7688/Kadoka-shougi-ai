@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -378,6 +379,112 @@ void test_collapse() {
     require(rejected, "is_genetic_collapse: 負の閾値を拒否していません");
 }
 
+/*
+{
+  "責務": { "test_hall_of_fathers": "歴代の記録が系譜・在位・適応度から正しく求まり、不正な昇格記録を拒否することを検証する" },
+  "処理": [
+    "5世代進めて全個体を評価し、初代・現在・在位の最長を確認する",
+    "子孫数の最多を全個体の総当たりで数え直して比べる",
+    "有益な突然変異の最大を全個体の総当たりで求めて比べる",
+    "空の昇格記録、個体IDの不存在、世代の超過、世代の減少を検査する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "エラー": { "std::runtime_error": "検証に失敗した場合" }
+}
+*/
+void test_hall_of_fathers() {
+    const GenomeSchema schema = kadoka::pure_ga::default_schema();
+    GaConfig config;
+    config.seed = 43;
+    GaState state = kadoka::pure_ga::initialize(schema, config);
+    run_generations(state, schema, 5);
+    require(state.generation == 5, "hall: 世代数が想定と違います");
+    kadoka::pure_ga::assign_fitness(state, target_fitness(schema));
+
+    const std::vector<kadoka::pure_ga::ChampionRecord> champions = {{0, 0}, {1, 2}};
+    const kadoka::pure_ga::HallOfFathers halls = kadoka::pure_ga::build_hall_of_fathers(state, champions);
+    require(halls.first_champion == std::optional<std::uint64_t>(0), "hall: 初代が違います");
+    require(halls.current_champion == std::optional<std::uint64_t>(1), "hall: 現在の Champion が違います");
+    require(halls.longest_champion == std::optional<std::uint64_t>(1) && halls.longest_reign == 3,
+            "hall: 最長在位が違います（id 1 は世代2から5まで3世代）");
+
+    // 子孫数の総当たり（各個体の祖先集合に、別の個体が含まれるかを数える）
+    const std::size_t n = state.archive.size();
+    std::vector<std::vector<std::uint64_t>> ancestors(n);
+    for (std::uint64_t id = 0; id < n; ++id) {
+        ancestors[static_cast<std::size_t>(id)] = kadoka::pure_ga::ancestor_set(state, id);
+    }
+    std::size_t best_count = 0;
+    std::optional<std::uint64_t> best_id{};
+    for (std::uint64_t x = 0; x < n; ++x) {
+        std::size_t count = 0;
+        for (std::uint64_t y = 0; y < n; ++y) {
+            const auto& set = ancestors[static_cast<std::size_t>(y)];
+            if (y != x && std::binary_search(set.begin(), set.end(), x)) {
+                ++count;
+            }
+        }
+        if (count > best_count) {
+            best_count = count;
+            best_id = x;
+        }
+    }
+    require(halls.descendant_count == best_count, "hall: 子孫数の最大値が総当たりと一致しません");
+    require(halls.most_descendants_ancestor == best_id, "hall: 子孫数が最多の個体が総当たりと一致しません");
+
+    // 有益な突然変異の最大（突然変異あり・適応度あり・両親より高い個体の中の最大上昇）
+    std::optional<double> best_gain{};
+    std::optional<std::uint64_t> best_mutant{};
+    for (std::uint64_t id = 0; id < n; ++id) {
+        const kadoka::pure_ga::Individual& child = state.archive[static_cast<std::size_t>(id)];
+        if (!child.fitness.has_value() || child.lineage.mutations.empty()) {
+            continue;
+        }
+        std::optional<double> parent_best{};
+        for (const std::optional<std::uint64_t>& parent : {child.lineage.parent_a, child.lineage.parent_b}) {
+            if (parent.has_value()) {
+                const auto& pf = state.archive[static_cast<std::size_t>(*parent)].fitness;
+                if (pf.has_value() && (!parent_best.has_value() || *pf > *parent_best)) {
+                    parent_best = pf;
+                }
+            }
+        }
+        if (!parent_best.has_value()) {
+            continue;
+        }
+        const double gain = *child.fitness - *parent_best;
+        if (gain > 0.0 && (!best_gain.has_value() || gain > *best_gain)) {
+            best_gain = gain;
+            best_mutant = id;
+        }
+    }
+    require(halls.largest_beneficial_mutation == best_mutant, "hall: 有益な突然変異の個体が総当たりと一致しません");
+    if (best_gain.has_value()) {
+        require(halls.mutation_gain == *best_gain, "hall: 有益な突然変異の上昇量が総当たりと一致しません");
+    }
+
+    const kadoka::pure_ga::HallOfFathers none = kadoka::pure_ga::build_hall_of_fathers(state, {});
+    require(!none.first_champion.has_value() && !none.current_champion.has_value() &&
+                !none.longest_champion.has_value(),
+            "hall: Champion が無いのに記録があります");
+
+    const std::vector<std::vector<kadoka::pure_ga::ChampionRecord>> invalid = {
+        {{static_cast<std::uint64_t>(n), 0}},
+        {{0, 6}},
+        {{0, 2}, {1, 1}},
+    };
+    for (const auto& records : invalid) {
+        bool rejected = false;
+        try {
+            static_cast<void>(kadoka::pure_ga::build_hall_of_fathers(state, records));
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, "hall: 不正な Champion の記録を拒否していません");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -393,6 +500,7 @@ int main() {
         test_diversity();
         test_fitness_aggregation();
         test_collapse();
+        test_hall_of_fathers();
     } catch (const std::exception& e) {
         std::cerr << "pure_ga_test failed: " << e.what() << '\n';
         return 1;

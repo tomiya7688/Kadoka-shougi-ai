@@ -686,4 +686,94 @@ bool is_genetic_collapse(const DiversityMetrics& metrics, double min_mean_distan
     return metrics.mean_pairwise_distance < min_mean_distance;
 }
 
+/*
+{
+  "責務": { "build_hall_of_fathers": "Champion の昇格記録と系譜・適応度から、歴代の重要な祖先を求める" },
+  "処理": [
+    "Champion の列を検査する（個体IDが存在する、世代が現世代以下、昇格順に世代が減らない）",
+    "初代と現在の Champion を列の先頭と末尾から取る",
+    "各 Champion の在位世代数を求め、最長を選ぶ（同点は先）",
+    "全個体の祖先を辿って子孫数を数え、最多の個体を選ぶ（同点は ID の小さい方）",
+    "突然変異を持ち適応度が未設定でない個体について、両親の高い方からの上昇が最大の個体を選ぶ（正の上昇のみ）"
+  ],
+  "引数": { "state": "GA の状態", "champions": "Champion の昇格記録の列（昇格順）" },
+  "戻り値": { "halls": "歴代の記録" },
+  "エラー": { "std::invalid_argument": "Champion の個体IDが存在しない、世代が現世代を超える、または昇格世代が減る場合" }
+}
+*/
+HallOfFathers build_hall_of_fathers(const GaState& state, const std::vector<ChampionRecord>& champions) {
+    for (std::size_t i = 0; i < champions.size(); ++i) {
+        const ChampionRecord& record = champions[i];
+        if (record.id >= state.archive.size()) {
+            throw std::invalid_argument("Champion の個体IDが存在しません");
+        }
+        if (record.generation > state.generation) {
+            throw std::invalid_argument("Champion の世代が現世代を超えています");
+        }
+        if (i > 0 && record.generation < champions[i - 1].generation) {
+            throw std::invalid_argument("Champion の昇格世代が減っています");
+        }
+    }
+
+    HallOfFathers halls;
+    if (champions.empty()) {
+        return halls;
+    }
+    halls.first_champion = champions.front().id;
+    halls.current_champion = champions.back().id;
+
+    // 在位世代数。次の昇格までの世代数で、最後の Champion は現世代まで在位したとみなす。
+    for (std::size_t i = 0; i < champions.size(); ++i) {
+        const std::uint32_t reign_end = (i + 1 < champions.size()) ? champions[i + 1].generation : state.generation;
+        const std::uint32_t reign = reign_end - champions[i].generation;
+        if (!halls.longest_champion.has_value() || reign > halls.longest_reign) {
+            halls.longest_champion = champions[i].id;
+            halls.longest_reign = reign;
+        }
+    }
+
+    // 子孫数。各個体の祖先（自分を除く）へ1ずつ加える。
+    std::vector<std::size_t> descendants(state.archive.size(), 0);
+    for (std::uint64_t id = 0; id < state.archive.size(); ++id) {
+        for (const std::uint64_t ancestor : ancestor_set(state, id)) {
+            if (ancestor != id) {
+                ++descendants[static_cast<std::size_t>(ancestor)];
+            }
+        }
+    }
+    for (std::uint64_t id = 0; id < descendants.size(); ++id) {
+        if (descendants[static_cast<std::size_t>(id)] > halls.descendant_count) {
+            halls.descendant_count = descendants[static_cast<std::size_t>(id)];
+            halls.most_descendants_ancestor = id;
+        }
+    }
+
+    // 最大の有益な突然変異。突然変異を持つ個体で、両親の高い方より適応度が上がったものの最大値。
+    for (std::uint64_t id = 0; id < state.archive.size(); ++id) {
+        const Individual& individual = state.archive[static_cast<std::size_t>(id)];
+        if (!individual.fitness.has_value() || individual.lineage.mutations.empty()) {
+            continue;
+        }
+        std::optional<double> best_parent{};
+        for (const std::optional<std::uint64_t>& parent : {individual.lineage.parent_a, individual.lineage.parent_b}) {
+            if (!parent.has_value()) {
+                continue;
+            }
+            const std::optional<double>& parent_fitness = individual_at(state, *parent).fitness;
+            if (parent_fitness.has_value() && (!best_parent.has_value() || *parent_fitness > *best_parent)) {
+                best_parent = parent_fitness;
+            }
+        }
+        if (!best_parent.has_value()) {
+            continue;
+        }
+        const double gain = *individual.fitness - *best_parent;
+        if (gain > 0.0 && (!halls.largest_beneficial_mutation.has_value() || gain > halls.mutation_gain)) {
+            halls.largest_beneficial_mutation = id;
+            halls.mutation_gain = gain;
+        }
+    }
+    return halls;
+}
+
 } // namespace kadoka::pure_ga
