@@ -451,6 +451,56 @@ void test_k_sweep_summary() {
 
 } // namespace
 
+/* {
+  "責務": { "test_terminal_side_and_empty": "終局の根・候補ゼロの母集団・後手番の局面で、猫の手が合法手だけを扱うことを確かめる（#353 実装着手仕様 v2）" },
+  "処理": [
+    "後手玉が詰んだ局面で run_cat_paw を呼び、stop が terminal で候補と内訳が空であることを確かめる",
+    "合法手が 0 の母集団では choose_candidates が空の候補を返すことを確かめる",
+    "初期局面の 1 手後（後手番）で run_cat_paw を呼び、選んだ手と内訳が後手の合法手で、予算が候補に全て配られることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "なし": "テスト内の局面と設定を作り直すだけで、外部の状態は変えない" }
+} */
+void test_terminal_side_and_empty() {
+    // 後手玉1一が詰んでいる局面（alpha_beta の既存テストと同じ）
+    const Position mated = Position::from_sfen("8k/7G1/7L1/9/9/9/9/9/K8 w - 1");
+    assert(adjudicate_terminal_position(mated).status != TerminalPositionStatus::Ongoing);
+    CatPawConfig config;
+    config.k = 3;
+    config.trials = 30;
+    std::atomic<bool> cancel{false};
+    const std::vector<Position> mated_history{mated};
+    const CatPawOutcome terminal = run_cat_paw(mated, mated_history, SearchLimits{}, config, cancel);
+    assert(terminal.stop == "terminal");
+    assert(terminal.candidates.empty());
+    assert(terminal.arms.empty());
+
+    // 合法手が 0 手の母集団では空の候補になる（K が正でも恒等列にならない）
+    const Position start = Position::startpos();
+    const std::vector<std::size_t> none = choose_candidates(start, std::vector<Move>{}, config, start.side_to_move());
+    assert(none.empty());
+
+    // 初期局面の 1 手後は後手番。候補・選んだ手・内訳はすべて後手の合法手である
+    const std::vector<Move> first_moves = generate_legal_moves(start);
+    assert(!first_moves.empty());
+    const Position white_turn = start.after_move(first_moves.front());
+    assert(white_turn.side_to_move() != start.side_to_move());
+    const std::vector<Move> white_moves = generate_legal_moves(white_turn);
+    const std::vector<Position> history{start, white_turn};
+    config.k = 4;
+    const CatPawOutcome outcome = run_cat_paw(white_turn, history, SearchLimits{}, config, cancel);
+    assert(outcome.stop == "node_limit");
+    assert(contains_move(white_moves, outcome.result.best_move));
+    std::uint64_t visits = 0;
+    for (const CatPawArmStats& arm : outcome.arms) {
+        assert(contains_move(white_moves, arm.move));
+        visits += arm.visits;
+    }
+    assert(outcome.arms.size() == 4);
+    assert(visits == 30);
+}
+
 int main() {
     test_sample_uniform_subset();
     test_sample_is_uniform();
@@ -469,5 +519,6 @@ int main() {
     test_presets_and_random_pick();
     test_decision_metrics();
     test_k_sweep_summary();
+    test_terminal_side_and_empty();
     return 0;
 }
