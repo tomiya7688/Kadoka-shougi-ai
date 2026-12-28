@@ -355,7 +355,8 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_finish_evaluator: 寄せ専用評価のI/Fと、証明状態・評価値による着手選択（純粋部分）を提供する。局面依存の算出は派生クラスに残す], 依存: [kadoka_shogi_core] }
-add_library(kadoka_shogi_finish_evaluator tools/finish_evaluator/src/finish_evaluator.cpp)
+add_library(kadoka_shogi_finish_evaluator tools/finish_evaluator/src/finish_evaluator.cpp
+                                          tools/finish_evaluator/src/positional_finish_evaluator.cpp)
 
 add_dependencies(kadoka_shogi_finish_evaluator kadoka_rule_check)
 
@@ -363,6 +364,10 @@ target_include_directories(kadoka_shogi_finish_evaluator
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/finish_evaluator/include)
 
 target_link_libraries(kadoka_shogi_finish_evaluator PUBLIC kadoka_shogi_core)
+
+# { 責務: [finish_weight_experiment: 自己生成した3手詰め問題で寄せ評価の重みを比較する], 依存: [kadoka_shogi_finish_evaluator] }
+add_executable(finish_weight_experiment tools/finish_evaluator/src/finish_weight_experiment.cpp)
+target_link_libraries(finish_weight_experiment PRIVATE kadoka_shogi_finish_evaluator)
 
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
@@ -477,6 +482,11 @@ if(BUILD_TESTING)
   add_executable(finish_evaluator_test tests/finish_evaluator_test.cpp)
   target_link_libraries(finish_evaluator_test PRIVATE kadoka_shogi_finish_evaluator)
   add_test(NAME finish_evaluator_test COMMAND finish_evaluator_test)
+
+  # { 責務: [positional_finish_evaluator_test: 1手詰め・逃がす王手の回避・駒捨て・非王手の寄せ・初期局面・否定手・証明探索の接続を検証する], 依存: [kadoka_shogi_finish_evaluator] }
+  add_executable(positional_finish_evaluator_test tests/positional_finish_evaluator_test.cpp)
+  target_link_libraries(positional_finish_evaluator_test PRIVATE kadoka_shogi_finish_evaluator)
+  add_test(NAME positional_finish_evaluator_test COMMAND positional_finish_evaluator_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
