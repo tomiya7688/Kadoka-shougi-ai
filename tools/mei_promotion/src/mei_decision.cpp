@@ -3,13 +3,13 @@
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/dataset/dataset_transformer.hpp"
 #include "kadoka/mei/core_adapter.hpp"
+#include "kadoka/mei/mei_extensions.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
 
 #include <algorithm>
 #include <cstdint>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -244,44 +244,6 @@ std::string config_hash(const std::string& canonical) {
     return "sha256:" + kadoka::dataset::sha256_hex(canonical);
 }
 
-/*
-{
-  "責務": {
-    "canonical_preference": "重みと地平線を、登録用の固定の文字列にする"
-  },
-  "引数": {
-    "preference": "重みと地平線"
-  },
-  "戻り値": [
-    "キー順に並んだ文字列"
-  ],
-  "処理": [
-    "1: 各項目を固定の名前で並べる",
-    "2: 浮動小数点は有効桁17桁で書く"
-  ]
-}
-*/
-std::string canonical_preference(const PromotionPreference& preference) {
-    std::ostringstream out;
-    out.precision(17);
-    out << "lambda=" << preference.lambda;
-    for (std::size_t index = 0; index < kPromotedKindCount; ++index) {
-        out << ";piece_weight" << index << "=" << preference.piece_weights[index];
-    }
-    out << ";potential_horizon=" << preference.potential_horizon;
-    out << ";survival_horizon=" << preference.survival_horizon;
-    out << ";potential_weight=" << preference.potential_weight;
-    out << ";corridor_weight=" << preference.corridor_weight;
-    out << ";activity_weight=" << preference.activity_weight;
-    out << ";chain_weight=" << preference.chain_weight;
-    out << ";pressure_weight=" << preference.pressure_weight;
-    out << ";wave_weight=" << preference.wave_weight;
-    out << ";overextension_weight=" << preference.overextension_weight;
-    out << ";trap_weight=" << preference.trap_weight;
-    out << ";epsilon_promotion=" << preference.epsilon_promotion;
-    return out.str();
-}
-
 } // namespace
 
 /*
@@ -394,8 +356,8 @@ void register_mei_presets(kadoka::best::ParticipantRegistry& registry, std::stri
         participant.layer = kadoka::best::LayerType::raw;
         participant.model_id = "mei-" + std::string(preset_name(preset));
         participant.model_version = std::string(model_version);
-        participant.search_config_hash = config_hash(canonical_preference(preference));
-        participant.orchestrator_config_hash = config_hash("mei:decide_fixed:v1");
+        participant.search_config_hash = config_hash(format_preference_component(preference));
+        participant.orchestrator_config_hash = config_hash("mei:decide_fixed:v2");
         participant.time_control_config_hash = config_hash("mei:candidate_budget_per_decision");
         participant.id = kadoka::best::participant_id(participant);
         registry.register_participant(std::move(participant));

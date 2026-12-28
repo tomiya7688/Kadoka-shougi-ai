@@ -992,7 +992,8 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_mei_core: 鳴の評価入力を Core の盤面・合法手から作り（成り候補・PromotionDelta・侵入路・圧力・効用の各項）、固定条件の着手決定と Registry 登録を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_mei_promotion, kadoka_shogi_best_manifest, kadoka_shogi_dataset_transformer] }
-add_library(kadoka_shogi_mei_core tools/mei_promotion/src/core_adapter.cpp tools/mei_promotion/src/mei_decision.cpp)
+add_library(kadoka_shogi_mei_core tools/mei_promotion/src/core_adapter.cpp tools/mei_promotion/src/mei_decision.cpp
+            tools/mei_promotion/src/mei_extensions.cpp)
 
 target_include_directories(kadoka_shogi_mei_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mei_promotion/include)
 target_link_libraries(kadoka_shogi_mei_core PUBLIC kadoka_shogi_core kadoka_shogi_mei_promotion
@@ -1003,6 +1004,10 @@ if(BUILD_TESTING)
   add_executable(mei_core_test tests/mei_core_test.cpp)
   target_link_libraries(mei_core_test PRIVATE kadoka_shogi_mei_core)
   add_test(NAME mei_core_test COMMAND mei_core_test)
+  # { 責務: [mei_extensions_test: 成り対策・データタグ・Pure参照登録・詳細表示・再利用部品・専門家助言を検証する], 依存: [kadoka_shogi_mei_core] }
+  add_executable(mei_extensions_test tests/mei_extensions_test.cpp)
+  target_link_libraries(mei_extensions_test PRIVATE kadoka_shogi_mei_core)
+  add_test(NAME mei_extensions_test COMMAND mei_extensions_test)
 endif()
 
 # { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }

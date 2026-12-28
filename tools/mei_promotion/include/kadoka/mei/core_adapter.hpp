@@ -201,8 +201,8 @@ struct PromotionCandidate {
   },
   "処理": [
     "1: 成る手では、成駒の実現価値・活動・生存・連鎖・過伸び・罠の各項を作る",
-    "2: 成らない手では、成らずに移動した後の駒の成り機会（Potential）の項だけを作る（plain_move_utility_terms に委ねる）",
-    "3: 他の項は 0 のままにする"
+    "2: 成る手には、重みがあれば成りの圧力と着手後の成りの波も入れる",
+    "3: 成らない手の項は plain_move_utility_terms に委ねる"
   ],
   "引数": {
     "position": "成る前の局面",
@@ -228,25 +228,34 @@ struct PromotionCandidate {
 /*
 {
   "責務": {
-    "plain_move_utility_terms": "成らない手（通常の着手）について、移動後の駒の成り機会（Potential）の項だけを Core の盤面から作る"
+    "plain_move_utility_terms": "成らない手（通常の着手と打ち）について、成り機会・侵入路・成りの波の項を Core の盤面から作る"
   },
   "処理": [
-    "1: 打ち駒・成れない駒・成る手には、成り機会の項を作らない",
-    "2: 移動後の局面で、移動先の駒の侵入路を測る",
-    "3: 安全な侵入点へ届く指標から Potential を作る"
+    "1: 成る手には何も作らない。それ以外は着手後の成りの波を入れる",
+    "2: 成れる駒の移動では、移動先の駒の侵入路を測る",
+    "3: 侵入路から Potential と Corridor の項を作る"
   ],
   "引数": {
     "position": "移動前の局面（手番側が指す）",
     "move": "成らない手",
     "preference": "重みと地平線を含む PromotionPreference"
   },
-  "戻り値": { "terms": "成り機会の項だけを入れた PromotionUtility の各項" },
+  "戻り値": { "terms": "成り機会・侵入路・波を入れた PromotionUtility の各項" },
   "エラー": { "invalid_argument": "移動元が手番側の駒でない場合（Core の例外も送出）" },
   "補足": ["敵陣へ既に入って成らずに残った駒は、起点を侵入路の到達数に含めないため、成り機会は0になり得る"]
 }
 */
 [[nodiscard]] PromotionUtilityTerms plain_move_utility_terms(const shogi::Position& position, const shogi::Move& move,
                                                              const PromotionPreference& preference);
+
+/*
+{
+  "責務": { "with_side_to_move": "盤面と持ち駒を変えずに、手番だけを指定の色にした局面を返す" },
+  "引数": { "position": "元の局面", "color": "手番にする色" },
+  "戻り値": { "position": "手番を置き換えた局面" }
+}
+*/
+[[nodiscard]] shogi::Position with_side_to_move(const shogi::Position& position, shogi::Color color);
 
 /*
 {

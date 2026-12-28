@@ -171,35 +171,6 @@ std::optional<PromotedKind> promoted_kind_of(PieceType type) {
 /*
 {
   "責務": {
-    "with_side_to_move": "同じ盤面で手番だけを指定の色にした局面を作る"
-  },
-  "引数": {
-    "position": "元の局面",
-    "color": "新しい手番の色"
-  },
-  "戻り値": [
-    "手番を変えた局面"
-  ],
-  "処理": [
-    "1: SFEN の手番の文字を書き換える",
-    "2: 書き換えた SFEN から局面を作る"
-  ],
-  "エラー": [
-    "SFEN が不正なら Core の例外をそのまま送出"
-  ]
-}
-*/
-Position with_side_to_move(const Position& position, Color color) {
-    std::string sfen = position.to_sfen();
-    // SFEN は「盤面 手番 持ち駒 手数」の形式で、手番は最初の空白の次の1文字
-    const auto space = sfen.find(' ');
-    sfen[space + 1] = color == Color::Black ? 'b' : 'w';
-    return Position::from_sfen(sfen);
-}
-
-/*
-{
-  "責務": {
     "destinations_from": "指定した駒の盤上の移動先を、重複なしのキー集合で返す"
   },
   "引数": {
@@ -498,6 +469,37 @@ std::vector<CorridorReach> corridor_reach(const Position& position, Square from,
         frontier = std::move(next_frontier);
     }
     return reached;
+}
+
+/*
+{
+  "責務": { "wave_after_move": "着手後の局面に残る成りの波（PromotionWave）の重みつき値を返す" },
+  "処理": [
+    "1: wave_weight が0なら計算しない",
+    "2: 着手後の局面を指し手の側の手番にし、玉を取らない擬似合法の成る手を候補にする",
+    "3: 波の入力を作り、重みを掛ける"
+  ],
+  "引数": { "position": "着手前の局面", "move": "評価する手", "preference": "重みと地平線" },
+  "戻り値": { "value": "PromotionWave の値" },
+  "補足": ["王手をかけた後でも数えられるよう、合法手ではなく擬似合法手を使う"]
+}
+*/
+double wave_after_move(const Position& position, const Move& move, const PromotionPreference& preference) {
+    if (preference.wave_weight <= 0.0) {
+        return 0.0;
+    }
+    const Position after = after_move_for_mover(position, move);
+    std::vector<PromotionCandidate> candidates;
+    for (const Move& next : shogi::generate_pseudo_legal_moves(after)) {
+        if (next.is_drop() || !next.promote || after.at(next.to).type == PieceType::King) {
+            continue;
+        }
+        PromotionCandidate candidate;
+        candidate.from = *next.from;
+        candidate.to = next.to;
+        candidates.push_back(candidate);
+    }
+    return promotion_wave(promotion_wave_features(after, candidates, preference), preference);
 }
 
 } // namespace
@@ -886,7 +888,11 @@ shogi::Position after_move_for_mover(const Position& position, const Move& move)
 PromotionUtilityTerms plain_move_utility_terms(const Position& position, const Move& move,
                                                const PromotionPreference& preference) {
     PromotionUtilityTerms terms;
-    if (move.is_drop() || move.promote) {
+    if (move.promote) {
+        return terms;
+    }
+    terms.wave = wave_after_move(position, move, preference);
+    if (move.is_drop()) {
         return terms;
     }
     const Piece& piece = position.at(*move.from);
@@ -900,6 +906,7 @@ PromotionUtilityTerms plain_move_utility_terms(const Position& position, const M
     const Position after = after_move_for_mover(position, move);
     const CorridorFeatures corridor = promotion_corridor_features(after, move.to, preference.potential_horizon);
     terms.potential = promotion_potential(promotion_potential_probability(corridor), preference);
+    terms.corridor = promotion_corridor(corridor, preference);
     return terms;
 }
 
@@ -991,7 +998,22 @@ PromotionUtilityTerms promotion_utility_terms(const Position& position, const Pr
     }
     terms.chain = promotion_chain(static_cast<double>(chain_count), preference);
     terms.overextension = promotion_overextension(after.empty() ? 1 : 0, preference);
+    if (preference.pressure_weight > 0.0) {
+        const CorridorFeatures corridor =
+            promotion_corridor_features(position, candidate.from, preference.potential_horizon);
+        terms.pressure = promotion_pressure(
+            promotion_pressure_features(position, candidate, corridor, all_candidates.size()), preference);
+    }
+    terms.wave = wave_after_move(position, candidate.promote_move, preference);
     return terms;
+}
+
+Position with_side_to_move(const Position& position, Color color) {
+    std::string sfen = position.to_sfen();
+    // SFEN は「盤面 手番 持ち駒 手数」の形式で、手番は最初の空白の次の1文字
+    const auto space = sfen.find(' ');
+    sfen[space + 1] = color == Color::Black ? 'b' : 'w';
+    return Position::from_sfen(sfen);
 }
 
 } // namespace kadoka::mei

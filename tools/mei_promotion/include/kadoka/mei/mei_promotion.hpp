@@ -238,7 +238,10 @@ struct WaveFeatures {
     "survival_probability": "成駒が k 手後も残る確率（0〜1）",
     "chain": "成りの連鎖（PromotionChain）",
     "overextension": "過伸びの罰（PromotionOverextension）。正の値で入れる",
-    "trap_risk": "罠の罰（PromotionTrapRisk）。正の値で入れる"
+    "trap_risk": "罠の罰（PromotionTrapRisk）。正の値で入れる",
+    "corridor": "成りへの道（PromotionCorridor）の重みつき値。負にもなる",
+    "pressure": "成りの圧力（PromotionPressure）の重みつき値",
+    "wave": "成りの波（PromotionWave）の重みつき値"
   }
 }
 */
@@ -250,6 +253,9 @@ struct PromotionUtilityTerms {
     double chain = 0.0;
     double overextension = 0.0;
     double trap_risk = 0.0;
+    double corridor = 0.0;
+    double pressure = 0.0;
+    double wave = 0.0;
 };
 
 /*
@@ -739,7 +745,7 @@ void validate_preference(const PromotionPreference& preference);
   },
   "処理": [
     "1: 各項が有限かを確認する",
-    "2: 実現・機会・活動・生存（実現価値に掛ける）・連鎖を加算する",
+    "2: 実現・機会・活動・生存（実現価値に掛ける）・連鎖・侵入路・圧力・波を加算する",
     "3: 過伸びと罠の罰を引く"
   ],
   "引数": {

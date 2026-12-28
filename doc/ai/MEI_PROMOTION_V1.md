@@ -1,34 +1,36 @@
 # 鳴（Promotion 特化の公式AI）v1
 
 - 目的: 鳴の成り評価（PromotionUtility と各項）を盤面から作り、固定条件で着手を決める入口と Registry 登録の設計を定めます。
-- 状態: v1 実装中（純粋な評価層、Core 接続、成りの波の入力まで実装済み。残りは「完了条件と未実装の依存」の表に依存先を明記）
-- 最終確認日: 2026-12-23
+- 状態: v1 実装中（評価層、Core 接続、効用への全項の組み込み、周辺機能まで実装済み。残りは「完了条件と未実装の依存」の表に依存先を明記）
+- 最終確認日: 2026-12-28
 - 関連: [Issue #357](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/357)（親 #205）、[Core 盤面と合法手](../../engine/include/kadoka/movegen.hpp)、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)
 
 ## 要約
 
 鳴は、成りと敵陣侵入を通常の勝敗評価とは別の戦略目標として扱う公式AIです。この文書は、その評価式（PromotionUtility と各項）、盤面から特徴量を作る adapter（Core 接続）、固定条件の着手決定の入口、Registry への登録を定めます。
 
-純粋な評価式は `tools/mei_promotion`（stdlib のみ）にあり、盤面に依存する特徴量は `core_adapter`（Core へ依存）にあります。着手決定は `mei_decision` に置きます。GUI（#323）、リーグの対局ループへの接続、学習による確率の推定などは後続単位です。
+純粋な評価式は `tools/mei_promotion`（stdlib のみ）にあり、盤面に依存する特徴量は `core_adapter`（Core へ依存）にあります。着手決定は `mei_decision` に置きます。周辺機能は `mei_extensions` にあります。GUI の画面（#323）、Merry Slime（#16）側の呼び出し、リーグの対局ループへの接続、学習による確率の推定は後続単位です。
 
 ## 範囲と対象外
 
 - 対象: 成り候補の区分（任意・強制）、PromotionDelta、Corridor、Potential、Pressure、効用の各項、成り/不成の比較、固定条件の着手決定、Registry 登録。
-- 対象外: GUI（#323）、リーグ対局ループ（headless_match）への組み込み、学習による確率の推定、Anti-Promotion exploiter の学習、データセットのタグ付けの実行。これらは「完了条件と後続単位」の表に理由つきで残します。
+- 対象外: GUI の画面（#323）、#16 側の呼び出し、リーグ対局ループ（headless_match）への組み込み、学習による確率の推定、学習相手を使う学習そのもの。
 - 既存の既定値（LIGHT・STANDARD・OBSESSED のプリセット）は変えません。
 
 ## 構成
 
-| ファイル                                                       | 役割                                                 | 依存                                                                   |
-| ---------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
-| `tools/mei_promotion/include/kadoka/mei/mei_promotion.hpp` | 評価式・プリセット・タグ・identity metrics の公開宣言                | 標準ライブラリ                                                              |
-| `tools/mei_promotion/src/mei_promotion.cpp`                | 上の宣言の実装                                            | 標準ライブラリ                                                              |
-| `tools/mei_promotion/include/kadoka/mei/core_adapter.hpp`  | Core 盤面から特徴量を作る宣言（成り候補・PromotionDelta・侵入路・圧力・効用の項） | `kadoka_shogi_core`                                                  |
-| `tools/mei_promotion/src/core_adapter.cpp`                 | 上の実装                                               | `kadoka_shogi_core`                                                  |
-| `tools/mei_promotion/include/kadoka/mei/mei_decision.hpp`  | 固定条件の着手決定 `decide_fixed` と Registry 登録             | 上の2つ、`kadoka_shogi_best_manifest`、`kadoka_shogi_dataset_transformer` |
-| `tools/mei_promotion/src/mei_decision.cpp`                 | 上の実装                                               | 同上                                                                   |
-| `tests/mei_promotion_test.cpp`                             | 純粋評価層の検査                                           | `kadoka_shogi_mei_promotion`                                         |
-| `tests/mei_core_test.cpp`                                  | Core 接続・着手決定・Registry の検査                          | `kadoka_shogi_mei_core`                                              |
+| ファイル                                                                                 | 役割                                                 | 依存                                                                   |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------- | -------------------------------------------------------------------- |
+| `tools/mei_promotion/include/kadoka/mei/mei_promotion.hpp`                           | 評価式・プリセット・タグ・identity metrics の公開宣言                | 標準ライブラリ                                                              |
+| `tools/mei_promotion/src/mei_promotion.cpp`                                          | 上の宣言の実装                                            | 標準ライブラリ                                                              |
+| `tools/mei_promotion/include/kadoka/mei/core_adapter.hpp`                            | Core 盤面から特徴量を作る宣言（成り候補・PromotionDelta・侵入路・圧力・効用の項） | `kadoka_shogi_core`                                                  |
+| `tools/mei_promotion/src/core_adapter.cpp`                                           | 上の実装                                               | `kadoka_shogi_core`                                                  |
+| `tools/mei_promotion/include/kadoka/mei/mei_decision.hpp`                            | 固定条件の着手決定 `decide_fixed` と Registry 登録             | 上の2つ、`kadoka_shogi_best_manifest`、`kadoka_shogi_dataset_transformer` |
+| `tools/mei_promotion/src/mei_decision.cpp`                                           | 上の実装                                               | 同上                                                                   |
+| `tools/mei_promotion/include/kadoka/mei/mei_extensions.hpp`・`src/mei_extensions.cpp` | 学習相手・タグ・Pure参照登録・再利用部品・助言・詳細表示                     | `core_adapter`、Registry                                              |
+| `tests/mei_extensions_test.cpp`                                                      | 周辺機能の検査                                            | `kadoka_shogi_mei_core`                                              |
+| `tests/mei_promotion_test.cpp`                                                       | 純粋評価層の検査                                           | `kadoka_shogi_mei_promotion`                                         |
+| `tests/mei_core_test.cpp`                                                            | Core 接続・着手決定・Registry の検査                          | `kadoka_shogi_mei_core`                                              |
 
 CMake は `CMakeLists.txt` の末尾に `kadoka_shogi_mei_core` と `mei_core_test` を追記しました。依存規則（engine は tools に依存しない）は、`kadoka_rule_checker` の検査に従います。
 
@@ -126,7 +128,44 @@ CMake は `CMakeLists.txt` の末尾に `kadoka_shogi_mei_core` と `mei_core_te
 | chain                | 成駒の移動先に他の成り候補の移動先が入る数を `promotion_chain` へ入れる（近似）   |
 | overextension        | 成駒が動けなければ 1 を `promotion_overextension` へ入れる        |
 
-成らない手は、成り機会（Potential）の項だけを入れます。
+成る手には、成りの圧力（`pressure`）と成りの波（`wave`）も足します。成らない手と打ち駒には、成り機会（`potential`）、侵入路（`corridor`）、成りの波を足します（打ち駒は波だけです）。
+
+### 侵入路・圧力・波を効用へ足す方法
+
+| 案   | 内容                | 判断                                      |
+| --- | ----------------- | --------------------------------------- |
+| A   | 各項を重みつきのまま効用へ加算する | 採用。重みはプリセットに既にあり、Pure参照も同じ式で1項だけを有効にできる |
+| B   | 効用とは別の加点にする       | 退けた。`lambda` と成り/不成の比較が2系統になる           |
+| C   | 波を成り候補の手だけに足す     | 退けた。通常の手より成り候補の手が常に有利になる                |
+
+波は着手後の局面で、指した側の擬似合法な成る手（玉を取る手を除く）を候補にして測ります。王手の直後でも数えられるためです。圧力は成る手の移動元の侵入路から作ります。成った駒には成りへの道が無いので、成る手の侵入路の項は0です。各項の尺度の調整は、固定条件の対局で実測してから行います（#357）。構成が変わったため、Registry の `orchestrator_config_hash` は `mei:decide_fixed:v2` にしました。
+
+## 周辺機能（`mei_extensions`）
+
+### 成り対策の学習相手
+
+`select_anti_mei_move` は、`anti_promotion_score` が最大の合法手を選びます。通常の評価関数を渡すと和で選びます。同点は生成順で先の手です。特徴は次の定義です。
+
+| 特徴                        | 定義                    |
+| ------------------------- | --------------------- |
+| blockade                  | 相手が次に成れる移動先へ、取らずに駒を置く |
+| interception              | 上の移動先へ置いた駒が、相手の利きに入る  |
+| exchange_before_promotion | 成れる駒の移動元にある駒を取る       |
+| traps_promoted_piece      | 敵の利きがあり守りの無い成駒が新しく生じる |
+| king_counterattack        | 王手をかける                |
+| closes_corridor           | 相手の成る手の数が減る           |
+
+### データタグ
+
+`promotion_tag_facts` が局面・着手・応手から事実を作り、`promotion_dataset_record` が `sfen`・`move`・成り/不成の対の手 `pair`・`tags` を持つ JSON 1行にします。敵陣への着手は、敵の利きがあり守りが無ければ `failed_entry`、それ以外は `successful_entry` です。応手が未知の場合、応手に依存するタグは付けません。成りの波は、安全な侵入点を持つ候補駒が2つ以上の場合です。
+
+### Pure参照、再利用部品、専門家、詳細表示
+
+- `register_mei_pure_references`: 5種を参照名の `model_id` で登録します。
+- `format_preference_component` / `parse_preference_component`: AI作成ツール向けの保存形式（全キーを固定順に持つ `キー=値;...`）です。未知・重複・不足・範囲外は拒否します。
+- `promotion_preference_bonus`: 他の AI が着手の評価に足せる `lambda * PromotionUtility` です。
+- `advise_promotions`: #16 の Expert が読む、候補ごとの推奨・値・PromotionDelta・安全な侵入点の数です。
+- `position_detail_json`: #323 が読む1行の JSON です。現在の成駒、候補ごとの区分・成り/不成の値・PromotionDelta・成り機会・各項の内訳、任意の成り率を持ちます。画面は #323 で作ります。
 
 ## 着手決定（`decide_fixed`）
 
@@ -176,28 +215,28 @@ ID は `participant_id` で決まります。同じ version の再登録は、Re
 
 Issue #357 の完了条件ごとの状態です。「未実装（依存: ...）」は、その作業の前提となる依存先と、作業の内容を示します。
 
-| 完了条件                                 | 状態                                              | 内容・依存                                                                               |
-| ------------------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------------- |
-| PromotionUtility                     | 達成                                              | `promotion_utility_terms` と既存の `promotion_utility` で作る                              |
-| piece-specific PromotionDelta        | 達成                                              | `promotion_delta_features`。tactical_gain は新規に取れる敵駒数の近似。両取り・詰めの評価は未実装（依存: 戦術評価 #357） |
-| PromotionPotential                   | 達成（指標）                                          | 決定的な指標（0か1）。確率の推定は未実装（依存: 学習による推定 #357）                                             |
-| PromotionCorridor                    | 達成                                              | `promotion_corridor_features`。他の駒を含む経路探索は未実装（依存: 駒の遮りを含む経路探索 #357）                  |
-| PromotionPressure                    | 達成                                              | `promotion_pressure_features`                                                       |
-| PromotionSurvival                    | 達成（指標）                                          | 生存を 1 か 0 の指標で入れる。確率化は未実装（依存: 学習による推定 #357）                                         |
-| PromotedActivity                     | 達成                                              | 移動先の機動力・利き・玉への圧力・捕獲・連結から作る                                                          |
-| PromotionChain                       | 達成（近似）                                          | 他の候補の移動先への支えの数。厳密な期待値は未実装（依存: 学習による推定 #357）                                         |
-| PromotionWave                        | 達成（入力）                                          | `promotion_wave_features` で盤面から入力を作る。効用の項への組み込みは未実装（依存: 組み込みの重み付けの仕様 #357）          |
-| promote/nonpromote comparison        | 達成                                              | `choose_promotion` を `decide_fixed` で使う                                             |
-| mandatory/optional rules integration | 達成                                              | Core の成り規則から区分を取る。強制成りは任意の母数に入れない                                                   |
-| Anti-Promotion exploiter             | 未実装（依存: 相手の応手の生成と学習相手の追加。対局評価 #357）             | 純粋関数 `select_anti_promotion_reply` と `anti_promotion_score` は既存                     |
-| identity presets                     | 達成（既存）                                          | LIGHT・STANDARD・OBSESSED は変更しない                                                      |
-| dataset tags                         | 未実装（依存: 学習データの生成と TagFacts の作成 #357）            | 純粋関数 `classify_dataset_tags` は既存                                                    |
-| Pure/Reference                       | 未実装（依存: 対局評価（headless_match）と Registry 登録 #357） | `make_pure_reference` は既存                                                           |
-| #323 visualization                   | 未実装（依存: GUI #323）                               | `decide_fixed` の trace と `build_detail_report` が接続点                                 |
-| AI creation component                | 未実装（依存: 作成ツールへの組み込み #357）                       | `PromotionPreference` は再利用単位として既存                                                   |
-| #16 specialist integration           | 未実装（依存: #16 の専門家としての利用）                         | `decide_fixed` が接続点                                                                 |
-| 固定条件の対局評価の入口                         | 達成（入口）                                          | `decide_fixed`。リーグの対局ループ（headless_match）への接続は未実装（依存: headless_match #357）           |
-| WinValue の評価器                        | 未実装（依存: 既存評価器への接続 #357）                         | 評価器は注入する設計                                                                          |
+| 完了条件                                 | 状態      | 内容・依存                                                       |
+| ------------------------------------ | ------- | ----------------------------------------------------------- |
+| PromotionUtility                     | 達成      | `promotion_utility_terms` と `promotion_utility`             |
+| piece-specific PromotionDelta        | 達成      | `promotion_delta_features`。tactical_gain は新規に取れる敵駒数の近似      |
+| PromotionPotential                   | 達成（指標）  | 決定的な指標（0か1）。確率の推定は学習の単位（#357）                               |
+| PromotionCorridor                    | 達成      | `promotion_corridor_features`。効用へも加算。他の駒の遮りは近似（#357）        |
+| PromotionPressure                    | 達成      | `promotion_pressure_features`。効用へも加算                        |
+| PromotionSurvival                    | 達成（指標）  | 生存を 1 か 0 で入れる（確率化は #357）                                   |
+| PromotedActivity                     | 達成      | 移動先の機動力・利き・玉への圧力・捕獲・連結から作る                                  |
+| PromotionChain                       | 達成（近似）  | 他の候補の移動先への支えの数                                              |
+| PromotionWave                        | 達成      | `promotion_wave_features`。着手後の波を効用へ加算                       |
+| promote/nonpromote comparison        | 達成      | `choose_promotion` を `decide_fixed` で使う                     |
+| mandatory/optional rules integration | 達成      | 強制成りは任意の母数に入れない                                             |
+| Anti-Promotion exploiter             | 達成      | `select_anti_mei_move`。これを相手にした学習の実行は #357 の後続              |
+| identity presets                     | 達成      | LIGHT・STANDARD・OBSESSED                                     |
+| dataset tags                         | 達成      | `promotion_tag_facts` と `promotion_dataset_record`          |
+| Pure/Reference                       | 達成      | `make_pure_reference` と `register_mei_pure_references`      |
+| #323 visualization                   | 達成（データ） | `position_detail_json`。画面への接続は #323                         |
+| AI creation component                | 達成      | 保存形式と `promotion_preference_bonus`。作成ツールの画面側の呼び出しは未接続（#357） |
+| #16 specialist integration           | 達成（助言）  | `advise_promotions`。#16 側の呼び出しは #16                         |
+
+完了条件の外の未接続は、既存の WinValue 評価器とリーグの対局ループ（headless_match）への接続です（#357）。
 
 ## 検証
 
@@ -211,11 +250,11 @@ Issue #357 の完了条件ごとの状態です。「未実装（依存: ...）�
 | `python3 tools/check_docs.py doc`                                 | 問題なし                       |
 | `python3 tools/check_links.py doc/README.md`                      | 終了コード 0                    |
 
-検査のテストケースは `tests/mei_core_test.cpp` にあります。銀の成りの移動先 (5,3) では、機動力の増分 4・失う利き 2・玉への増分 3 を手で数えた値と比べます。成りの波（`test_wave`）では、銀2枚の重なり（2）と、敵の歩による守備の過負荷（1）を、地平線を1手に固定して手で数えた値と比べます。また、後手番・強制成り・取消・予算・終局・決定性・Registry の重複を検査します。
+`mei_extensions_test` も同じ手順で実行し、終了コード 0 です。周辺機能の検査は `tests/mei_extensions_test.cpp`、Core 接続の検査は `tests/mei_core_test.cpp` にあります。銀の成りの移動先 (5,3) では、機動力の増分 4・失う利き 2・玉への増分 3 を手で数えた値と比べます。成りの波（`test_wave`）では、銀2枚の重なり（2）と、敵の歩による守備の過負荷（1）を、地平線を1手に固定して手で数えた値と比べます。また、後手番・強制成り・取消・予算・終局・決定性・Registry の重複を検査します。
 
 ## 未解決の事項
 
-- 確率（Potential・Survival）の学習による推定は未実装です（依存: 学習 #357）。現在は決定的な指標を使っています。
-- PromotionWave を PromotionUtility の項へ組み込むことは未実装です（依存: 組み込みの重み付けの仕様 #357）。
-- リーグの対局ループへの接続と、既存の WinValue 評価器との接続は未実装です（依存: headless_match・既存評価器 #357）。
-- GUI（#323）は、この文書の範囲外です（依存: #323）。
+- 成り機会と生存の確率の学習による推定は未実装です（学習 #357）。現在は決定的な指標を使います。
+- 侵入路・圧力・波の尺度は未調整です（固定条件の対局の実測後、#357）。
+- 既存の WinValue 評価器と headless_match への接続は未実装です（#357）。
+- GUI の画面（#323）と #16 側の呼び出しは未接続です。

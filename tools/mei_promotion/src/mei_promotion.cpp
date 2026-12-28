@@ -706,10 +706,13 @@ double promotion_utility(const PromotionUtilityTerms& terms) {
     require_finite(terms.chain, "chain");
     require_non_negative(terms.overextension, "overextension");
     require_non_negative(terms.trap_risk, "trap_risk");
+    require_finite(terms.corridor, "corridor");
+    require_finite(terms.pressure, "pressure");
+    require_finite(terms.wave, "wave");
     // 残った成駒は、その実現価値の分だけ確定した利得として数える
     const double surviving_realized = terms.survival_probability * terms.realized;
-    return terms.realized + terms.potential + terms.activity + surviving_realized + terms.chain - terms.overextension -
-           terms.trap_risk;
+    return terms.realized + terms.potential + terms.activity + surviving_realized + terms.chain + terms.corridor +
+           terms.pressure + terms.wave - terms.overextension - terms.trap_risk;
 }
 
 /*
