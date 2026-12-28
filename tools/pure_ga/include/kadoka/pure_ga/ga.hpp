@@ -17,7 +17,7 @@
 namespace kadoka::pure_ga {
 
 // 保存形式（チェックポイント）と GenomeV1 schema のバージョン。形式を変えたら上げる。
-inline constexpr std::uint32_t kGaSchemaVersion = 1;
+inline constexpr std::uint32_t kGaSchemaVersion = 2;
 
 /*
 {
@@ -82,6 +82,19 @@ enum class CrossoverType {
 
 /*
 {
+  "責務": { "SelectionType": "親の淘汰方式。tournament が既定で、他は reference preset の比較用" },
+  "補足": ["roulette は現世代の最小値を引いた適応度に比例、rank は順位に比例、truncation は上位半分から一様に選ぶ"]
+}
+*/
+enum class SelectionType {
+    kTournament,
+    kRoulette,
+    kRank,
+    kTruncation,
+};
+
+/*
+{
   "責務": { "GaConfig": "純粋GAの固定設定（個体数・elite数・淘汰・交叉・突然変異・seed）を保持する" },
   "フィールド": {
     "population_size": "世代あたりの個体数（Issue #393 v0 の 64。仮の値 #393）",
@@ -92,7 +105,9 @@ enum class CrossoverType {
     "blend_alpha": "blend 交叉の父側の比率（0以上1以下。仮の値 #393）",
     "mutation_rate": "遺伝子1個が突然変異する確率（仮の値 #393）",
     "mutation_sigma_ratio": "突然変異の標準偏差を遺伝子範囲に対する比で表した値（仮の値 #393）",
-    "seed": "乱数 seed。同じ seed と同じ適応度なら同じ世代列になる"
+    "seed": "乱数 seed。同じ seed と同じ適応度なら同じ世代列になる",
+    "selection": "親の淘汰方式",
+    "max_parent_kinship": "父母の近親度の上限。超える組は母を選び直す。1.0 は近親交配を許可する（仮の値 #393）"
   },
   "補足": ["数値は仮の値。実測後に定義する（Issue #393 の採用条件）"]
 }
@@ -107,6 +122,8 @@ struct GaConfig {
     double mutation_rate = 0.1;
     double mutation_sigma_ratio = 0.05;
     std::uint64_t seed = 1;
+    SelectionType selection = SelectionType::kTournament;
+    double max_parent_kinship = 0.5; // 仮の値 #393
 };
 
 /*
@@ -244,7 +261,7 @@ void assign_fitness(GaState& state, const std::function<double(const Genome&)>& 
   "処理": [
     "全個体の適応度が設定済みであることを検査する",
     "適応度の高い順（同点は ID の小さい方）に elite_count 個を次世代へ残す",
-    "残りはトーナメント淘汰で父母を選び、交叉（確率 crossover_rate）と突然変異で子を作り、系譜つきで archive に登録する",
+    "残りは設定の淘汰方式で父母を選び（近親度が上限を超える母は最大8回選び直し、最も低い候補を使う）、交叉（確率 crossover_rate）と突然変異で子を作り、系譜つきで archive に登録する",
     "世代番号を1増やす"
   ],
   "引数": { "state": "GA の状態", "schema": "GenomeV1 の定義" },

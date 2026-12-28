@@ -252,7 +252,7 @@ void test_checkpoint_rejects() {
     std::string text = kadoka::pure_ga::serialize(state);
 
     std::string wrong_version = text;
-    wrong_version.replace(wrong_version.find(" 1\n"), 3, " 99\n");
+    wrong_version.replace(wrong_version.find(" 2\n"), 3, " 99\n");
     bool rejected = false;
     try {
         (void)kadoka::pure_ga::deserialize(wrong_version, schema);

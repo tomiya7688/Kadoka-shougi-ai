@@ -85,6 +85,9 @@ void validate_config(const GaConfig& config) {
     if (!std::isfinite(config.mutation_sigma_ratio) || config.mutation_sigma_ratio <= 0.0) {
         throw std::invalid_argument("mutation_sigma_ratio は正の有限値が必要です");
     }
+    if (!is_probability(config.max_parent_kinship)) {
+        throw std::invalid_argument("max_parent_kinship は 0 以上 1 以下が必要です");
+    }
 }
 
 // {
@@ -163,6 +166,43 @@ std::uint64_t tournament_select(GaState& state) {
         }
     }
     return best;
+}
+
+// {
+//   責務: [select_parent: 設定の淘汰方式で親を1個選ぶ],
+//   処理: [1: tournament はトーナメント 2: truncation は上位半分から一様 3: roulette と rank は重みに比例して抽選],
+//   引数: [state: GA の状態・ranked: 適応度の高い順の現世代ID],
+//   戻り値: [選ばれた個体ID],
+//   エラー: []
+// }
+std::uint64_t select_parent(GaState& state, const std::vector<std::uint64_t>& ranked) {
+    const SelectionType type = state.config.selection;
+    if (type == SelectionType::kTournament) {
+        return tournament_select(state);
+    }
+    if (type == SelectionType::kTruncation) {
+        return ranked[index_below(state.rng, (ranked.size() + 1) / 2)];
+    }
+    const double lowest = *individual_at(state, ranked.back()).fitness;
+    std::vector<double> weights;
+    double total = 0.0;
+    for (std::size_t i = 0; i < ranked.size(); ++i) {
+        const double weight = type == SelectionType::kRank ? static_cast<double>(ranked.size() - i)
+                                                           : *individual_at(state, ranked[i]).fitness - lowest;
+        weights.push_back(weight);
+        total += weight;
+    }
+    if (total <= 0.0) {
+        return ranked[index_below(state.rng, ranked.size())]; // 全個体が同じ適応度
+    }
+    double point = uniform01(state.rng) * total;
+    for (std::size_t i = 0; i < ranked.size(); ++i) {
+        point -= weights[i];
+        if (point < 0.0) {
+            return ranked[i];
+        }
+    }
+    return ranked.front();
 }
 
 // {
@@ -309,7 +349,7 @@ void assign_fitness(GaState& state, const std::function<double(const Genome&)>& 
 //   処理: [
 //     "全個体の適応度が設定済みか検査する",
 //     "適応度の高い順（同点は ID の小さい方）に elite_count 個を次世代へ残す",
-//     "残りはトーナメント淘汰で父母を選び、交叉と突然変異で子を作り、系譜つきで archive に登録する",
+//     "残りは設定の淘汰方式で父母を選び（近親度が上限を超える母は選び直す）、交叉と突然変異で子を作り、系譜つきで archive に登録する",
 //     "世代番号を1増やす"
 //   ],
 //   引数: [state: GA の状態・schema: GenomeV1 の定義],
@@ -336,8 +376,20 @@ void step(GaState& state, const GenomeSchema& schema) {
                                     ranked.begin() + static_cast<std::ptrdiff_t>(state.config.elite_count));
     const std::size_t gene_count = schema.genes.size();
     while (next.size() < state.config.population_size) {
-        const std::uint64_t parent_a = tournament_select(state);
-        const std::uint64_t parent_b = tournament_select(state);
+        const std::uint64_t parent_a = select_parent(state, ranked);
+        std::uint64_t parent_b = select_parent(state, ranked);
+        // 近親回避: 上限を超える母は選び直し、見つからなければ最も遠い候補を使う
+        if (state.config.max_parent_kinship < 1.0) {
+            double closest = kinship(state, parent_a, parent_b);
+            for (int retry = 0; retry < 8 && closest > state.config.max_parent_kinship; ++retry) {
+                const std::uint64_t candidate = select_parent(state, ranked);
+                const double value = kinship(state, parent_a, candidate);
+                if (value < closest) {
+                    closest = value;
+                    parent_b = candidate;
+                }
+            }
+        }
         const std::vector<double>& genes_a = individual_at(state, parent_a).genome.values;
         const std::vector<double>& genes_b = individual_at(state, parent_b).genome.values;
 
@@ -504,7 +556,9 @@ std::string serialize(const GaState& state) {
     write_double(os, c.blend_alpha);
     write_double(os, c.mutation_rate);
     write_double(os, c.mutation_sigma_ratio);
-    os << c.seed << '\n';
+    os << c.seed << ' ' << static_cast<int>(c.selection) << ' ';
+    write_double(os, c.max_parent_kinship);
+    os << '\n';
     os << "generation " << state.generation << '\n';
     os << "rng " << state.rng << '\n';
     os << "archive " << state.archive.size() << '\n';
@@ -567,6 +621,12 @@ GaState deserialize(const std::string& text, const GenomeSchema& schema) {
     state.config.mutation_rate = read_value<double>(is);
     state.config.mutation_sigma_ratio = read_value<double>(is);
     state.config.seed = read_value<std::uint64_t>(is);
+    const int selection = read_value<int>(is);
+    if (selection < 0 || selection > static_cast<int>(SelectionType::kTruncation)) {
+        throw std::runtime_error("淘汰の種類が不正です");
+    }
+    state.config.selection = static_cast<SelectionType>(selection);
+    state.config.max_parent_kinship = read_value<double>(is);
 
     expect_token(is, "generation");
     state.generation = read_value<std::uint32_t>(is);
