@@ -147,13 +147,13 @@ Registryは次の性質を持ちます。
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `supervised_policy` | 学習率 | 1e-5〜1e-1 | 1e-3 | 最適化手法の標準の既定値で、既存の学習コードも同じ値を使うため | `tools/learning_core/trainer.py` の `TrainConfig.lr`（AdamW）。Adam の既定値 1e-3 | 1e-2（発散しやすいと推測）、1e-4（同じ学習時間では遅いと推測） | #66 |
 | `supervised_policy` | バッチ | 16〜4096 | 256 | 既存の学習コードの既定値と揃えるため | `tools/learning_core/trainer.py` の `TrainConfig.batch_size` | 512（前の宣言値。既存コードと揃えるため退けた）、32・64（既存に根拠が無い） | #66 |
-| `supervised_policy` | エポック | 1〜100 | 10 | 推測。既存に教師あり学習の既定値が無い | 推測を含む。`tools/population` の 30 は #325 の別課題の値のため根拠にしない | 30（別課題の値）、1（収束しない懸念。推測） | #66 |
+| `supervised_policy` | エポック | 1〜100 | 10（#66） | 推測。既存に教師あり学習の既定値が無い | 推測を含む。`tools/population` の 30 は #325 の別課題の値のため根拠にしない | 30（別課題の値）、1（収束しない懸念。推測） | #66 |
 | `supervised_policy` | 重み減衰 | 0〜1e-2 | 1e-4 | 既存の学習コードの既定値と揃えるため | `tools/learning_core/trainer.py` の `TrainConfig.weight_decay` | 1e-2（範囲の上限。既存コードと離れる） | #66 |
 | `policy_value_baseline` | 学習率 | 1e-5〜1e-1 | 1e-3 | `supervised_policy` と同じ理由 | 同上 | 同上 | #66 |
 | `policy_value_baseline` | バッチ | 16〜4096 | 256 | 既存の学習コードの既定値と揃えるため | `tools/learning_core/trainer.py` の `TrainConfig.batch_size` | 512（既存コードと揃えないため退けた） | #66 |
 | `policy_value_baseline` | 価値損失の重み | 0〜10 | 1.0 | 方策損失と価値損失を同じ重みで足す既存の損失に合わせるため | `tools/learning_core/trainer.py` の損失（方策損失 + value_weight × 価値損失）と `TrainConfig.value_weight` の既定値 1.0 | 0.5・2.0（既存の根拠が無い）、0（価値を学ばない） | #66 |
-| `td_value_baseline` | 割引率 | 0.5〜1.0 | 0.99 | 1に近い値で、盤上の結果（勝敗）を遠い手まで伝えるため。推測を含む | 推測を含む。TD 学習で一般的に使われる値 | 0.9（`tools/specialty/include/kadoka/specialty/seesaw_policy.hpp` の 2 手先の割引。別の目的のため根拠にしない）、0.5（`tools/blame` の手を遡る減衰。別の目的） | #66 |
-| `td_value_baseline` | 減衰係数（trace decay） | 0〜1 | 0.8 | 推測。TD(λ) で一般的な 0.8 付近の値を選ぶ | 推測を含む。1.0 は TD(1) に当たり分散が大きく、0 は 1 歩の TD(0) に当たる | 1.0（分散が大きい）、0（1 歩の TD）、0.7・0.9（根拠が無い） | #66 |
+| `td_value_baseline` | 割引率 | 0.5〜1.0 | 0.99（#66） | 1に近い値で、盤上の結果（勝敗）を遠い手まで伝えるため。推測を含む | 推測を含む。TD 学習で一般的に使われる値 | 0.9（`tools/specialty/include/kadoka/specialty/seesaw_policy.hpp` の 2 手先の割引。別の目的のため根拠にしない）、0.5（`tools/blame` の手を遡る減衰。別の目的） | #66 |
+| `td_value_baseline` | 減衰係数（trace decay） | 0〜1 | 0.8（#66） | 推測。TD(λ) で一般的な 0.8 付近の値を選ぶ | 推測を含む。1.0 は TD(1) に当たり分散が大きく、0 は 1 歩の TD(0) に当たる | 1.0（分散が大きい）、0（1 歩の TD）、0.7・0.9（根拠が無い） | #66 |
 | `td_value_baseline` | 学習率 | 1e-5〜1e-1 | 1e-3 | `supervised_policy` と同じ理由 | 同上 | 同上 | #66 |
 
 ### 必要メモリの既定値
@@ -310,12 +310,12 @@ Registryは次の性質を持ちます。
 
 | テンプレート | 項目 | 現在の既定値 | 根拠の不足 | 確定に必要な情報 |
 | --- | --- | --- | --- | --- |
-| `supervised_policy` | エポック | 10 | 既存の教師あり学習に既定のエポック数が無い | 学習曲線（収束するエポック数） |
-| `supervised_policy` | 必要メモリ | 4096 MB | 対象GPUの半分という上限の取り方が推測。使用量を測っていない | 実機のピーク使用量 |
-| `policy_value_baseline` | 必要メモリ | 6144 MB | 共有ネットワークの大きさを測っていない | 実機のピーク使用量 |
-| `td_value_baseline` | 割引率 | 0.99 | TD学習の一般的な値という推測。盤上の結果を遠い手へ伝える効果を確かめていない | 学習曲線（割引率ごとの評価） |
-| `td_value_baseline` | 減衰係数 | 0.8 | TD(λ)の一般的な値という推測 | 学習曲線（減衰係数ごとの評価） |
-| `td_value_baseline` | 必要メモリ | 2048 MB | `value_mlp_v1` の大きさはリポジトリに定義が無く、根拠にできない | `value_mlp_v1` の実際のパラメータ数と実機のピーク使用量 |
+| `supervised_policy` | エポック | 10（#66） | 既存の教師あり学習に既定のエポック数が無い | 学習曲線（収束するエポック数） |
+| `supervised_policy` | 必要メモリ | 4096 MB（#66） | 対象GPUの半分という上限の取り方が推測。使用量を測っていない | 実機のピーク使用量 |
+| `policy_value_baseline` | 必要メモリ | 6144 MB（#66） | 共有ネットワークの大きさを測っていない | 実機のピーク使用量 |
+| `td_value_baseline` | 割引率 | 0.99（#66） | TD学習の一般的な値という推測。盤上の結果を遠い手へ伝える効果を確かめていない | 学習曲線（割引率ごとの評価） |
+| `td_value_baseline` | 減衰係数 | 0.8（#66） | TD(λ)の一般的な値という推測 | 学習曲線（減衰係数ごとの評価） |
+| `td_value_baseline` | 必要メモリ | 2048 MB（#66） | `value_mlp_v1` の大きさはリポジトリに定義が無く、根拠にできない | `value_mlp_v1` の実際のパラメータ数と実機のピーク使用量 |
 
 - 上の項目は、リーグ評価による探索（`search_template_hyperparameters`）の範囲に含めて調整できます。確定した値は新しい版で登録します。
 - 学習の実行と実機の測定は、学習基盤（#66）の作業として行います。本設計書の時点では行っていません。
