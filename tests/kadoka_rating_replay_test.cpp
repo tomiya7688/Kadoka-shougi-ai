@@ -1,6 +1,7 @@
 #include "kadoka/league/rating_store.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
@@ -10,29 +11,47 @@
 
 namespace {
 
-// {
-//   責務: [GameRecord: 固定対局ログの1局を参加者添字と先手視点の結果で表す]
-//   フィールド: [black: 先手の参加者添字] [white: 後手の参加者添字] [result: 確定した対局結果]
-// }
+/*
+{
+  "責務": { "GameRecord": "固定対局ログの1局を参加者添字と先手視点の結果で表す" },
+  "フィールド": {
+    "black": "先手の参加者添字",
+    "white": "後手の参加者添字",
+    "result": "確定した対局結果"
+  }
+}
+*/
 struct GameRecord {
     std::size_t black = 0;
     std::size_t white = 0;
     kadoka::league::GameResult result = kadoka::league::GameResult::draw;
 };
 
-// {
-//   責務: [expect: 失敗した契約検証を理由付きでテスト失敗へ変換する]
-//   引数: [condition: 成立を期待する条件] [message: 失敗理由]
-// }
+/*
+{
+  "責務": { "expect": "失敗した契約検証を理由付きでテスト失敗へ変換する" },
+  "引数": {
+    "condition": "成立を期待する条件",
+    "message": "失敗理由"
+  },
+  "エラー": { "std::runtime_error": "conditionが偽の時" }
+}
+*/
 void expect(bool condition, const char* message) {
     if (!condition)
         throw std::runtime_error(message);
 }
 
-// {
-//   責務: [expect_rejected: 破損した保存文書の読込が例外で明示的に拒否されることを検証する]
-//   引数: [corrupted: 破損させた保存文書] [message: 拒否されなかった時の失敗理由]
-// }
+/*
+{
+  "責務": { "expect_rejected": "破損した保存文書の読込が例外で明示的に拒否されることを検証する" },
+  "引数": {
+    "corrupted": "破損させた保存文書",
+    "message": "拒否されなかった時の失敗理由"
+  },
+  "エラー": { "std::runtime_error": "破損文書が拒否されなかった時" }
+}
+*/
 void expect_rejected(const std::string& corrupted, const char* message) {
     try {
         (void)kadoka::league::deserialize_rating_store(corrupted);
@@ -42,10 +61,12 @@ void expect_rejected(const std::string& corrupted, const char* message) {
     throw std::runtime_error(message);
 }
 
-// {
-//   責務: [make_registry: 3参加者を持つ再構築検証用Registryを作る]
-//   戻り値: [有効な参加者3名のRegistry]
-// }
+/*
+{
+  "責務": { "make_registry": "3参加者を持つ再構築検証用Registryを作る" },
+  "戻り値": { "registry": "有効な参加者3名のRegistry" }
+}
+*/
 kadoka::best::ParticipantRegistry make_registry() {
     kadoka::best::ParticipantRegistry registry;
     for (const std::string& family : {"alpha", "beta", "gamma"}) {
@@ -62,21 +83,39 @@ kadoka::best::ParticipantRegistry make_registry() {
     return registry;
 }
 
-// {
-//   責務: [fixed_games: 再構築検証に使う固定対局ログを順序付きで返す]
-//   戻り値: [全参加者が先後を入れ替えて対局する6局のログ]
-// }
+/*
+{
+  "責務": { "fixed_games": "再構築検証に使う固定対局ログを順序付きで返す" },
+  "戻り値": { "games": "全参加者が先後を入れ替えて対局する6局のログ" }
+}
+*/
 std::vector<GameRecord> fixed_games() {
     using kadoka::league::GameResult;
     return {{0, 1, GameResult::black_win}, {1, 2, GameResult::draw}, {2, 0, GameResult::white_win},
             {0, 2, GameResult::black_win}, {1, 0, GameResult::draw}, {2, 1, GameResult::black_win}};
 }
 
-// {
-//   責務: [replay_from: 保存文書から復元し、指定位置以降の固定対局を順に記録して保存文書を作る]
-//   引数: [persisted: 途中まで記録した保存文書] [ids: 登録済み参加者ID] [games: 固定対局ログ] [from: 未記録の先頭添字]
-//   戻り値: [全対局を記録した後のRatingStore保存文書]
-// }
+/*
+{
+  "責務": { "replay_from": "保存文書から復元し、指定位置以降の固定対局を順に記録して保存文書を作る" },
+  "処理": [
+    "保存文書からRatingStoreを復元する",
+    "from以降の対局を順に記録する",
+    "全対局を記録したRatingStoreを保存文書へ変換する"
+  ],
+  "引数": {
+    "persisted": "途中まで記録した保存文書",
+    "ids": "登録済み参加者ID",
+    "games": "固定対局ログ",
+    "from": "未記録の先頭添字"
+  },
+  "戻り値": { "document": "全対局を記録した後のRatingStore保存文書" },
+  "エラー": {
+    "std::runtime_error": "保存文書が破損している時",
+    "std::invalid_argument": "登録されていない参加者IDや不正な対局が含まれる時"
+  }
+}
+*/
 std::string replay_from(const std::string& persisted, const std::vector<kadoka::best::ParticipantId>& ids,
                         const std::vector<GameRecord>& games, std::size_t from) {
     kadoka::league::RatingStore store = kadoka::league::deserialize_rating_store(persisted);
@@ -86,11 +125,13 @@ std::string replay_from(const std::string& persisted, const std::vector<kadoka::
     return kadoka::league::serialize_rating_store(store);
 }
 
-// {
-//   責務: [split_lines: 保存文書を改行付きの行へ分割し、末尾の改行欠落も保持する]
-//   引数: [text: 分割する保存文書]
-//   戻り値: [改行を含む行の一覧]
-// }
+/*
+{
+  "責務": { "split_lines": "保存文書を改行付きの行へ分割し、末尾の改行欠落も保持する" },
+  "引数": { "text": "分割する保存文書" },
+  "戻り値": { "lines": "改行を含む行の一覧" }
+}
+*/
 std::vector<std::string> split_lines(const std::string& text) {
     std::vector<std::string> lines;
     std::size_t start = 0;
@@ -106,11 +147,13 @@ std::vector<std::string> split_lines(const std::string& text) {
     return lines;
 }
 
-// {
-//   責務: [join_lines: 行の一覧を1つの保存文書へ連結する]
-//   引数: [lines: 改行を含む行の一覧]
-//   戻り値: [連結した保存文書]
-// }
+/*
+{
+  "責務": { "join_lines": "行の一覧を1つの保存文書へ連結する" },
+  "引数": { "lines": "改行を含む行の一覧" },
+  "戻り値": { "text": "連結した保存文書" }
+}
+*/
 std::string join_lines(const std::vector<std::string>& lines) {
     std::string text;
     for (const std::string& line : lines)
@@ -118,11 +161,13 @@ std::string join_lines(const std::vector<std::string>& lines) {
     return text;
 }
 
-// {
-//   責務: [game_line_indices: 保存文書内の対局行（G）の添字を出現順に集める]
-//   引数: [lines: 保存文書の行一覧]
-//   戻り値: [G行の添字一覧]
-// }
+/*
+{
+  "責務": { "game_line_indices": "保存文書内の対局行（G）の添字を出現順に集める" },
+  "引数": { "lines": "保存文書の行一覧" },
+  "戻り値": { "indices": "G行の添字一覧" }
+}
+*/
 std::vector<std::size_t> game_line_indices(const std::vector<std::string>& lines) {
     std::vector<std::size_t> indices;
     for (std::size_t index = 0; index < lines.size(); ++index) {
@@ -134,10 +179,13 @@ std::vector<std::size_t> game_line_indices(const std::vector<std::string>& lines
 
 } // namespace
 
-// {
-//   責務: [main: 固定対局ログの中断・再開一致、破損注入の明示的拒否を検証する]
-//   戻り値: [全検証成功時0、失敗時1]
-// }
+/*
+{
+  "責務": { "main": "固定対局ログの中断・再開一致、破損注入の明示的拒否を検証する" },
+  "戻り値": { "終了コード": "全検証成功時0、失敗時1" },
+  "副作用": { "標準エラー": "失敗した検証の理由を出力する" }
+}
+*/
 int main() {
     try {
         const auto registry = make_registry();
