@@ -1273,16 +1273,30 @@ if(BUILD_TESTING)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
 
-# { 責務: [kadoka_shogi_weed_convnext: ウィードスライム v0（BoardConvNeXt の構成検査・9x9 の縮小なし trunk・Policy/Value head・合法手の softmax・頭部の教師あり学習・パラメータ数と積和数）を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_weed_convnext tools/weed_convnext/src/board_convnext.cpp
-                                       tools/weed_convnext/src/head_trainer.cpp)
+# { 責務: [kadoka_shogi_weed_convnext: ウィードスライム v0（BoardConvNeXt・head の学習・#397 と共有する符号化・Raw/Integrated/Full・比較と計測）を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_weed_convnext
+  tools/weed_convnext/src/board_convnext.cpp
+  tools/weed_convnext/src/head_trainer.cpp
+  tools/weed_convnext/src/shared_schema.cpp
+  tools/weed_convnext/src/player.cpp
+  tools/weed_convnext/src/comparison.cpp)
 
 target_include_directories(kadoka_shogi_weed_convnext
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/weed_convnext/include)
+target_link_libraries(kadoka_shogi_weed_convnext PUBLIC kadoka_shogi_core)
+
+# { 責務: [weed_convnext_bench: Weed の CPU 遅延と matched-param の channels を JSON で出力する], 依存: [kadoka_shogi_weed_convnext] }
+add_executable(weed_convnext_bench tools/weed_convnext/cli/weed_convnext_bench.cpp)
+target_link_libraries(weed_convnext_bench PRIVATE kadoka_shogi_weed_convnext)
 
 if(BUILD_TESTING)
   # { 責務: [weed_convnext_test: ウィードスライム v0 の構成検査・規模・パラメータ数・残差・depthwise の padding・推論・合法手の softmax・頭部の学習を検証する], 依存: [kadoka_shogi_weed_convnext] }
   add_executable(weed_convnext_test tests/weed_convnext_test.cpp)
   target_link_libraries(weed_convnext_test PRIVATE kadoka_shogi_weed_convnext)
   add_test(NAME weed_convnext_test COMMAND weed_convnext_test)
+
+  # { 責務: [weed_convnext_play_test: 共有の符号化・Raw/Integrated/Full・対局・計測・登録・Dashboard を検証する], 依存: [kadoka_shogi_weed_convnext] }
+  add_executable(weed_convnext_play_test tests/weed_convnext_play_test.cpp)
+  target_link_libraries(weed_convnext_play_test PRIVATE kadoka_shogi_weed_convnext)
+  add_test(NAME weed_convnext_play_test COMMAND weed_convnext_play_test)
 endif()

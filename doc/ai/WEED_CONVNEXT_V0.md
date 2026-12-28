@@ -1,8 +1,8 @@
 # ウィードスライム（ConvNeXt 系 Policy/Value）v0 設計
 
 - 目的: ConvNeXt の block（大きい depthwise conv・channel LayerNorm・pointwise 展開・GELU・任意の GRN・pointwise 射影・LayerScale・残差）を、9x9 の盤面を縮小せずに保つ Policy/Value モデルとして実装し、同じ入力から Policy と WDL を出す入口を定める。
-- 状態: v0 実装（Issue #398 の一部）。盤面 trunk、Policy/Value head、S/M/L 設定、頭部の教師あり学習、パラメータ数と推論の積和数の算出を実装済み。自己対局・全層の誤差逆伝播・GTX1080 実測・Raw/Integrated/Full・泉との同条件比較は後続単位（下の未解決事項）。
-- 最終確認日: 2026-12-22
+- 状態: v0 実装（Issue #398 の一部）。盤面 trunk、Policy/Value head、S/M/L 設定、頭部の教師あり学習、共有の符号化、Raw/Integrated/Full、比較と計測の道具を実装済み。泉の本体との接続、GPU の実測、自己対局、全層の誤差逆伝播は未完了。
+- 最終確認日: 2026-12-28
 - 承認: 未承認（主担当の判断待ち）
 - 関連文書: [ISSUES_428-357（#398 の完了条件）](../ai_catalog/ISSUES_428-357.md)、[メタルスライムのロム v0](ROM_DISENGAGEMENT_V0.md)（既存 AI の設計書の書式の参考）
 
@@ -10,11 +10,11 @@
 
 ウィードスライムは ConvNeXt 系の modern ConvNet を将棋盤の Policy/Value 向けに組んだ公式AIです。v0 では、9x9 の盤面を trunk の中で一度も縮小しない（downsample は NONE のみ）構成を基準にします。Policy は合法手の集合の中で softmax を取り、Value は勝ち・引き分け・負けの3クラスを出します。
 
-学習は、trunk を固定して Policy と Value の全結合層だけを教師データで更新する方式です。対局結果で振る舞いや数値を変える仕組み（自己対局、再解析、時間管理）は v0 では入れません。理由は後述の「学習の扱い」にあります。
+着手は Raw・Integrated・Full の3段階です。学習は、trunk を固定して Policy と Value の全結合層だけを教師データで更新する方式です。対局結果で数値を変える仕組み（自己対局、再解析）は v0 では入れません。理由は後述の「学習の扱い」にあります。
 
 ## 範囲
 
-- 対象: `tools/weed_convnext`（ライブラリ `kadoka_shogi_weed_convnext`）、`tests/weed_convnext_test.cpp`（試験 `weed_convnext_test`）、`CMakeLists.txt` への登録。
+- 対象: `tools/weed_convnext`（ライブラリ `kadoka_shogi_weed_convnext`）、`tests/weed_convnext_test.cpp` と `tests/weed_convnext_play_test.cpp`（試験 `weed_convnext_test`・`weed_convnext_play_test`）、`CMakeLists.txt` への登録。
 - 実装済み（v0）:
   - `BoardConvNeXtSpec` の検証（kernel は 3・5・7、downsample は NONE、channels・blocks・expansion_ratio・入力 planes・Policy の数は正）。
   - S/M/L/XL の設定（`make_weed_spec`）。
@@ -23,7 +23,8 @@
   - 合法手だけの softmax（`legal_policy_probabilities`）。
   - 頭部の教師あり学習（`train_heads`）。
   - パラメータ数（`count_parameters`）と推論の積和数（`estimate_inference_macs`）の算出。
-  - 基の構成を保ったまま目標のパラメータ数に近い channels を探す（`find_channels_for_param_budget`）。泉との matched-param 比較の入口で、目標値は #397 の確定後に与えます。
+  - 基の構成を保ったまま目標のパラメータ数に近い channels を探す（`find_channels_for_param_budget`）。泉との matched-param 比較の入口です。
+  - 共有の符号化、Raw/Integrated/Full、固定時間の対局、CPU 計測、Pure/Reference 登録、Dashboard 用 JSON（下の節）。
 - 後続単位（未実装、#398 で管理）: 下の「未解決事項」を参照。
 
 ## 構成
@@ -98,17 +99,43 @@ GRN は ConvNeXt V2 の式（`gamma * (x * Nx) + beta + x`）に従い、チャ�
   - `find_channels_for_param_budget` が目標のパラメータ数に近い channels を返すこと、目標 0 を拒否すること。
 - 実行環境: GPU が無いため、学習と推論は CPU の小さな設定（8 channels、2 blocks）で動かします。S/M/L/XL は算出だけを試験し、推論はしません。重い学習は同時に起動しません。
 
-## 仕様不足（#398）
+## 泉と共有する符号化
 
-次の完了条件は、依存先の未実装部分を待つため v0 では実装していません。
+特徴量は `shogi_resnet_features_v1`（43 面）、行動符号化は `shogi_action_v1`（13689 通り）です。正本は #397 の `tools/crystal_slime` で、main に未統合のため同じ割り当てを C++（`shared_schema`）に実装しました。WDL は手番側から見た勝ち・引き分け・負けの順です。独自の符号化を作る案は、同一条件の比較ができなくなるため退けました。
 
-- 依存: #397（泉）の feature schema と action encoding の確定。入力 planes と Policy の数を仮に置かず、#397 の確定後に与えます。shared feature/action schema の完了条件もこれに依存します。
-- 依存: #217（Core の履歴・合法手・終局判定）と #397 の action encoding。Raw player（合法手の中から Policy で着手を選ぶ処理）は、この両方が main に入ってから作ります。
-- 依存: 探索（Integrated / Full）と time manager の実装。Full の強さの測定はこれが前提です。
-- 依存: GTX1080 の実機。batch 1 の遅延、スループット、VRAM、カーネルの内訳はこの環境（GPU なし）では測れません。
-- 依存: #397 の泉のモデルと同一条件の評価。matched-param・matched-latency・fixed-time の比較は、泉の目標値と実測値が必要です。
-- 依存: #317（Pure/Reference の登録）と #323（Weed Model Dashboard）。
-- 依存: #16（Merry Slime）への接続。
+## Raw・Integrated・Full
+
+評価の口は `PolicyValueModel` です。泉も同じ口に接続すると、同じ探索を使えます。
+
+| 段階 | 内容 |
+| --- | --- |
+| Raw | 合法手の中で Policy が最大の手 |
+| Integrated | PUCT を固定の回数だけ回し、訪問回数が最大の手 |
+| Full | 同じ PUCT を時間予算まで回す。時間は `time_budget_ms` で決める |
+| ValueOnly | 1手先の Value が最良の手（Pure/Reference 用） |
+
+- 共通の浅い探索が main に無いため、Policy と Value の両方を直接使える PUCT を選びました。alpha-beta の案は、Policy を手の順序にしか使えないため退けました。
+- 終局は Core の合法手と千日手（連続王手を含む）で判定します。同点は事前確率、次に合法手の生成順で決めます。取消の時は、その時点の最良の合法手を返します。
+- 乱数を使わないため seed は入力にありません。
+- 持将棋の宣言は扱いません（#398）。対局は手数の上限で引き分けにします。
+- 回数 128、c_puct 1.5、未訪問の Q を 0、時間配分の係数は仮の値です（#398）。
+
+## 比較と計測
+
+- 固定時間の比較: `run_paired_match` が開始局面ごとに先後を入れ替えて2局指し、Elo 差を返します。
+- matched-param: `crystal_parameter_count` と `find_channels_for_param_budget` を使います。泉の総数は Policy の全結合（約 8.9M）が大半を占めます。そのため総数を揃えると Weed の channels は S/M/L で 329/293/280 になり、S より L が細くなります。trunk だけを揃える比較は後続で追加します（#398）。
+- matched-latency: `find_channels_for_latency_budget` に泉の実測の遅延を与えます。
+- CPU 計測: `weed_convnext_bench [回数]` が S/M/L の遅延と毎秒の推論数を JSON で出力します。GTX1080 の実測の代わりにはしません。
+- Pure/Reference: `pure_entries` に `pure_convnext_policy_v1`・`value_v1`・`policy_value_v1`（Integrated）・`pure_board_convnext_v1`・`grn_v1`・`guided_search_v1`（Full）を登録します。
+- Dashboard: `dashboard_json` が表示項目を出力します。測っていない値は `null` です。
+
+## 依存（未接続の部分）
+
+- #397: 泉の本体を `PolicyValueModel` に接続すること、符号化と `crystal_parameter_count` の一致を統合後に照合すること、同一条件の対局と遅延の比較の実行。
+- #317: Pure/Reference の登録表を共通の台帳へ接続すること。
+- #323: `dashboard_json` を GUI で表示すること。
+- #16: Merry Slime への接続。
+- GTX1080 の実機と GPU の推論経路: batch 1 の遅延、スループット、VRAM、カーネルの内訳。
 
 ## 未解決事項（#398 で後続）
 
@@ -116,5 +143,4 @@ GRN は ConvNeXt V2 の式（`gamma * (x * Nx) + beta + x`）に従い、チャ�
 - 全層の誤差逆伝播（trunk の学習）。
 - GTX1080 の実測（batch 1 の遅延、スループット、VRAM、カーネルの内訳）。FLOPs だけでは採用しません。
 - channels-last と NCHW + 1x1 conv の比較、GRN の ablation、kernel 3/5/7 の比較、泉（#397）との matched-param・matched-latency・fixed-time の比較。
-- Raw / Integrated / Full の接続、Weed Model Dashboard、Pure/Reference の登録、Merry Slime（#16）への接続。
-- #397 の feature schema と action encoding の共有（入力 planes と Policy の数の確定）。
+- Raw / Integrated / Full の Rating の測定（学習済みの重みが必要）。重みの保存と読み込み。
