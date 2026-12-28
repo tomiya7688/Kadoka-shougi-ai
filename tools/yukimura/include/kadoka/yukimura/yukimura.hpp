@@ -41,6 +41,10 @@ inline constexpr int kHandFeatures = 2 * kHandTypes * kHandCountSlots;
 inline constexpr int kFeatureCount = kBoardFeatures + kHandFeatures;
 // 重みファイルの版。形式を変えたら上げる。
 inline constexpr std::uint32_t kNetworkVersion = 1;
+// 学習する重みと読み込む重みの絶対値の上限。隠れ層の int32 の加算があふれない範囲。
+inline constexpr std::int64_t kWeightLimit = std::int64_t{1} << 20;
+// 評価値の絶対値の上限。探索の詰みの点（alpha_beta::kMateScore）と混ざらない範囲にする。
+inline constexpr int kEvalLimit = alpha_beta::kMateScore - 100000;
 // AI の識別子（manifest と連携先で使う）。
 inline constexpr std::string_view kYukimuraId = "yukimura";
 
@@ -99,9 +103,9 @@ void apply_move(const Network& network, const shogi::Position& before, const sho
 
 // {
 //   責務: [evaluate: 隠れ層の値から、手番側の視点のスコアを整数で求める],
-//   処理: [1: 手番側と相手側の隠れ層を 0〜kActivationMax に丸める] [2: 出力重みとの内積にバイアスを足す] [3: kOutputDivisor で割る],
+//   処理: [1: 手番側と相手側の隠れ層を 0〜kActivationMax に丸める] [2: 出力重みとの内積にバイアスを足す] [3: kOutputDivisor で割り、±kEvalLimit に収める],
 //   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
-//   戻り値: [score: 手番側の視点のスコア（大きいほど手番側に有利）],
+//   戻り値: [score: 手番側の視点のスコア（大きいほど手番側に有利。絶対値は kEvalLimit 以下）],
 //   副作用: [なし],
 //   エラー: [なし]
 // }
@@ -109,7 +113,7 @@ void apply_move(const Network& network, const shogi::Position& before, const sho
 
 // {
 //   責務: [evaluate_scalar: evaluate と同じ値を、AVX2 を使わないスカラーの経路で求める（基準値）],
-//   処理: [1: 手番側と相手側の隠れ層を 0〜kActivationMax に丸める] [2: 出力重みとの内積を int64 で足す] [3: kOutputDivisor で割る],
+//   処理: [1: 手番側と相手側の隠れ層を 0〜kActivationMax に丸める] [2: 出力重みとの内積を int64 で足す] [3: kOutputDivisor で割り、±kEvalLimit に収める],
 //   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
 //   戻り値: [score: evaluate と同じ値（完全に一致する）],
 //   副作用: [なし],
@@ -148,11 +152,11 @@ void save_network(std::ostream& out, const Network& network);
 
 // {
 //   責務: [load_network: 版付きの2進形式から重みを読む],
-//   処理: [1: 識別文字列・版・寸法を確かめる] [2: 重みを読む],
+//   処理: [1: 識別文字列・版・寸法を確かめる] [2: 重みを読み、絶対値が kWeightLimit 以下か確かめる],
 //   引数: [in: 読み込み元],
 //   戻り値: [network: 読んだ重み],
 //   副作用: [in を読む],
-//   エラー: [識別文字列・版・寸法が違う、または途中で切れていれば std::runtime_error]
+//   エラー: [識別文字列・版・寸法が違う、または途中で切れている、重みが範囲外なら std::runtime_error]
 // }
 [[nodiscard]] Network load_network(std::istream& in);
 
@@ -222,13 +226,15 @@ struct ChoiceResult {
 // {
 //   責務: [choose_move: 応答時間の帯に応じたαβ探索で、ユキムラの1手を選ぶ],
 //   処理: [1: 時間から帯を選ぶ] [2: NnueEvaluator で反復深化のαβ探索を行う] [3: 完了した最大深さの結果を返す],
-//   引数: [network: 重み] [position: 局面（変更しない）] [time_limit_ms: 応答時間（ミリ秒、1以上）],
+//   引数: [network: 重み] [position: 局面（変更しない）] [time_limit_ms: 応答時間（ミリ秒、1以上）]
+//   [node_limit: 探索ノード数の上限（1以上。空なら汎用αβの既定の上限）。同一計算量の比較で指定する],
 //   戻り値: [result: 選択結果],
 //   副作用: [なし],
-//   エラー: [time_limit_ms が 0 以下なら std::invalid_argument]
+//   エラー: [time_limit_ms または指定した node_limit が 0 以下なら std::invalid_argument]
 // }
 [[nodiscard]] ChoiceResult choose_move(const Network& network, const shogi::Position& position,
-                                       std::int64_t time_limit_ms);
+                                       std::int64_t time_limit_ms,
+                                       std::optional<std::int64_t> node_limit = std::nullopt);
 
 // {
 //   責務: [BenchmarkEntry: 固定局面1件の探索結果（完了した深さ・ノード数・経過時間）を保持する],
@@ -269,14 +275,15 @@ struct BenchmarkReport {
 //   責務: [run_fixed_position_benchmark: 固定局面を choose_move で探索し、完了した深さ・ノード数・NPS を集計する],
 //   処理: [1: time_limit_ms を検査する] [2: make_fixed_positions で局面を作る] [3: 各局面を時間上限 time_limit_ms で choose_move する] [4: 結果と経過時間を集計する],
 //   引数: [network: 重み] [seed: 局面の乱数の種] [count: 局面の件数（1以上）] [plies: 進める手数（1以上）]
-//   [time_limit_ms: 1局面あたりの時間上限（ミリ秒、1以上）],
+//   [time_limit_ms: 1局面あたりの時間上限（ミリ秒、1以上）] [node_limit: 1局面あたりのノード数の上限（空なら汎用αβの既定）],
 //   戻り値: [report: 集計結果],
 //   副作用: [なし],
-//   エラー: [count・plies・time_limit_ms が 0 以下なら std::invalid_argument],
+//   エラー: [count・plies・time_limit_ms・指定した node_limit が 0 以下なら std::invalid_argument],
 //   補足: [A/B は同じ seed・件数・時間上限で比べる。時間上限で打ち切られた深さは完了していないので、完了深さで比べる（#305）]
 // }
 [[nodiscard]] BenchmarkReport run_fixed_position_benchmark(const Network& network, std::uint32_t seed, int count,
-                                                           int plies, std::int64_t time_limit_ms);
+                                                           int plies, std::int64_t time_limit_ms,
+                                                           std::optional<std::int64_t> node_limit = std::nullopt);
 
 // {
 //   責務: [TrainingSample: 教師付きの1局面（局面と目標スコア）を保持する],
@@ -372,6 +379,45 @@ struct ComparisonJudgement {
 //   エラー: [いずれかの件数が負なら std::invalid_argument]
 // }
 [[nodiscard]] ComparisonJudgement judge_comparison(int wins, int draws, int losses);
+
+// {
+//   責務: [MatchOptions: 同一計算量の A/B 対局の条件を保持する],
+//   フィールド: [games: 対局数（2以上の偶数。同じ開始局面を先後入れ替えて2局指す）] [seed: 開始局面の乱数の種]
+//   [opening_plies: 開始局面まで進める手数（1以上）] [max_plies: 開始局面からの手数の上限（1以上。達したら引き分け）]
+//   [time_limit_ms: 1手の時間上限（帯と深さの上限を決める）] [node_limit: 1手のノード数の上限],
+//   補足: [既定の 0 は未指定で、拒否する。呼び出し側が全ての値を決める。時間上限より先にノード上限で打ち切られる値にすると結果が再現する]
+// }
+struct MatchOptions {
+    int games = 0;
+    std::uint32_t seed = 0;
+    int opening_plies = 0;
+    int max_plies = 0;
+    std::int64_t time_limit_ms = 0;
+    std::int64_t node_limit = 0;
+};
+
+// {
+//   責務: [MatchTally: 新版から見た勝ち・引き分け・負けの数を保持する],
+//   フィールド: [wins: 勝ち数] [draws: 引き分け数] [losses: 負け数]
+// }
+struct MatchTally {
+    int wins = 0;
+    int draws = 0;
+    int losses = 0;
+};
+
+// {
+//   責務: [play_same_compute_match: 新版と旧版の重みを、同じノード数と時間上限で先後入れ替えて対局させる],
+//   処理: [1: 条件を検査する] [2: games/2 個の開始局面を make_fixed_positions で作る] [3: 各局面で新版が先手と後手を1局ずつ指す]
+//   [4: 合法手が無い側の負け、千日手（連続王手は王手側の負け）、手数上限の引き分けで終局する],
+//   引数: [new_network: 新版の重み] [old_network: 旧版の重み] [options: 対局の条件],
+//   戻り値: [tally: 新版から見た集計（judge_comparison に渡せる）],
+//   副作用: [なし],
+//   エラー: [games が2未満か奇数、その他の条件が 0 以下なら std::invalid_argument],
+//   補足: [持将棋は判定せず、手数上限の引き分けに含める（#305）。League への登録と実対局は #517]
+// }
+[[nodiscard]] MatchTally play_same_compute_match(const Network& new_network, const Network& old_network,
+                                                 const MatchOptions& options);
 
 // {
 //   責務: [OfficialManifest: 公式AI（ユキムラ）の識別情報を保持する],

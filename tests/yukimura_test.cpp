@@ -380,6 +380,78 @@ void test_benchmark_reports_entries() {
     require(rejected, "zero time limit must be rejected");
 }
 
+// {
+//   責務: [test_evaluation_contract: 評価値が詰みの点と混ざらない範囲に収まり、範囲外の重みの読込を拒否することを検証する],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_evaluation_contract() {
+    Network network = kadoka::yukimura::make_random_network(3);
+    network.output_bias = 0;
+    network.output_weights.fill(static_cast<std::int32_t>(kadoka::yukimura::kWeightLimit));
+    Accumulator accumulator;
+    for (auto& row : accumulator.values)
+        row.fill(kadoka::yukimura::kActivationMax);
+    require(kadoka::yukimura::evaluate(network, accumulator, Color::Black) == kadoka::yukimura::kEvalLimit,
+            "evaluation must be clipped to the upper limit");
+    require(kadoka::yukimura::evaluate_scalar(network, accumulator, Color::Black) == kadoka::yukimura::kEvalLimit,
+            "scalar evaluation must be clipped the same way");
+
+    network.output_bias = static_cast<std::int32_t>(kadoka::yukimura::kWeightLimit) + 1;
+    std::stringstream buffer;
+    kadoka::yukimura::save_network(buffer, network);
+    bool rejected = false;
+    try {
+        (void)kadoka::yukimura::load_network(buffer);
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    require(rejected, "out of range weight must be rejected");
+}
+
+// {
+//   責務: [test_node_limit: ノード数の上限を守り、同じ条件で同じ手を返し、0以下の上限を拒否することを検証する],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_node_limit() {
+    const Position position = Position::startpos();
+    const auto first = kadoka::yukimura::choose_move(shared_network(), position, 600000, 200);
+    const auto second = kadoka::yukimura::choose_move(shared_network(), position, 600000, 200);
+    require(first.nodes <= 200, "node limit must be respected");
+    require(first.best_move && second.best_move && same_move(*first.best_move, *second.best_move),
+            "same node limit must give the same move");
+    bool rejected = false;
+    try {
+        (void)kadoka::yukimura::choose_move(shared_network(), position, 600000, 0);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "zero node limit must be rejected");
+}
+
+// {
+//   責務: [test_same_compute_match: 同じ重み同士は先後入れ替えで対称な結果になり、手数上限は引き分け、奇数の局数は拒否することを検証する],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_same_compute_match() {
+    kadoka::yukimura::MatchOptions options{2, 7, 10, 40, 600000, 60};
+    const auto tally = kadoka::yukimura::play_same_compute_match(shared_network(), shared_network(), options);
+    require(tally.wins + tally.draws + tally.losses == 2, "every game must be counted");
+    require(tally.wins == tally.losses, "identical networks with swapped colors must be symmetric");
+
+    options.max_plies = 1;
+    const auto short_games = kadoka::yukimura::play_same_compute_match(shared_network(), shared_network(), options);
+    require(short_games.draws == 2, "reaching the ply limit must be a draw");
+
+    options.games = 3;
+    bool rejected = false;
+    try {
+        (void)kadoka::yukimura::play_same_compute_match(shared_network(), shared_network(), options);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "odd game count must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -397,6 +469,9 @@ int main() {
         test_comparison_judgement();
         test_fixed_positions_are_deterministic();
         test_benchmark_reports_entries();
+        test_evaluation_contract();
+        test_node_limit();
+        test_same_compute_match();
     } catch (const std::exception& error) {
         std::cerr << "yukimura_test failed: " << error.what() << '\n';
         return 1;

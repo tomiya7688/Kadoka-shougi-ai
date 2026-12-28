@@ -1,6 +1,7 @@
 #include "kadoka/yukimura/yukimura.hpp"
 
 #include "kadoka/movegen.hpp"
+#include "kadoka/repetition.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -32,8 +33,6 @@ using shogi::PieceType;
 using shogi::Position;
 using shogi::Square;
 
-// 重みの上限（整数の絶対値）。学習で発散しないための安全側の既定値。
-constexpr std::int64_t kWeightLimit = std::int64_t{1} << 20;
 // 教師の評価値を丸める範囲（詰みの大きな値を学習に入れない）。
 constexpr int kTargetLimit = 3000;
 // 保存形式の識別文字列。
@@ -311,6 +310,26 @@ std::int64_t output_raw(const Network& network, const Accumulator& accumulator, 
 }
 
 // {
+//   責務: [scale_output: 出力層の内積を評価値にする],
+//   処理: [1: kOutputDivisor で割る] [2: ±kEvalLimit に収める],
+//   引数: [raw: 出力層の内積],
+//   戻り値: [score: 評価値],
+//   副作用: [なし]
+// }
+int scale_output(std::int64_t raw) {
+    return static_cast<int>(std::clamp<std::int64_t>(raw / kOutputDivisor, -kEvalLimit, kEvalLimit));
+}
+
+// {
+//   責務: [read_weight: 重み1個を読み、範囲を確かめる],
+//   引数: [in: 読み込み元],
+//   戻り値: [weight: 読んだ重み],
+//   副作用: [in を読む],
+//   エラー: [途中で切れている、絶対値が kWeightLimit を超えるなら std::runtime_error]
+// }
+std::int32_t read_weight(std::istream& in);
+
+// {
 //   責務: [write_u32: 4バイトの little-endian で書く],
 //   引数: [out: 書き込み先] [value: 値],
 //   戻り値: [],
@@ -342,6 +361,13 @@ std::uint32_t read_u32(std::istream& in) {
     for (int i = 0; i < 4; ++i)
         value |= static_cast<std::uint32_t>(bytes[i]) << (8 * i);
     return value;
+}
+
+std::int32_t read_weight(std::istream& in) {
+    const auto weight = static_cast<std::int32_t>(read_u32(in));
+    if (weight < -kWeightLimit || weight > kWeightLimit)
+        throw std::runtime_error("network weight is out of range");
+    return weight;
 }
 
 // {
@@ -447,11 +473,11 @@ bool simd_available() {
 }
 
 int evaluate(const Network& network, const Accumulator& accumulator, Color side_to_move) {
-    return static_cast<int>(output_raw(network, accumulator, side_to_move, true) / kOutputDivisor);
+    return scale_output(output_raw(network, accumulator, side_to_move, true));
 }
 
 int evaluate_scalar(const Network& network, const Accumulator& accumulator, Color side_to_move) {
-    return static_cast<int>(output_raw_scalar(network, accumulator, side_to_move) / kOutputDivisor);
+    return scale_output(output_raw_scalar(network, accumulator, side_to_move));
 }
 
 int evaluate_position(const Network& network, const Position& position) {
@@ -490,12 +516,12 @@ Network load_network(std::istream& in) {
     Network network;
     network.feature_weights.resize(static_cast<std::size_t>(kFeatureCount) * kHidden);
     for (auto& weight : network.feature_weights)
-        weight = static_cast<std::int32_t>(read_u32(in));
+        weight = read_weight(in);
     for (auto& weight : network.feature_bias)
-        weight = static_cast<std::int32_t>(read_u32(in));
+        weight = read_weight(in);
     for (auto& weight : network.output_weights)
-        weight = static_cast<std::int32_t>(read_u32(in));
-    network.output_bias = static_cast<std::int32_t>(read_u32(in));
+        weight = read_weight(in);
+    network.output_bias = read_weight(in);
     return network;
 }
 
@@ -516,13 +542,16 @@ TimeProfile profile_for_time(std::int64_t time_limit_ms) {
     return TimeProfile{"long", time_limit_ms, 6};
 }
 
-ChoiceResult choose_move(const Network& network, const Position& position, std::int64_t time_limit_ms) {
+ChoiceResult choose_move(const Network& network, const Position& position, std::int64_t time_limit_ms,
+                         std::optional<std::int64_t> node_limit) {
     const TimeProfile profile = profile_for_time(time_limit_ms);
     const NnueEvaluator evaluator(network);
     const alpha_beta::AlphaBetaSearch search(evaluator);
     alpha_beta::SearchOptions options;
     options.max_depth = profile.max_depth;
     options.time_limit_ms = profile.time_limit_ms;
+    if (node_limit)
+        options.node_limit = *node_limit;
     const alpha_beta::SearchResult result = search.search(position, options);
     return ChoiceResult{result.best_move, result.score, result.depth_reached, result.nodes, profile.name};
 }
@@ -552,7 +581,7 @@ std::vector<Position> make_fixed_positions(std::uint32_t seed, int count, int pl
 }
 
 BenchmarkReport run_fixed_position_benchmark(const Network& network, std::uint32_t seed, int count, int plies,
-                                             std::int64_t time_limit_ms) {
+                                             std::int64_t time_limit_ms, std::optional<std::int64_t> node_limit) {
     if (time_limit_ms <= 0)
         throw std::invalid_argument("time_limit_ms must be positive");
     const std::vector<Position> positions = make_fixed_positions(seed, count, plies);
@@ -562,7 +591,7 @@ BenchmarkReport run_fixed_position_benchmark(const Network& network, std::uint32
     long long depth_sum = 0;
     for (const Position& position : positions) {
         const auto start = std::chrono::steady_clock::now();
-        const ChoiceResult choice = choose_move(network, position, time_limit_ms);
+        const ChoiceResult choice = choose_move(network, position, time_limit_ms, node_limit);
         const auto elapsed = std::chrono::steady_clock::now() - start;
         const std::int64_t elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
 
@@ -726,6 +755,52 @@ ComparisonJudgement judge_comparison(const int wins, const int draws, const int 
     else
         judgement.verdict = ComparisonVerdict::undecided;
     return judgement;
+}
+
+MatchTally play_same_compute_match(const Network& new_network, const Network& old_network,
+                                   const MatchOptions& options) {
+    if (options.games < 2 || options.games % 2 != 0)
+        throw std::invalid_argument("games must be a positive even number");
+    if (options.opening_plies <= 0 || options.max_plies <= 0 || options.time_limit_ms <= 0 || options.node_limit <= 0)
+        throw std::invalid_argument("match limits must be positive");
+
+    const std::vector<Position> openings = make_fixed_positions(options.seed, options.games / 2, options.opening_plies);
+    MatchTally tally;
+    for (const Position& opening : openings) {
+        for (const Color new_color : {Color::Black, Color::White}) {
+            std::vector<Position> history{opening};
+            std::optional<Color> winner;
+            for (int ply = 0;; ++ply) {
+                const Position& position = history.back();
+                if (shogi::generate_legal_moves(position).empty()) {
+                    winner = shogi::opposite(position.side_to_move());
+                    break;
+                }
+                if (ply == options.max_plies)
+                    break;
+                const Network& network = position.side_to_move() == new_color ? new_network : old_network;
+                const ChoiceResult choice = choose_move(network, position, options.time_limit_ms, options.node_limit);
+                // 合法手がある局面では choose_move は必ず手を返す。
+                Position next = position.after_move(*choice.best_move);
+                history.push_back(std::move(next));
+                const shogi::RepetitionStatus status = shogi::adjudicate_repetition(history).status;
+                if (status == shogi::RepetitionStatus::None)
+                    continue;
+                if (status == shogi::RepetitionStatus::BlackLosesPerpetualCheck)
+                    winner = Color::White;
+                else if (status == shogi::RepetitionStatus::WhiteLosesPerpetualCheck)
+                    winner = Color::Black;
+                break;
+            }
+            if (!winner)
+                ++tally.draws;
+            else if (*winner == new_color)
+                ++tally.wins;
+            else
+                ++tally.losses;
+        }
+    }
+    return tally;
 }
 
 OfficialManifest yukimura_manifest() {
