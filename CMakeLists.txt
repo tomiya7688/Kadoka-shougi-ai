@@ -513,12 +513,13 @@ target_link_libraries(
   PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
          kadoka_shogi_league_scheduler)
 
-# { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
-add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
+# { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp
+                                   tools/not_minus/src/not_minus_engine.cpp)
 
 target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/not_minus/include)
 
-target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
+target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core kadoka_shogi_best_manifest)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
@@ -540,6 +541,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
   target_link_libraries(kadoka_not_minus_selector_test PRIVATE kadoka_shogi_not_minus)
   add_test(NAME kadoka_not_minus_selector_test COMMAND kadoka_not_minus_selector_test)
+
+  # { 責務: [kadoka_not_minus_engine_test: ノットマイナスのEngine adapter（制限の反映・既定値への置換・再現性・詰み・手番・不正入力）と競技個体の登録を検証する], 依存: [kadoka_shogi_not_minus] }
+  add_executable(kadoka_not_minus_engine_test tests/not_minus_engine_test.cpp)
+  target_link_libraries(kadoka_not_minus_engine_test PRIVATE kadoka_shogi_not_minus)
+  add_test(NAME kadoka_not_minus_engine_test COMMAND kadoka_not_minus_engine_test)
 
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)

@@ -1,5 +1,6 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/not_minus/not_minus_selector.hpp"
+#include "kadoka/usi.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -421,6 +422,56 @@ void test_zero_boundary_classification() {
     require(negative_margin_rejected, "negative margin must throw");
 }
 
+/* {"責務": "test_external_evaluation: 外から与えた評価値で、全合法手の順・0境界の即採用・未完了の扱い・全負の最大手を検証する", "処理": ["1: 全候補を負にして、順が全合法手の並べ替えで最大の手を選ぶことを確かめる", "2: 3番目を0にして、そこで止まることを確かめる", "3: 先頭を未完了にして、確定値の最大を選び停止理由が未完了になることを確かめる", "4: 全て未完了なら順の先頭、空の評価入力は例外になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "条件が偽なら runtime_error"} */
+void test_external_evaluation() {
+    using kadoka::not_minus::CandidateEvaluation;
+    using kadoka::not_minus::select_with_evaluation;
+    using kadoka::not_minus::StopReason;
+    const auto position =
+        kadoka::shogi::Position::from_sfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1");
+    const std::size_t legal = kadoka::shogi::generate_legal_moves(position).size();
+
+    std::size_t calls = 0;
+    const auto negative = select_with_evaluation(
+        position, 7, [&](const auto&) -> std::optional<int> { return ++calls == 5 ? -1 : -100; });
+    require(calls == legal && negative.order.size() == legal, "all legal moves must be evaluated once");
+    require(negative.reason == StopReason::AllNegativeFallback && negative.satisfaction_margin == -1,
+            "all negative must fall back to the best score");
+    require(kadoka::shogi::move_to_usi(*negative.move) == kadoka::shogi::move_to_usi(negative.order[4]),
+            "the best candidate must be chosen");
+
+    calls = 0;
+    const auto accepted =
+        select_with_evaluation(position, 7, [&](const auto&) -> std::optional<int> { return ++calls == 3 ? 0 : -1; });
+    require(calls == 3 && accepted.accepted_index == std::size_t{2} && accepted.reason == StopReason::Accepted,
+            "exact zero must stop the evaluation");
+
+    calls = 0;
+    const auto partial = select_with_evaluation(position, 7, [&](const auto&) -> std::optional<int> {
+        if (++calls == 1)
+            return std::nullopt;
+        return -10;
+    });
+    require(partial.reason == StopReason::IncompleteFallback && !partial.evaluated.front().complete,
+            "an incomplete candidate must not be treated as a confirmed zero");
+    require(kadoka::shogi::move_to_usi(*partial.move) == kadoka::shogi::move_to_usi(partial.order[1]),
+            "the first confirmed best must be chosen");
+
+    const auto none =
+        select_with_evaluation(position, 7, [](const auto&) -> std::optional<int> { return std::nullopt; });
+    require(none.reason == StopReason::IncompleteFallback &&
+                kadoka::shogi::move_to_usi(*none.move) == kadoka::shogi::move_to_usi(none.order.front()),
+            "without any confirmed score the first move in order must be chosen");
+
+    bool thrown = false;
+    try {
+        (void)select_with_evaluation(position, 7, CandidateEvaluation{});
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "an empty evaluation must throw");
+}
+
 } // namespace
 
 int main() {
@@ -442,10 +493,11 @@ int main() {
         test_mixed_incomplete_fallback_margin_counts();
         test_incomplete_reanalysis_is_excluded_from_density();
         test_zero_boundary_classification();
+        test_external_evaluation();
     } catch (const std::exception& error) {
         std::cerr << "not_minus_selector_test failed: " << error.what() << '\n';
         return 1;
     }
-    std::cout << "not_minus_selector_test passed (17 cases)\n";
+    std::cout << "not_minus_selector_test passed (18 cases)\n";
     return 0;
 }

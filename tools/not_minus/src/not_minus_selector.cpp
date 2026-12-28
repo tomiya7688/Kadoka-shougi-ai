@@ -50,13 +50,15 @@ std::uint64_t mix64(std::uint64_t value) {
 /* {"責務": "NotMinusSelector: 評価関数を参照して選択器を作る", "引数": {"evaluator": "候補の評価に使う評価関数（呼び出し中に寿命が尽きないこと）"}, "戻り値": {"selector": "作った選択器"}, "副作用": "なし", "エラー": "なし"} */
 NotMinusSelector::NotMinusSelector(const alpha_beta::Evaluator& evaluator) : evaluator_(evaluator) {}
 
-/* {"責務": "select: 局面からノットマイナスの方式で1手を選び、記録を返す", "処理": ["1: 設定を検証する", "2: 合法手をseed付きでシャッフルする", "3: 順に候補を評価し、評価値0以上の手を採用して止まる", "4: 採用が無ければ、全候補が評価済みなら最大評価の手を選ぶ", "5: 未完了の候補があれば完了した候補の最大か先頭を選ぶ"], "引数": {"position": "局面（変更しない）", "options": "深さ・ノード上限・seed"}, "戻り値": {"result": "選んだ手・停止理由・候補順と評価の記録"}, "副作用": "なし（局面は変更しない）", "エラー": "child_depth・node_limitが0以下ならinvalid_argument"} */
-NotMinusResult NotMinusSelector::select(const shogi::Position& position, const NotMinusOptions& options) const {
-    validate_options(options);
+/* {"責務": "select_with_evaluation: 外から与えた評価値で、ノットマイナスの規則（ランダム順・0以上で即採用・fallback）を適用する", "処理": ["1: 全合法手を列挙し、seedでシャッフルする", "2: 順に評価し、完了した評価値が0以上の最初の手を採用して止まる", "3: 採用が無く全候補が完了していれば、最大評価の手を選ぶ", "4: 未完了の候補があれば、完了した最大評価の手、完了が無ければ順の先頭を選ぶ"], "引数": {"position": "局面（変更しない）", "seed": "候補順を決める乱数源", "evaluate": "候補の評価入力"}, "戻り値": {"result": "選んだ手と記録（nodesは0）"}, "副作用": "evaluate を順に呼ぶ", "エラー": "evaluate が空なら invalid_argument"} */
+NotMinusResult select_with_evaluation(const shogi::Position& position, std::uint64_t seed,
+                                      const CandidateEvaluation& evaluate) {
+    if (!evaluate)
+        throw std::invalid_argument("evaluate must not be empty");
 
     NotMinusResult result;
     result.order = shogi::generate_legal_moves(position);
-    shuffled_order(result.order, options.seed);
+    shuffled_order(result.order, seed);
     if (result.order.empty()) {
         result.reason = StopReason::NoLegalMove;
         return result;
@@ -65,8 +67,9 @@ NotMinusResult NotMinusSelector::select(const shogi::Position& position, const N
     bool any_incomplete = false;
     for (std::size_t index = 0; index < result.order.size(); ++index) {
         const Move& move = result.order[index];
-        const CandidateTrace trace =
-            evaluate_candidate(position, move, options.child_depth, options.node_limit, result.nodes);
+        const std::optional<int> score = evaluate(move);
+        // 未完了の評価は値を持たないため、記録の評価値は0にして確定扱いにしない。
+        const CandidateTrace trace{move, score.value_or(0), score.has_value()};
         result.evaluated.push_back(trace);
         if (!trace.complete)
             any_incomplete = true;
@@ -101,6 +104,21 @@ NotMinusResult NotMinusSelector::select(const shogi::Position& position, const N
         result.satisfaction_margin = 0;
         result.reason = StopReason::IncompleteFallback;
     }
+    return result;
+}
+
+/* {"責務": "select: αβ探索を評価入力にして、ノットマイナスの方式で1手を選び、記録を返す", "処理": ["1: 設定を検証する", "2: evaluate_candidate を評価入力にして select_with_evaluation を呼ぶ", "3: 探索ノード数の合計を記録に入れる"], "引数": {"position": "局面（変更しない）", "options": "深さ・ノード上限・seed"}, "戻り値": {"result": "選んだ手・停止理由・候補順と評価の記録"}, "副作用": "なし（局面は変更しない）", "エラー": "child_depth・node_limitが0以下、またはchild_depthが64超ならinvalid_argument"} */
+NotMinusResult NotMinusSelector::select(const shogi::Position& position, const NotMinusOptions& options) const {
+    validate_options(options);
+
+    std::uint64_t nodes = 0;
+    NotMinusResult result = select_with_evaluation(position, options.seed, [&](const Move& move) -> std::optional<int> {
+        const CandidateTrace trace = evaluate_candidate(position, move, options.child_depth, options.node_limit, nodes);
+        if (!trace.complete)
+            return std::nullopt;
+        return trace.score;
+    });
+    result.nodes = nodes;
     return result;
 }
 

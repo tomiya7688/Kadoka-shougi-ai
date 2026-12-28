@@ -2,7 +2,7 @@
 
 - 目的: 合法手をseed付きランダム順に並べ、根の手番側の評価値が0以上になった最初の手を即採用する公式AIの選択器の仕様を定めます。
 - 状態: v1 実装（Issue #358）。完了条件は一部が達成、一部が部分、残りが未実装です（後述の状態表）。
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -17,10 +17,13 @@ v1 では、採用の後で全候補を再評価して選んだ手の順位と�
 AIの方式を比べる開発者と、対局の記録を再現したい開発者向けです。`NotMinusSelector` に `Evaluator` と `NotMinusOptions` を渡し、次の操作を使います。
 
 - `select`: 局面の1手と記録（`NotMinusResult`）を得ます。
+- `select_with_evaluation`: 評価値を外から与えて、同じ規則で1手を選びます（下の「評価値の入力」を参照）。
 - `reanalyze`: 全候補を再評価し、選んだ手の順位と後悔を得ます。
 - `stability`: 1手について、深さ `child_depth` と `child_depth + 1` の評価の安定性を得ます。
 - `benchmark`: 複数局面の指標を集計します。
 - `trace_to_json`: 記録を可視化（#323）用の JSON 文字列にします。
+- `NotMinusEngine`（`not_minus_engine.hpp`）: 選択器を Core の `Engine` として動かします。`depth_limit`（1以上64以下）と `node_limit`（1以上）を、範囲内の時だけ使います。範囲外は構築時の既定値に置き換えます。`time_limit` は使いません（時間制限は未接続。#358 の時間管理の依存）。履歴は使いません（#217 の完了後に接続）。
+- `make_not_minus_participant`: Registry に登録する競技個体（ID `not_minus`、設定 hash は既定の `child_depth`・`node_limit`・`seed` から作る）を返します。
 
 ## 境界
 
@@ -46,6 +49,20 @@ AIの方式を比べる開発者と、対局の記録を再現したい開発者
 - 着手後に相手の合法手が無い時（詰み）は、評価を `kMateScore` として確定します。探索は行いません。
 - 探索が指定の深さまで完了した時だけ、評価値を確定します。`node_limit` で途中で切れた結果は確定値にしません（未完了）。
 - 確定した評価値が0以上なら、その手を即採用します（`score >= 0`。0ちょうども採用します）。採用後の候補は評価しません。
+
+## 評価値の入力（強い評価器との切り分け）
+
+`select_with_evaluation(position, seed, evaluate)` は、全合法手の列挙、seed による並べ替え、0以上の即採用、fallback だけを担当します。`evaluate` は `CandidateEvaluation`（手を受け取り、根の視点の確定値を返す。未完了なら空を返す）です。`select` は、αβ探索を `evaluate` にしてこの関数を呼びます。
+
+- 依存先: 強い評価器は、#210（探索ファミリの共通 Strategy）と #208（共通の Strategy / Adapter 契約）の上で、この入力へ接続します。
+- 乱数源は seed の値で注入します（#354 の Median-Band と同じ型です）。
+- 採用までの呼び出しは、候補順に1回ずつです。`nodes` は評価器の記録のため、この関数では 0 です。
+
+退けた案は次のとおりです。
+
+- 評価値を手の順の配列で先に受け取る: 全候補の評価が先に必要になり、早期終了の性質が失われるため退けた。
+- `std::function` の乱数生成器を注入する: 記録した seed だけで候補順を再現できなくなるため退けた。
+- `alpha_beta::Evaluator`（静的評価）の差し替えだけにする: 探索そのものを持つ評価器を接続できないため退けた（静的評価の差し替えは `NotMinusSelector` で引き続き使えます）。
 
 ## 全負・未完了時の扱い
 
@@ -99,7 +116,7 @@ AIの方式を比べる開発者と、対局の記録を再現したい開発者
 | 完了条件                        | 状態  | 根拠・理由                                                                                                                                                  |
 | --------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | random candidate order      | 達成  | `shuffled_order`（mt19937_64 の Fisher-Yates）と `derive_seed`。並べ替えの試験あり                                                                                   |
-| strong sequential evaluator | 部分  | αβ探索と既存の評価関数（`KingSafetyEvaluator`）を使う。NNUE は未接続のため「強い」評価は未達（#305 系の接続が必要）                                                                             |
+| strong sequential evaluator | 部分  | αβ探索と既存の評価関数（`KingSafetyEvaluator`）を使う。NNUE は未接続のため「強い」評価は未達（#210・#208 の契約の上で `CandidateEvaluation` へ接続。評価関数は #305 系）                                                                             |
 | exact zero threshold        | 達成  | `score >= 0` で採用する。0ちょうども採用し、試験あり                                                                                                                      |
 | first-accept early exit     | 達成  | 採用した時点で評価を止める。評価数が採用添字+1であることを試験で確かめる                                                                                                                  |
 | all-negative best fallback  | 達成  | 全候補が確定して全て負の時のみ、最大評価の手を選ぶ。試験あり                                                                                                                         |
@@ -114,7 +131,7 @@ AIの方式を比べる開発者と、対局の記録を再現したい開発者
 | Random Family benchmark     | 部分  | `benchmark` でノットマイナス方式だけを集計する。Uniform・RandomAvoid・Top-K・猫の手・Median-Band との比較は未実装                                                                       |
 | Pure/Reference              | 部分  | 参照版の名前 `kPureReferenceName` と既定設定 `pure_reference_options()` を置く。別名の3つは同じ方式の別名ではなく未実装。`pure_threshold_proving_search_v1` は threshold-proving 未実装のため未実装 |
 | #323 visualization          | 部分  | `trace_to_json` で記録を JSON にする。画面（GUI）は未実装（`ui/` は変更していない）                                                                                              |
-| AI creation component       | 未実装 | 作成部品としての登録（AI の登録簿への追加）は未着手。登録先の仕様を確かめていない                                                                                                             |
+| AI creation component       | 部分  | `NotMinusEngine`（Core adapter）と `make_not_minus_participant`（Registry の個体）を置き、試験で登録と検証を確かめる。公式の登録簿への追加と、固定条件の対局は未実装（対局は時間制限の接続後）                                                                 |
 
 ## 未解決事項
 
@@ -147,6 +164,8 @@ Issue #358 の本文に書かれているが、仕様が決まっていないた
   - 全負の局面の集計（全負率・fallback率・順位）
   - 再評価が未確定の局面が密度の平均に入らず、確定した局面は入ること
   - 記録の JSON が契約のキーを含むこと
+  - 外から与えた評価値で、全合法手の評価、0の即採用、未完了を確定扱いしないこと、空の評価入力の例外
+- `kadoka_not_minus_engine_test`（`tests/not_minus_engine_test.cpp`）で、Engine の制限の反映、再現性、合法手なし、後手番、競技個体の登録を確かめます。
   - 区間の判定（0を含む・含まない・0をまたぐ区間）、lower > upper の例外、余裕0が `score >= 0` と一致すること、余裕が負なら例外になること、大きな余裕で溢れないこと
 
 ## 退けた案

@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -87,6 +88,13 @@ struct BenchmarkSummary {
     double mean_regret = 0.0;
     std::uint64_t nodes = 0;
 };
+
+/* {"責務": "CandidateEvaluation: 1候補の評価値を外から与える入力。強い評価器（#210の探索Strategy、#208の共通契約）はこの形で接続する", "引数": {"move": "評価する合法手"}, "戻り値": {"score": "着手側（根）の視点の確定した評価値。予算切れなどで評価が完了しなければ空（boundを確定値として返さない）"}, "補足": "ノード数などの評価器固有の記録は呼び出し側が持つ"} */
+using CandidateEvaluation = std::function<std::optional<int>(const Move&)>;
+
+/* {"責務": "select_with_evaluation: 外から与えた評価値で、ノットマイナスの規則（ランダム順・0以上で即採用・fallback）を適用する", "処理": ["1: 全合法手を列挙し、seedでシャッフルする", "2: 順に評価し、完了した評価値が0以上の最初の手を採用して止まる", "3: 採用が無く全候補が完了していれば、最大評価の手（同点は順の先）を選ぶ", "4: 未完了の候補があれば、完了した最大評価の手、完了が無ければ順の先頭を選ぶ"], "引数": {"position": "局面（変更しない）", "seed": "乱数源。候補順はこの値だけで決まる", "evaluate": "候補の評価入力"}, "戻り値": {"result": "選んだ手と記録（nodesは0）"}, "副作用": "evaluate を採用までの候補に順に1回ずつ呼ぶ", "エラー": "evaluate が空なら invalid_argument。evaluate の例外はそのまま伝える"} */
+[[nodiscard]] NotMinusResult select_with_evaluation(const shogi::Position& position, std::uint64_t seed,
+                                                    const CandidateEvaluation& evaluate);
 
 /* {"責務": "NotMinusSelector: 候補順のシャッフル、逐次評価、0境界での即時採用、全負時の最善手、再評価と安定性の記録を行う選択器", "処理": ["1: 合法手をseedでシャッフルする", "2: 順に候補を評価し、根の視点で0以上なら即採用する", "3: 全候補が負なら最大評価の手を選ぶ", "4: 再評価・安定性・ベンチマークは評価を全候補または指定の2深さで行う"], "フィールド": {"evaluator_": "葉の評価に使う評価関数（参照。寿命は呼び出し側が保証する）"}} */
 class NotMinusSelector {
