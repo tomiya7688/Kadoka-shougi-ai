@@ -597,6 +597,10 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
 
+# { 責務: [kadoka_pure_tabu_compare: 根手の選び方を同じ条件で比べる（#542）], 依存: [kadoka_shogi_pure_tabu_search] }
+add_executable(kadoka_pure_tabu_compare tools/pure_tabu_search/compare/main.cpp)
+target_link_libraries(kadoka_pure_tabu_compare PRIVATE kadoka_shogi_pure_tabu_search)
+
 # { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp
                                                   tools/pure_simulated_annealing/src/pure_annealing_engine.cpp)

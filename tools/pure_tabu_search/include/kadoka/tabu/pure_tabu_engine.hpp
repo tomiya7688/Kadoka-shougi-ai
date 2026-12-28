@@ -11,6 +11,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -18,6 +20,13 @@ namespace kadoka::tabu {
 
 // 登録ID（Registry ID）の識別子
 inline constexpr const char* kPureTabuSearchId = "pure_tabu_search";
+
+/*
+{
+  "責務": { "SearchMethod": "根手の選び方を表す。IndexTabu が現行版（既定・対照）、StructuredTabu は構造的近傍、Random はランダム非復元（#542）" }
+}
+*/
+enum class SearchMethod : std::uint8_t { IndexTabu, StructuredTabu, Random };
 
 /*
 {
@@ -29,7 +38,10 @@ inline constexpr const char* kPureTabuSearchId = "pure_tabu_search";
     "max_iterations": "反復の上限",
     "aspiration_on_best_update": "最良値の更新時にtabuを解除するか",
     "minimax_depth": "根手の評価に使う固定深さのminimax（既定の深さ。search の depth_limit があればそれを使う。0は既定に置き換え、上限8（#542 暫定）を超えたら上限に丸める）",
-    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限（暫定値。#485 で調整）"
+    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限（暫定値。#485 で調整）",
+    "method": "根手の選び方。tabu なしの比較は tenure を0にする",
+    "max_evaluations": "根手の評価回数の上限（0なら無制限）",
+    "stagnation_limit": "StructuredTabu の停滞による再出発までの反復数（暫定値 #542）"
   },
   "補足": ["既定値は暫定の設定。対局試験の結果で変わり得るため、変えた時は設定の hash も変える"]
 }
@@ -42,6 +54,25 @@ struct PureTabuOptions {
     bool aspiration_on_best_update = true;
     int minimax_depth = 2;
     std::int64_t default_node_limit = 20000; // 暫定値 #485
+    SearchMethod method = SearchMethod::IndexTabu;
+    std::size_t max_evaluations = 0;
+    std::size_t stagnation_limit = 4; // 暫定値 #542
+};
+
+/*
+{
+  "責務": { "TabuAnalysis": "探索結果と内部の記録を外から観測するための値（比較と試験に使う）" },
+  "フィールド": {
+    "search": "Engine の探索結果",
+    "tabu": "根手の選択の記録",
+    "root_scores": "根手（Core の合法手の列の順）ごとの評価値。未評価は空"
+  }
+}
+*/
+struct TabuAnalysis {
+    shogi::SearchResult search{};
+    TabuResult tabu{};
+    std::vector<std::optional<int>> root_scores{};
 };
 
 /*
@@ -83,9 +114,9 @@ class PureTabuSearchEngine final : public shogi::Engine {
 
     // {
     //   責務: [search: 局面の根手をTabu Searchで選ぶ（履歴は局面1つだけとして扱う）],
-    //   処理: [1: 局面だけの履歴で search_with_history を呼ぶ],
+    //   処理: [1: 局面だけの履歴で analyze を呼ぶ],
     //   引数: [position: 探索する局面（変更しない）] [limits: 探索の制限（node_limit・time_limit・depth_limit）],
-    //   戻り値: [result: 合法手（無ければ空）・評価値（手番側の視点）・使ったノード数・深さ・停止理由の説明],
+    //   戻り値: [result: 合法手（無ければ空）・評価値（手番側の視点）・使ったノード数・深さ（評価が無ければ0）・停止理由の説明],
     //   副作用: [なし（局面は変更しない）],
     //   エラー: [なし（不正な制限は既定値に置き換える）]
     // }
@@ -94,7 +125,7 @@ class PureTabuSearchEngine final : public shogi::Engine {
 
     // {
     //   責務: [search: 履歴つきの要求を受けて、履歴で千日手と連続王手を判定しながら根手を選ぶ],
-    //   処理: [1: 履歴が空、または末尾が局面と一致しなければ例外にする] [2: search_with_history で探索する],
+    //   処理: [1: 履歴が空、または末尾が局面と一致しなければ例外にする] [2: analyze で探索する],
     //   引数: [request: 局面・制限・履歴をまとめた要求],
     //   戻り値: [result: 探索の結果],
     //   副作用: [なし],
@@ -110,18 +141,17 @@ class PureTabuSearchEngine final : public shogi::Engine {
     // }
     [[nodiscard]] bool history_aware() const override;
 
-  private:
     // {
-    //   責務: [search_with_history: 履歴を根から積みながら根手を評価し、Tabu Searchで最良の根手を選ぶ],
-    //   引数: [position: 探索する局面] [limits: 探索の制限] [history: 初期局面から position までの局面列（末尾は position と一致）],
-    //   戻り値: [result: 合法手・評価値・ノード数・実際の深さ・説明],
-    //   副作用: [なし（局面と履歴は変更しない）],
-    //   エラー: [なし]
+    //   責務: [analyze: 履歴を根から積みながら根手を評価し、設定の方法で最良の根手を選んで記録と共に返す],
+    //   引数: [position: 探索する局面] [limits: 探索の制限] [history: 初期局面から position までの局面列],
+    //   戻り値: [analysis: 探索結果・選択の記録・根手の評価値],
+    //   副作用: [なし],
+    //   エラー: [履歴が空、または末尾が局面と一致しない時は std::invalid_argument]
     // }
-    [[nodiscard]] shogi::SearchResult search_with_history(const shogi::Position& position,
-                                                          const shogi::SearchLimits& limits,
-                                                          const std::vector<shogi::Position>& history) const;
+    [[nodiscard]] TabuAnalysis analyze(const shogi::Position& position, const shogi::SearchLimits& limits,
+                                       std::span<const shogi::Position> history) const;
 
+  private:
     PureTabuOptions options_;
 };
 

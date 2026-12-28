@@ -26,6 +26,7 @@ namespace {
   "責務": "TimedEngine: 別のEngineの探索時間を記録しながら委譲する",
   "フィールド": [
     "inner: 委譲先のEngine",
+    "check_blunders: 悪手を参照探索で数えるか",
     "times_ms: 各探索の所要時間（ミリ秒）",
     "moves: 着手数",
     "blunders: 悪手数",
@@ -37,7 +38,7 @@ class TimedEngine final : public Engine {
   public:
     using Engine::search;
 
-    explicit TimedEngine(Engine& inner) : inner_(inner) {}
+    explicit TimedEngine(Engine& inner, bool check_blunders) : inner_(inner), check_blunders_(check_blunders) {}
 
     // {
     //   責務: [name: 委譲先の名前を返す],
@@ -59,14 +60,30 @@ class TimedEngine final : public Engine {
     [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override {
         const auto start = std::chrono::steady_clock::now();
         SearchResult result = inner_.search(position, limits);
-        const auto elapsed = std::chrono::steady_clock::now() - start;
-        times_ms.push_back(std::chrono::duration<double, std::milli>(elapsed).count());
-        nodes += result.nodes;
-        ++moves;
-        if (is_blunder(position, result.best_move)) {
-            ++blunders;
-        }
+        record(position, result, std::chrono::steady_clock::now() - start);
         return result;
+    }
+
+    /* {
+      "責務": "search: 履歴つきの要求を委譲先へそのまま渡し、時間と悪手を記録する",
+      "引数": "request: 局面・制限・履歴",
+      "戻り値": "委譲先の探索結果",
+      "副作用": "times_ms などを更新する",
+      "エラー": "委譲先の例外をそのまま送出する"
+    } */
+    [[nodiscard]] SearchResult search(const SearchRequest& request) override {
+        const auto start = std::chrono::steady_clock::now();
+        SearchResult result = inner_.search(request);
+        record(request.position, result, std::chrono::steady_clock::now() - start);
+        return result;
+    }
+
+    // {
+    //   責務: [history_aware: 委譲先が履歴を使うかを返す],
+    //   戻り値: [aware: 委譲先の値]
+    // }
+    [[nodiscard]] bool history_aware() const override {
+        return inner_.history_aware();
     }
 
     std::vector<double> times_ms{};
@@ -75,6 +92,21 @@ class TimedEngine final : public Engine {
     std::uint64_t nodes = 0;
 
   private:
+    /* {
+      "責務": "record: 1手の所要時間・ノード数・悪手を記録する",
+      "引数": ["position: 着手前の局面", "result: 探索結果", "elapsed: 所要時間"],
+      "戻り値": "なし",
+      "副作用": "記録を更新する"
+    } */
+    void record(const Position& position, const SearchResult& result, std::chrono::steady_clock::duration elapsed) {
+        times_ms.push_back(std::chrono::duration<double, std::milli>(elapsed).count());
+        nodes += result.nodes;
+        ++moves;
+        if (check_blunders_ && is_blunder(position, result.best_move)) {
+            ++blunders;
+        }
+    }
+
     /* {
       "責務": "is_blunder: 指した手が参照探索の最善手より閾値以上悪いかを判定する（悪手率の定義）",
       "引数": [
@@ -108,6 +140,7 @@ class TimedEngine final : public Engine {
     }
 
     Engine& inner_;
+    bool check_blunders_;
 };
 
 // {
@@ -200,6 +233,29 @@ double percentile95(std::vector<double> times) {
     return times[std::min(index, times.size() - 1)];
 }
 
+/* {
+  "責務": "apply_method: 方法名を探索の設定に反映する",
+  "引数": ["name: index / index-notabu / structured / structured-notabu / random", "options: 反映先"],
+  "戻り値": "知らない名前なら false",
+  "処理": ["方法を選び、notabu は tenure を0にする"]
+} */
+bool apply_method(const std::string& name, kadoka::tabu::PureTabuOptions& options) {
+    using kadoka::tabu::SearchMethod;
+    if (name == "index" || name == "index-notabu") {
+        options.method = SearchMethod::IndexTabu;
+    } else if (name == "structured" || name == "structured-notabu") {
+        options.method = SearchMethod::StructuredTabu;
+    } else if (name == "random") {
+        options.method = SearchMethod::Random;
+    } else {
+        return false;
+    }
+    if (name.ends_with("-notabu")) {
+        options.tenure = 0;
+    }
+    return true;
+}
+
 } // namespace
 
 /* {
@@ -209,7 +265,11 @@ double percentile95(std::vector<double> times) {
     "seed: 基準seed（引数2、既定1）",
     "node_limit: 両者の探索ノード数（引数3、既定20000）",
     "max_plies: 手数の上限（引数4、既定200）",
-    "time_ms: 1手の時間上限（引数5、既定0=ノード上限のみ。指定時はノード上限を実質無効にして同一時間で比べる）"
+    "time_ms: 1手の時間上限（引数5、既定0=ノード上限のみ。指定時はノード上限を実質無効にして同一時間で比べる）",
+    "method: 試験側の方法（引数6、既定 index）",
+    "max_evaluations: 両側の Tabu 系の評価回数上限（引数7、既定0=無制限）",
+    "opponent: 相手（引数8、既定 alpha_beta。方法名も指定できる）",
+    "blunders: 0なら悪手の参照探索を省く（引数9、既定1）"
   ],
   "戻り値": "正常終了時0、不正な引数は2",
   "処理": [
@@ -225,6 +285,15 @@ int main(int argc, char** argv) {
     const auto node_limit = static_cast<std::uint64_t>(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 20000);
     const auto max_plies = static_cast<std::uint32_t>(argc > 4 ? std::strtoul(argv[4], nullptr, 10) : 200);
     const auto time_ms = static_cast<std::int64_t>(argc > 5 ? std::strtoll(argv[5], nullptr, 10) : 0);
+    const std::string method = argc > 6 ? argv[6] : "index";
+    const auto max_evaluations = static_cast<std::size_t>(argc > 7 ? std::strtoull(argv[7], nullptr, 10) : 0);
+    const std::string opponent = argc > 8 ? argv[8] : "alpha_beta";
+    const bool check_blunders = argc <= 9 || std::atoi(argv[9]) != 0;
+    kadoka::tabu::PureTabuOptions check;
+    if (!apply_method(method, check) || (opponent != "alpha_beta" && !apply_method(opponent, check))) {
+        std::cerr << "unknown method\n";
+        return 2;
+    }
     if (games <= 0 || node_limit == 0 || max_plies == 0 || time_ms < 0) {
         std::cerr << "usage: kadoka_pure_tabu_match [games>0] [seed] [node_limit>0] [max_plies>0] [time_ms>=0]\n";
         return 2;
@@ -246,13 +315,19 @@ int main(int argc, char** argv) {
         const Position start = opening_position(game_seed, 4);
         kadoka::tabu::PureTabuOptions options;
         options.seed = game_seed;
+        options.max_evaluations = max_evaluations;
+        kadoka::tabu::PureTabuOptions other = options;
+        apply_method(method, options);
         kadoka::tabu::PureTabuSearchEngine tabu(options);
-        AlphaBetaBaseline baseline(static_cast<std::int64_t>(effective_nodes));
+        AlphaBetaBaseline alpha_beta(static_cast<std::int64_t>(effective_nodes));
+        apply_method(opponent, other);
+        kadoka::tabu::PureTabuSearchEngine rival(other);
+        Engine& baseline = opponent == "alpha_beta" ? static_cast<Engine&>(alpha_beta) : static_cast<Engine&>(rival);
 
         // 偶数局は先手が Tabu、奇数局は後手が Tabu（色を入れ替える）
         const bool tabu_black = game % 2 == 0;
-        TimedEngine timed_tabu(tabu);
-        TimedEngine timed_baseline(baseline);
+        TimedEngine timed_tabu(tabu, check_blunders);
+        TimedEngine timed_baseline(baseline, check_blunders);
         Engine& black = tabu_black ? static_cast<Engine&>(timed_tabu) : static_cast<Engine&>(timed_baseline);
         Engine& white = tabu_black ? static_cast<Engine&>(timed_baseline) : static_cast<Engine&>(timed_tabu);
 
@@ -290,7 +365,7 @@ int main(int argc, char** argv) {
         }
         std::cout << "game=" << game << " seed=" << game_seed << " tabu_color=" << (tabu_black ? "black" : "white")
                   << " plies=" << match.accepted_moves.size() << " winner=" << who
-                  << " reason=" << static_cast<int>(match.outcome.reason) << "\n";
+                  << " reason=" << static_cast<int>(match.outcome.reason) << std::endl;
     }
 
     const auto rate = [](std::uint64_t part, std::uint64_t total) {
@@ -299,7 +374,8 @@ int main(int argc, char** argv) {
     // 勝率は引き分けを0.5勝として数える
     const double tabu_score =
         rate(static_cast<std::uint64_t>(tabu_wins * 2 + draws), static_cast<std::uint64_t>(games) * 2);
-    std::cout << "summary games=" << games << " node_limit=" << node_limit << " time_ms=" << time_ms
+    std::cout << "summary method=" << method << " opponent=" << opponent << " max_evaluations=" << max_evaluations
+              << " games=" << games << " node_limit=" << node_limit << " time_ms=" << time_ms
               << " pure_tabu_wins=" << tabu_wins << " baseline_wins=" << baseline_wins << " draws=" << draws
               << " tabu_score_rate=" << tabu_score << " illegal_outputs=" << illegal_outputs
               << " tabu_p95_ms=" << percentile95(tabu_times) << " baseline_p95_ms=" << percentile95(baseline_times)

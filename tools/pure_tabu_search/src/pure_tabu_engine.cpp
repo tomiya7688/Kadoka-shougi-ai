@@ -19,9 +19,6 @@ namespace kadoka::tabu {
 
 namespace {
 
-// 時間上限を確認する間隔（ノード数）。時刻の取得を毎ノードでは行わない
-constexpr std::uint64_t kClockCheckInterval = 256;
-
 // 深さの上限（暫定値 #542）。深さ制限がこれを超える時は上限に丸める
 constexpr unsigned kMaxTabuDepth = 8;
 
@@ -82,8 +79,8 @@ int negamax(const shogi::Position& position, int depth, int ply, const alpha_bet
         return 0;
     }
     ++budget.nodes;
-    if (budget.deadline && budget.nodes % kClockCheckInterval == 0 &&
-        std::chrono::steady_clock::now() >= *budget.deadline) {
+    // 1ノードは合法手生成を含み時刻の取得より十分に重いので、毎ノード確かめて超過を抑える（#542）
+    if (budget.deadline && std::chrono::steady_clock::now() >= *budget.deadline) {
         budget.exhausted = true;
         budget.timed_out = true;
         return 0;
@@ -123,15 +120,30 @@ int negamax(const shogi::Position& position, int depth, int ply, const alpha_bet
 //   引数: [options: 探索の設定] [result: Tabu Searchの結果] [stop: 停止理由のラベル（iteration_limit・time_limit・node_limit）]
 //   [fallback: 合法fallbackを返したか] [depth: 実際に使った根手評価の深さ（#542）],
 //   戻り値: [info: 1行の説明],
-//   処理: [1: 合法fallbackなら fallback と書く] [2: 設定・深さ・反復数・評価数・停止理由を連結する]
+//   処理: [1: 合法fallbackなら fallback と書く] [2: 方法・設定・深さ・反復数・評価数・停止理由を連結する]
 // }
 std::string make_info(const PureTabuOptions& options, const TabuResult& result, const std::string& stop_label,
                       bool fallback, int depth) {
     const std::string stop = fallback ? std::string("fallback") : stop_label;
-    return std::string("pure_tabu_search seed=") + std::to_string(options.seed) +
+    const char* method = options.method == SearchMethod::IndexTabu        ? "index"
+                         : options.method == SearchMethod::StructuredTabu ? "structured"
+                                                                          : "random";
+    return std::string("pure_tabu_search method=") + method + " seed=" + std::to_string(options.seed) +
            " tenure=" + std::to_string(options.tenure) + " neighborhood=" + std::to_string(options.neighborhood_size) +
            " depth=" + std::to_string(depth) + " iterations=" + std::to_string(result.iterations) +
            " evaluations=" + std::to_string(result.evaluations) + " stop=" + stop;
+}
+
+// {
+//   責務: [move_attributes: 合法手を構造的近傍で使う属性にする],
+//   引数: [move: 合法手],
+//   戻り値: [attributes: 移動元（打つ手は81+駒種）・移動先・成り],
+//   処理: [1: 升を0から80の番号にする]
+// }
+CandidateAttributes move_attributes(const shogi::Move& move) {
+    const auto square = [](shogi::Square value) { return (value.rank - 1) * 9 + (value.file - 1); };
+    const int origin = move.from ? square(*move.from) : 81 + static_cast<int>(move.drop_piece);
+    return CandidateAttributes{origin, square(move.to), move.promote};
 }
 
 // {
@@ -183,7 +195,7 @@ std::string PureTabuSearchEngine::name() const {
 
 // {
 //   責務: [search: 局面の根手をTabu Searchで選ぶ（履歴は局面1つだけとして扱う）],
-//   処理: [1: 局面だけの履歴で search_with_history を呼ぶ],
+//   処理: [1: 局面だけの履歴で analyze を呼ぶ],
 //   引数: [position: 探索する局面（変更しない）] [limits: 探索の制限],
 //   戻り値: [result: 合法手・評価値・ノード数・深さ・説明],
 //   副作用: [なし（局面は変更しない）],
@@ -191,27 +203,19 @@ std::string PureTabuSearchEngine::name() const {
 // }
 shogi::SearchResult PureTabuSearchEngine::search(const shogi::Position& position, const shogi::SearchLimits& limits) {
     const std::vector<shogi::Position> history{position};
-    return search_with_history(position, limits, history);
+    return analyze(position, limits, history).search;
 }
 
 // {
 //   責務: [search: 履歴つきの要求を受けて、履歴で千日手と連続王手を判定しながら根手を選ぶ],
-//   処理: [1: 履歴が空、または末尾が局面と一致しなければ例外にする] [2: search_with_history で探索する],
+//   処理: [1: analyze に局面・制限・履歴を渡す],
 //   引数: [request: 局面・制限・履歴をまとめた要求],
 //   戻り値: [result: 探索の結果],
 //   副作用: [なし],
 //   エラー: [履歴が空、または末尾が局面と一致しない時は std::invalid_argument]
 // }
 shogi::SearchResult PureTabuSearchEngine::search(const shogi::SearchRequest& request) {
-    const std::span<const shogi::Position> history = request.history.positions;
-    if (history.empty()) {
-        throw std::invalid_argument("search request history must not be empty");
-    }
-    if (!shogi::detail::same_position(history.back(), request.position)) {
-        throw std::invalid_argument("search request history must end at the searched position");
-    }
-    const std::vector<shogi::Position> path(history.begin(), history.end());
-    return search_with_history(request.position, request.limits, path);
+    return analyze(request.position, request.limits, request.history.positions).search;
 }
 
 // {
@@ -225,25 +229,33 @@ bool PureTabuSearchEngine::history_aware() const {
 }
 
 // {
-//   責務: [search_with_history: 履歴を根から積みながら根手を評価し、Tabu Searchで最良の根手を選ぶ],
-//   処理: [1: 合法手を生成する] [2: 深さ制限を安全に変換する（0・上限超えは既定・上限へ丸める）]
-//   [3: 各根手の固定深さminimax評価を予算付きで行う（千日手は履歴で判定）] [4: 反復ごとに時間上限を確かめる]
-//   [5: run_tabu_searchで最良を得る] [6: 評価が無ければ最初の合法手を返す],
+//   責務: [analyze: 履歴を根から積みながら根手を評価し、設定の方法で最良の根手を選ぶ],
+//   処理: [1: 履歴を検査する] [2: 合法手を生成する] [3: 深さ制限を安全に変換する]
+//   [4: 各根手の固定深さminimax評価を予算付きで行う（千日手は履歴で判定）] [5: 方法ごとの選択を実行する]
+//   [6: 評価が無ければ最初の合法手を返し、深さは0と報告する],
 //   引数: [position: 探索する局面] [limits: 探索の制限] [history: 初期局面から position までの局面列（末尾は position と一致）],
-//   戻り値: [result: 合法手・評価値・ノード数・実際の深さ・説明],
+//   戻り値: [analysis: 探索結果・選択の記録・根手の評価値],
 //   副作用: [なし（局面と履歴は変更しない）],
-//   エラー: [なし]
+//   エラー: [履歴が空、または末尾が局面と一致しない時は std::invalid_argument]
 // }
-shogi::SearchResult PureTabuSearchEngine::search_with_history(const shogi::Position& position,
-                                                              const shogi::SearchLimits& limits,
-                                                              const std::vector<shogi::Position>& history) const {
-    shogi::SearchResult out;
+TabuAnalysis PureTabuSearchEngine::analyze(const shogi::Position& position, const shogi::SearchLimits& limits,
+                                           std::span<const shogi::Position> history) const {
+    if (history.empty()) {
+        throw std::invalid_argument("search request history must not be empty");
+    }
+    if (!shogi::detail::same_position(history.back(), position)) {
+        throw std::invalid_argument("search request history must end at the searched position");
+    }
+    TabuAnalysis analysis;
+    shogi::SearchResult& out = analysis.search;
     const auto root_moves = shogi::generate_legal_moves(position);
     if (root_moves.empty()) {
         out.score_cp = -alpha_beta::kMateScore;
         out.info = "pure_tabu_search no_legal_moves";
-        return out;
+        analysis.tabu.stop = StopReason::NoCandidates;
+        return analysis;
     }
+    analysis.root_scores.resize(root_moves.size());
 
     const int depth = resolve_depth(limits.depth_limit, options_.minimax_depth);
     SearchBudget budget;
@@ -260,6 +272,8 @@ shogi::SearchResult PureTabuSearchEngine::search_with_history(const shogi::Posit
     config.tenure = options_.tenure;
     config.max_iterations = options_.max_iterations;
     config.aspiration_on_best_update = options_.aspiration_on_best_update;
+    config.max_evaluations = options_.max_evaluations;
+    config.stagnation_limit = options_.stagnation_limit;
     // 評価済みの候補だけの反復でも時間上限を確かめる（#542）。時間で止めたかを time_stopped に残す
     bool time_stopped = false;
     if (budget.deadline) {
@@ -274,7 +288,7 @@ shogi::SearchResult PureTabuSearchEngine::search_with_history(const shogi::Posit
     }
 
     // 根手の評価。履歴に子を積んで千日手を判定し、子の手番側の値を符号反転して根手の手番側の値にする
-    std::vector<shogi::Position> path(history);
+    std::vector<shogi::Position> path(history.begin(), history.end());
     const RootScorer scorer = [&](std::size_t index) -> std::optional<int> {
         const shogi::Position child = position.after_move(root_moves[index]);
         path.push_back(child);
@@ -283,28 +297,48 @@ shogi::SearchResult PureTabuSearchEngine::search_with_history(const shogi::Posit
         if (budget.exhausted) {
             return std::nullopt;
         }
+        analysis.root_scores[index] = value;
         return value;
     };
 
-    const TabuResult result = run_tabu_search(root_moves.size(), config, scorer);
+    switch (options_.method) {
+    case SearchMethod::IndexTabu:
+        analysis.tabu = run_tabu_search(root_moves.size(), config, scorer);
+        break;
+    case SearchMethod::StructuredTabu: {
+        std::vector<CandidateAttributes> attributes;
+        for (const auto& move : root_moves) {
+            attributes.push_back(move_attributes(move));
+        }
+        analysis.tabu = run_structured_tabu_search(attributes, config, scorer);
+        break;
+    }
+    case SearchMethod::Random:
+        analysis.tabu = run_random_search(root_moves.size(), config, scorer);
+        break;
+    }
+    const TabuResult& result = analysis.tabu;
     out.nodes = budget.nodes;
-    out.depth = static_cast<unsigned>(depth);
-    // 停止理由: 反復上限・時間上限・ノード上限を区別する（時間上限は反復の先頭か評価中のどちらでも time_limit）
+    // 停止理由: 反復上限・時間上限・ノード上限・評価回数上限を区別する
     std::string stop_label = "iteration_limit";
     if (result.stop == StopReason::BudgetExhausted) {
-        stop_label = (time_stopped || budget.timed_out) ? "time_limit" : "node_limit";
+        stop_label = (time_stopped || budget.timed_out) ? "time_limit"
+                     : budget.exhausted                 ? "node_limit"
+                                                        : "evaluation_limit";
     }
     if (result.best_index) {
         out.best_move = root_moves[*result.best_index];
         out.score_cp = result.best_score;
+        out.depth = static_cast<unsigned>(depth);
         out.info = make_info(options_, result, stop_label, false, depth);
     } else {
-        // 評価が1つも終わらなかった時は、合法手の先頭を返す（合法fallback）
+        // 評価が1つも終わらなかった時は、合法手の先頭を返す（合法fallback）。実際に評価した深さは0
         out.best_move = root_moves.front();
         out.score_cp = 0;
-        out.info = make_info(options_, result, stop_label, true, depth);
+        out.depth = 0;
+        out.info = make_info(options_, result, stop_label, true, 0);
     }
-    return out;
+    return analysis;
 }
 
 // {

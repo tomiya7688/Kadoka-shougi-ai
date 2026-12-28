@@ -310,12 +310,23 @@ void test_time_check_and_depth() {
            "a partly evaluated search must not report fallback");
     expect(is_legal_move(legal, partial.best_move), "node budget stop must return a legal move");
 
+    // 評価が終わる条件では、上限8を超える深さは上限に丸める（持ち駒の無い玉だけの局面）
+    SearchLimits capped_depth;
+    capped_depth.node_limit = 2000000;
+    capped_depth.depth_limit = 0xFFFFFFFFU;
+    PureTabuOptions one_evaluation;
+    one_evaluation.max_evaluations = 1;
+    PureTabuSearchEngine single(one_evaluation);
+    const SearchResult capped = single.search(Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1"), capped_depth);
+    expect(capped.depth == 8, "huge depth_limit must be clamped to the depth cap");
+
     SearchLimits huge_depth;
     huge_depth.node_limit = 3000;
     huge_depth.depth_limit = 0xFFFFFFFFU;
     const SearchResult huge = engine.search(start, huge_depth);
-    expect(huge.depth == 8, "huge depth_limit must be clamped to the depth cap");
-    expect(huge.info.find(" depth=8 ") != std::string::npos, "info must report the applied depth");
+    // 深さ8は3000ノードで1手も評価できないので、実際の深さは0と報告する
+    expect(huge.depth == 0, "a fallback must report no evaluated depth");
+    expect(huge.info.find(" depth=0 ") != std::string::npos, "info must report the evaluated depth");
     expect(is_legal_move(legal, huge.best_move), "clamped depth must still return a legal move");
 
     // 3: 時間上限が0なら、反復の先頭で止まり評価せず合法fallbackを返す
@@ -357,13 +368,157 @@ void test_time_check_and_depth() {
     expect(mismatch_rejected, "history not ending at the position must be rejected");
 }
 
+/* {
+  "責務": "test_structured_and_random: 構造的近傍・ランダム非復元の決定性・予算・再訪・aspirationの契約を検証する（#542）",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: ランダム非復元が各候補を1回だけ評価し評価回数上限で止まることを確かめる",
+    "2: 構造的近傍の移動が移動元か移動先の共有か再出発であることを確かめる",
+    "3: aspiration が tabu の候補を大域最良の更新時だけ許すことを確かめる",
+    "4: Engine の各方法が合法手を返し決定的であることを確かめる"
+  ]
+}
+*/
+void test_structured_and_random() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    const std::vector<int> scores{1, 2, 3, 4, 5, 6, 7, 8, 9};
+    // 3x3 の格子（移動元が行、移動先が列）
+    std::vector<CandidateAttributes> grid;
+    for (int i = 0; i < 9; ++i) {
+        grid.push_back({i / 3, i % 3, false});
+    }
+    TabuConfig config;
+    config.seed = 3;
+    config.neighborhood_size = 2;
+    config.max_iterations = 20;
+
+    std::size_t calls = 0;
+    TabuConfig limited = config;
+    limited.max_evaluations = 4;
+    const TabuResult random = run_random_search(9, limited, make_scorer(scores, 100, calls));
+    expect(random.stop == StopReason::BudgetExhausted && calls == 4, "random search must stop at the evaluation cap");
+    for (std::size_t i = 0; i < random.trace.size(); ++i) {
+        for (std::size_t j = i + 1; j < random.trace.size(); ++j) {
+            expect(random.trace[i] != random.trace[j], "random search must not revisit");
+        }
+    }
+
+    std::size_t structured_calls = 0;
+    const TabuResult walk = run_structured_tabu_search(grid, config, make_scorer(scores, 100, structured_calls));
+    expect(walk.evaluations == structured_calls && structured_calls <= 9, "each candidate is evaluated once");
+    expect(walk.best_score == 9, "enough iterations must reach the best candidate");
+    expect(walk.trace_scores.size() == walk.trace.size(), "trace scores must match the trace");
+    if (walk.restarts == 0) {
+        for (std::size_t i = 1; i < walk.trace.size(); ++i) {
+            const auto& a = grid[walk.trace[i - 1]];
+            const auto& b = grid[walk.trace[i]];
+            expect(a.origin == b.origin || a.target == b.target, "a move must stay in the neighbourhood");
+        }
+    }
+
+    std::size_t limited_calls = 0;
+    const TabuResult stopped = run_structured_tabu_search(grid, limited, make_scorer(scores, 100, limited_calls));
+    expect(stopped.stop == StopReason::BudgetExhausted && limited_calls == 4, "structured search must obey the cap");
+
+    // aspiration: 全候補が同じ移動先で、移動元が属性。長い tenure でも大域最良の更新なら tabu へ移れる
+    bool aspiration_matters = false;
+    for (std::uint64_t seed = 0; seed < 50 && !aspiration_matters; ++seed) {
+        TabuConfig on = config;
+        on.seed = seed;
+        on.tenure = 8;
+        on.stagnation_limit = 0;
+        TabuConfig off = on;
+        off.aspiration_on_best_update = false;
+        std::size_t on_calls = 0;
+        std::size_t off_calls = 0;
+        aspiration_matters = run_structured_tabu_search(grid, on, make_scorer(scores, 100, on_calls)).trace !=
+                             run_structured_tabu_search(grid, off, make_scorer(scores, 100, off_calls)).trace;
+    }
+    expect(aspiration_matters, "aspiration must change at least one walk");
+
+    const Position start = Position::startpos();
+    const auto legal = generate_legal_moves(start);
+    SearchLimits limits;
+    limits.node_limit = 5000;
+    for (const SearchMethod method : {SearchMethod::StructuredTabu, SearchMethod::Random}) {
+        PureTabuOptions options;
+        options.method = method;
+        options.max_evaluations = 8;
+        PureTabuSearchEngine engine(options);
+        const SearchResult first = engine.search(start, limits);
+        const SearchResult second = engine.search(start, limits);
+        expect(is_legal_move(legal, first.best_move), "every method must return a legal move");
+        expect(same_move(first.best_move, second.best_move) && first.info == second.info, "methods must be stable");
+        expect(first.info.find("stop=evaluation_limit") != std::string::npos, "evaluation cap must be reported");
+    }
+}
+
+/* {
+  "責務": "test_repetition: 根手の評価が千日手（引き分け）と連続王手（反則側の負け）を履歴で判定することを検証する（#542）",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 王手の無い往復を4回目の直前まで積み、戻す手の値が0になることを確かめる",
+    "2: 飛車の連続王手の往復で、玉を戻す後手には勝ち、王手を掛け直す先手には負けの値になることを確かめる"
+  ]
+}
+*/
+void test_repetition() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    const auto square = [](int file, int rank) {
+        return Square{static_cast<std::uint8_t>(file), static_cast<std::uint8_t>(rank)};
+    };
+    const auto step = [&square](int from_file, int from_rank, int to_file, int to_rank) {
+        Move move;
+        move.from = square(from_file, from_rank);
+        move.to = square(to_file, to_rank);
+        return move;
+    };
+    // 往復の手順を length 手積み、次に target を指した時の根手の評価値を返す
+    const auto score_of = [](const std::string& sfen, const std::vector<Move>& cycle, std::size_t length) {
+        std::vector<Position> history{Position::from_sfen(sfen)};
+        for (std::size_t i = 0; i < length; ++i) {
+            expect(is_legal_move(generate_legal_moves(history.back()), cycle[i % cycle.size()]),
+                   "cycle move must be legal");
+            history.push_back(history.back().after_move(cycle[i % cycle.size()]));
+        }
+        PureTabuOptions options;
+        options.method = SearchMethod::Random;
+        options.minimax_depth = 1;
+        const PureTabuSearchEngine engine(options);
+        SearchLimits limits;
+        limits.node_limit = 1000000;
+        const TabuAnalysis analysis = engine.analyze(history.back(), limits, history);
+        const auto legal = generate_legal_moves(history.back());
+        for (std::size_t i = 0; i < legal.size(); ++i) {
+            if (same_move(legal[i], cycle[length % cycle.size()])) {
+                return analysis.root_scores[i].value();
+            }
+        }
+        throw std::runtime_error("repeating move must be legal");
+    };
+
+    const std::vector<Move> quiet{step(5, 9, 4, 9), step(5, 1, 4, 1), step(4, 9, 5, 9), step(4, 1, 5, 1)};
+    expect(score_of("4k4/9/9/9/9/9/9/8R/4K4 b - 1", quiet, 11) == 0, "fourfold repetition must score as a draw");
+
+    const std::vector<Move> checks{step(4, 8, 5, 8), step(5, 1, 4, 1), step(5, 8, 4, 8), step(4, 1, 5, 1)};
+    const std::string checking = "4k4/9/9/9/9/9/9/5R3/K8 b - 1";
+    expect(score_of(checking, checks, 11) > 20000, "the checked side must win by perpetual check");
+    expect(score_of(checking, checks, 12) < -20000, "the checking side must lose by perpetual check");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Tabu Searchの純粋アルゴリズムとCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
 //   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する]
-//   [4: 合法手ゼロの局面を検証する] [5: 時間確認・深さ制限・履歴つき要求を検証する],
+//   [4: 合法手ゼロの局面を検証する] [5: 時間確認・深さ制限・履歴つき要求を検証する] [6: 構造的近傍・ランダム非復元・千日手を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -373,6 +528,8 @@ int main() {
         test_engine_adapter();
         test_no_legal_moves();
         test_time_check_and_depth();
+        test_structured_and_random();
+        test_repetition();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
