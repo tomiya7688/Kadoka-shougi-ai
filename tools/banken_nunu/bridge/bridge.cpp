@@ -1,5 +1,5 @@
 // {
-//   責務: [kadoka_banken_nunu_bridge: 番犬ヌーヌーの定跡候補（OpeningProvider）をTSVで受け渡す外部コマンド（#509）],
+//   責務: [kadoka_banken_nunu_bridge: 番犬ヌーヌーの定跡候補（OpeningProvider）と合法手の適用をTSVで受け渡す外部コマンド（#509）],
 //   依存: [kadoka_shogi_core（Position・USI）] [kadoka_shogi_opening_provider（InMemoryOpeningProvider）]
 // }
 
@@ -200,20 +200,47 @@ void answer_opening_queries(std::istream& in, std::ostream& out, const OpeningPr
     }
 }
 
+// 標準入力の「SFEN TAB USI」の行ごとに、合法手を適用した後の SFEN を返す。
+// {
+//   責務: [answer_apply_requests: 局面と着手の行ごとに、合法手を適用した後の SFEN を1行で返す],
+//   処理: [1: 行を TAB で SFEN と USI に分ける] [2: SFEN で局面を作る] [3: USI が合法手か確かめる] [4: 適用後の SFEN を出して流す],
+//   引数: [in: 「SFEN TAB USI」の行の入力] [out: 適用後の SFEN の出力],
+//   戻り値: [],
+//   副作用: [outへ出力し、1行ごとに流す],
+//   エラー: [項目数の誤り・不正な SFEN・合法でない手は例外を送出する]
+// }
+void answer_apply_requests(std::istream& in, std::ostream& out) {
+    std::string line;
+    while (std::getline(in, line)) {
+        const auto fields = split_tab(line);
+        if (fields.size() != 2)
+            throw std::runtime_error("適用の行は2項目（SFEN・USI）である必要があります");
+        const Position position = Position::from_sfen(fields[0]);
+        const auto move = kadoka::shogi::move_from_usi(position, fields[1]);
+        if (!move)
+            throw std::runtime_error("USI が SFEN の局面の合法手ではありません: " + fields[1]);
+        out << position.after_move(*move).to_sfen() << '\n' << std::flush;
+    }
+}
+
 } // namespace
 
 // {
-//   責務: [main: 引数を解釈し、opening の動作として定跡TSVを読んで標準入力の問い合わせに答える],
-//   処理: [1: 引数を確かめる] [2: 定跡TSVから供給源を作る] [3: 標準入力の問い合わせに答える],
-//   引数: [argc: 引数の数] [argv: 引数（opening と定跡TSVのパス）],
+//   責務: [main: 引数を解釈し、opening または apply の動作で標準入力の問い合わせに答える],
+//   処理: [1: apply なら局面と着手の行に答える] [2: opening なら定跡TSVから供給源を作る] [3: 標準入力の問い合わせに答える],
+//   引数: [argc: 引数の数] [argv: 引数（apply、または opening と定跡TSVのパス）],
 //   戻り値: [終了コード: 成功なら0、失敗なら1],
 //   副作用: [標準入力を読み、標準出力へ書き、失敗は標準エラーへ書く],
 //   エラー: [失敗は標準エラーに理由を出し、終了コード1で返す]
 // }
 int main(int argc, char** argv) {
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "apply") {
+            answer_apply_requests(std::cin, std::cout);
+            return 0;
+        }
         if (argc != 3 || std::string_view(argv[1]) != "opening") {
-            std::cerr << "使い方: kadoka_banken_nunu_bridge opening <book.tsv>\n";
+            std::cerr << "使い方: kadoka_banken_nunu_bridge opening <book.tsv> | apply\n";
             return 1;
         }
         std::ifstream book(argv[2]);

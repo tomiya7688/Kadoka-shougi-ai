@@ -6,6 +6,7 @@
 不正な入力の拒否（空の識別子・タブを含む識別子・不正な定跡）を確かめる。
 """
 
+import json
 import pathlib
 import sys
 import tempfile
@@ -108,6 +109,57 @@ class OpeningBridgeTest(unittest.TestCase):
                 bridge.close()
 
         _with_book(f"startpos\t{STARTPOS}\t7g7e\t0.5\t1\n", action)
+
+
+# 7g7f・3c3d・2g2f を指した後の局面。
+AFTER_2G2F = "lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P4P1/PP1PPPP1P/1B5R1/LNSGKGSNL w - 4"
+
+
+# {
+#   "責務": {"ImportTerritoryTest": "実際の合法手による縄張りの取り込みと anchor 到達の走査を確かめる"},
+#   "処理": ["到達する設定を取り込む", "到達しない anchor・合法でない手を拒否する", "コマンドの終了コードを確かめる"]
+# }
+class ImportTerritoryTest(unittest.TestCase):
+    # {
+    #   "責務": {"_import": "縄張りの設定を一時ファイルに書き、そのパスを処理へ渡す"},
+    #   "引数": {"route": "正規経路", "action": "設定のパスを受け取る関数"},
+    #   "戻り値": {"result": "action の戻り値"},
+    #   "副作用": ["一時ディレクトリを作って消す"]
+    # }
+    @staticmethod
+    def _import(route, action):
+        spec = {
+            "territory_id": "t_real",
+            "ruleset": "std",
+            "canonical_routes": [route],
+            "anchor_sfens": [AFTER_2G2F],
+            "allowed_variations": [],
+            "max_opening_ply": 6,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "territory.json"
+            path.write_text(json.dumps(spec), encoding="utf-8")
+            return action(path)
+
+    # {
+    #   "責務": {"test_route_reaching_anchor_is_imported": "合法な経路が anchor に到達すれば取り込めることを確かめる"}
+    # }
+    def test_route_reaching_anchor_is_imported(self):
+        territory, plies = self._import(
+            ["7g7f", "3c3d", "2g2f"], lambda path: rb.import_territory(pathlib.Path(BRIDGE), path)
+        )
+        self.assertEqual(territory.territory_id, "t_real")
+        self.assertEqual(plies, (3,))
+        self.assertEqual(self._import(["7g7f", "3c3d", "2g2f"], lambda p: rb.main([str(p), "--bridge", BRIDGE])), 0)
+
+    # {
+    #   "責務": {"test_unreachable_or_illegal_route_is_rejected": "anchor に届かない経路と合法でない手を拒否することを確かめる"}
+    # }
+    def test_unreachable_or_illegal_route_is_rejected(self):
+        for route in (["7g7f", "3c3d"], ["7g7e"], ["7g7f", "7f7e"]):
+            with self.subTest(route=route), self.assertRaises(ValueError):
+                self._import(route, lambda path: rb.import_territory(pathlib.Path(BRIDGE), path))
+        self.assertEqual(self._import(["7g7e"], lambda p: rb.main([str(p), "--bridge", BRIDGE])), 1)
 
 
 if __name__ == "__main__":
