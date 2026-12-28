@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
     const std::string expected = option_value(argc, argv, "--expect=");
     if (std::string(argv[argc - 1]) != "--kadoka-player-session")
         return 2;
-    if (mode == "stubborn")
+    if (mode == "ignore_sigterm")
         std::signal(SIGTERM, SIG_IGN);
 
     const std::string illegal =
@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
         ++requests;
         if (mode == "exit")
             return 7;
-        if (mode == "timeout" || mode == "stubborn") {
+        if (mode == "timeout" || mode == "ignore_sigterm") {
             std::this_thread::sleep_for(std::chrono::seconds(2));
             return 0;
         }

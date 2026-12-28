@@ -109,9 +109,9 @@ int main(int argc, char** argv) {
         ProcessPlayerConfig timeout = make_config(helper, "timeout");
         timeout.response_timeout = std::chrono::milliseconds(50);
         expect_failure(timeout, PlayerTransportStatus::Timeout);
-        ProcessPlayerConfig stubborn = make_config(helper, "stubborn");
-        stubborn.response_timeout = std::chrono::milliseconds(200);
-        expect_failure(stubborn, PlayerTransportStatus::Timeout);
+        ProcessPlayerConfig ignore_term = make_config(helper, "ignore_sigterm");
+        ignore_term.response_timeout = std::chrono::milliseconds(200);
+        expect_failure(ignore_term, PlayerTransportStatus::Timeout);
     }
     expect_failure(make_config(helper, "exit"), PlayerTransportStatus::ProcessExit);
     expect_failure(make_config(helper, "malformed"), PlayerTransportStatus::MalformedResponse);
