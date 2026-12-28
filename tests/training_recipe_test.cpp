@@ -63,7 +63,7 @@ OfficialTrainingRecipe sample_recipe() {
 
 // {
 //   責務: [main: training recipe契約の代表ケースと異常系を検証する]
-//   処理: [往復変換、正規化、任意値、重複、不正重み、registry参照、JSON構文とversionを確認する]
+//   処理: [往復変換、正規化、任意値、重複、不正重み、registry参照、JSON構文とversion、再現用hashを確認する]
 //   引数: [なし]
 //   戻り値: [int: 成功時0]
 // }
