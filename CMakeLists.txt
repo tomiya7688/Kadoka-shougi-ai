@@ -732,6 +732,9 @@ if(BUILD_TESTING)
   # { 責務: [kadoka_rating_store_test: rating更新と保存復元を検証する], 依存: [kadoka_shogi_rating_store] }
   add_executable(kadoka_rating_store_test tests/kadoka_rating_store_test.cpp)
   target_link_libraries(kadoka_rating_store_test PRIVATE kadoka_shogi_rating_store)
+  # 確定結果の変換はヘッダーのみのため、ランタイムと中核のincludeだけを足す
+  target_include_directories(kadoka_rating_store_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/runtime/include
+                                                              ${CMAKE_CURRENT_SOURCE_DIR}/engine/include)
   add_test(NAME kadoka_rating_store_test COMMAND kadoka_rating_store_test)
   # { 責務: [kadoka_model_registry_test: manifest・互換判定・再読込の回帰検証をCTestへ登録する], 依存: [kadoka_shogi_model_registry] }
   add_executable(kadoka_model_registry_test tests/kadoka_model_registry_test.cpp)

@@ -19,9 +19,9 @@ namespace kadoka::league {
 namespace {
 
 // {
-//   責務: [保存形式の1レコードが持つ最大field数。v2のG行（10 field）を基準にする]
+//   責務: [保存形式の1レコードが持つ最大field数。v2のG行（11 field）を基準にする]
 // }
-constexpr std::size_t max_record_fields = 10;
+constexpr std::size_t max_record_fields = 11;
 
 // {
 //   責務: [is_participant_id: ParticipantIdがsha256固定表記か検査する]
@@ -39,11 +39,11 @@ bool is_participant_id(std::string_view value) {
 }
 
 // {
-//   責務: [is_match_id: 対局IDが保存形式とhashの両方で安全な文字だけから成るか検査する]
-//   引数: [value: 検査する対局ID]
+//   責務: [is_token_id: 対局ID・attempt ID・Pool IDが保存形式とhashの両方で安全な文字だけから成るか検査する]
+//   引数: [value: 検査するID]
 //   戻り値: [1〜128文字のASCII英数字と._:-だけならtrue]
 // }
-bool is_match_id(std::string_view value) {
+bool is_token_id(std::string_view value) {
     if (value.empty() || value.size() > 128)
         return false;
     for (const char character : value) {
@@ -228,17 +228,37 @@ std::pair<double, double> glicko_update(const RatingSnapshot& current, const Rat
 } // namespace
 
 // {
-//   責務: [game_result_hash: 対局ID・先後手・結果から確定結果のSHA-256 hashを計算する]
+//   責務: [rating_pool_id: 対局条件からrating PoolのIDを再現可能に計算する]
+//   引数: [conditions: Poolを区別する対局条件]
+//   戻り値: [sha256:接頭辞付きの小文字hex 64桁]
+//   例外: [std::invalid_argument: 空の条件がある、または不正なUTF-8を含む]
+// }
+std::string rating_pool_id(const RatingPoolConditions& conditions) {
+    if (conditions.rules_id.empty() || conditions.time_control_config_hash.empty() ||
+        conditions.resource_config_hash.empty() || conditions.opening_config_hash.empty())
+        throw std::invalid_argument("rating pool conditions must not be empty");
+    return best::compute_config_hash({{"rules_id", conditions.rules_id},
+                                      {"time_control_config_hash", conditions.time_control_config_hash},
+                                      {"resource_config_hash", conditions.resource_config_hash},
+                                      {"opening_config_hash", conditions.opening_config_hash}});
+}
+
+// {
+//   責務: [game_result_hash: 対局ID・attempt ID・Pool ID・先後手・結果から確定結果のSHA-256 hashを計算する]
 //   引数: [outcome: hashの対象となる確定結果]
 //   戻り値: [sha256:接頭辞付きの小文字hex 64桁]
-//   例外: [std::invalid_argument: 対局IDや参加者IDが不正な場合]
+//   例外: [std::invalid_argument: 各種IDが不正な場合]
 // }
 std::string game_result_hash(const GameOutcome& outcome) {
-    if (!is_match_id(outcome.match_id))
+    if (!is_token_id(outcome.match_id))
         throw std::invalid_argument("match ID must be 1-128 ASCII characters from A-Z a-z 0-9 . _ : -");
+    if (!is_token_id(outcome.attempt_id) || !is_token_id(outcome.pool_id))
+        throw std::invalid_argument("attempt ID and pool ID must be 1-128 ASCII characters from A-Z a-z 0-9 . _ : -");
     if (!is_participant_id(outcome.black.value) || !is_participant_id(outcome.white.value))
         throw std::invalid_argument("participant ID must be a lowercase SHA-256 identifier");
     return best::compute_config_hash({{"match_id", outcome.match_id},
+                                      {"attempt_id", outcome.attempt_id},
+                                      {"pool_id", outcome.pool_id},
                                       {"black", outcome.black.value},
                                       {"white", outcome.white.value},
                                       {"result", std::string(result_name(outcome.result))}});
@@ -246,24 +266,31 @@ std::string game_result_hash(const GameOutcome& outcome) {
 
 // {
 //   責務: [RatingStore: Registry内の全参加者を初期ratingで登録する]
-//   引数: [registry: rating対象のParticipantRegistry]
+//   引数: [registry: rating対象のParticipantRegistry] [pool_id: このStoreが扱うPool ID]
+//   例外: [std::invalid_argument: IDが不正]
 // }
-RatingStore::RatingStore(const best::ParticipantRegistry& registry)
-    : RatingStore([&registry] {
-          std::vector<best::ParticipantId> ids;
-          ids.reserve(registry.participants().size());
-          for (const auto& [id, participant] : registry.participants()) {
-              (void)id;
-              ids.push_back(participant.id);
-          }
-          return ids;
-      }()) {}
+RatingStore::RatingStore(const best::ParticipantRegistry& registry, std::string pool_id)
+    : RatingStore(
+          [&registry] {
+              std::vector<best::ParticipantId> ids;
+              ids.reserve(registry.participants().size());
+              for (const auto& [id, participant] : registry.participants()) {
+                  (void)id;
+                  ids.push_back(participant.id);
+              }
+              return ids;
+          }(),
+          std::move(pool_id)) {}
 
 // {
 //   責務: [RatingStore: ID一覧から初期ratingを構成する]
-//   引数: [participants: rating対象の一意なParticipantId一覧]
+//   引数: [participants: rating対象の一意なParticipantId一覧] [pool_id: このStoreが扱うPool ID]
+//   例外: [std::invalid_argument: IDが不正または重複]
 // }
-RatingStore::RatingStore(const std::vector<best::ParticipantId>& participants) {
+RatingStore::RatingStore(const std::vector<best::ParticipantId>& participants, std::string pool_id)
+    : pool_id_(std::move(pool_id)) {
+    if (!is_token_id(pool_id_))
+        throw std::invalid_argument("pool ID must be 1-128 ASCII characters from A-Z a-z 0-9 . _ : -");
     for (const best::ParticipantId& participant : participants) {
         if (!is_participant_id(participant.value))
             throw std::invalid_argument("participant ID must be a lowercase SHA-256 identifier");
@@ -273,6 +300,14 @@ RatingStore::RatingStore(const std::vector<best::ParticipantId>& participants) {
         if (!inserted)
             throw std::invalid_argument("duplicate participant ID in rating store");
     }
+}
+
+// {
+//   責務: [pool_id: このStoreが扱うPool IDを参照する]
+//   戻り値: [Pool ID]
+// }
+const std::string& RatingStore::pool_id() const noexcept {
+    return pool_id_;
 }
 
 // {
@@ -303,13 +338,13 @@ const std::vector<RatingHistoryEntry>& RatingStore::history() const noexcept {
 
 // {
 //   責務: [record_result: 1局を対局IDで冪等にcommitし、新規なら両者のGlicko rating/RDを更新する]
-//   引数: [outcome: 対局ID・先後手・確定結果]
+//   引数: [outcome: 対局ID・attempt ID・Pool ID・先後手・確定結果]
 //   戻り値: [applied: 新規に反映した / duplicate: 同一結果が既にcommit済みで無視した]
-//   例外: [std::invalid_argument: 不正な入力、または同じ対局IDで結果が異なる競合]
+//   例外: [std::invalid_argument: 不正な入力、Poolの不一致、または同じ対局IDで内容が異なる競合]
 //   副作用: [applied の時だけ履歴と対局IDの索引を追加する。例外時は状態を変えない]
 // }
 CommitStatus RatingStore::record_result(const GameOutcome& outcome) {
-    if (!is_match_id(outcome.match_id))
+    if (!is_token_id(outcome.match_id))
         throw std::invalid_argument("match ID must be 1-128 ASCII characters from A-Z a-z 0-9 . _ : -");
     const auto black_entry = participants_.find(outcome.black.value);
     const auto white_entry = participants_.find(outcome.white.value);
@@ -319,6 +354,8 @@ CommitStatus RatingStore::record_result(const GameOutcome& outcome) {
         throw std::invalid_argument("a participant cannot play against itself");
     if (result_name(outcome.result) == "invalid")
         throw std::invalid_argument("rating result is invalid");
+    if (outcome.pool_id != pool_id_)
+        throw std::invalid_argument("rating result belongs to a different rating pool");
 
     // 同じ対局IDは一度だけ適用する。結果が同じなら再送として無視し、違えば競合として拒否する
     const std::string hash = game_result_hash(outcome);
@@ -339,8 +376,8 @@ CommitStatus RatingStore::record_result(const GameOutcome& outcome) {
     const auto [black_rating, black_uncertainty] = glicko_update(black_entry->second, white_entry->second, black_score);
     const auto [white_rating, white_uncertainty] = glicko_update(white_entry->second, black_entry->second, white_score);
     const std::uint64_t sequence = history_.empty() ? 1 : history_.back().sequence + 1;
-    history_.push_back({sequence, outcome.match_id, hash, outcome.black, outcome.white, outcome.result, black_rating,
-                        black_uncertainty, white_rating, white_uncertainty});
+    history_.push_back({sequence, outcome.match_id, outcome.attempt_id, hash, outcome.black, outcome.white,
+                        outcome.result, black_rating, black_uncertainty, white_rating, white_uncertainty});
     committed_results_.emplace(outcome.match_id, hash);
     black_entry->second.rating = black_rating;
     black_entry->second.uncertainty = black_uncertainty;
@@ -378,7 +415,7 @@ std::size_t RatingStore::record_results(std::vector<GameOutcome> outcomes) {
 //   戻り値: [UTF-8のkadoka.rating_store.v2文書]
 // }
 std::string serialize_rating_store(const RatingStore& store) {
-    std::string output = "kadoka.rating_store.v2\n";
+    std::string output = "kadoka.rating_store.v2\nC\t" + store.pool_id() + "\n";
     for (const auto& [id, snapshot] : store.participants()) {
         (void)snapshot;
         output += "P\t" + id + "\n";
@@ -387,6 +424,7 @@ std::string serialize_rating_store(const RatingStore& store) {
         output += "G\t";
         append_field(output, entry.sequence);
         append_field(output, entry.match_id);
+        append_field(output, entry.attempt_id);
         append_field(output, entry.black.value);
         append_field(output, entry.white.value);
         append_field(output, result_name(entry.result));
@@ -402,10 +440,11 @@ std::string serialize_rating_store(const RatingStore& store) {
 // {
 //   責務: [deserialize_rating_store: participant一覧と結果履歴からratingを再計算して復元する]
 //   引数: [serialized: 読み込むrating文書（v2、またはv1からの移行読み込み）]
+//     [legacy_pool_id: 条件を持たないv1文書に割り当てるPool ID。v2では使わない]
 //   戻り値: [復元したRatingStore]
 //   例外: [std::runtime_error: 保存形式または保存内容が不正（重複する対局IDを含む）]
 // }
-RatingStore deserialize_rating_store(std::string_view serialized) {
+RatingStore deserialize_rating_store(std::string_view serialized, std::string_view legacy_pool_id) {
     constexpr std::string_view header_v1 = "kadoka.rating_store.v1\n";
     constexpr std::string_view header_v2 = "kadoka.rating_store.v2\n";
     // v1は対局IDを持たない旧形式。連番から移行用IDを付けて同じ再計算に通す（#546）
@@ -419,10 +458,12 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
     } else {
         throw std::runtime_error("unsupported rating store format");
     }
-    // v1のG行は9 field、v2のG行は対局IDを足した10 fieldである
-    const std::size_t game_field_count = legacy ? 9 : 10;
+    // v1のG行は9 field、v2のG行は対局IDとattempt IDを足した11 fieldである
+    const std::size_t game_field_count = legacy ? 9 : 11;
 
     std::vector<best::ParticipantId> ids;
+    // v2はP行より前のC行でPool IDを1回だけ指定する。v1は呼び出し側の指定を使う
+    std::string pool_id = legacy ? std::string(legacy_pool_id) : std::string();
     bool reading_games = false;
     std::size_t games_offset = serialized.size();
     while (!remaining.empty()) {
@@ -436,7 +477,11 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
         if (line.empty())
             throw std::runtime_error("rating record must not be empty");
         const auto fields = split_fields(line);
-        if (fields[0] == "P") {
+        if (fields[0] == "C") {
+            if (legacy || !pool_id.empty() || !ids.empty() || reading_games || fields.size() != 2 || fields[1].empty())
+                throw std::runtime_error("invalid rating pool record");
+            pool_id = fields[1];
+        } else if (fields[0] == "P") {
             if (reading_games || fields.size() != 2 || !is_participant_id(fields[1]))
                 throw std::runtime_error("invalid participant rating record");
             ids.push_back({std::string(fields[1])});
@@ -451,15 +496,17 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
         }
     }
 
-    RatingStore result = [&ids] {
+    if (pool_id.empty() && !legacy)
+        throw std::runtime_error("rating pool record is missing");
+    RatingStore result = [&ids, &pool_id] {
         try {
-            return RatingStore(ids);
+            return RatingStore(ids, pool_id);
         } catch (const std::invalid_argument& error) {
-            throw std::runtime_error(std::string("invalid rating participants: ") + error.what());
+            throw std::runtime_error(std::string("invalid rating store: ") + error.what());
         }
     }();
-    // v2は fields[2] が対局ID、v1は対局IDが無いので後続の位置が1つずれる
-    const std::size_t shift = legacy ? 0 : 1;
+    // v2は fields[2] が対局ID、fields[3] がattempt ID。v1は両方が無いので後続の位置が2つずれる
+    const std::size_t shift = legacy ? 0 : 2;
     remaining = serialized.substr(games_offset);
     while (!remaining.empty()) {
         const std::size_t newline = remaining.find('\n');
@@ -473,7 +520,10 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
         if (sequence != result.history().size() + 1)
             throw std::runtime_error("rating history sequence is not contiguous");
         const std::string match_id = legacy ? legacy_match_id(sequence) : std::string(fields[2]);
-        GameOutcome outcome{match_id, {std::string(fields[2 + shift])}, {std::string(fields[3 + shift])}, game_result};
+        const std::string attempt_id(legacy ? legacy_attempt_id : fields[3]);
+        GameOutcome outcome{
+            match_id,   attempt_id, pool_id, {std::string(fields[2 + shift])}, {std::string(fields[3 + shift])},
+            game_result};
         try {
             if (result.record_result(outcome) != CommitStatus::applied)
                 throw std::runtime_error("duplicate match ID in stored rating history");
