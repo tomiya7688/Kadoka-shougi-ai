@@ -30,6 +30,31 @@ struct RomConfig {
 
 /*
 {
+  "責務": {
+    "pure_escape_config": "Progress Floor を実質無効にした PURE_ESCAPE の設定を返す"
+  },
+  "処理": [
+    "epsilon_cp を詰みの評価値の2倍にして、全候補を下限内にする"
+  ],
+  "引数": {},
+  "戻り値": {
+    "config": "PURE_ESCAPE の設定"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": [
+    "基準評価が詰みの評価値の範囲に収まる前提。詰まされる手も候補に残るため公式設定には使わない"
+  ]
+}
+*/
+[[nodiscard]] inline RomConfig pure_escape_config() noexcept {
+    RomConfig config;
+    config.epsilon_cp = 2 * config.mate_cp;
+    return config;
+}
+
+/*
+{
   "責務": { "RomEngine": "基準 Engine を使って各合法手の基準評価を求め、Progress Floor の内で ROM スコアが最大の手を選ぶ" },
   "フィールド": {
     "base_": "基準 Engine（所有する）",

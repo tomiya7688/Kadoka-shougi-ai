@@ -111,7 +111,8 @@ struct RomWeights {
     "escape_quality": "逃走の質（[0,1]）",
     "pursuit_cost": "追撃費用（[0,1]。追撃の応手の割合を引いた値）",
     "dead_end_risk": "行き止まり危険（0・0.5・1）",
-    "mode": "脅威への応じ方"
+    "mode": "脅威への応じ方",
+    "immediate_escape_count": "動かした駒が次に動ける手数（敵の利きの有無を問わない。ImmediateEscapeCount）"
   }
 }
 */
@@ -138,6 +139,7 @@ struct RomFeatures {
     double pursuit_cost{0.0};
     double dead_end_risk{0.0};
     ThreatMode mode{ThreatMode::None};
+    int immediate_escape_count{0};
 };
 
 /*
@@ -241,6 +243,51 @@ struct TurnContext {
 }
 */
 [[nodiscard]] RomFeatures analyze_candidate(const shogi::Position& before, shogi::Move move);
+
+/*
+{
+  "責務": {
+    "EscapeRoute": "1枚の駒の1手分の逃走経路（移動元・移動先・安全か）を表す"
+  },
+  "フィールド": {
+    "from": "移動元",
+    "to": "移動先",
+    "safe": "移動先が敵の利きに入らないか"
+  }
+}
+*/
+struct EscapeRoute {
+    shogi::Square from;
+    shogi::Square to;
+    bool safe{false};
+};
+
+/*
+{
+  "責務": {
+    "escape_routes": "指定した駒の1手の逃走経路を列挙する（HUD の経路表示と ImmediateEscapeCount に使う）"
+  },
+  "処理": [
+    "手番を駒の持ち主にした局面の静的な合法手を求める",
+    "指定した駒の移動を経路にし、移動先が敵の利きに入るかで安全を決める"
+  ],
+  "引数": {
+    "position": "対象の局面（手番は問わない）",
+    "piece": "駒の位置",
+    "mover": "駒の持ち主"
+  },
+  "戻り値": {
+    "routes": "逃走経路の一覧（駒が無ければ空）"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": [
+    "安全の判定は特徴量の safe_escape_count と同じ静的な近似"
+  ]
+}
+*/
+[[nodiscard]] std::vector<EscapeRoute> escape_routes(const shogi::Position& position, shogi::Square piece,
+                                                     shogi::Color mover);
 
 /*
 {

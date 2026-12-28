@@ -1228,8 +1228,9 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_rom_test COMMAND kadoka_rom_test)
 endif()
 
-# { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
-target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
+# { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口、HUD の表示データ、Pure 参照実装）を登録する] }
+target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp
+                                         tools/rom/src/rom_hud.cpp tools/rom/src/rom_pure_reference.cpp)
 # { 責務: [kadoka_shogi_mei_promotion: 鳴の成り特化評価（PromotionUtility・PromotionDelta・成り機会・生存・連鎖・成りの波・成り/不成の選択・プリセット・タグ・Pure参照）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_mei_promotion tools/mei_promotion/src/mei_promotion.cpp)
 

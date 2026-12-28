@@ -65,6 +65,7 @@ specialty::ObjectiveResult RomObjective::evaluate(const specialty::CandidateCont
         {"dead_end_risk", features.dead_end_risk},
         {"safe_hit", features.safe_hit ? 1.0 : 0.0},
         {"threat_mode", static_cast<double>(static_cast<int>(features.mode))},
+        {"immediate_escape_count", static_cast<double>(features.immediate_escape_count)},
     };
     specialty::validate_objective_result(result);
     return result;

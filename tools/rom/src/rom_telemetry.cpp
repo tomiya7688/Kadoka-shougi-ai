@@ -1,5 +1,6 @@
 #include "kadoka/rom/rom_telemetry.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
@@ -70,6 +71,88 @@ std::string json_number(const double value) {
 
 /*
 {
+  "責務": {
+    "turn_failure_tags": "1手の特徴量から失敗の型（corner_trap・false_distance・chase_subsidy・missed_safe_hit）を判定する"
+  },
+  "処理": [
+    "行き止まり危険が 1 なら corner_trap",
+    "接触を減らしたのに反撃が残るなら false_distance",
+    "捕獲なしで接触を減らし、追撃費用が 0.5 未満なら chase_subsidy",
+    "SafeHit があるのに選ばなければ missed_safe_hit"
+  ],
+  "引数": {
+    "features": "選んだ手の特徴量",
+    "safe_hit_available": "同じ手番に SafeHit の候補があったか"
+  },
+  "戻り値": {
+    "tags": "失敗の型の名前（該当が無ければ空）"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": [
+    "境界値は仮の値（#395 の実測で決める）"
+  ]
+}
+*/
+std::vector<std::string> turn_failure_tags(const RomFeatures& features, const bool safe_hit_available) {
+    std::vector<std::string> tags;
+    if (features.dead_end_risk >= 1.0)
+        tags.emplace_back("corner_trap");
+    if (features.disengagement > 0 && features.retaliation_count > 0)
+        tags.emplace_back("false_distance");
+    if (features.captured_value == 0 && features.disengagement > 0 && features.pursuit_cost < 0.5) // 仮の値 #395
+        tags.emplace_back("chase_subsidy");
+    if (safe_hit_available && !features.safe_hit)
+        tags.emplace_back("missed_safe_hit");
+    return tags;
+}
+
+/*
+{
+  "責務": {
+    "history_failure_tags": "同じ対局の直近の判断記録から、手をまたぐ失敗の型（coward_loop・material_bleeding）を判定する"
+  },
+  "処理": [
+    "末尾の4件がすべて捕獲なしの退避（evade・slip・break_contact）なら coward_loop",
+    "末尾の3件がすべて一方的利益が負なら material_bleeding"
+  ],
+  "引数": {
+    "records": "ロムの手番の判断記録（古い順）"
+  },
+  "戻り値": {
+    "tags": "失敗の型の名前（件数が足りなければ空）"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": [
+    "件数の 4 と 3 は仮の値（#395 の実測で決める）"
+  ]
+}
+*/
+std::vector<std::string> history_failure_tags(const std::span<const RomTelemetryRecord> records) {
+    constexpr std::size_t kLoopLength = 4;     // 仮の値 #395
+    constexpr std::size_t kBleedingLength = 3; // 仮の値 #395
+    std::vector<std::string> tags;
+    if (records.size() >= kLoopLength) {
+        const auto tail = records.last(kLoopLength);
+        if (std::all_of(tail.begin(), tail.end(), [](const RomTelemetryRecord& record) {
+                const ThreatMode mode = record.features.mode;
+                return record.features.captured_value == 0 &&
+                       (mode == ThreatMode::Evade || mode == ThreatMode::Slip || mode == ThreatMode::BreakContact);
+            }))
+            tags.emplace_back("coward_loop");
+    }
+    if (records.size() >= kBleedingLength) {
+        const auto tail = records.last(kBleedingLength);
+        if (std::all_of(tail.begin(), tail.end(),
+                        [](const RomTelemetryRecord& record) { return record.features.one_sided_gain < 0.0; }))
+            tags.emplace_back("material_bleeding");
+    }
+    return tags;
+}
+
+/*
+{
   "責務": { "telemetry_to_json_line": "判断記録を1行の JSON 文字列（改行なし）にする" },
   "処理": [
     "schema・局面・指し手・基準評価・ROM スコアを並べる",
@@ -102,7 +185,10 @@ std::string telemetry_to_json_line(const RomTelemetryRecord& record) {
          << ",\"slugfest_risk\":" << json_number(f.slugfest_risk)
          << ",\"escape_quality\":" << json_number(f.escape_quality)
          << ",\"pursuit_cost\":" << json_number(f.pursuit_cost) << ",\"dead_end_risk\":" << json_number(f.dead_end_risk)
-         << "}}";
+         << ",\"immediate_escape_count\":" << f.immediate_escape_count << "},\"failure_tags\":[";
+    for (std::size_t index = 0; index < record.failure_tags.size(); ++index)
+        line << (index == 0 ? "" : ",") << json_string(record.failure_tags[index]);
+    line << "]}";
     return line.str();
 }
 

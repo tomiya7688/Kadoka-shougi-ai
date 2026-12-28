@@ -1,8 +1,8 @@
 # メタルスライムのロム v0 設計
 
 - 目的: 殴り合いの場所から離れる評価（接触・離脱・逃走網・追撃費用・一方的利益・別地点の反撃と詰めろ）と、その選択規則を定める。
-- 状態: v0 拡張実装（Issue #395 の一部）。2手の逃走網・別地点の反撃・詰めろ・共有文脈・telemetry 保存形式・比較の入口を実装済み。Registry 登録・Pure/Reference 登録・HUD・実測の調整は後続単位（下の未解決事項）。
-- 最終確認日: 2026-12-25
+- 状態: v0 拡張実装（Issue #395 の一部）。2手の逃走網・別地点の反撃・詰めろ・共有文脈・telemetry 保存形式・比較の入口・Pure/Reference 参照実装・HUD の表示データ・失敗の型を実装済み。Registry と #317 への登録・GUI への接続・実測の調整は後続単位（下の未解決事項）。
+- 最終確認日: 2026-12-28
 - 関連文書: [ISSUES_428-357（#395 の完了条件）](../ai_catalog/ISSUES_428-357.md)、[Specialty 共通骨組み](../../tools/specialty)
 
 ## 要約
@@ -75,9 +75,45 @@ RomScore = 0.4 * DisengagementGain + 0.2 * EscapeQuality + 0.1 * PursuitCost
 5. Slip: 攻撃されたままだが安全な1手が残る。
 6. None: 上のどれでもない。
 
+## Pure/Reference 参照実装
+
+`rom_pure_reference` は、技法1つだけで指し手を選ぶ参照実装です。ROM の統合版の部品を使わず、Core の合法手と利き判定だけで計算します。同点は合法手の並びの早い方を選びます。
+
+| 機械名                           | 値（大きいほど良い）              |
+| ----------------------------- | ----------------------- |
+| `pure_contact_avoidance_v1`   | -（指した後の接触数）             |
+| `pure_disengagement_gain_v1`  | 指す前の接触数 - 指した後の接触数      |
+| `pure_escape_network_v1`      | 動かした駒の安全な次の移動数          |
+| `pure_pursuit_cost_v1`        | 1 - 動かした駒を攻撃する応手の割合     |
+| `pure_slugfest_avoidance_v1`  | -（自駒を取る応手数 + 相互脅威の組数）   |
+| `pure_safe_hit_v1`            | 取り返されない捕獲の駒の価値（それ以外は 0） |
+| `pure_rom_selector_v1`        | Progress Floor の内でスコア最大 |
+
+- 指す前の接触数はどの候補でも同じため、接触回避と離脱の利得は同じ手を選びます。本文の式（`ContactBefore - ContactAfter`）を変えず、値の意味の違いだけを残しました。
+- 統合版を呼んで作る案は、突き合わせの意味が無くなるため退けました。
+
+## ROM Escape HUD の表示データ
+
+`rom_hud` は、接触の heatmap（脅かされた自駒と敵駒）、候補ごとの指標、動かした駒の逃走経路（安全かどうか付き）、選択規則が選ぶ候補を作り、テキストと JSON（`rom_hud_v1`）にします。基準評価は呼び出し側が渡します。GUI（#323）への接続は未接続です。`RomEngine` の探索結果に全候補を載せる案は、Core の `SearchResult` の変更が要るため退けました。
+
+## 失敗の型（telemetry）
+
+`turn_failure_tags` と `history_failure_tags` の結果を `failure_tags` に入れて保存します。
+
+| 名前                  | 条件                             |
+| ------------------- | ------------------------------ |
+| `corner_trap`       | 行き止まり危険が 1                     |
+| `false_distance`    | 接触を減らしたのに反撃が残る                 |
+| `chase_subsidy`     | 捕獲なしで接触を減らし、追撃費用が 0.5 未満（仮 #395） |
+| `missed_safe_hit`   | SafeHit の候補があるのに選ばない           |
+| `coward_loop`       | 直近4手（仮 #395）が捕獲なしの退避            |
+| `material_bleeding` | 直近3手（仮 #395）の一方的利益が負           |
+
+特徴量には ImmediateEscapeCount（`immediate_escape_count`）も含めます。
+
 ## Progress Floor と基準評価
 
-`RomEngine` は局面から共有文脈（合法手・指す前の接触）を1回作り、合法手ごとに指した後の局面を基準 Engine で探索して基準評価を求めます（符号を反転する）。終局の局面は詰みの評価値（`mate_cp`）にします。基準評価の最大から `epsilon_cp`（既定 100）以内の手だけを候補にし、その中で ROM スコアが最大の手を選びます。同点は合法手の並びの早い方を選びます。
+`RomEngine` は局面から共有文脈（合法手・指す前の接触）を1回作り、合法手ごとに指した後の局面を基準 Engine で探索して基準評価を求めます（符号を反転する）。終局の局面は詰みの評価値（`mate_cp`）にします。基準評価の最大から `epsilon_cp`（既定 100）以内の手だけを候補にし、その中で ROM スコアが最大の手を選びます。同点は合法手の並びの早い方を選びます。PURE_ESCAPE の設定は `pure_escape_config()` で、`epsilon_cp` を `mate_cp` の2倍にして Progress Floor を実質無効にします。
 
 **v0 の制約**: 基準評価は1手先の子局面の探索による近似です。合法手の数だけ基準 Engine を呼ぶため、探索時間は合法手の数に比例します。
 
@@ -92,7 +128,7 @@ RomScore = 0.4 * DisengagementGain + 0.2 * EscapeQuality + 0.1 * PursuitCost
 
 ## 試験
 
-`tests/rom_test.cpp` は次を確かめます（247 件）。
+`tests/rom_test.cpp` は次を確かめます（284 件）。
 
 - 相互の接触が数えられること。
 - 反撃の無い捕獲が SafeHit になり、取った価値が一方的利益になること。
@@ -110,6 +146,7 @@ RomScore = 0.4 * DisengagementGain + 0.2 * EscapeQuality + 0.1 * PursuitCost
 - telemetry が1行の JSON になり、追記で2行になること。
 - 比較の入口が局面ごとの行と平均を返し、空の入力で 0 になること。
 - 先後と盤面を反転した局面で、反転した同じ手（2i2e に対して 8a8e）を選ぶこと（#395）。
+- Pure/Reference の manifest・決定性・選択規則の一致、HUD の heatmap・経路・選択・出力、失敗の型、行き止まり危険 1.0（#395）。
 - 合法手が無い（詰み）局面で、基準 Engine の評価と探索ノード数をそのまま返すこと（#395）。
 
 ## 仕様不足（#395）
@@ -124,16 +161,15 @@ Issue #395 の本文に次の点の記載がないため、推測では決めて
 
 ## 依存先（#395 の未実装部分）
 
-- #217（Core の履歴付き局面）、#317（Pure/Reference の登録口）、#323（ROM Escape HUD）、Specialty / Engine の共通の登録口。これらが揃うまで、Registry・Pure/Reference・HUD の登録は行いません。
+- #217（Core の履歴付き局面）、#317（Pure/Reference の登録口）、#323（ROM Escape HUD）、Specialty / Engine の共通の登録口。これらが揃うまで、Registry・#317 の共通登録口・GUI への接続は行いません。
 - Objective 側の局面単位の文脈共有は、Specialty 共通骨組みの評価 I/F の変更を伴うため、I/F の決定後に行います。
 
 ## 未解決事項（後続単位）
 
 - Registry 登録: Specialty / Engine の共通の登録口がこのリポジトリに無いため、登録は後続単位（共有ファイルの変更を伴う）。
-- Pure/Reference 登録（#317）: #317 の登録口が見当たらないため後続単位。
-- ROM Escape HUD（#323）: 表示は #323 の完了を待つため後続単位。
+- Pure/Reference の登録（#317）: 参照実装と manifest は実装済み。共通の登録口が無いため未登録。
+- ROM Escape HUD（#323）: 表示データと JSON は実装済み。GUI への描画は未接続。
 - Core（#217）の履歴付き局面: 千日手・履歴の入口は #217 が open のため未接続。v0 は現局面のみを扱う。
 - Objective 側の文脈共有: `RomObjective` は候補ごとに呼ばれる。局面単位の文脈を渡す I/F が要るため後続単位。
 - 実測による調整: 重み（0.4・0.2・0.1・0.5・0.5・0.5）、許容差 `epsilon_cp`（100）、仮の値 `kBranchFull`（8）と `kMateThreatCost`（8）は仮の値。#395 の実測で決める。
 - 真の詰み探索と相手の応手を挟んだ逃走網（静的近似の置き換え）。
-- 行き止まり危険 1.0 の経路の単体試験（試験局面の追加）。

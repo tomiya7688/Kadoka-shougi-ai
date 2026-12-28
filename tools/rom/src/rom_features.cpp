@@ -27,8 +27,9 @@ constexpr int kMateThreatCost = 8;
 
 /*
 {
-  "責務": { "EscapeInfo": "動かした駒の逃走の集計（1手目の安全な移動数・2手目の安全な経路の総数・逃走の深さ）を表す" },
+  "責務": { "EscapeInfo": "動かした駒の逃走の集計（1手目の安全な移動数・2手目の安全な経路の総数・逃走の深さ・全移動数）を表す" },
   "フィールド": {
+    "immediate": "安全かを問わない1手目の移動の数",
     "safe_one": "1手目に安全に行ける移動の数",
     "branching": "安全な1手目の先から、さらに安全に行ける2手目の総数",
     "depth": "逃走の深さ（0: 逃げ道なし、1: 1手だけ、2: 2手まで安全な経路がある）"
@@ -39,6 +40,7 @@ struct EscapeInfo {
     int safe_one{0};
     int branching{0};
     int depth{0};
+    int immediate{0};
 };
 
 /*
@@ -217,6 +219,7 @@ EscapeInfo analyze_escape(const shogi::Position& position, const shogi::Square p
     for (const shogi::Move& first : static_moves(own_turn)) {
         if (!first.from.has_value() || !(*first.from == piece))
             continue;
+        ++info.immediate;
         if (shogi::is_square_attacked(position, first.to, enemy))
             continue;
         ++info.safe_one;
@@ -421,6 +424,7 @@ RomFeatures analyze_candidate(const TurnContext& context, const shogi::Move move
     features.safe_escape_count = escape.safe_one;
     features.escape_depth = escape.depth;
     features.escape_branching = escape.branching;
+    features.immediate_escape_count = escape.immediate;
 
     // 反撃も別地点の反撃も詰めろも無い捕獲だけを SafeHit とする
     features.safe_hit = capture && features.retaliation_count == 0 && counter_threat == 0 && !mate_threat;
@@ -484,6 +488,38 @@ RomFeatures analyze_candidate(const TurnContext& context, const shogi::Move move
 */
 RomFeatures analyze_candidate(const shogi::Position& before, const shogi::Move move) {
     return analyze_candidate(build_turn_context(before), move);
+}
+
+/*
+{
+  "責務": {
+    "escape_routes": "指定した駒の1手の逃走経路を列挙する"
+  },
+  "処理": [
+    "手番を駒の持ち主にした局面の静的な合法手を求める",
+    "指定した駒の移動を経路にし、移動先が敵の利きに入るかで安全を決める"
+  ],
+  "引数": {
+    "position": "対象の局面（手番は問わない）",
+    "piece": "駒の位置",
+    "mover": "駒の持ち主"
+  },
+  "戻り値": {
+    "routes": "逃走経路の一覧"
+  },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+std::vector<EscapeRoute> escape_routes(const shogi::Position& position, const shogi::Square piece,
+                                       const shogi::Color mover) {
+    const shogi::Color enemy = shogi::opposite(mover);
+    std::vector<EscapeRoute> routes;
+    for (const shogi::Move& move : static_moves(with_side_to_move(position, mover))) {
+        if (move.from.has_value() && *move.from == piece)
+            routes.push_back(EscapeRoute{piece, move.to, !shogi::is_square_attacked(position, move.to, enemy)});
+    }
+    return routes;
 }
 
 /*

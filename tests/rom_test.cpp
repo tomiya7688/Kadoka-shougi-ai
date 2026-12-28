@@ -4,12 +4,15 @@
 #include "kadoka/rom/rom_benchmark.hpp"
 #include "kadoka/rom/rom_engine.hpp"
 #include "kadoka/rom/rom_features.hpp"
+#include "kadoka/rom/rom_hud.hpp"
 #include "kadoka/rom/rom_objective.hpp"
+#include "kadoka/rom/rom_pure_reference.hpp"
 #include "kadoka/rom/rom_selector.hpp"
 #include "kadoka/rom/rom_telemetry.hpp"
 #include "kadoka/specialty/objective.hpp"
 #include "kadoka/usi.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -103,6 +106,9 @@ const char* const kMutualRookSfen = "4k2r1/9/9/9/9/9/9/9/4K2R1 b - 1";
 const char* const kCounterThreatSfen = "r3k4/9/9/9/1G5b1/9/9/9/4K2R1 b - 1";
 // 試験局面: 後手の桂 8g への王手で、先手の玉 9i に逃げ場も取る手も無い（詰めろ）。2i3i の後に後手が 7e から 8g へ跳ねる
 const char* const kMateThreatSfen = "4k4/9/9/9/2n6/9/9/NN7/KG5R1 b - 1";
+
+// 試験局面: 9h に打った歩は後手の飛車 1h の利きに入り、唯一の移動先 9g も後手の金 9f の利きに入る
+const char* const kDeadEndSfen = "4k4/9/9/9/9/g8/9/8r/4K4 b P 1";
 
 /*
 {
@@ -383,7 +389,7 @@ void test_objective() {
     kadoka::specialty::validate_objective_result(free_result);
     kadoka::specialty::validate_objective_result(recapture_result);
     require(free_result.score > recapture_result.score, "one-sided capture must outrank a recaptured one");
-    require(free_result.metrics.size() == 20, "ROM objective should expose 20 metrics");
+    require(free_result.metrics.size() == 21, "ROM objective should expose 21 metrics");
     require(free_result.confidence == 1.0, "ROM objective confidence should be 1");
 
     // 同じ入力には同じ結果を返す
@@ -641,6 +647,168 @@ void test_terminal() {
             "a terminal position must return the base engine result");
 }
 
+/*
+{
+  "責務": {
+    "test_dead_end": "逃げ場の無い駒が行き止まり危険 1.0 と corner_trap になることを確かめる"
+  },
+  "処理": [
+    "打った歩の移動先が全て利きに入る局面を調べる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {
+    "g_checks": "件数を書き換える"
+  },
+  "エラー": {
+    "runtime_error": "不一致のとき"
+  }
+}
+*/
+void test_dead_end() {
+    const Position position = Position::from_sfen(kDeadEndSfen);
+    const RomFeatures features = analyze_candidate(position, legal_move(position, "P*9h"));
+    require(features.dead_end_risk == 1.0, "a threatened piece without a safe move must have dead end risk 1");
+    require(features.safe_escape_count == 0 && features.immediate_escape_count == 1, "one unsafe escape");
+    const auto tags = kadoka::rom::turn_failure_tags(features, false);
+    require(std::find(tags.begin(), tags.end(), "corner_trap") != tags.end(), "corner_trap tag");
+}
+
+/*
+{
+  "責務": {
+    "test_failure_tags": "失敗の型の判定と telemetry への出力を確かめる"
+  },
+  "処理": [
+    "1手の型と手をまたぐ型の成立と不成立を調べる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {
+    "g_checks": "件数を書き換える"
+  },
+  "エラー": {
+    "runtime_error": "不一致のとき"
+  }
+}
+*/
+void test_failure_tags() {
+    RomFeatures features;
+    require(kadoka::rom::turn_failure_tags(features, false).empty(), "no tag for a quiet move");
+    require(kadoka::rom::turn_failure_tags(features, true) == std::vector<std::string>{"missed_safe_hit"},
+            "missed safe hit");
+    features.disengagement = 1;
+    features.retaliation_count = 1;
+    features.pursuit_cost = 0.2;
+    require(kadoka::rom::turn_failure_tags(features, false) ==
+                std::vector<std::string>({"false_distance", "chase_subsidy"}),
+            "false distance and chase subsidy");
+
+    RomTelemetryRecord record;
+    record.features.mode = ThreatMode::Evade;
+    record.features.one_sided_gain = -1.0;
+    std::vector<RomTelemetryRecord> records(3, record);
+    require(kadoka::rom::history_failure_tags(records) == std::vector<std::string>{"material_bleeding"},
+            "three losing turns bleed material but are not yet a loop");
+    records.push_back(record);
+    require(kadoka::rom::history_failure_tags(records) ==
+                std::vector<std::string>({"coward_loop", "material_bleeding"}),
+            "four retreats without gain are a coward loop");
+    record.failure_tags = {"corner_trap"};
+    require(kadoka::rom::telemetry_to_json_line(record).find("\"failure_tags\":[\"corner_trap\"]") != std::string::npos,
+            "failure tags must be written");
+}
+
+/*
+{
+  "責務": {
+    "test_hud": "HUD の heatmap・経路・選択・テキストと JSON を確かめる"
+  },
+  "処理": [
+    "一方的捕獲と別の手を候補にして HUD を作る"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {
+    "g_checks": "件数を書き換える"
+  },
+  "エラー": {
+    "runtime_error": "不一致のとき"
+  }
+}
+*/
+void test_hud() {
+    const Position position = Position::from_sfen(kFreeCaptureSfen);
+    const std::vector<kadoka::rom::RomHudInput> inputs{{legal_move(position, "5i4h"), 0},
+                                                       {legal_move(position, "2i2e"), 0}};
+    const auto hud = kadoka::rom::build_rom_hud(position, inputs, RomWeights{}, 100);
+    require(hud.selected == std::optional<std::size_t>{1}, "the free capture must be selected");
+    require(hud.heat[static_cast<std::size_t>((5 - 1) * 9 + 2 - 1)] == 2, "the enemy bishop 2e is under contact");
+    const auto& row = hud.candidates[1];
+    require(static_cast<int>(row.routes.size()) == row.features.immediate_escape_count,
+            "routes must match the immediate escape count");
+    require(std::count_if(row.routes.begin(), row.routes.end(), [](const auto& route) { return route.safe; }) ==
+                row.features.safe_escape_count,
+            "safe routes must match the safe escape count");
+    require(kadoka::rom::rom_hud_to_text(hud).find("* 2i2e") != std::string::npos, "text marks the selection");
+    const std::string json = kadoka::rom::rom_hud_to_json(hud);
+    require(json.find("\"schema\":\"rom_hud_v1\"") != std::string::npos &&
+                json.find("\"selected\":1") != std::string::npos,
+            "json has the schema and the selection");
+    const auto empty = kadoka::rom::build_rom_hud(position, {}, RomWeights{}, 100);
+    require(!empty.selected.has_value() &&
+                kadoka::rom::rom_hud_to_json(empty).find("\"selected\":null") != std::string::npos,
+            "no candidate means no selection");
+}
+
+/*
+{
+  "責務": {
+    "test_pure_reference": "Pure 参照実装の manifest・選択・統合版との突き合わせを確かめる"
+  },
+  "処理": [
+    "各参照実装を一方的捕獲と相互の飛車の局面で調べる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {
+    "g_checks": "件数を書き換える"
+  },
+  "エラー": {
+    "runtime_error": "不一致のとき"
+  }
+}
+*/
+void test_pure_reference() {
+    using kadoka::rom::PureRomId;
+    const Position capture = Position::from_sfen(kFreeCaptureSfen);
+    const Position rooks = Position::from_sfen(kMutualRookSfen);
+    const auto hit = kadoka::rom::select_pure_rom_move(PureRomId::SafeHit, capture);
+    require(hit.has_value() && kadoka::shogi::move_to_usi(hit->move) == "2i2e" && hit->value == 8.0,
+            "pure safe hit takes the free bishop");
+    require(kadoka::rom::pure_rom_value(PureRomId::DisengagementGain, rooks, legal_move(rooks, "2i3i")) == 2.0,
+            "pure disengagement gain matches the integrated value");
+    for (int raw = 0; raw <= static_cast<int>(PureRomId::SafeHit); ++raw) {
+        const auto id = static_cast<PureRomId>(raw);
+        require(kadoka::rom::pure_rom_manifest(id).machine_name.starts_with("pure_"), "manifest name");
+        const auto first = kadoka::rom::select_pure_rom_move(id, rooks);
+        const auto second = kadoka::rom::select_pure_rom_move(id, rooks);
+        require(first.has_value() && second.has_value() && first->value == second->value &&
+                    kadoka::shogi::move_to_usi(first->move) == kadoka::shogi::move_to_usi(second->move),
+                "pure selection is deterministic");
+    }
+    expect_throws([] { static_cast<void>(kadoka::rom::pure_rom_manifest(static_cast<PureRomId>(99))); },
+                  "unknown id must be rejected");
+    const std::vector<int> base{0, -50, -500};
+    const std::vector<double> scores{0.1, 0.5, 0.9};
+    const std::vector<RomCandidate> candidates{{0, 0, 0.1}, {1, -50, 0.5}, {2, -500, 0.9}};
+    require(kadoka::rom::pure_rom_selector_index(base, scores, 100) == kadoka::rom::select_rom_index(candidates, 100),
+            "pure selector matches the integrated selector");
+    const auto preset = kadoka::rom::pure_escape_config();
+    require(kadoka::rom::pure_rom_selector_index(base, scores, preset.epsilon_cp) == std::optional<std::size_t>{2},
+            "pure escape preset disables the floor");
+}
+
 int main() {
     try {
         test_contact();
@@ -661,6 +829,10 @@ int main() {
         test_benchmark();
         test_side_mirror();
         test_terminal();
+        test_dead_end();
+        test_failure_tags();
+        test_hud();
+        test_pure_reference();
     } catch (const std::exception& error) {
         std::cerr << "rom test failed: " << error.what() << '\n';
         return 1;
