@@ -30,6 +30,7 @@
 | [兄弟プロジェクトの整合](architecture/SIBLING_PROJECT_ALIGNMENT.md)                      | 兄弟プロジェクトと共有する不変条件と手法               |
 | [手法移植の出典・ライセンス記録](architecture/METHOD_PORTING_PROVENANCE.md)                  | 外部・兄弟プロジェクトからの手法移植の記録形式            |
 | [C++安全性CI](architecture/CPP_SAFETY_CI.md)                                     | プルリクエストごとに実行する C++ の安全性検査          |
+| [C++品質CI](architecture/CPP_QUALITY_CI.md)                                     | 整形・clang-tidy・CTest の CI 範囲と失敗時の扱い |
 | [図表](diagrams/README.md)                                                      | 設計図の置き場所と図の形式の方針                   |
 
 ## 対局とルール
