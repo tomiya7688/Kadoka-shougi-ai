@@ -9,6 +9,7 @@
 */
 
 #include <cstddef>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -290,7 +291,8 @@ struct EvaluatorAgreement {
     "convert_confirm_plies": "CONVERT への移行に必要な連続手数（1以上）。既定 4 は #380 の桁合わせ",
     "danger_cap": "致命的な危険の許容上限（0以上1以下）。超えると攻めを続けない。既定 0.05 は確率の桁の採用値（#380、実測後に定める）",
     "win_lower_bound_min": "勝ち筋の信頼下限の最小値（0以上1以下）。既定 0.9 は #380 の採用値（実測後に定める）",
-    "min_advantage_plies": "有利が維持された最小手数。既定 4 は #380 の「数ply維持」の桁合わせ"
+    "min_advantage_plies": "有利が維持された最小手数。既定 4 は #380 の「数ply維持」の桁合わせ",
+    "forced_loss_probability_min": "相手の強制負け確率の下限値の最小値（0以上1以下）。既定 0.95 は仮の採用値（#380、実測後に定める）"
   },
   "副作用": {},
   "エラー": { "invalid_argument": "閾値の範囲外、または連続手数が 0" },
@@ -305,6 +307,7 @@ struct ConversionConfig {
     double danger_cap = 0.05;
     double win_lower_bound_min = 0.9;
     std::size_t min_advantage_plies = 4;
+    double forced_loss_probability_min = 0.95;
 };
 
 /*
@@ -332,13 +335,14 @@ struct ConversionState {
 
 /*
 {
-  "責務": { "ConversionInput": "1手分の遷移の入力（ミスの信号・危険・勝ち筋・有利の手数）を表す" },
+  "責務": { "ConversionInput": "1手分の遷移の入力（ミスの信号・危険・勝ち筋・有利の手数・相手の強制負け確率）を表す" },
   "フィールド": {
     "mistake": "相手の手のミスの信号",
     "catastrophic_risk": "致命的な危険の度合い（0以上1以下）",
     "win_lower_bound": "手番側の勝ち筋の信頼下限（0以上1以下）",
     "forced_win": "詰みなどの強制勝ちが確立しているか",
-    "advantage_plies": "有利が維持された手数"
+    "advantage_plies": "有利が維持された手数",
+    "opponent_forced_loss_probability": "相手が強制負けになる確率の下限値（0以上1以下）。推定がなければ 0"
   },
   "副作用": {},
   "エラー": { "invalid_argument": "危険・勝ち筋・ミスの強さが有効範囲外" },
@@ -351,6 +355,7 @@ struct ConversionInput {
     double win_lower_bound = 0.0;
     bool forced_win = false;
     std::size_t advantage_plies = 0;
+    double opponent_forced_loss_probability = 0.0;
 };
 
 /*
@@ -364,7 +369,7 @@ struct ConversionInput {
     "fallback": "安全側へ戻した理由",
     "safety_margin": "危険の許容上限から現在の危険を引いた値（負なら超過）",
     "detected_regret": "検出したミスの強さ",
-    "conversion_confidence": "勝ち筋の信頼度（強制勝ちなら 1、それ以外は勝ち筋の信頼下限）"
+    "conversion_confidence": "勝ち筋の信頼度（強制勝ちなら 1、それ以外は勝ち筋の信頼下限と相手の強制負け確率の大きい方）"
   },
   "副作用": {},
   "エラー": {},
@@ -418,7 +423,7 @@ struct ConversionStep {
   "処理": [
     "危険が許容上限以下かを見る",
     "強制勝ちなら満たすと判定する",
-    "勝ち筋の信頼下限と有利の手数が閾値以上かを見る"
+    "有利の手数が閾値以上で、勝ち筋の信頼下限か相手の強制負け確率のどちらかが閾値以上かを見る"
   ],
   "引数": {
     "input": "1手分の入力",
@@ -456,6 +461,164 @@ struct ConversionStep {
 */
 [[nodiscard]] ConversionStep step(const ConversionState& state, const ConversionInput& input,
                                   const ConversionConfig& config);
+
+/*
+{
+  "責務": { "update_advantage_plies": "有利が大きいまま続いた手数を数える（#380 の「advantageが数ply維持される」）" },
+  "処理": ["評価値が閾値以上なら直前の手数に1を足し、未満なら0に戻す"],
+  "引数": {
+    "previous_plies": "直前までの連続手数",
+    "advantage_cp": "手番側の有利（cp、有限）",
+    "large_advantage_cp": "大きな有利と数える下限（cp、0より大きい有限値）。既定 300 cp は仮の採用値（#380、実測後に定める）"
+  },
+  "戻り値": { "plies": "ConversionInput::advantage_plies へ渡す連続手数" },
+  "副作用": {},
+  "エラー": { "invalid_argument": "有利が有限でない、または閾値が 0 以下か有限でない" },
+  "補足": ["純粋関数"]
+}
+*/
+[[nodiscard]] std::size_t update_advantage_plies(std::size_t previous_plies, double advantage_cp,
+                                                 double large_advantage_cp = 300.0);
+
+/*
+{
+  "責務": { "OutcomeBoundConfig": "勝率の標本から下限と危険を求める時の閾値を設定する" },
+  "フィールド": {
+    "tail_alpha": "下限に使う下側の割合（0より大きく1以下）。既定 0.2 は kReferenceCvarAlpha と同じ値",
+    "catastrophic_win_probability": "この勝率以下の標本を致命的と数える（0以上1以下）。既定 0.1 は仮の採用値（#380、実測後に定める）"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": []
+}
+*/
+struct OutcomeBoundConfig {
+    double tail_alpha = 0.2;
+    double catastrophic_win_probability = 0.1;
+};
+
+/*
+{
+  "責務": { "OutcomeBounds": "勝率の標本から求めた勝ち筋の下限と致命的な危険を表す" },
+  "フィールド": {
+    "win_lower_bound": "下側の割合に入る標本の平均（0以上1以下）",
+    "catastrophic_risk": "致命的な標本の割合（0以上1以下）"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": []
+}
+*/
+struct OutcomeBounds {
+    double win_lower_bound = 0.0;
+    double catastrophic_risk = 1.0;
+};
+
+/*
+{
+  "責務": { "estimate_outcome_bounds": "1つの着手後の勝率の標本から、下限（CVaR）と致命的な危険を求める" },
+  "処理": [
+    "閾値と標本の値域を検査する",
+    "標本を昇順に並べ、下から ceil(tail_alpha * 件数) 件の平均を下限とする",
+    "致命的な閾値以下の標本の割合を危険とする"
+  ],
+  "引数": {
+    "win_samples": "評価器や読み筋ごとの手番側の勝率（0以上1以下、1件以上）。順序は結果に影響しない",
+    "config": "閾値"
+  },
+  "戻り値": { "bounds": "勝ち筋の下限と致命的な危険" },
+  "副作用": {},
+  "エラー": { "invalid_argument": "標本が空、標本や閾値が範囲外" },
+  "補足": ["標本の生成（評価器・探索）は呼び出し側の責任とする"]
+}
+*/
+[[nodiscard]] OutcomeBounds estimate_outcome_bounds(std::vector<double> win_samples,
+                                                    const OutcomeBoundConfig& config = {});
+
+/*
+{
+  "責務": { "MoveCandidate": "モード別の着手選択に使う1つの候補手の値を表す" },
+  "フィールド": {
+    "move_id": "候補手の識別子（空でなく、候補内で重複しない）",
+    "catastrophic_risk": "致命的な危険（0以上1以下）",
+    "win_lower_bound": "勝ち筋の信頼下限（0以上1以下）",
+    "forced_win": "この手で強制勝ちが確立するか",
+    "win_distance_plies": "勝ちまでの手数の見積り（小さいほど短い）。不明なら最大値",
+    "opponent_safe_replies": "相手に残る安全な応手の数。不明なら最大値"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": []
+}
+*/
+struct MoveCandidate {
+    std::string move_id;
+    double catastrophic_risk = 1.0;
+    double win_lower_bound = 0.0;
+    bool forced_win = false;
+    std::size_t win_distance_plies = std::numeric_limits<std::size_t>::max();
+    std::size_t opponent_safe_replies = std::numeric_limits<std::size_t>::max();
+};
+
+/*
+{
+  "責務": { "SelectionConfig": "モード別の着手選択で同等と見なす幅を設定する" },
+  "フィールド": {
+    "retention_tolerance": "PRESSURE で有利を保ったと見なす下限の低下幅（0以上1以下）。既定 0.02 は仮の採用値（#380）",
+    "risk_tolerance": "CONVERT で安全性が同等と見なす危険の差（0以上1以下）。既定 0.01 は仮の採用値（#380）"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": []
+}
+*/
+struct SelectionConfig {
+    double retention_tolerance = 0.02;
+    double risk_tolerance = 0.01;
+};
+
+/*
+{
+  "責務": { "MoveSelection": "選んだ候補と、許容上限内の候補がなかったかを表す" },
+  "フィールド": {
+    "index": "入力の候補列での添字",
+    "least_bad": "全候補が危険の許容上限を超え、危険が最小の手を選んだ場合に true"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": []
+}
+*/
+struct MoveSelection {
+    std::size_t index = 0;
+    bool least_bad = false;
+};
+
+/*
+{
+  "責務": { "select_move": "現在のモードの方針で候補手を1つ選ぶ。全モードで危険の許容上限を超える手を避ける" },
+  "処理": [
+    "閾値と候補の値域、識別子の重複を検査する",
+    "許容上限内の候補がなければ、危険が最小、次に下限が最大の手を選ぶ",
+    "SURVIVE は危険の小さい順、下限の大きい順、相手の安全な応手の少ない順に選ぶ",
+    "PRESSURE は下限が最大の手を基準にし、基準より危険が増えず下限が許容幅内の手から、相手の安全な応手が少ない手を選ぶ",
+    "CONVERT は危険が最小値から許容幅内の手に絞り、強制勝ち（短い順）、次に下限の大きい順、短い順に選ぶ",
+    "残る同順位は識別子の昇順で決める"
+  ],
+  "引数": {
+    "mode": "現在のモード",
+    "candidates": "候補手（1件以上）",
+    "config": "遷移と共通の閾値（danger_cap を使う）",
+    "selection": "同等と見なす幅"
+  },
+  "戻り値": { "selection": "選んだ添字と least_bad" },
+  "副作用": {},
+  "エラー": { "invalid_argument": "候補が空、値や閾値が範囲外、識別子が空か重複" },
+  "補足": ["候補の並び順に依らず同じ手を選ぶ（deterministic profile）"]
+}
+*/
+[[nodiscard]] MoveSelection select_move(Mode mode, const std::vector<MoveCandidate>& candidates,
+                                        const ConversionConfig& config, const SelectionConfig& selection = {});
 
 /*
 {

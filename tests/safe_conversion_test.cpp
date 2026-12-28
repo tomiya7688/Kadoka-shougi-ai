@@ -1,5 +1,6 @@
 #include "kadoka/safe_conversion/safe_conversion.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -405,9 +406,138 @@ void test_evaluator_agreement() {
                    "不一致の信頼度の下限が範囲外なら拒否する");
 }
 
+// 大きな有利の連続手数と、相手の強制負け確率による勝ち筋の条件
+void test_advantage_and_forced_loss_probability() {
+    using kadoka::safe_conversion::update_advantage_plies;
+    expect(update_advantage_plies(2, 300.0) == 3, "閾値以上は連続手数を増やす");
+    expect(update_advantage_plies(2, 299.0) == 0, "閾値未満は連続手数を戻す");
+    expect_invalid([] { static_cast<void>(update_advantage_plies(0, std::nan(""))); }, "NaN の有利は拒否する");
+
+    const ConversionConfig config = kadoka::safe_conversion::default_conversion_config();
+    ConversionInput input = make_input(0.0, 0.0, 0.0, false, 4);
+    input.opponent_forced_loss_probability = 0.95;
+    expect(kadoka::safe_conversion::is_safe_conversion(input, config), "相手の強制負け確率が高ければ満たす");
+    expect(advance(ConversionState{}, input).telemetry.conversion_confidence == 0.95, "信頼度は大きい方を記録する");
+    input.advantage_plies = 3;
+    expect(!kadoka::safe_conversion::is_safe_conversion(input, config), "有利の手数が足りなければ満たさない");
+    input.advantage_plies = 4;
+    input.catastrophic_risk = 0.06;
+    expect(!kadoka::safe_conversion::is_safe_conversion(input, config), "危険が上限超なら満たさない");
+    input.catastrophic_risk = 0.0;
+    input.opponent_forced_loss_probability = 1.5;
+    expect_invalid([&] { static_cast<void>(advance(ConversionState{}, input)); }, "範囲外の確率は拒否する");
+}
+
+// 勝率の標本から下限と危険を求める
+void test_outcome_bounds() {
+    using kadoka::safe_conversion::estimate_outcome_bounds;
+    const auto bounds = estimate_outcome_bounds({0.9, 0.05, 1.0, 0.8, 0.7, 0.9, 0.9, 0.9, 0.9, 0.35});
+    expect(std::abs(bounds.win_lower_bound - 0.2) < 1e-12, "下側 2 件の平均が下限");
+    expect(std::abs(bounds.catastrophic_risk - 0.1) < 1e-12, "致命的な標本の割合が危険");
+    expect(estimate_outcome_bounds({0.6}).win_lower_bound == 0.6, "1件ならその値が下限");
+    expect_invalid([] { static_cast<void>(estimate_outcome_bounds({})); }, "空の標本は拒否する");
+    expect_invalid([] { static_cast<void>(estimate_outcome_bounds({1.1})); }, "範囲外の標本は拒否する");
+}
+
+// 候補手を1つ作る
+kadoka::safe_conversion::MoveCandidate make_candidate(const std::string& id, double risk, double win,
+                                                      std::size_t replies = 5, bool forced = false,
+                                                      std::size_t distance = 20) {
+    kadoka::safe_conversion::MoveCandidate candidate;
+    candidate.move_id = id;
+    candidate.catastrophic_risk = risk;
+    candidate.win_lower_bound = win;
+    candidate.opponent_safe_replies = replies;
+    candidate.forced_win = forced;
+    candidate.win_distance_plies = distance;
+    return candidate;
+}
+
+// モードごとの着手選択と、全モードの安全不変条件
+void test_select_move() {
+    using kadoka::safe_conversion::MoveCandidate;
+    using kadoka::safe_conversion::select_move;
+    const ConversionConfig config = kadoka::safe_conversion::default_conversion_config();
+    // 並びを逆にしても同じ手を選ぶことを確認しつつ、選んだ識別子を返す
+    const auto pick = [&config](Mode mode, std::vector<MoveCandidate> candidates) {
+        const std::string first = candidates[select_move(mode, candidates, config).index].move_id;
+        std::reverse(candidates.begin(), candidates.end());
+        expect(candidates[select_move(mode, candidates, config).index].move_id == first, "候補の順に依らない");
+        return first;
+    };
+
+    const std::vector<MoveCandidate> moves = {
+        make_candidate("quiet", 0.0, 0.60),
+        make_candidate("narrow", 0.02, 0.89, 1),
+        make_candidate("strong", 0.02, 0.90, 4),
+        make_candidate("gamble", 0.20, 1.00, 0, true, 1),
+    };
+    expect(pick(Mode::Survive, moves) == "quiet", "SURVIVE は危険が最小の手");
+    expect(pick(Mode::Pressure, moves) == "narrow", "PRESSURE は有利を保って応手を狭める");
+    expect(pick(Mode::Convert, moves) == "quiet", "CONVERT でも安全性が同等でない手は選ばない");
+
+    const std::vector<MoveCandidate> risky = {
+        make_candidate("base", 0.01, 0.90, 4),
+        make_candidate("riskier", 0.03, 0.89, 1),
+    };
+    expect(pick(Mode::Pressure, risky) == "base", "PRESSURE は危険を増やすだけの攻めをしない");
+
+    const std::vector<MoveCandidate> winning = {
+        make_candidate("long_mate", 0.0, 0.5, 1, true, 9),
+        make_candidate("short_mate", 0.005, 0.5, 1, true, 3),
+        make_candidate("big", 0.0, 0.99, 1, false, 2),
+    };
+    expect(pick(Mode::Convert, winning) == "short_mate", "CONVERT は短い強制勝ちを選ぶ");
+    const std::vector<MoveCandidate> sure = {
+        make_candidate("slow", 0.0, 0.95, 1, false, 30),
+        make_candidate("fast", 0.0, 0.95, 1, false, 10),
+    };
+    expect(pick(Mode::Convert, sure) == "fast", "同じ確実さなら短い筋を選ぶ");
+
+    const std::vector<MoveCandidate> all_bad = {
+        make_candidate("worse", 0.5, 0.9),
+        make_candidate("less_bad", 0.2, 0.1),
+    };
+    for (const Mode mode : {Mode::Survive, Mode::Pressure, Mode::Convert}) {
+        const auto result = select_move(mode, all_bad, config);
+        expect(result.least_bad && all_bad[result.index].move_id == "less_bad", "全候補危険なら危険が最小の手");
+    }
+
+    // 安全不変条件: 許容上限内の候補があれば、どのモードでも上限を超える手を選ばない
+    std::uint32_t seed = 24680U;
+    const auto next = [&seed] {
+        seed = seed * 1664525U + 1013904223U;
+        return seed >> 16U;
+    };
+    for (int trial = 0; trial < 1000; ++trial) {
+        std::vector<MoveCandidate> candidates;
+        bool has_safe = false;
+        for (int i = 0; i < 6; ++i) {
+            const double risk = static_cast<double>(next() % 20U) / 100.0;
+            const double win = static_cast<double>(next() % 101U) / 100.0;
+            const bool forced = next() % 4U == 0U;
+            candidates.push_back(make_candidate(std::to_string(i), risk, win, next() % 8U, forced, next() % 30U));
+            has_safe = has_safe || risk <= config.danger_cap;
+        }
+        for (const Mode mode : {Mode::Survive, Mode::Pressure, Mode::Convert}) {
+            const auto result = select_move(mode, candidates, config);
+            expect(result.least_bad != has_safe, "least_bad は安全な候補がない時だけ");
+            expect(!has_safe || candidates[result.index].catastrophic_risk <= config.danger_cap,
+                   "上限を超える手を選ばない");
+        }
+    }
+
+    expect_invalid([&] { static_cast<void>(select_move(Mode::Survive, {}, config)); }, "空の候補は拒否する");
+    expect_invalid([&] { static_cast<void>(select_move(Mode::Survive, {moves[0], moves[0]}, config)); },
+                   "重複する識別子は拒否する");
+}
+
 } // namespace
 
 int main() {
+    test_advantage_and_forced_loss_probability();
+    test_outcome_bounds();
+    test_select_move();
     test_mode_names();
     test_detector();
     test_build_evidence();

@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 
 namespace kadoka::safe_conversion {
 
@@ -50,6 +52,9 @@ void validate_config(const ConversionConfig& config) {
     if (!in_unit_interval(config.win_lower_bound_min)) {
         throw std::invalid_argument("win_lower_bound_min は 0 以上 1 以下である必要があります");
     }
+    if (!in_unit_interval(config.forced_loss_probability_min)) {
+        throw std::invalid_argument("forced_loss_probability_min は 0 以上 1 以下である必要があります");
+    }
 }
 
 /*
@@ -75,6 +80,38 @@ void validate_input(const ConversionInput& input) {
     }
     if (!in_unit_interval(input.win_lower_bound)) {
         throw std::invalid_argument("勝ち筋の信頼下限は 0 以上 1 以下である必要があります");
+    }
+    if (!in_unit_interval(input.opponent_forced_loss_probability)) {
+        throw std::invalid_argument("相手の強制負け確率は 0 以上 1 以下である必要があります");
+    }
+}
+
+/*
+{
+  "責務": { "validate_candidates": "候補手と同等の幅が有効範囲内かを検査する" },
+  "処理": ["同等の幅を検査する", "候補が空でないこと、値域、識別子が空でなく重複しないことを検査する"],
+  "引数": { "candidates": "候補手", "selection": "同等と見なす幅" },
+  "戻り値": {},
+  "副作用": {},
+  "エラー": { "invalid_argument": "範囲外、候補が空、識別子が空か重複" },
+  "補足": []
+}
+*/
+void validate_candidates(const std::vector<MoveCandidate>& candidates, const SelectionConfig& selection) {
+    if (!in_unit_interval(selection.retention_tolerance) || !in_unit_interval(selection.risk_tolerance)) {
+        throw std::invalid_argument("同等と見なす幅は 0 以上 1 以下である必要があります");
+    }
+    if (candidates.empty()) {
+        throw std::invalid_argument("候補手は 1 件以上必要です");
+    }
+    std::set<std::string> ids;
+    for (const MoveCandidate& candidate : candidates) {
+        if (!in_unit_interval(candidate.catastrophic_risk) || !in_unit_interval(candidate.win_lower_bound)) {
+            throw std::invalid_argument("候補の危険と下限は 0 以上 1 以下である必要があります");
+        }
+        if (candidate.move_id.empty() || !ids.insert(candidate.move_id).second) {
+            throw std::invalid_argument("候補の識別子は空でなく重複しない必要があります");
+        }
     }
 }
 
@@ -262,7 +299,127 @@ bool is_safe_conversion(const ConversionInput& input, const ConversionConfig& co
     if (input.forced_win) {
         return true;
     }
-    return input.win_lower_bound >= config.win_lower_bound_min && input.advantage_plies >= config.min_advantage_plies;
+    // 大きな有利が続いた上で、勝ち筋の下限か相手の強制負け確率のどちらかが十分に高いことを求める
+    const bool confident = input.win_lower_bound >= config.win_lower_bound_min ||
+                           input.opponent_forced_loss_probability >= config.forced_loss_probability_min;
+    return confident && input.advantage_plies >= config.min_advantage_plies;
+}
+
+// 有利が大きいまま続いた手数を数える
+std::size_t update_advantage_plies(std::size_t previous_plies, double advantage_cp, double large_advantage_cp) {
+    if (!std::isfinite(advantage_cp) || !std::isfinite(large_advantage_cp) || large_advantage_cp <= 0.0) {
+        throw std::invalid_argument("有利は有限値、閾値は 0 より大きい有限値である必要があります");
+    }
+    return advantage_cp >= large_advantage_cp ? previous_plies + 1 : 0;
+}
+
+// 勝率の標本から、下側の平均（下限）と致命的な標本の割合（危険）を求める
+OutcomeBounds estimate_outcome_bounds(std::vector<double> win_samples, const OutcomeBoundConfig& config) {
+    if (!in_unit_interval(config.tail_alpha) || config.tail_alpha <= 0.0 ||
+        !in_unit_interval(config.catastrophic_win_probability)) {
+        throw std::invalid_argument("下側の割合と致命的な勝率の閾値が範囲外です");
+    }
+    if (win_samples.empty() || !std::all_of(win_samples.begin(), win_samples.end(), in_unit_interval)) {
+        throw std::invalid_argument("勝率の標本は 1 件以上で、各値は 0 以上 1 以下である必要があります");
+    }
+    std::sort(win_samples.begin(), win_samples.end());
+    const double count = static_cast<double>(win_samples.size());
+    // 浮動小数の誤差で件数が1つ増えないよう、微小値を引いてから切り上げる
+    const std::size_t tail =
+        std::max<std::size_t>(1, static_cast<std::size_t>(std::ceil(config.tail_alpha * count - 1e-9)));
+    double tail_sum = 0.0;
+    for (std::size_t i = 0; i < tail; ++i) {
+        tail_sum += win_samples[i];
+    }
+    const auto catastrophic = std::count_if(win_samples.begin(), win_samples.end(), [&config](double value) {
+        return value <= config.catastrophic_win_probability;
+    });
+    OutcomeBounds bounds;
+    bounds.win_lower_bound = tail_sum / static_cast<double>(tail);
+    bounds.catastrophic_risk = static_cast<double>(catastrophic) / count;
+    return bounds;
+}
+
+// 現在のモードの方針で候補手を1つ選ぶ
+MoveSelection select_move(Mode mode, const std::vector<MoveCandidate>& candidates, const ConversionConfig& config,
+                          const SelectionConfig& selection) {
+    validate_config(config);
+    validate_candidates(candidates, selection);
+
+    // 危険が許容上限以下の候補だけを対象にする
+    std::vector<std::size_t> pool;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        if (candidates[i].catastrophic_risk <= config.danger_cap) {
+            pool.push_back(i);
+        }
+    }
+    const auto safest = [](const MoveCandidate& a, const MoveCandidate& b) {
+        return std::tie(a.catastrophic_risk, b.win_lower_bound, a.opponent_safe_replies, a.move_id) <
+               std::tie(b.catastrophic_risk, a.win_lower_bound, b.opponent_safe_replies, b.move_id);
+    };
+    const auto best_of = [&candidates](const std::vector<std::size_t>& indices, const auto& better) {
+        return *std::min_element(indices.begin(), indices.end(),
+                                 [&](std::size_t a, std::size_t b) { return better(candidates[a], candidates[b]); });
+    };
+
+    MoveSelection result;
+    if (pool.empty()) {
+        // 全候補が危険なら、攻めの方針を使わず危険が最小の手を選ぶ
+        for (std::size_t i = 0; i < candidates.size(); ++i) {
+            pool.push_back(i);
+        }
+        result.index = best_of(pool, safest);
+        result.least_bad = true;
+        return result;
+    }
+
+    if (mode == Mode::Survive) {
+        result.index = best_of(pool, safest);
+        return result;
+    }
+
+    if (mode == Mode::Pressure) {
+        // 有利が最大の手を基準にして、危険を増やさず有利を保つ手の中から応手を狭める
+        const MoveCandidate& reference = candidates[best_of(pool, [](const MoveCandidate& a, const MoveCandidate& b) {
+            return std::tie(b.win_lower_bound, a.catastrophic_risk, a.move_id) <
+                   std::tie(a.win_lower_bound, b.catastrophic_risk, b.move_id);
+        })];
+        std::vector<std::size_t> retained;
+        for (const std::size_t i : pool) {
+            if (candidates[i].catastrophic_risk <= reference.catastrophic_risk &&
+                candidates[i].win_lower_bound >= reference.win_lower_bound - selection.retention_tolerance) {
+                retained.push_back(i);
+            }
+        }
+        result.index = best_of(retained, [](const MoveCandidate& a, const MoveCandidate& b) {
+            return std::tie(a.opponent_safe_replies, a.catastrophic_risk, b.win_lower_bound, a.move_id) <
+                   std::tie(b.opponent_safe_replies, b.catastrophic_risk, a.win_lower_bound, b.move_id);
+        });
+        return result;
+    }
+
+    // CONVERT: 安全性が同等な手の中で、強制勝ち、確実さ、短さの順に選ぶ
+    double min_risk = 1.0;
+    for (const std::size_t i : pool) {
+        min_risk = std::min(min_risk, candidates[i].catastrophic_risk);
+    }
+    std::vector<std::size_t> equivalent;
+    for (const std::size_t i : pool) {
+        if (candidates[i].catastrophic_risk <= min_risk + selection.risk_tolerance) {
+            equivalent.push_back(i);
+        }
+    }
+    result.index = best_of(equivalent, [](const MoveCandidate& a, const MoveCandidate& b) {
+        if (a.forced_win != b.forced_win) {
+            return a.forced_win;
+        }
+        // 強制勝ち同士は手数だけで比べ、それ以外は下限を先に比べる
+        const double a_bound = a.forced_win ? 1.0 : a.win_lower_bound;
+        const double b_bound = b.forced_win ? 1.0 : b.win_lower_bound;
+        return std::tie(b_bound, a.win_distance_plies, a.catastrophic_risk, a.move_id) <
+               std::tie(a_bound, b.win_distance_plies, b.catastrophic_risk, b.move_id);
+    });
+    return result;
 }
 
 ConversionStep step(const ConversionState& state, const ConversionInput& input, const ConversionConfig& config) {
@@ -345,7 +502,8 @@ ConversionStep step(const ConversionState& state, const ConversionInput& input, 
     result.telemetry.fallback = fallback;
     result.telemetry.safety_margin = config.danger_cap - input.catastrophic_risk;
     result.telemetry.detected_regret = strength;
-    result.telemetry.conversion_confidence = input.forced_win ? 1.0 : input.win_lower_bound;
+    result.telemetry.conversion_confidence =
+        input.forced_win ? 1.0 : std::max(input.win_lower_bound, input.opponent_forced_loss_probability);
     return result;
 }
 
