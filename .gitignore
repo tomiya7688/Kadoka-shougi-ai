@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+
+# 並列担当の台帳（実行時の状態。追跡しない）
+.claude/state/
