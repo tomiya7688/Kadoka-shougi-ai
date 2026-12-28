@@ -4,6 +4,7 @@
 #include "kadoka/runtime/player_api.hpp"
 
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -71,7 +72,7 @@ void expect_invalid(const kadoka::relabel::RelabelSource& source,
 //   処理: [
 //     1: 2つのAI結果が別々に追加されることを確認する,
 //     2: 失敗したAIの後も他AIの結果が残ることを確認する,
-//     3: 元ラベル、重複ID、評価個体数の契約を確認する
+//     3: 元ラベル、重複ID、評価個体数、ratingの整合の契約を確認する
 //   ],
 //   引数: [],
 //   戻り値: [0: 成功] [1: 検査失敗]
@@ -197,6 +198,13 @@ int main() {
         auto missing_backend = evaluators;
         missing_backend[1].backend = nullptr;
         expect_invalid(source, missing_backend);
+
+        auto foreign_rating = evaluators;
+        foreign_rating[1].rating = first_rating;
+        expect_invalid(source, foreign_rating);
+        auto non_finite_rating = evaluators;
+        non_finite_rating[0].rating->uncertainty = std::numeric_limits<double>::infinity();
+        expect_invalid(source, non_finite_rating);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

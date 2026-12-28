@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -320,11 +321,76 @@ void test_failure_and_corruption() {
     check(corruption_rejected, "malformed record must fail recovery");
 }
 
+// {
+//   責務: [test_rating_persistence: ratingが保存と再読込で失われないことを確認する],
+//   処理: [
+//     1: rating有りと無しの評価を保存して開き直す,
+//     2: 別個体・非有限のratingの保存拒否を確認する,
+//     3: ratingを持たない旧KRB2を読めることを確認する
+//   ],
+//   引数: [],
+//   戻り値: []
+// }
+void test_rating_persistence() {
+    using namespace kadoka;
+    TestDirectory directory;
+    const std::string rated_id = "sha256:" + std::string(64, '5');
+    relabel::RelabelRecord record;
+    record.source = make_queue().sources[0];
+    record.evaluations.resize(2);
+    record.evaluations[0].participant.value = rated_id;
+    record.evaluations[0].rating = league::RatingSnapshot{{rated_id}, 1612.3456789012345, 80.1, 12};
+    record.evaluations[1].participant.value = "sha256:" + std::string(64, '6');
+
+    relabel::RelabelBatchFileStore store(directory.path / "rating", "rating-revision");
+    check(store.save(record, {"rating-revision", 1}), "rated record must be saved");
+    relabel::RelabelBatchFileStore reopened(directory.path / "rating", "rating-revision");
+    const auto loaded = reopened.load(0);
+    const auto& rating = loaded.evaluations.at(0).rating;
+    if (!rating)
+        throw std::runtime_error("rating must survive reopening");
+    check(rating->participant.value == rated_id && rating->rating == 1612.3456789012345 &&
+              rating->uncertainty == 80.1 && rating->games == 12,
+          "rating values must round-trip exactly");
+    check(!loaded.evaluations.at(1).rating, "unrated evaluation must stay unrated");
+
+    auto invalid = record;
+    invalid.evaluations[1].rating = record.evaluations[0].rating;
+    bool foreign_rejected = false;
+    try {
+        (void)reopened.save(invalid, {"rating-revision", 2});
+    } catch (const std::invalid_argument&) {
+        foreign_rejected = true;
+    }
+    invalid = record;
+    invalid.evaluations[0].rating->rating = std::numeric_limits<double>::quiet_NaN();
+    bool nan_rejected = false;
+    try {
+        (void)reopened.save(invalid, {"rating-revision", 2});
+    } catch (const std::invalid_argument&) {
+        nan_rejected = true;
+    }
+    check(foreign_rejected && nan_rejected && reopened.cursor().next_index == 1,
+          "invalid rating must be rejected without advancing the cursor");
+
+    const auto legacy_path = directory.path / "krb2";
+    std::filesystem::create_directory(legacy_path);
+    {
+        std::ofstream legacy(legacy_path / "0000000000000000.batch", std::ios::binary);
+        legacy << "KRB2 \"rating-revision\" 1\n\"dataset\" \"source-revision\" \"sample-0\" "
+                  "\"position\" 0 0 0 0 0 1\n\"participant\" \"model\" \"config\" 0 0 0 0 0\n";
+    }
+    relabel::RelabelBatchFileStore legacy_store(legacy_path, "rating-revision");
+    const auto legacy_record = legacy_store.load(0);
+    check(legacy_record.evaluations.size() == 1 && !legacy_record.evaluations[0].rating,
+          "KRB2 records must load without rating");
+}
+
 } // namespace
 
 // {
 //   責務: [main: バッチ予算・再開・部分保存の公開契約を検査する],
-//   処理: [1: 正常な保存と再開を確認する] [2: 予算と保存障害を確認する],
+//   処理: [1: 正常な保存と再開を確認する] [2: 予算と保存障害を確認する] [3: ratingの保存を確認する],
 //   引数: [],
 //   戻り値: [0: 成功] [1: 検証失敗]
 // }
@@ -332,6 +398,7 @@ int main() {
     try {
         test_resume_and_budgets();
         test_failure_and_corruption();
+        test_rating_persistence();
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

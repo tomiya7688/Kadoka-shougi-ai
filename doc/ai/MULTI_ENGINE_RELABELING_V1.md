@@ -2,7 +2,7 @@
 
 - 目的: 既存のDatasetサンプルの局面を複数のAI backendで評価し、元レコードを保持したままRelabelRecordとして返す機能を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-28
 
 ## 目的と利用
 
@@ -25,11 +25,21 @@ RelabelRecordは以下をまとめて返します。
 
 各AI結果を独立した行として保持するため、異なる候補手や評価値によるdisagreementを元データと併せて確認できます。失敗したbackendも失敗理由とprovenanceを残し、残りのbackendを続けて実行します。
 
+## ratingの扱いと追記先
+
+ratingは評価時点の出典情報です。別個体のratingが混ざると出典を誤るため、次の案を比べて、不一致と非有限値を入力エラーにする案を選びました。
+
+- 不一致をそのまま記録する案: 後から誤りを区別できないため退けました。
+- ratingだけを捨てて評価を続ける案: 呼び出し側の誤りに気付けないため退けました。
+
+ファイル保存でのratingは [再評価バッチ実行 v1](RELABEL_BATCH_V1.md) のKRB3形式で保持します。GameRecordやDataset（Issue #6 の学習データschema）へ直接追記する接続は未実装で、呼び出し側が返されたrecordを保存します。
+
 ## 入力検証と境界
 
 - dataset ID、revision、sample ID、SFENは必須
 - evaluatorは2個以上で、ParticipantIdは互いに異なる
 - evaluatorごとにmodel version、config hash、backendが必要
+- ratingは任意。渡す場合は同じParticipantIdの有限値が必要
 - 不正局面や呼び出し全体の契約違反は評価開始前に失敗
 - 個々のbackend実行失敗や違法手はその評価結果だけをfailedにする
 - 合法手のない局面ではRuntimeはbackendを呼ばず、各評価を `NoLegalMoves` とfailedで記録する

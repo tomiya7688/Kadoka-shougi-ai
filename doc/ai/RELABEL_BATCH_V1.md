@@ -2,7 +2,7 @@
 
 - 目的: Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursorを定義します。
 - 状態: v1 仕様
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-28
 
 Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursorを扱います。
 公開APIは `kadoka/relabel/batch.hpp` と `kadoka/relabel/batch_file_store.hpp`、
@@ -54,7 +54,10 @@ sinkが例外を投げた場合はそのまま伝播します。保存の成否�
 `RelabelBatchFileStore(directory, queue.revision)` はqueue専用ディレクトリを作成し、
 `0000000000000000.batch` から始まる連続した確定ファイルを読んでcursorを復元します。
 各ファイルは形式version、queue revision、次cursor、元source、探索制限、全AI評価結果を含みます。
-新規保存は探索制限を含む `KRB2` 形式です。旧 `KRB1` は読み取れますが、探索制限は保存されていないため未指定として復元します。
+新規保存は探索制限と任意のratingを含む `KRB3` 形式です。ratingは値、不確かさ、対局数を保存し、個体IDは評価結果のIDから復元します。
+旧 `KRB2` はratingなし、旧 `KRB1` はratingと探索制限なしとして読み取ります。
+別個体または非有限値のratingを持つrecordは、保存前に例外で拒否しcursorを進めません。
+形式は、`KRB2` の行末へ任意項目を足すだけの案では版を区別できないため、版番号を上げる案を選びました。
 16MiBを超えるrecord、欠番、不正形式、revision不一致は復元時に拒否します。
 評価個体数の保存・読み取り上限は1024です。超過したrecordは確定前に例外で拒否し、cursorを進めません。
 

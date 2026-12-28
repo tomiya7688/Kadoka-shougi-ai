@@ -1,5 +1,6 @@
 #include "kadoka/relabel/relabeler.hpp"
 
+#include <cmath>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -12,7 +13,8 @@ namespace {
 //   責務: [validate_relabel_inputs: source provenanceとevaluator群の一意性を守る],
 //   処理: [
 //     1: 元レコード識別情報を検証する,
-//     2: evaluator数、backend、version、config、ID重複を検証する
+//     2: evaluator数、backend、version、config、ID重複を検証する,
+//     3: ratingがある場合は同じ個体の有限値であることを検証する
 //   ],
 //   引数: [source: 評価対象の元サンプル] [evaluators: 評価を依頼する個体一覧],
 //   戻り値: [],
@@ -31,6 +33,11 @@ void validate_relabel_inputs(const RelabelSource& source, std::span<const Relabe
         if (evaluator.participant.value.empty() || evaluator.model_version.empty() || evaluator.config_hash.empty() ||
             evaluator.backend == nullptr) {
             throw std::invalid_argument("each evaluator requires an ID, version, config hash, and backend");
+        }
+        if (evaluator.rating &&
+            (evaluator.rating->participant.value != evaluator.participant.value ||
+             !std::isfinite(evaluator.rating->rating) || !std::isfinite(evaluator.rating->uncertainty))) {
+            throw std::invalid_argument("evaluator rating must be a finite snapshot of the same participant");
         }
         if (!participant_ids.insert(evaluator.participant.value).second)
             throw std::invalid_argument("relabel evaluator participant IDs must be unique");

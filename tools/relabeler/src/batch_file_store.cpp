@@ -1,6 +1,7 @@
 #include "kadoka/relabel/batch_file_store.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -103,6 +104,36 @@ std::optional<std::string> read_optional_string(std::istream& input) {
 }
 
 // {
+//   責務: [write_rating: 評価時点のratingを任意値として書く],
+//   処理: [1: 有無を記録する] [2: 値がある場合はrating・不確かさ・対局数を書く],
+//   引数: [output: 出力先] [rating: 任意のrating snapshot。個体IDは評価結果側を使う],
+//   戻り値: []
+// }
+void write_rating(std::ostream& output, const std::optional<league::RatingSnapshot>& rating) {
+    output << rating.has_value() << ' ';
+    if (rating)
+        output << rating->rating << ' ' << rating->uncertainty << ' ' << rating->games << ' ';
+}
+
+// {
+//   責務: [read_rating: 保存済みの任意ratingを復元する],
+//   処理: [1: 有無を検証する] [2: 値を読み評価個体IDを結び付ける],
+//   引数: [input: recordストリーム] [participant: 同じ評価結果の個体ID],
+//   戻り値: [rating: 復元したsnapshot。未記録はnullopt],
+//   エラー: [形式不正はstd::runtime_error]
+// }
+std::optional<league::RatingSnapshot> read_rating(std::istream& input, const best::ParticipantId& participant) {
+    if (!read_flag(input))
+        return std::nullopt;
+    league::RatingSnapshot rating;
+    rating.participant = participant;
+    rating.rating = read_value<double>(input);
+    rating.uncertainty = read_value<double>(input);
+    rating.games = read_value<std::uint64_t>(input);
+    return rating;
+}
+
+// {
 //   責務: [serialize: revision・cursor・record全体を同じバイト列へ格納する],
 //   処理: [1: versionと識別子を書く] [2: sourceと探索制限を書く] [3: AIごとの結果を書く],
 //   引数: [revision: queue識別子] [next_index: 保存後cursor] [record: 評価結果],
@@ -111,7 +142,8 @@ std::optional<std::string> read_optional_string(std::istream& input) {
 std::string serialize(const std::string& revision, const std::size_t next_index, const RelabelRecord& record) {
     std::ostringstream output;
     output.imbue(std::locale::classic());
-    output << "KRB2 " << std::quoted(revision) << ' ' << next_index << '\n';
+    output << std::setprecision(std::numeric_limits<double>::max_digits10);
+    output << "KRB3 " << std::quoted(revision) << ' ' << next_index << '\n';
     const auto& source = record.source;
     output << std::quoted(source.dataset_id) << ' ' << std::quoted(source.dataset_revision) << ' '
            << std::quoted(source.sample_id) << ' ' << std::quoted(source.position_sfen) << ' ';
@@ -150,6 +182,7 @@ std::string serialize(const std::string& revision, const std::size_t next_index,
         }
         output << evaluation.decision_time.count() << ' ';
         write_optional_string(output, evaluation.error);
+        write_rating(output, evaluation.rating);
         output << '\n';
     }
     return output.str();
@@ -166,8 +199,8 @@ RelabelRecord deserialize(const std::string& payload, const RecordReadExpectatio
     std::istringstream input(payload);
     input.imbue(std::locale::classic());
     std::string magic;
-    if (!(input >> magic) || (magic != "KRB1" && magic != "KRB2") || read_string(input) != expected.revision ||
-        read_value<std::uint64_t>(input) != expected.next_index)
+    if (!(input >> magic) || (magic != "KRB1" && magic != "KRB2" && magic != "KRB3") ||
+        read_string(input) != expected.revision || read_value<std::uint64_t>(input) != expected.next_index)
         throw std::runtime_error("relabel batch revision or index mismatch");
     RelabelRecord record;
     auto& source = record.source;
@@ -178,7 +211,7 @@ RelabelRecord deserialize(const std::string& payload, const RecordReadExpectatio
     source.observed_move_usi = read_optional_string(input);
     if (read_flag(input))
         source.observed_score_cp = read_value<std::int32_t>(input);
-    if (magic == "KRB2") {
+    if (magic != "KRB1") {
         if (read_flag(input))
             record.limits.time_limit = std::chrono::milliseconds{read_value<std::int64_t>(input)};
         if (read_flag(input))
@@ -240,6 +273,8 @@ RelabelRecord deserialize(const std::string& payload, const RecordReadExpectatio
         }
         evaluation.decision_time = std::chrono::nanoseconds{read_value<std::int64_t>(input)};
         evaluation.error = read_optional_string(input);
+        if (magic == "KRB3")
+            evaluation.rating = read_rating(input, evaluation.participant);
         record.evaluations.push_back(std::move(evaluation));
     }
     input >> std::ws;
@@ -314,7 +349,7 @@ RelabelBatchCursor RelabelBatchFileStore::cursor() const {
 
 // {
 //   責務: [save: 1つのrecordと次cursorを同じファイルとして確定する],
-//   処理: [1: 順序を確認] [2: 一時ファイルへ書く] [3: renameで確定],
+//   処理: [1: 順序とratingを確認] [2: 一時ファイルへ書く] [3: renameで確定],
 //   引数: [record: 保存する結果] [next: 次cursor],
 //   戻り値: [saved: 保存成功ならtrue]
 // }
@@ -324,6 +359,12 @@ bool RelabelBatchFileStore::save(const RelabelRecord& record, const RelabelBatch
         throw std::invalid_argument("relabel batch cursor is out of order");
     if (record.evaluations.size() > max_evaluations)
         throw std::invalid_argument("too many relabel evaluations");
+    for (const auto& evaluation : record.evaluations) {
+        const auto& rating = evaluation.rating;
+        if (rating && (rating->participant.value != evaluation.participant.value || !std::isfinite(rating->rating) ||
+                       !std::isfinite(rating->uncertainty)))
+            throw std::invalid_argument("relabel rating must be a finite snapshot of the same participant");
+    }
     const auto final_path = record_path(directory_, next_index_);
     const auto temporary_path = final_path.string() + ".tmp";
     if (std::filesystem::exists(final_path))
