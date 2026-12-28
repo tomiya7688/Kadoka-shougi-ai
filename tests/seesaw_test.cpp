@@ -421,12 +421,12 @@ void test_presets_and_depth() {
     bool rejected = false;
     try {
         SeesawPolicyConfig bad;
-        bad.depth = 3;
+        bad.depth = 4;
         validate_seesaw_config(bad);
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    require(rejected, "depth 3 must be rejected");
+    require(rejected, "depth 4 must be rejected");
 
     rejected = false;
     try {
@@ -444,6 +444,72 @@ void test_presets_and_depth() {
             "constructed position must be terminal");
     const SeesawChoice none = select_seesaw_move(mated, SeesawPolicyConfig{});
     require(!none.move.has_value() && none.stop_reason == "no_legal_moves", "no legal move must be reported");
+}
+
+/*
+{
+  "責務": {
+    "test_recovery_search": "3手の修復探索の評価値が、応手後の最善の修復手までの割引平均に一致することを検証する"
+  },
+  "処理": [
+    "1: 駒の少ない局面で各候補の手後・応手後・修復後の値を公開APIから独立に求める",
+    "2: Expected と WorstCase のそれぞれで選択の評価値が最大値に一致することを検査する"
+  ],
+  "引数": [
+    "なし"
+  ],
+  "戻り値": [
+    "なし"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "検査失敗で std::runtime_error"
+  ]
+}
+*/
+void test_recovery_search() {
+    using namespace kadoka::specialty::seesaw;
+    using kadoka::shogi::generate_legal_moves;
+
+    const Position position = Position::from_sfen("4k4/9/9/9/9/9/2P6/9/4K4 b - 1");
+    for (const LookaheadMode mode : {LookaheadMode::Expected, LookaheadMode::WorstCase}) {
+        SeesawPolicyConfig config;
+        config.depth = 3;
+        config.mode = mode;
+        const double d = config.discount;
+        double best_value = 0.0;
+        for (const auto& move : generate_legal_moves(position)) {
+            const Position after = position.after_move(move);
+            const auto replies = generate_legal_moves(after);
+            require(!replies.empty(), "fixture must have replies");
+            double reply_sum = 0.0;
+            double reply_low = 1.0;
+            double recovery_sum = 0.0;
+            double recovery_low = 1.0;
+            for (const auto& reply : replies) {
+                const Position next = after.after_move(reply);
+                const double total = measure_symmetry(next, config.weights).total;
+                double recovered = 0.0;
+                for (const auto& repair : generate_legal_moves(next))
+                    recovered = std::max(recovered, measure_symmetry(next.after_move(repair), config.weights).total);
+                reply_sum += total;
+                reply_low = std::min(reply_low, total);
+                recovery_sum += recovered;
+                recovery_low = std::min(recovery_low, recovered);
+            }
+            const double count = static_cast<double>(replies.size());
+            const bool worst = mode == LookaheadMode::WorstCase;
+            const double value =
+                (measure_symmetry(after, config.weights).total + d * (worst ? reply_low : reply_sum / count) +
+                 d * d * (worst ? recovery_low : recovery_sum / count)) /
+                (1.0 + d + d * d);
+            best_value = std::max(best_value, value);
+        }
+        const SeesawChoice choice = select_seesaw_move(position, config);
+        require(choice.move.has_value() && near(choice.value, best_value), "recovery search value must match");
+    }
 }
 
 /*
@@ -585,6 +651,9 @@ void test_match_and_benchmark() {
     const std::vector<Position> starts{Position::startpos(), after_usi(Position::startpos(), "7g7f")};
     const SeesawBenchmark bench = run_seesaw_benchmark(starts, 8, config, SymmetryWeights{});
     require(bench.samples == 2, "benchmark must count samples");
+    require(trace.activities.size() == trace.totals.size(), "activity records must match plies");
+    require(bench.average_activity_balance > 0.0 && bench.average_activity_balance <= 1.0,
+            "activity balance must be in (0,1]");
     require(bench.average_symmetry >= 0.0 && bench.average_symmetry <= 1.0, "average symmetry must be in range");
     require(bench.center_file_move_rate >= 0.0 && bench.center_file_move_rate <= 1.0, "center rate must be in range");
     require(bench.exploiter_forcing_rate >= 0.0 && bench.exploiter_forcing_rate <= 1.0,
@@ -888,6 +957,8 @@ int main() {
         test_piece_only_reference();
         current = "presets";
         test_presets_and_depth();
+        current = "recovery";
+        test_recovery_search();
         current = "anti";
         test_anti_symmetry_and_objective();
         current = "registry";

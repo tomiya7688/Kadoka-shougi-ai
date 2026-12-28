@@ -188,6 +188,8 @@ MatchTrace run_match(const shogi::Position& start, int max_plies, const Symmetry
         trace.totals.push_back(total);
         trace.repair_gains.push_back(total - previous);
         trace.imbalances.push_back(measure_balance(position).imbalance);
+        // 合成値の重みで可動手数を無効にしていても測れるよう、可動手数だけの重みで求める
+        trace.activities.push_back(measure_symmetry(position, SymmetryWeights{0.0, 0.0, 0.0, 0.0, 1.0}).mobility);
         trace.exploiter_plies.push_back(turn.exploiter);
         trace.usi_moves.push_back(shogi::move_to_usi(move));
         previous = total;
@@ -558,6 +560,7 @@ SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts,
     double total_sum = 0.0;
     double residual_sum = 0.0;
     double imbalance_sum = 0.0;
+    double activity_sum = 0.0;
     int total_plies = 0;
     double after_exploiter_gain_sum = 0.0;
     int after_exploiter_count = 0;
@@ -579,6 +582,7 @@ SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts,
             total_sum += trace.totals[k];
             residual_sum += 1.0 - trace.totals[k];
             imbalance_sum += trace.imbalances[k];
+            activity_sum += trace.activities[k];
             ++total_plies;
             // 手の多様性（全局の USI の種類）と相手の手の強制性（王手・成り・取る）
             distinct_moves.insert(trace.usi_moves[k]);
@@ -616,6 +620,7 @@ SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts,
         bench.average_symmetry = total_sum / total_plies;
         bench.average_residual_asymmetry = residual_sum / total_plies;
         bench.average_left_right_imbalance = imbalance_sum / total_plies;
+        bench.average_activity_balance = activity_sum / total_plies;
     }
     if (after_exploiter_count > 0)
         bench.average_repair_gain_after_exploiter = after_exploiter_gain_sum / after_exploiter_count;

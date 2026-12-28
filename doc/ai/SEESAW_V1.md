@@ -41,6 +41,7 @@
 
 - 1手（`depth = 1`）: 合法手ごとに手後の合成値を求め、最大の手を選びます。同点は生成順で先の手です。
 - 2手（`depth = 2`）: 相手の応手の合成値を `Expected`（平均）または `WorstCase`（最小）で集約し、`discount` で割り引きます。
+- 3手（`depth = 3`、修復探索）: 応手ごとに自分が最も対称性を戻せる値を求め、2手の値と同じ方法で集約します。手後 t1、応手後 t2、修復後 t3 の評価値は `(t1 + d*t2 + d*d*t3) / (1 + d + d*d)`（d は `discount`）です。自分に指せる手が無い応手では t3 = t2 とします。修復後の値だけを使う案は、途中の崩れを無視するため退けました。4手以上は、合法手数の4乗の測定が必要になるため扱いません。
 - preset: `PureSymmetry`（対称度の最大化のみ）、`SymmetryWithSurvival`（相手の応手後に自分の材料が `survival_loss_limit` を超えて減る手を除外。無ければ全候補から選び `survival_fallback` を立てる）、`SymmetryNearEqual`（最良から `near_equal_epsilon` 以内の手のうち自分の材料が多い手）。
 
 既定値は `SeesawPolicyConfig` の初期値です。すべて設定化しており、値の範囲は `validate_seesaw_config` が検査します。
@@ -48,6 +49,8 @@
 ## 左右の偏り（均衡の崩れを測る量）
 
 `measure_balance` は、盤上の玉を除く駒価値を色ごとに 1-4筋と 6-9筋へ分け、`(6-9筋 - 1-4筋) / 和` を偏りとします。`LeftRightImbalance` は2色の絶対値の平均、`BalanceAxis` は両色の駒価値で重み付けした平均の筋（5が中央）です。持駒は筋を持たないため含めません。軌跡、ベンチマーク（`average_left_right_imbalance`）、overlay の `balance` に出します。
+
+左右の活動の釣り合いは、駒価値の偏りとは別に、可動手数の成分を手ごとに記録し、ベンチマークの `average_activity_balance`（1が釣り合い）にします。合成値の重みが可動手数を無効にする個体でも比較できます。
 
 この量は観測専用で、着手選択の合成値には加えません。合成値へ加える案は、既存の参照個体の手と登録 hash の意味が変わるため退けました。色を区別せず合算する案は、自分の左の駒と相手の右の駒が打ち消し合うため退けました。
 
@@ -123,7 +126,7 @@ rating 差は決着局だけから `400*log10(勝ち/負け)` で求めます。
 | 5   | composite normalization        | 達成         | 重みの正規化平均。`validate_symmetry_weights` で不正値を拒否                                    |
 | 6   | RepairGain                     | 達成         | `repair_gain`・残存非対称度。軌跡に記録                                                      |
 | 7   | 1-ply selector                 | 達成         | `select_seesaw_move`（depth = 1）。同点の扱いを試験                                        |
-| 8   | multi-ply symmetry search      | 達成（深さ2まで）  | depth = 2、`Expected`・`WorstCase`、割引。3手以上は仕様外                                    |
+| 8   | multi-ply symmetry search      | 達成（深さ3まで）  | `Expected`・`WorstCase`・修復探索（depth = 3）、割引。4手以上は扱わない                                |
 | 9   | anti-symmetry exploiter        | 達成         | 戦術別の8種の選択（one-wing・犠牲・強制取り・玉側集中・非対称成り・王手列）と戦術ラベル。試験あり                           |
 | 10  | Pure/Reference registration    | 達成         | 6件の登録表と `ParticipantRegistry` への登録。重複拒否を試験                                      |
 | 11  | #323 overlay                   | 達成（描画は未接続） | overlay JSON（81マス・成分・RepairGain・利きの左右・候補比較）。描画は #323 の League GUI が接続する         |
@@ -138,7 +141,7 @@ rating 差は決着局だけから `400*log10(勝ち/負け)` で求めます。
 
 ## 検証
 
-- `kadoka_seesaw_test`（CTest 名 `kadoka_seesaw_test`）: 左右鏡映、成分、RepairGain、1手・2手の選択、preset、exploiter、Objective、登録表、登録の重複拒否、戦術分類、mirror-match、ベンチマーク、overlay、左右の偏り、戦術別の崩し手、特別対局と rating 差、overlay の候補比較を検査します。
+- `kadoka_seesaw_test`（CTest 名 `kadoka_seesaw_test`）: 左右鏡映、成分、RepairGain、1手・2手・3手の選択、preset、exploiter、Objective、登録表、登録の重複拒否、戦術分類、mirror-match、ベンチマーク、overlay、左右の偏り、戦術別の崩し手、特別対局と rating 差、overlay の候補比較を検査します。
 - 検査: `python3 tools/check_json_comments.py --files <変更したC++>` で JSON 風コメントを検査します。
 
 ## 関連

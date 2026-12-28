@@ -26,6 +26,7 @@ constexpr std::array<shogi::PieceType, 7> kHandTypes{
   "フィールド": {
     "has_reply": "応手が1つ以上あるか",
     "aggregate": "応手後の合成値の平均または最小",
+    "recovery": "応手ごとに自分が最善の修復手を指した後の合成値の平均または最小（depth=3 のみ）",
     "worst_material": "応手後の自分の材料の最小値"
   },
   "副作用": [
@@ -39,6 +40,7 @@ constexpr std::array<shogi::PieceType, 7> kHandTypes{
 struct ReplyStats {
     bool has_reply{false};
     double aggregate{0.0};
+    double recovery{0.0};
     double worst_material{0.0};
 };
 
@@ -50,7 +52,8 @@ struct ReplyStats {
   "処理": [
     "1: 合法応手を列挙する",
     "2: 各応手後の材料を求め最小を取る",
-    "3: depth が 2 以上なら合成値も求め平均か最小で集約する"
+    "3: depth が 2 以上なら合成値も求め平均か最小で集約する",
+    "4: depth が 3 なら応手ごとに自分の全合法手の最大合成値（手が無ければ応手後の値）も集約する"
   ],
   "引数": {
     "after": "手後の局面（手番は相手）",
@@ -80,6 +83,8 @@ ReplyStats collect_reply_stats(const shogi::Position& after, shogi::Color mover,
     stats.worst_material = std::numeric_limits<double>::infinity();
     double sum = 0.0;
     double lowest = std::numeric_limits<double>::infinity();
+    double recovery_sum = 0.0;
+    double recovery_lowest = std::numeric_limits<double>::infinity();
     for (const shogi::Move& reply : replies) {
         const shogi::Position next = after.after_move(reply);
         stats.worst_material = std::min(stats.worst_material, material_value(next, mover));
@@ -87,10 +92,22 @@ ReplyStats collect_reply_stats(const shogi::Position& after, shogi::Color mover,
             const double total = measure_symmetry(next, config.weights).total;
             sum += total;
             lowest = std::min(lowest, total);
+            if (config.depth >= 3) {
+                // 対称性の回復探索: 崩された後に自分が最も戻せる値。指せる手が無ければ崩れたままとする
+                const std::vector<shogi::Move> repairs = shogi::generate_legal_moves(next);
+                double best = repairs.empty() ? total : 0.0;
+                for (const shogi::Move& repair : repairs)
+                    best = std::max(best, measure_symmetry(next.after_move(repair), config.weights).total);
+                recovery_sum += best;
+                recovery_lowest = std::min(recovery_lowest, best);
+            }
         }
     }
     if (config.depth >= 2)
         stats.aggregate = config.mode == LookaheadMode::WorstCase ? lowest : sum / static_cast<double>(replies.size());
+    if (config.depth >= 3)
+        stats.recovery = config.mode == LookaheadMode::WorstCase ? recovery_lowest
+                                                                 : recovery_sum / static_cast<double>(replies.size());
     return stats;
 }
 
@@ -174,7 +191,7 @@ double piece_value(shogi::PieceType type) noexcept {
   },
   "処理": [
     "1: 重みを validate_symmetry_weights で検査する",
-    "2: depth が 1 か 2 か確かめる",
+    "2: depth が 1 から 3 か確かめる",
     "3: discount・near_equal_epsilon・survival_loss_limit が有限かつ範囲内か確かめる"
   ],
   "引数": {
@@ -193,8 +210,8 @@ double piece_value(shogi::PieceType type) noexcept {
 */
 void validate_seesaw_config(const SeesawPolicyConfig& config) {
     validate_symmetry_weights(config.weights);
-    if (config.depth != 1 && config.depth != 2)
-        throw std::invalid_argument("seesaw: depth must be 1 or 2");
+    if (config.depth < 1 || config.depth > 3)
+        throw std::invalid_argument("seesaw: depth must be within [1,3]");
     if (!std::isfinite(config.discount) || config.discount < 0.0 || config.discount > 1.0)
         throw std::invalid_argument("seesaw: discount must be within [0,1]");
     if (!std::isfinite(config.near_equal_epsilon) || config.near_equal_epsilon < 0.0)
@@ -245,11 +262,11 @@ double material_value(const shogi::Position& position, shogi::Color color) {
 /*
 {
   "責務": {
-    "select_seesaw_move": "合法手から、手後の対称性が最も高くなる手を選ぶ（1手または2手先の探索）"
+    "select_seesaw_move": "合法手から、手後の対称性が最も高くなる手を選ぶ（1手から3手先の探索）"
   },
   "処理": [
     "1: 合法手を列挙する",
-    "2: 各手の手後の合成値（depth=2 なら相手の応手との加重平均）を求める",
+    "2: 各手の手後の合成値（depth=2 は相手の応手、depth=3 は応手後の修復手までを割引平均）を求める",
     "3: preset に応じて生存条件や近似同点の扱いをする",
     "4: 最大の手を選ぶ（同点は生成順で先のもの）",
     "5: 選んだ手の RepairGain と残存非対称度を記録する"
@@ -296,7 +313,12 @@ SeesawChoice select_seesaw_move(const shogi::Position& position, const SeesawPol
         if (needs_replies) {
             const ReplyStats stats = collect_reply_stats(after, mover, config);
             candidate.worst_material = stats.worst_material;
-            if (config.depth >= 2 && stats.has_reply) {
+            if (config.depth >= 3 && stats.has_reply) {
+                // 手後・応手後・修復後の軌道を割引率つきで平均する
+                const double later = config.discount * config.discount;
+                candidate.value = (candidate.total + config.discount * stats.aggregate + later * stats.recovery) /
+                                  (1.0 + config.discount + later);
+            } else if (config.depth >= 2 && stats.has_reply) {
                 // 手後と応手後の合成値を割引率つきで平均する（応手が無い局面は手後のみ）
                 candidate.value = (candidate.total + config.discount * stats.aggregate) / (1.0 + config.discount);
             }

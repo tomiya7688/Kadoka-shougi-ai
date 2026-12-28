@@ -3,7 +3,7 @@
 /*
 {
   "責務": [
-    "シーソーの着手選択（1手・2手先の対称性探索、相手の対称性破壊手、Pure/Referenceの登録表）を提供する"
+    "シーソーの着手選択（1手・2手・3手先（修復探索）の対称性探索、相手の対称性破壊手、Pure/Referenceの登録表）を提供する"
   ],
   "依存": [
     "kadoka_shogi_core（合法手・局面遷移）",
@@ -51,7 +51,7 @@ enum class SeesawPreset : std::uint8_t {
 /*
 {
   "責務": {
-    "LookaheadMode": "2手先の応手の集約方法を表す"
+    "LookaheadMode": "相手の応手（2手目以降）の集約方法を表す"
   },
   "処理": [
     "Expected: 応手の平均",
@@ -78,9 +78,9 @@ enum class LookaheadMode : std::uint8_t {
   "フィールド": {
     "weights": "成分の重み",
     "preset": "比較preset",
-    "depth": "探索深さ（1 または 2）",
-    "mode": "2手先の応手の集約",
-    "discount": "2手先の割引率 [0,1]",
+    "depth": "探索深さ（1: 手後のみ、2: 相手の応手まで、3: 応手後の修復手まで）",
+    "mode": "応手の集約",
+    "discount": "1手先へ進むごとに掛ける割引率 [0,1]",
     "near_equal_epsilon": "SymmetryNearEqual で最良とみなす差（0以上）",
     "survival_loss_limit": "SymmetryWithSurvival で許す材料の減少量（歩1枚=1、0以上）"
   },
@@ -139,7 +139,7 @@ struct SeesawChoice {
   },
   "処理": [
     "1: 重みを validate_symmetry_weights で検査する",
-    "2: depth が 1 か 2 か確かめる",
+    "2: depth が 1 から 3 か確かめる",
     "3: discount・near_equal_epsilon・survival_loss_limit が有限かつ範囲内か確かめる"
   ],
   "引数": {
@@ -207,11 +207,11 @@ void validate_seesaw_config(const SeesawPolicyConfig& config);
 /*
 {
   "責務": {
-    "select_seesaw_move": "合法手から、手後の対称性が最も高くなる手を選ぶ（1手または2手先の探索）"
+    "select_seesaw_move": "合法手から、手後の対称性が最も高くなる手を選ぶ（1手から3手先の探索）"
   },
   "処理": [
     "1: 合法手を列挙する",
-    "2: 各手の手後の合成値（depth=2 なら相手の応手との加重平均）を求める",
+    "2: 各手の手後の合成値（depth=2 は相手の応手、depth=3 は応手後の最善の修復手までを割引平均）を求める",
     "3: preset に応じて生存条件や近似同点の扱いをする",
     "4: 最大の手を選ぶ（同点は生成順で先のもの）",
     "5: 選んだ手の RepairGain と残存非対称度を記録する"
