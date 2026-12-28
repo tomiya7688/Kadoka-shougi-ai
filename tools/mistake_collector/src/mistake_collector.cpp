@@ -1,6 +1,8 @@
 #include "kadoka/mining/mistake_collector.hpp"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <set>
 #include <stdexcept>
@@ -43,6 +45,31 @@ void require_provenance(const SampleProvenance& provenance) {
 // }
 std::tuple<std::string_view, std::string_view, std::string_view> provenance_key(const SampleProvenance& provenance) {
     return {provenance.dataset_id, provenance.dataset_revision, provenance.sample_id};
+}
+
+// {
+//   責務: [append_json_string: 文字列を JSON の文字列値としてエスケープして追記する],
+//   処理: [1: 引用符と逆斜線を退避する] [2: 制御文字は \\u00XX にする] [3: それ以外はそのまま書く],
+//   引数: [out: 追記先] [value: 追記する文字列（UTF-8）],
+//   戻り値: []
+// }
+void append_json_string(std::string& out, const std::string_view value) {
+    constexpr std::string_view hex = "0123456789abcdef";
+    out += '"';
+    for (const char character : value) {
+        const auto code = static_cast<unsigned char>(character);
+        if (character == '"' || character == '\\') {
+            out += '\\';
+            out += character;
+        } else if (code < 0x20) {
+            out += "\\u00";
+            out += hex[code >> 4];
+            out += hex[code & 0x0f];
+        } else {
+            out += character;
+        }
+    }
+    out += '"';
 }
 
 } // namespace
@@ -96,6 +123,34 @@ CollectionResult collect_mistakes(const std::span<const JudgementCase> cases, co
         return provenance_key(a.provenance) < provenance_key(b.provenance);
     });
     return result;
+}
+
+std::string serialize_mistakes_jsonl(const std::span<const CollectedMistake> mistakes) {
+    std::string out;
+    for (const auto& mistake : mistakes) {
+        if (mistake.kind == MistakeKind::none)
+            throw std::invalid_argument("a collected mistake must not have kind none");
+        require_provenance(mistake.provenance);
+        require_unit_interval(mistake.observed_confidence, "observed_confidence");
+
+        out += R"({"schema":"kadoka.mistake","schema_version":1,"dataset_id":)";
+        append_json_string(out, mistake.provenance.dataset_id);
+        out += R"(,"dataset_revision":)";
+        append_json_string(out, mistake.provenance.dataset_revision);
+        out += R"(,"sample_id":)";
+        append_json_string(out, mistake.provenance.sample_id);
+        out += R"(,"kind":)";
+        append_json_string(out, mistake.kind == MistakeKind::false_negative ? "false_negative" : "false_positive");
+        out += R"(,"priority":)";
+        append_json_string(out, mistake.priority == MistakePriority::high ? "high" : "normal");
+        out += R"(,"observed_confidence":)";
+        // 地域設定に依存せず、往復で同じ値になる最短表記で書く
+        std::array<char, 32> number{};
+        const auto written = std::to_chars(number.data(), number.data() + number.size(), mistake.observed_confidence);
+        out.append(number.data(), written.ptr);
+        out += "}\n";
+    }
+    return out;
 }
 
 } // namespace kadoka::mining

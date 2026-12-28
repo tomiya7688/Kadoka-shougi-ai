@@ -1180,6 +1180,21 @@ if(BUILD_TESTING)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
 
+# { 責務: [kadoka_mistake_judgement: 悪手評価の予測と後続の観測から、収集器の判定入力を作る], 依存: [kadoka_mistake_collector] [kadoka_shogi_bad_move_evaluator] [kadoka_shogi_bad_move_label] }
+add_library(kadoka_mistake_judgement tools/mistake_collector/src/judgement_adapter.cpp)
+
+target_include_directories(kadoka_mistake_judgement PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
+
+target_link_libraries(kadoka_mistake_judgement PUBLIC kadoka_mistake_collector kadoka_shogi_bad_move_evaluator
+                                                      kadoka_shogi_bad_move_label)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_mistake_judgement_test: 予測と観測の判定化・閾値境界・不正入力・収集と JSONL 記録の通しを検証する], 依存: [kadoka_mistake_judgement] }
+  add_executable(kadoka_mistake_judgement_test tests/kadoka_mistake_judgement_test.cpp)
+  target_link_libraries(kadoka_mistake_judgement_test PRIVATE kadoka_mistake_judgement)
+  add_test(NAME kadoka_mistake_judgement_test COMMAND kadoka_mistake_judgement_test)
+endif()
+
 # { 責務: [kadoka_shogi_minimax_regret: 未来の場合ごとの後知恵最善との差（後悔）を行列にし、Minimax・期待・CVaR・頑健な後悔で候補手を選ぶ計算を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_minimax_regret tools/minimax_regret/src/minimax_regret.cpp)
 

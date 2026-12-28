@@ -52,11 +52,12 @@ struct JudgementCase {
 // {
 //   責務: [MistakeThresholds: 収集する信頼度の下限と高優先度の下限を設定する],
 //   フィールド: [min_confidence: 収集に必要な後続評価の信頼度の下限]
-//              [high_priority_confidence: false negative を高優先度にする信頼度の下限]
+//              [high_priority_confidence: false negative を高優先度にする信頼度の下限],
+//   補足: [既定値は仮の値で、実測の後続評価で較正する（#71）]
 // }
 struct MistakeThresholds {
-    double min_confidence = 0.6;
-    double high_priority_confidence = 0.9;
+    double min_confidence = 0.6;           // 仮の値: #71
+    double high_priority_confidence = 0.9; // 仮の値: #71
 };
 
 // {
@@ -100,5 +101,14 @@ MistakeKind classify_mistake(SafetyVerdict predicted, SafetyVerdict observed);
 //   エラー: [閾値や信頼度が非有限・範囲外、出所の識別子が空、出所が重複する場合はinvalid_argument]
 // }
 CollectionResult collect_mistakes(std::span<const JudgementCase> cases, const MistakeThresholds& thresholds);
+
+// {
+//   責務: [serialize_mistakes_jsonl: 収集した不一致を、再学習候補の記録として JSONL（1件1行）へ直列化する],
+//   処理: [1: 全件の種類・出所・信頼度を検査する] [2: 固定のキー順で1件ずつ書き、各行の後ろに改行を付ける],
+//   引数: [mistakes: 収集した不一致の一覧（順序は保持する）],
+//   戻り値: [jsonl: schema "kadoka.mistake" 版1の行の列。0件なら空文字列],
+//   エラー: [種類が none、出所の識別子が空、信頼度が非有限または範囲外なら invalid_argument]
+// }
+std::string serialize_mistakes_jsonl(std::span<const CollectedMistake> mistakes);
 
 } // namespace kadoka::mining
