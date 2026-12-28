@@ -30,6 +30,16 @@ struct ScoredMove {
 };
 
 // {
+//   責務: [make_scored_moves: 学習器の出力（候補手の列とスコアの列）を、順序を保ったまま ScoredMove の列にする（接続の口）],
+//   処理: [1: 候補手とスコアの個数が同じか確かめる] [2: 同じ位置どうしを組にして元の順に並べる] [3: スコアの値は変えない（非有限値の除外は Selector が行う）],
+//   引数: [moves: 候補手の列] [scores: 候補手と同じ順のスコアの列],
+//   戻り値: [candidates: 組にした候補の列],
+//   副作用: [なし],
+//   エラー: [個数が違う場合 std::invalid_argument]
+// }
+std::vector<ScoredMove> make_scored_moves(std::span<const Move> moves, std::span<const double> scores);
+
+// {
 //   責務: [MoveSelector: スコア付き候補から1手を選ぶ共通インターフェース],
 //   処理: [1: 有限のスコアだけを候補として扱う] [2: 方式に従って1手を選ぶ] [3: 候補が無ければ nullopt を返す]
 // }
