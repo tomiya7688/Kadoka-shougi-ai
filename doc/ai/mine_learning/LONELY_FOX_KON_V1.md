@@ -28,9 +28,9 @@
 | Player 統合           | `fox_engine.hpp`         | `FoxEngine` は Core の `Engine` を実装する                                                                                                          |
 | 自己対局                | `fox_engine.hpp`         | `run_self_play` が対局し、終局から学習する                                                                                                                |
 | Registry・比較         | `fox_league.hpp`         | `register_fox_participant` と `run_comparison`                                                                                                |
-| 外部棋譜の取り込み | `kifu_import.hpp` | 出自 External として学習する |
-| 比較実験 | `experiment.hpp` | 世代ごとの指標と履歴あり/なしの集約比較 |
-| コマンド | `app/main.cpp` | `kadoka_mine_fox` の train・import・play・experiment |
+| 外部棋譜の取り込み           | `kifu_import.hpp`        | 出自 External として学習する                                                                                                                          |
+| 比較実験                | `experiment.hpp`         | 世代ごとの指標と履歴あり/なしの集約比較                                                                                                                         |
+| コマンド                | `app/main.cpp`           | `kadoka_mine_fox` の train・import・play・experiment                                                                                             |
 | 学習 runner 受け口       | `training_runner.hpp`    | `run_training_via_runner` が 1 コア指定で自己対局学習し checkpoint を返す                                                                                    |
 | AI Package manifest | `fox_league.hpp`         | `make_fox_manifest` が `kadoka.best_manifest.v1` の raw 層 manifest を作る。model は `lonely_fox_kon`、config_hash は個体の search_config_hash と同じ値（#504） |
 
@@ -82,11 +82,11 @@ ExperienceStore は局面ごとに V(s) を、着手ごとに Q(s,a) を、出�
 
 `kadoka_mine_fox play --checkpoint <file> [--seed N] [--trace <file>]` は、`PersistentProcessAIBackend` の行プロトコル（`request`／`sfen`／`end` を読み、`result`／`move`／`end` を返す）で指します。対局中は学習せず、`--trace` があれば固有 trace を1手1行で追記します。
 
-| 案 | 判断 | 理由 |
-| --- | --- | --- |
-| 既存の process backend の行プロトコル | 採用 | Player API 側の変換口が実装済みで、新しい形式を増やさないためです |
-| USI | 不採用 | Player API 側の backend ではなく、外部ソフト向けの変換が別に必要です |
-| 独自の JSON 形式 | 不採用 | 読み手の backend を新しく作る必要があります |
+| 案                           | 判断  | 理由                                           |
+| --------------------------- | --- | -------------------------------------------- |
+| 既存の process backend の行プロトコル | 採用  | Player API 側の変換口が実装済みで、新しい形式を増やさないためです       |
+| USI                         | 不採用 | Player API 側の backend ではなく、外部ソフト向けの変換が別に必要です |
+| 独自の JSON 形式                 | 不採用 | 読み手の backend を新しく作る必要があります                   |
 
 OS 固有の隔離 backend と資源上限の実強制は、[AI Package サンドボックス runner](../../specifications/AI_PACKAGE_SANDBOXED_RUNNER.md) 全体の未実装項目です。コン固有の作業ではないため、この設計では扱いません（#504）。
 
@@ -115,13 +115,13 @@ OS 固有の隔離 backend と資源上限の実強制は、[AI Package サン�
 
 条件は `--generations 5 --games 20 --eval-games 20 --max-plies 160 --seed 1`（2026-12-28、Release、1 コア）です。
 
-| 世代 | 局面数（履歴なし） | 経路+局面の種類数 | 再利用率 | 概算バイト数 | 勝-敗-分 | 未学習局面の割合 |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2441 | 2561 | 0.056 | 427517 | 0-2-18 | 0.989 |
-| 2 | 5241 | 5399 | 0.038 | 918232 | 0-1-19 | 0.987 |
-| 3 | 6788 | 7161 | 0.064 | 1193522 | 0-1-19 | 0.986 |
-| 4 | 7795 | 8323 | 0.078 | 1375168 | 0-1-19 | 0.984 |
-| 5 | 9162 | 9817 | 0.083 | 1618878 | 0-2-18 | 0.981 |
+| 世代  | 局面数（履歴なし） | 経路+局面の種類数 | 再利用率  | 概算バイト数  | 勝-敗-分  | 未学習局面の割合 |
+| --- | --------- | --------- | ----- | ------- | ------ | -------- |
+| 1   | 2441      | 2561      | 0.056 | 427517  | 0-2-18 | 0.989    |
+| 2   | 5241      | 5399      | 0.038 | 918232  | 0-1-19 | 0.987    |
+| 3   | 6788      | 7161      | 0.064 | 1193522 | 0-1-19 | 0.986    |
+| 4   | 7795      | 8323      | 0.078 | 1375168 | 0-1-19 | 0.984    |
+| 5   | 9162      | 9817      | 0.083 | 1618878 | 0-2-18 | 0.981    |
 
 5 世代では、履歴なしの状態数は経路ありより約 7% 少なく、再利用率も上がります。一方で評価局面の 98% 以上が未学習で、基準相手に勝ち越せていません。この規模では棋力の向上は確認できていません。
 
