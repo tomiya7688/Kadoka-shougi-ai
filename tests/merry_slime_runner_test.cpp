@@ -3,6 +3,7 @@
 #include "kadoka/merry_slime/move_selector.hpp"
 
 #include <iostream>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -294,6 +295,65 @@ void test_invalid_registration() {
 }
 
 // {
+//   責務: [test_invalid_cost_and_elapsed: 費用の不正（負・非有限・空の系統と版）を登録で拒否し、使った時間の不正（負・非有限）を Failed として評価を採用しないことを検証する],
+//   処理: [1: 負と非有限の費用を拒否する] [2: 空の系統と空の版を拒否する] [3: 負と非有限の使った時間を Failed とし、評価を集めないことを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_invalid_cost_and_elapsed() {
+    const auto noop = [](const ExpertShare&) { return ExpertCallResult{}; };
+    const double invalid_values[] = {-1.0, std::numeric_limits<double>::quiet_NaN(),
+                                     std::numeric_limits<double>::infinity()};
+
+    for (const double invalid : invalid_values) {
+        bool thrown = false;
+        try {
+            ExpertSpec spec = make_expert("a");
+            spec.cost_ms = invalid;
+            ExpertRunner{}.register_expert(spec, noop);
+        } catch (const std::invalid_argument&) {
+            thrown = true;
+        }
+        require(thrown, "invalid cost_ms must be rejected");
+    }
+
+    bool thrown = false;
+    try {
+        ExpertSpec spec = make_expert("a");
+        spec.family.clear();
+        ExpertRunner{}.register_expert(spec, noop);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "empty family must be rejected");
+
+    thrown = false;
+    try {
+        ExpertSpec spec = make_expert("a");
+        spec.version.clear();
+        ExpertRunner{}.register_expert(spec, noop);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "empty version must be rejected");
+
+    for (const double invalid : invalid_values) {
+        ExpertRunner runner;
+        runner.register_expert(make_expert("a"), [invalid](const ExpertShare& share) {
+            ExpertCallResult result;
+            result.evidences.push_back(make_point(share.expert_id, "7g7f", 30.0));
+            result.elapsed_ms = invalid;
+            return result;
+        });
+        const auto report = runner.run(make_budget_plan());
+        require(report.records[0].status == EvidenceStatus::Failed, "invalid elapsed time must be Failed");
+        require(report.evidences.empty(), "evidence of an invalid elapsed run must not be collected");
+    }
+}
+
+// {
 //   責務: [test_all_failed_falls_back: 全専門AIが失敗したとき、統合と着手確定が合法手の先頭へ戻ることを検証する],
 //   処理: [1: 全員が例外を送出する] [2: 空の評価で統合する] [3: 合法手の先頭が LegalFallback で選ばれることを確かめる],
 //   引数: [],
@@ -416,6 +476,7 @@ int main() {
         test_mismatched_id_is_failed();
         test_unregistered_is_failed();
         test_invalid_registration();
+        test_invalid_cost_and_elapsed();
         test_all_failed_falls_back();
         test_selector_uses_fusion_and_records();
         test_deadline_returns_last_completed();

@@ -95,5 +95,5 @@ flowchart LR
 
 ## 6. 試験
 
-- `kadoka_merry_slime_runner_test`（CMake/ctest）: 宣言順の実行と評価の収集、時間とノードの超過、例外、未登録、評価の expert_id の不一致、不正な登録（取消不可・空の識別子・空の実行関数・重複）、全失敗時の合法手への fallback、期限内の記録、期限切れの復帰、clear、合法手外と空の合法手の扱い。
+- `kadoka_merry_slime_runner_test`（CMake/ctest）: 宣言順の実行と評価の収集、時間とノードの超過、例外、未登録、評価の expert_id の不一致、不正な登録（取消不可・空の識別子・空の系統と版・空の実行関数・重複・費用の負と非有限）、使った時間の負と非有限（Failed）、全失敗時の合法手への fallback、期限内の記録、期限切れの復帰、clear、合法手外と空の合法手の扱い。
 - `kadoka_merry_slime_diagnosis_test`（CMake/ctest）: 合法手数と forced、利用可能時間、相手視点の符号反転による上位差、同じ手の最深値、検証済みの証明、異尺度・非有限値・境界の除外、不正な入力（重複・空欄・予約超過・負の時間）の拒否。

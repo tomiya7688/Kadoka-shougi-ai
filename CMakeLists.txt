@@ -664,7 +664,7 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_merry_slime_budget_test PRIVATE kadoka_shogi_merry_slime)
   add_test(NAME kadoka_merry_slime_budget_test COMMAND kadoka_merry_slime_budget_test)
 
-  # { 責務: [kadoka_merry_slime_runner_test: 専門AIの実行器の宣言順・時間とノードの超過・例外・未登録・出力の不整合・不正な登録と、着手確定の期限切れ時の復帰を検証する], 依存: [kadoka_shogi_merry_slime] }
+  # { 責務: [kadoka_merry_slime_runner_test: 専門AIの実行器の宣言順・時間とノードの超過・例外・未登録・出力の不整合・不正な登録（費用と系統・版の不正を含む）・使った時間の不正と、着手確定の期限切れ時の復帰を検証する], 依存: [kadoka_shogi_merry_slime] }
   add_executable(kadoka_merry_slime_runner_test tests/merry_slime_runner_test.cpp)
   target_link_libraries(kadoka_merry_slime_runner_test PRIVATE kadoka_shogi_merry_slime)
   add_test(NAME kadoka_merry_slime_runner_test COMMAND kadoka_merry_slime_runner_test)
