@@ -1272,3 +1272,11 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [hihiru_long_range_suite_test: 魔女ヒヒル(#402)の長距離課題集の期待手が1手詰めの全手と一致するか Core で確かめる], 補足: [課題集は tools/hihiru/long_range_suite.tsv] }
+if(BUILD_TESTING)
+  add_executable(hihiru_long_range_suite_test tests/hihiru_long_range_suite_test.cpp)
+  target_link_libraries(hihiru_long_range_suite_test PRIVATE kadoka_shogi_core)
+  add_test(NAME hihiru_long_range_suite_test
+    COMMAND hihiru_long_range_suite_test ${CMAKE_CURRENT_SOURCE_DIR}/tools/hihiru/long_range_suite.tsv)
+endif()

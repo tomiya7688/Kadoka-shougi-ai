@@ -17,8 +17,8 @@ from .models import _ResBlock
 
 MODES = ("hybrid", "cnn_only", "attention_only")
 FUSIONS = ("sequential", "residual")
-CONTEXTS = ("none", "global_token")
-POSITIONS = ("learned", "file_rank", "none")
+CONTEXTS = ("none", "broadcast", "global_token")
+POSITIONS = ("learned", "file_rank", "relative", "none")
 BOARD_SIDE = 9
 
 
@@ -34,13 +34,14 @@ BOARD_SIDE = 9
 #     "attn_layers": "Attention 層数。cnn_only では使わない",
 #     "heads": "Attention のヘッド数。dim の約数",
 #     "fusion": "sequential（CNN → Attention → ヘッド）/ residual（エンコーダ出力に CNN トークンを足してからヘッド）",
-#     "context": "none（盤面升のみ）/ global_token（学習する文脈トークンを先頭に置く。cnn_only では使わない）",
-#     "pos": "learned（81 升の学習埋め込み）/ file_rank（筋と段の埋め込みの和）/ none（対照）"
+#     "context": "none（文脈値を使わない対照）/ broadcast（文脈値を全升の面に複製する）/ global_token（学習する文脈トークンを先頭に置き、context_dim が正なら文脈値の射影を足す。cnn_only では文脈値と併用できない）",
+#     "pos": "learned（81 升の学習埋め込み）/ file_rank（筋と段の埋め込みの和）/ relative（Attention のスコアに足す相対位置バイアス）/ none（対照）",
+#     "context_dim": "盤外の文脈値（持駒・手番など）の個数。入力行は C*81 個の面の後ろに context_dim 個を並べる"
 #   },
 #   "補足": [
 #     "既定値は Issue #402 の Hihiru-M 初期候補（CNN 128ch・6 ブロック、D=192、Attention 2 層、6 ヘッド）に合わせた初期値で、実測に基づく調整は Issue #402 で行う",
-#     "持駒の入力形式は共有 feature schema（#397-#401 と調整中）が未確定のため、この版では盤面面だけを使う",
-#     "C（interleaved）融合と相対位置バイアスは未実装。依存: 共有 feature schema と学習実行（#428）"
+#     "持駒の値の並びは共有 feature schema（#397-#401）が未確定のため、このモデルは個数 context_dim だけを受け取る（暫定の符号化は tools/hihiru/features.py、Issue #402）",
+#     "C（interleaved）融合は Issue #402 本文で research 扱いのため作らない"
 #   ]
 # }
 @dataclass(frozen=True)
@@ -56,10 +57,11 @@ class HybridSpec:
     fusion: str = "sequential"
     context: str = "none"
     pos: str = "learned"
+    context_dim: int = 0
 
     # {
     #   "責務": {"__post_init__": "設定値の組み合わせを検査する"},
-    #   "処理": ["盤が 9x9 か確かめる", "列挙値と数値の範囲を確かめる", "cnn_channels・dim が正か確かめる", "dim が heads で割り切れるか確かめる"],
+    #   "処理": ["盤が 9x9 か確かめる", "列挙値と数値の範囲を確かめる", "cnn_channels・dim が正か確かめる", "文脈の指定と context_dim の組を確かめる", "dim が heads で割り切れるか確かめる"],
     #   "引数": {},
     #   "戻り値": [],
     #   "エラー": {"ValueError": "盤が 9x9 でない、列挙外の値、範囲外、dim が heads で割り切れない"}
@@ -79,6 +81,10 @@ class HybridSpec:
             raise ValueError("cnn_blocks・attn_layers は 0 以上、dim・heads・cnn_channels は正の数である必要があります")
         if self.mode != "cnn_only" and self.dim % self.heads != 0:
             raise ValueError("dim は heads で割り切れる必要があります")
+        if self.context_dim < 0 or (self.context == "broadcast" and self.context_dim == 0):
+            raise ValueError("context_dim は 0 以上で、broadcast では正の数である必要があります")
+        if self.mode == "cnn_only" and self.context == "global_token" and self.context_dim > 0:
+            raise ValueError("cnn_only は文脈トークンを使えないため、文脈値は broadcast で与えてください")
 
     # {"責務": {"to_dict": "JSON 用の辞書にする"}, "処理": ["asdict で辞書化し in_shape をリストにする"], "引数": {}, "戻り値": {"record": "辞書"}}
     def to_dict(self) -> dict:
@@ -139,6 +145,8 @@ class BoardTokenizer(nn.Module):
 #     "embed": "升ごとの線形埋め込み（attention_only のみ）",
 #     "tokenizer": "位置符号",
 #     "global_token": "文脈トークン（context が global_token のときのみ）",
+#     "context_proj": "文脈値を文脈トークンへ足す線形層（context_dim が正のときのみ）",
+#     "rel_bias": "相対位置バイアス表 (heads, 17*17)（pos が relative のときのみ）",
 #     "encoder": "Attention のエンコーダ（Attention を使う mode のみ）",
 #     "norm": "出力の正規化",
 #     "policy": "方策ヘッド（升ごとのトークンから）",
@@ -153,12 +161,18 @@ class HybridPV(nn.Module):
         self.in_shape = spec.in_shape
         self.mode = spec.mode
         self.fusion = spec.fusion
+        self.context = spec.context
+        self.context_dim = spec.context_dim
+        self.heads = spec.heads
+        if spec.context == "broadcast":
+            c += spec.context_dim
         self.cnn = LocalBoardCNN(c, spec) if spec.mode in ("hybrid", "cnn_only") else None
         self.embed = nn.Linear(c, spec.dim) if spec.mode == "attention_only" else None
         self.tokenizer = BoardTokenizer(spec.dim, spec.pos)
         # cnn_only には文脈トークンを入れない（Attention で結ばれないため）
         use_global = spec.context == "global_token" and spec.mode != "cnn_only"
         self.global_token = nn.Parameter(torch.zeros(1, 1, spec.dim)) if use_global else None
+        self.context_proj = nn.Linear(spec.context_dim, spec.dim) if use_global and spec.context_dim > 0 else None
         has_attn = spec.mode != "cnn_only" and spec.attn_layers > 0
         if has_attn:
             layer = nn.TransformerEncoderLayer(
@@ -167,26 +181,75 @@ class HybridPV(nn.Module):
             self.encoder = nn.TransformerEncoder(layer, spec.attn_layers, enable_nested_tensor=False)
         else:
             self.encoder = None
+        if spec.pos == "relative" and has_attn:
+            side = 2 * BOARD_SIDE - 1
+            self.rel_bias = nn.Parameter(torch.zeros(spec.heads, side * side))
+            coords = _square_coordinates()
+            diff = coords[:, None, :] - coords[None, :, :] + BOARD_SIDE - 1
+            self.register_buffer("rel_index", diff[..., 0] * side + diff[..., 1])
+        else:
+            self.rel_bias = None
         self.norm = nn.LayerNorm(spec.dim)
         self.policy = nn.Sequential(nn.Linear(spec.dim, 4), nn.Flatten(), nn.Linear(4 * h * w, spec.policy_dim))
         self.wdl = nn.Sequential(nn.Linear(spec.dim, 64), nn.ReLU(), nn.Linear(64, 3))
 
-    # {"責務": {"forward_tokens": "升ごとの出力トークンを返す（局所と全体の到達範囲の検査に使う）"}, "処理": ["盤面を CNN または升埋め込みでトークンにする", "位置符号と文脈トークンを足す", "エンコーダと融合を通して正規化する"], "引数": {"x": "(N, C*9*9)"}, "戻り値": {"tokens": "(N, 81 または 82, dim)。文脈トークンがあれば先頭"}}
-    def forward_tokens(self, x: Any) -> Any:
+    # {"責務": {"_embed_tokens": "入力行をエンコーダ前のトークン列にする"}, "処理": ["盤面の面と文脈値を分ける", "broadcast なら文脈値を全升の面に複製して足す", "CNN または升埋め込みでトークンにして位置符号を足す", "文脈トークンがあれば文脈値の射影を足して先頭に置く"], "引数": {"x": "(N, C*81+context_dim)"}, "戻り値": {"tokens": "(N, 81 または 82, dim)"}, "エラー": {"ValueError": "入力行の長さが合わない場合"}}
+    def _embed_tokens(self, x: Any) -> Any:
         n = x.shape[0]
         c, h, w = self.in_shape
-        planes = x.reshape(n, c, h, w)
+        if x.shape[1] != c * h * w + self.context_dim:
+            raise ValueError(f"入力行の長さは {c * h * w + self.context_dim} である必要があります: {x.shape[1]}")
+        planes = x[:, : c * h * w].reshape(n, c, h, w)
+        values = x[:, c * h * w :]
+        if self.context == "broadcast":
+            planes = torch.cat([planes, values[:, :, None, None].expand(-1, -1, h, w)], dim=1)
         if self.cnn is not None:
             tokens = self.cnn(planes).flatten(2).transpose(1, 2)
         else:
-            tokens = self.embed(planes.reshape(n, c, h * w).transpose(1, 2))
+            tokens = self.embed(planes.flatten(2).transpose(1, 2))
         tokens = self.tokenizer(tokens)
         if self.global_token is not None:
-            tokens = torch.cat([self.global_token.expand(n, -1, -1), tokens], dim=1)
-        z = self.encoder(tokens) if self.encoder is not None else tokens
-        if self.fusion == "residual" and self.encoder is not None:
+            token = self.global_token.expand(n, -1, -1)
+            if self.context_proj is not None:
+                token = token + self.context_proj(values)[:, None, :]
+            tokens = torch.cat([token, tokens], dim=1)
+        return tokens
+
+    # {"責務": {"_attention_mask": "相対位置バイアスを Attention のスコアに足す形にする"}, "処理": ["升の組ごとのバイアスを表から引く", "文脈トークンの行と列は 0 にする", "バッチ数だけ複製する"], "引数": {"n": "バッチ数", "length": "トークン数"}, "戻り値": {"mask": "(n*heads, length, length)。相対位置バイアスを使わないときは None"}}
+    def _attention_mask(self, n: int, length: int) -> Any:
+        if self.rel_bias is None:
+            return None
+        bias = self.rel_bias[:, self.rel_index]
+        offset = length - BOARD_SIDE * BOARD_SIDE
+        return nn.functional.pad(bias, (offset, 0, offset, 0)).repeat(n, 1, 1)
+
+    # {"責務": {"forward_tokens": "升ごとの出力トークンを返す（局所と全体の到達範囲の検査に使う）"}, "処理": ["入力行をトークンにする", "エンコーダと融合を通して正規化する"], "引数": {"x": "(N, C*81+context_dim)"}, "戻り値": {"tokens": "(N, 81 または 82, dim)。文脈トークンがあれば先頭"}}
+    def forward_tokens(self, x: Any) -> Any:
+        tokens = self._embed_tokens(x)
+        if self.encoder is None:
+            return self.norm(tokens)
+        z = self.encoder(tokens, mask=self._attention_mask(tokens.shape[0], tokens.shape[1]))
+        if self.fusion == "residual":
             z = z + tokens
         return self.norm(z)
+
+    # {"責務": {"attention_maps": "層ごと・ヘッドごとの升間の注意重みを返す（診断用。説明とは断定しない）"}, "処理": ["各層を手順どおりに適用しながら注意重みを集める", "文脈トークンの行と列を除き、行の和が 1 になるよう割り直す"], "引数": {"x": "(N, C*81+context_dim)"}, "戻り値": {"maps": "層数ぶんの (N, heads, 81, 81) のリスト。Attention が無ければ空"}, "補足": ["dropout は 0 のため forward_tokens と同じ計算になる"]}
+    @torch.no_grad()
+    def attention_maps(self, x: Any) -> list:
+        if self.encoder is None:
+            return []
+        z = self._embed_tokens(x)
+        mask = self._attention_mask(z.shape[0], z.shape[1])
+        offset = 1 if self.global_token is not None else 0
+        maps = []
+        for layer in self.encoder.layers:
+            h = layer.norm1(z)
+            attended, weights = layer.self_attn(h, h, h, attn_mask=mask, need_weights=True, average_attn_weights=False)
+            z = z + attended
+            z = z + layer.linear2(layer.activation(layer.linear1(layer.norm2(z))))
+            squares = weights[:, :, offset:, offset:]
+            maps.append(squares / squares.sum(dim=-1, keepdim=True).clamp_min(1e-30))  # 1e-30 は 0 除算を避ける下限
+        return maps
 
     # {"責務": {"forward_heads": "トークンから方策ロジットと WDL のロジットを出す"}, "処理": ["文脈トークンを除いた升で方策を作る", "文脈トークンか升の平均で WDL を作る"], "引数": {"z": "(N, 81 または 82, dim)"}, "戻り値": {"logits": "(N, policy_dim)", "wdl_logits": "(N, 3)。0 が勝・1 が分・2 が負"}}
     def forward_heads(self, z: Any) -> Tuple[Any, Any]:
@@ -195,11 +258,11 @@ class HybridPV(nn.Module):
         pooled = z[:, 0] if offset else squares.mean(dim=1)
         return self.policy(squares), self.wdl(pooled)
 
-    # {"責務": {"forward_wdl": "方策ロジットと WDL のロジットを返す"}, "処理": ["トークンを作る", "ヘッドを通す"], "引数": {"x": "(N, C*9*9)"}, "戻り値": {"logits": "(N, policy_dim)", "wdl_logits": "(N, 3)"}}
+    # {"責務": {"forward_wdl": "方策ロジットと WDL のロジットを返す"}, "処理": ["トークンを作る", "ヘッドを通す"], "引数": {"x": "(N, C*81+context_dim)"}, "戻り値": {"logits": "(N, policy_dim)", "wdl_logits": "(N, 3)"}}
     def forward_wdl(self, x: Any) -> Tuple[Any, Any]:
         return self.forward_heads(self.forward_tokens(x))
 
-    # {"責務": {"forward": "方策ロジットと価値を返す（learning_core の共通契約）"}, "処理": ["forward_wdl で WDL のロジットを得る", "勝率から敗率を引いて価値とする"], "引数": {"x": "(N, C*9*9)"}, "戻り値": {"logits": "(N, policy_dim)", "value": "(N,)。-1 から 1 の範囲"}}
+    # {"責務": {"forward": "方策ロジットと価値を返す（learning_core の共通契約）"}, "処理": ["forward_wdl で WDL のロジットを得る", "勝率から敗率を引いて価値とする"], "引数": {"x": "(N, C*81+context_dim)"}, "戻り値": {"logits": "(N, policy_dim)", "value": "(N,)。-1 から 1 の範囲"}}
     def forward(self, x: Any) -> Tuple[Any, Any]:
         logits, wdl_logits = self.forward_wdl(x)
         probs = torch.softmax(wdl_logits, dim=1)
@@ -288,3 +351,18 @@ def average_attention_distance(weights: Any) -> Any:
     diff = (coords[:, None, :] - coords[None, :, :]).abs()
     chebyshev = diff.max(dim=-1).values
     return (weights * chebyshev).sum(dim=-1)
+
+
+# {
+#   "責務": {"head_diversity": "ヘッド間の注意分布の違いを求める（診断用）"},
+#   "処理": ["全てのヘッドの組で、問い合わせ升ごとの全変動距離を求める", "組と升とバッチで平均する"],
+#   "引数": {"weights": "(N, heads, 81, 81) の注意重み"},
+#   "戻り値": {"diversity": "0（全ヘッドが同じ）から 1（重ならない）の数。ヘッドが 1 つなら 0"},
+#   "補足": ["全変動距離を使う定義は初期値で、Issue #402 の診断で見直す"]
+# }
+def head_diversity(weights: Any) -> float:
+    heads = weights.shape[1]
+    if heads < 2:
+        return 0.0
+    values = [0.5 * (weights[:, i] - weights[:, j]).abs().sum(dim=-1).mean() for i in range(heads) for j in range(i + 1, heads)]
+    return float(torch.stack(values).mean())

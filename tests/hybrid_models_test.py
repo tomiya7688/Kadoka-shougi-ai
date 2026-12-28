@@ -123,7 +123,7 @@ class HybridSpecValidationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             _small(context="side")
         with self.assertRaises(ValueError):
-            _small(pos="relative")
+            _small(pos="sinusoidal")
         with self.assertRaises(ValueError):
             _small(dim=18, heads=4)
         with self.assertRaises(ValueError):
