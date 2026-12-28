@@ -20,7 +20,7 @@ namespace kadoka::shogi::tree {
   フィールド: [
     seed: 同点の並びを決める値
     candidate_budget: 調べる候補手数の上限（node_limit の指定がない時に使う）
-    prior_visits: 少ない訪問の平均値を0へ寄せる仮想訪問回数
+    prior_visits: 少ない訪問の平均値を0へ寄せる加算訪問回数
     model_version: trace と Registry に残すモデルの版
     cancelled: 取消の確認。true を返したら打ち切る
   ]
@@ -156,7 +156,7 @@ class PureTreeEngine final : public Engine {
     1: 詰み・合法手なしなら投了を返す
     2: 履歴をルートから辿ってノードを特定する
     3: 記録のある手を先に、予算・時間・取消の範囲で候補を評価する
-    4: 平均値を仮想訪問回数で0へ寄せた値、訪問回数、seed の順で選ぶ
+    4: 平均値を加算訪問回数で0へ寄せた値、訪問回数、seed の順で選ぶ
   ]
   引数: [
     request: 局面・制限・履歴
