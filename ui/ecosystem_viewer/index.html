@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Ecosystem Viewer: 命絆</title>
+    <link rel="stylesheet" href="../alpha_beta_preset/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <h1>Ecosystem Viewer</h1>
+        <p class="lead">命絆の一局の記録（JSON Lines）を読み、生態系の変化を表示します。ファイルは外へ送りません。</p>
+      </header>
+
+      <section class="card">
+        <h2>記録の選択</h2>
+        <input type="file" id="file-input" accept=".jsonl" aria-label="命絆の記録ファイル" />
+        <p class="error" id="error-box" role="alert"></p>
+        <p class="muted" id="game-info"></p>
+        <label>手番 <input type="range" id="turn-input" min="0" max="0" value="0" /></label>
+        <span id="turn-label"></span>
+      </section>
+
+      <section class="card">
+        <h2>種の割合の時系列</h2>
+        <svg id="share-chart" viewBox="0 0 600 160" width="100%" role="img" aria-label="種の割合の時系列"></svg>
+        <p id="legend"></p>
+      </section>
+
+      <section class="card">
+        <h2>個体（色は種、大きさは energy）</h2>
+        <p id="metrics"></p>
+        <svg id="dots" viewBox="0 0 600 200" width="100%" role="img" aria-label="個体の点"></svg>
+        <table class="terms">
+          <thead>
+            <tr>
+              <th scope="col">id</th>
+              <th scope="col">種</th>
+              <th scope="col">energy</th>
+              <th scope="col">fitness</th>
+              <th scope="col">年齢</th>
+              <th scope="col">親</th>
+              <th scope="col">Genome（強い特性）</th>
+            </tr>
+          </thead>
+          <tbody id="organism-rows"></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>EcoVote</h2>
+        <ul id="votes"></ul>
+      </section>
+
+      <section class="card">
+        <h2>事象</h2>
+        <ul id="events"></ul>
+      </section>
+    </main>
+    <script src="app.js" defer></script>
+  </body>
+</html>

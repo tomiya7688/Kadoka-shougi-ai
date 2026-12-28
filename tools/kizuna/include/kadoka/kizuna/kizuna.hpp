@@ -218,7 +218,9 @@ class SplitMix64 {
     "rare_species_floor": "この個体数以下の種は死で減らさず、置換でも選ばない（希少種の保護）。0 で保護なし",
     "quality_scale": "反事実の質を closeness に変える尺度",
     "td_scale": "実際の手の評価の変化を td に変える尺度",
-    "monoculture_threshold": "単一種の占有率がこれ以上なら EcoCollapse を記録する"
+    "monoculture_threshold": "単一種の占有率がこれ以上なら EcoCollapse を記録する",
+    "niche_strength": "局面に合う種の投票と食料を増やす強さ。0 で無効",
+    "symbiosis_bonus": "異種が同じ手を支持して成功した時の共有 energy の量。0 で無効（telemetry だけ）"
   }
 }
 */
@@ -244,6 +246,8 @@ struct EcoConfig {
     double quality_scale = 1.0;         // #391 仮の値
     double td_scale = 1.0;              // #391 仮の値
     double monoculture_threshold = 0.9; // #391 仮の値
+    double niche_strength = 0.0;
+    double symbiosis_bonus = 0.0;
 };
 
 /*
@@ -262,6 +266,46 @@ struct EcoConfig {
 }
 */
 [[nodiscard]] EcoConfig pure_ecovote_v1_config();
+
+/*
+{
+  "責務": { "pure_birth_death_population_v1_config": "繁殖と死だけで適応する Pure（床・突然変異・密度罰なし、上限 8）の調整値を返す" },
+  "戻り値": { "config": "pure_birth_death_population_v1 の EcoConfig" }
+}
+*/
+[[nodiscard]] EcoConfig pure_birth_death_population_v1_config();
+
+/*
+{
+  "責務": { "pure_mutation_population_v1_config": "子が必ず突然変異する Pure（床・密度罰なし、上限 8）の調整値を返す" },
+  "戻り値": { "config": "pure_mutation_population_v1 の EcoConfig" }
+}
+*/
+[[nodiscard]] EcoConfig pure_mutation_population_v1_config();
+
+/*
+{
+  "責務": { "pure_niche_selection_v1_config": "局面ごとの niche 適応を使う Pure（床・突然変異・密度罰なし、上限 8）の調整値を返す" },
+  "戻り値": { "config": "pure_niche_selection_v1 の EcoConfig" }
+}
+*/
+[[nodiscard]] EcoConfig pure_niche_selection_v1_config();
+
+/*
+{
+  "責務": { "pure_density_competition_v1_config": "同種の密度罰を使う Pure（床・突然変異なし、上限 8）の調整値を返す" },
+  "戻り値": { "config": "pure_density_competition_v1 の EcoConfig" }
+}
+*/
+[[nodiscard]] EcoConfig pure_density_competition_v1_config();
+
+/*
+{
+  "責務": { "pure_symbiosis_credit_v1_config": "異種の共同支持に energy を与える Pure（床・突然変異・密度罰なし、上限 8）の調整値を返す" },
+  "戻り値": { "config": "pure_symbiosis_credit_v1 の EcoConfig" }
+}
+*/
+[[nodiscard]] EcoConfig pure_symbiosis_credit_v1_config();
 
 /*
 {
@@ -463,6 +507,22 @@ struct TurnRecord {
 }
 */
 [[nodiscard]] BiodiversityMetrics compute_metrics(const std::vector<Organism>& organisms);
+
+/*
+{
+  "責務": { "niche_affinity": "局面（候補の特徴量の集まり）と種の得意分野の合い方を [0, 1] で返す（純粋関数）" },
+  "処理": [
+    "1: 特徴量ごとの絶対値の平均を、その局面で争点になっている軸の強さにする",
+    "2: 種の基準の特性で 0.5 を超える軸を重みにして、強さの加重平均を求める（Danger は Risk の重み）"
+  ],
+  "引数": {
+    "species": "対象の種",
+    "candidates": "局面の候補手"
+  },
+  "戻り値": { "affinity": "[0, 1]。重みのある軸が無い種と空の候補は 0" }
+}
+*/
+[[nodiscard]] double niche_affinity(Species species, const std::vector<CandidateFeatures>& candidates);
 
 /*
 {

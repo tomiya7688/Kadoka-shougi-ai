@@ -203,6 +203,109 @@ EcoConfig pure_ecovote_v1_config() {
 
 /*
 {
+  "責務": { "pure_population_base": "集団系 Pure の共通の土台（床・突然変異・密度罰なし、上限 8）を返す" },
+  "戻り値": { "config": "土台の EcoConfig" }
+}
+*/
+static EcoConfig pure_population_base() {
+    EcoConfig config = pure_ecovote_v1_config();
+    config.mutation_rate = 0.0;
+    config.density_penalty = 0.0;
+    return config;
+}
+
+/*
+{
+  "責務": { "pure_birth_death_population_v1_config": "繁殖と死だけの Pure の調整値を返す" },
+  "戻り値": { "config": "土台そのままの EcoConfig" }
+}
+*/
+EcoConfig pure_birth_death_population_v1_config() {
+    return pure_population_base();
+}
+
+/*
+{
+  "責務": { "pure_mutation_population_v1_config": "子が必ず突然変異する Pure の調整値を返す" },
+  "戻り値": { "config": "mutation_rate を 1 にした EcoConfig" }
+}
+*/
+EcoConfig pure_mutation_population_v1_config() {
+    EcoConfig config = pure_population_base();
+    config.mutation_rate = 1.0;
+    return config;
+}
+
+/*
+{
+  "責務": { "pure_niche_selection_v1_config": "niche 適応を使う Pure の調整値を返す" },
+  "戻り値": { "config": "niche_strength を有効にした EcoConfig" }
+}
+*/
+EcoConfig pure_niche_selection_v1_config() {
+    EcoConfig config = pure_population_base();
+    config.niche_strength = 1.0; // #391 仮の値
+    return config;
+}
+
+/*
+{
+  "責務": { "pure_density_competition_v1_config": "密度罰を使う Pure の調整値を返す" },
+  "戻り値": { "config": "density_penalty を公式の値にした EcoConfig" }
+}
+*/
+EcoConfig pure_density_competition_v1_config() {
+    EcoConfig config = pure_population_base();
+    config.density_penalty = EcoConfig{}.density_penalty;
+    return config;
+}
+
+/*
+{
+  "責務": { "pure_symbiosis_credit_v1_config": "共生の energy を使う Pure の調整値を返す" },
+  "戻り値": { "config": "symbiosis_bonus を有効にした EcoConfig" }
+}
+*/
+EcoConfig pure_symbiosis_credit_v1_config() {
+    EcoConfig config = pure_population_base();
+    config.symbiosis_bonus = 0.1; // #391 仮の値
+    return config;
+}
+
+/*
+{
+  "責務": { "niche_affinity": "局面と種の得意分野の合い方を [0, 1] で返す" },
+  "処理": ["1: 特徴量の絶対値の平均を求める", "2: 種の基準の特性が 0.5 を超える軸を重みにした加重平均を返す"],
+  "引数": {
+    "species": "対象の種",
+    "candidates": "局面の候補手"
+  },
+  "戻り値": { "affinity": "[0, 1]" }
+}
+*/
+double niche_affinity(Species species, const std::vector<CandidateFeatures>& candidates) {
+    if (candidates.empty()) {
+        return 0.0;
+    }
+    const Genome genome = archetype_genome(species);
+    double weighted = 0.0;
+    double total = 0.0;
+    for (std::size_t f = 0; f < kFeatureCount; ++f) {
+        const std::size_t trait =
+            f == static_cast<std::size_t>(Feature::Danger) ? static_cast<std::size_t>(Trait::Risk) : f;
+        const double weight = std::max(0.0, trait_weight(genome.traits[trait]));
+        double activity = 0.0;
+        for (const auto& c : candidates) {
+            activity += std::abs(c.features[f]);
+        }
+        weighted += weight * clamp01(activity / static_cast<double>(candidates.size()));
+        total += weight;
+    }
+    return total > 0.0 ? weighted / total : 0.0;
+}
+
+/*
+{
   "責務": { "SplitMix64": "seed から乱数の状態を作る" },
   "引数": { "seed": "初期の seed" }
 }
@@ -424,7 +527,7 @@ BiodiversityMetrics compute_metrics(const std::vector<Organism>& organisms) {
     "config": "調整値"
   },
   "エラー": {
-    "std::invalid_argument": "集団の大きさが0か上限超え、最低個体数の合計超え、birth_cost が birth_threshold 以上、尺度が0以下のとき"
+    "std::invalid_argument": "集団の大きさが0か上限超え、最低個体数の合計超え、birth_cost が birth_threshold 以上、尺度が0以下、niche_strength か symbiosis_bonus が負のとき"
   }
 }
 */
@@ -445,6 +548,10 @@ EcosystemState::EcosystemState(const InitialPopulationManifest& manifest, const 
     }
     if (!(config.quality_scale > 0.0) || !(config.td_scale > 0.0)) {
         throw std::invalid_argument("quality_scale と td_scale は正の値である必要があります");
+    }
+
+    if (!(config.niche_strength >= 0.0) || !(config.symbiosis_bonus >= 0.0)) {
+        throw std::invalid_argument("niche_strength と symbiosis_bonus は 0 以上である必要があります");
     }
 
     std::vector<Species> plan;
@@ -622,6 +729,10 @@ EcoDecision EcosystemState::evaluate(const std::vector<CandidateFeatures>& candi
     d.organism_ids.reserve(n);
     d.proposals.reserve(n);
     std::vector<double> scores(m, 0.0);
+    std::array<double, kSpeciesCount> niche{};
+    for (std::size_t s = 0; s < kSpeciesCount; ++s) {
+        niche[s] = 1.0 + config_.niche_strength * niche_affinity(static_cast<Species>(s), candidates);
+    }
     for (const auto& o : organisms_) {
         for (std::size_t j = 0; j < m; ++j) {
             scores[j] = genome_score(o.genome, candidates[j], noise_unit(manifest_.seed, o.id, turn_, j));
@@ -643,7 +754,7 @@ EcoDecision EcosystemState::evaluate(const std::vector<CandidateFeatures>& candi
         const double norm_energy = total_energy > 0.0 ? o.energy / total_energy : 1.0 / static_cast<double>(n);
         const double density = static_cast<double>(counts[species_index(o.species)]) / static_cast<double>(n);
         const double diversity = 1.0 / (1.0 + config_.density_penalty * density);
-        const double weight = confidence * norm_energy * diversity;
+        const double weight = confidence * norm_energy * diversity * niche[species_index(o.species)];
         for (std::size_t j = 0; j < m; ++j) {
             d.eco_vote[j] += scores[j] * weight;
         }
@@ -670,7 +781,7 @@ EcoDecision EcosystemState::evaluate(const std::vector<CandidateFeatures>& candi
   "責務": { "commit_transition": "実際に指した後の手番を確定し、集団を更新する" },
   "処理": [
     "1: decision と candidates が同じ状態から作られたことを確かめる",
-    "2: 個体ごとに、反事実の質と、支持個体には実際の手の結果を加えて適応度と energy を更新する（代謝を引く）",
+    "2: 個体ごとに、反事実の質と、支持個体には実際の手の結果を加えて適応度と energy を更新する（代謝を引く。niche の食料と共生の energy は設定が有効な時だけ）",
     "3: 死（energy 0 以下・寿命・適応度の低さ）。種の個体数が rare_species_floor 以下の死は起こさない",
     "4: 繁殖（energy が閾値以上の親を番号の順に）。上限なら適応度の最も低い個体（希少種を除く）を、親より低いときだけ置き換える",
     "5: 子の突然変異と、系譜・事象の記録。種が消えたら Extinction、集団が空なら種子バンクから復元する",
@@ -729,10 +840,26 @@ TurnRecord EcosystemState::commit_transition(const EcoDecision& decision,
         const double signal = clamp_value((closeness - 0.5) + 0.5 * td_i, -1.0, 1.0);
         o.fitness_ema = (1.0 - config_.alpha) * o.fitness_ema + config_.alpha * signal;
         o.age += 1;
-        o.energy = clamp_value(o.energy + config_.food_rate * signal - config_.metabolism, 0.0, config_.energy_cap);
+        // niche に合う種は、成功で得る食料が増える（失敗の減り方は変えない）
+        const double niche_food =
+            signal > 0.0 ? 1.0 + config_.niche_strength * niche_affinity(o.species, candidates) : 1.0;
+        o.energy = clamp_value(o.energy + config_.food_rate * signal * niche_food - config_.metabolism, 0.0,
+                               config_.energy_cap);
         if (supporter) {
             ++supporters;
             ++supporters_by_species[species_index(o.species)];
+        }
+    }
+
+    // 共生: 異種が同じ手を支持して成功した時だけ、支持個体に energy を配る
+    const auto supporter_species = static_cast<std::size_t>(
+        std::count_if(supporters_by_species.begin(), supporters_by_species.end(), [](std::size_t c) { return c > 0; }));
+    if (td > 0.0 && supporter_species >= 2) {
+        for (std::size_t i = 0; i < organisms_.size(); ++i) {
+            if (decision.proposals[i] == decision.selected_index) {
+                organisms_[i].energy =
+                    clamp_value(organisms_[i].energy + config_.symbiosis_bonus * td, 0.0, config_.energy_cap);
+            }
         }
     }
 

@@ -1,3 +1,4 @@
+#include "kadoka/kizuna/dataset.hpp"
 #include "kadoka/kizuna/kizuna.hpp"
 
 #include <cmath>
@@ -196,6 +197,115 @@ void test_safe_floor_excludes_unsafe_moves() {
     EcosystemState pure(InitialPopulationManifest{.population_size = 8}, pure_ecovote_v1_config());
     const EcoDecision p = pure.evaluate(cands);
     check(!p.floor_applied, "pure で床が効いています");
+}
+
+/*
+{
+  "責務": { "test_pure_presets": "Pure 5件の設定差と、niche と共生が効くことを検査する" },
+  "処理": [
+    "1: 全プリセットが床なし・上限 8 で、対象の機構だけが異なることを確かめる",
+    "2: niche は争点の軸が合う種で高く、空の候補は 0",
+    "3: 共生の bonus がある集団は、成功時の energy の合計が bonus なしより大きい",
+    "4: 負の niche_strength は例外"
+  ]
+}
+*/
+void test_pure_presets() {
+    for (const EcoConfig& c :
+         {pure_birth_death_population_v1_config(), pure_mutation_population_v1_config(),
+          pure_niche_selection_v1_config(), pure_density_competition_v1_config(), pure_symbiosis_credit_v1_config()}) {
+        check(!c.use_safe_floor && c.population_cap == 8, "Pure の床か上限が違います");
+    }
+    check(pure_birth_death_population_v1_config().mutation_rate == 0.0, "birth_death で突然変異します");
+    check(pure_mutation_population_v1_config().mutation_rate == 1.0, "mutation の確率が 1 ではありません");
+    check(pure_density_competition_v1_config().density_penalty > 0.0, "density の罰がありません");
+    check(pure_niche_selection_v1_config().niche_strength > 0.0, "niche が無効です");
+    check(pure_symbiosis_credit_v1_config().symbiosis_bonus > 0.0, "共生が無効です");
+
+    std::vector<CandidateFeatures> mobile(2);
+    for (auto& c : mobile) {
+        c.features[static_cast<std::size_t>(Feature::Mobility)] = 1.0;
+    }
+    check(niche_affinity(Species::Mobility, mobile) > niche_affinity(Species::Defender, mobile), "niche が効きません");
+    check(niche_affinity(Species::Mobility, {}) == 0.0, "空の候補の niche が 0 ではありません");
+
+    EcoConfig with = pure_symbiosis_credit_v1_config();
+    EcoConfig without = with;
+    without.symbiosis_bonus = 0.0;
+    const InitialPopulationManifest manifest{.population_size = 7};
+    EcosystemState a(manifest, with);
+    EcosystemState b(manifest, without);
+    const std::vector<CandidateFeatures> one(1);
+    (void)a.commit_transition(a.evaluate(one), one, 1.0);
+    (void)b.commit_transition(b.evaluate(one), one, 1.0);
+    double energy_a = 0.0;
+    double energy_b = 0.0;
+    for (const auto& o : a.organisms()) {
+        energy_a += o.energy;
+    }
+    for (const auto& o : b.organisms()) {
+        energy_b += o.energy;
+    }
+    check(energy_a > energy_b, "共生の energy が配られていません");
+
+    EcoConfig bad = official_v0_config();
+    bad.niche_strength = -1.0;
+    bool threw = false;
+    try {
+        EcosystemState state(InitialPopulationManifest{}, bad);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    check(threw, "負の niche_strength で例外が出ません");
+}
+
+/*
+{
+  "責務": { "test_dataset_lines": "Dataset の3種の行に必須の項目が出ること、誤った使い方が例外になることを検査する" },
+  "処理": [
+    "1: 開始行・手番行・結果行を作り、主要なキーを確かめる",
+    "2: 同じ入力からは同じ行になる",
+    "3: 確定前の手番行と、手番後の開始行は例外"
+  ]
+}
+*/
+void test_dataset_lines() {
+    const InitialPopulationManifest manifest{};
+    const EcoConfig config = official_v0_config();
+    const auto cands = make_candidates(1, 3, 0.0);
+    EcosystemState state(manifest, config);
+    const std::string header = dataset_header_line(state, manifest, config, {"g\"1", "self_play", "kizuna"});
+    check(header.find("\"schema\":\"kadoka.kizuna.dataset\"") != std::string::npos, "schema がありません");
+    check(header.find("\"game_id\":\"g\\\"1\"") != std::string::npos, "文字列がエスケープされていません");
+    check(header.find('\n') == std::string::npos, "開始行が1行ではありません");
+
+    const EcoDecision d = state.evaluate(cands);
+    bool threw_early = false;
+    try {
+        (void)dataset_turn_line(state, d, cands, 0.5);
+    } catch (const std::logic_error&) {
+        threw_early = true;
+    }
+    check(threw_early, "確定前の手番行で例外が出ません");
+
+    (void)state.commit_transition(d, cands, 0.5);
+    const std::string turn = dataset_turn_line(state, d, cands, 0.5);
+    for (const char* key : {"\"type\":\"turn\"", "\"proposals\"", "\"organisms\"", "\"fitness\"", "\"eco_vote\"",
+                            "\"selected_index\"", "\"events\"", "\"lineage\"", "\"state_hash\""}) {
+        check(turn.find(key) != std::string::npos, std::string("手番行に項目がありません: ") + key);
+    }
+    check(turn == dataset_turn_line(state, d, cands, 0.5), "同じ入力で行が変わりました");
+    const std::string result = dataset_result_line(state, GameResult::Win);
+    check(result.find("\"result\":\"win\"") != std::string::npos, "結果がありません");
+    check(result.find("\"survivors\"") != std::string::npos, "生存系統がありません");
+
+    bool threw_late = false;
+    try {
+        (void)dataset_header_line(state, manifest, config, {});
+    } catch (const std::logic_error&) {
+        threw_late = true;
+    }
+    check(threw_late, "手番後の開始行で例外が出ません");
 }
 
 /*
@@ -422,6 +532,8 @@ int main() {
         {"rare_species_protection", test_rare_species_protection},
         {"metrics", test_metrics},
         {"presets", test_presets},
+        {"pure_presets", test_pure_presets},
+        {"dataset_lines", test_dataset_lines},
     };
     for (const auto& [name, fn] : tests) {
         try {

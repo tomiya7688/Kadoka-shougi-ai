@@ -1274,7 +1274,7 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_kizuna: 命絆 v0（生態系AI）の個体・種・集団・EcoVote・代謝・繁殖・淘汰・突然変異・系譜・指標・seed 再現を、Core 非依存の純粋な値の計算として提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_kizuna tools/kizuna/src/kizuna.cpp)
+add_library(kadoka_shogi_kizuna tools/kizuna/src/kizuna.cpp tools/kizuna/src/dataset.cpp)
 
 target_include_directories(kadoka_shogi_kizuna PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kizuna/include)
 
@@ -1283,4 +1283,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_kizuna_test tests/kizuna_test.cpp)
   target_link_libraries(kadoka_kizuna_test PRIVATE kadoka_shogi_kizuna)
   add_test(NAME kadoka_kizuna_test COMMAND kadoka_kizuna_test)
+
+  # { 責務: [kadoka_kizuna_viewer_test: Ecosystem Viewer の Dataset 読み込みと事象の導出を検査する], 依存: [node] }
+  find_program(KADOKA_KIZUNA_NODE NAMES node)
+  if(KADOKA_KIZUNA_NODE)
+    add_test(NAME kadoka_kizuna_viewer_test
+             COMMAND ${KADOKA_KIZUNA_NODE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/kizuna_viewer_test.js)
+  endif()
 endif()

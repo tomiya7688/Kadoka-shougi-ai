@@ -1,8 +1,8 @@
 # 命絆（生態系AI）v0 設計
 
 - 目的: 内部の小さな方策生物（Organism）の集団が、局面への適応度に応じて繁殖・減衰・突然変異・共生し、その集団の投票で一手を選ぶ生態系AIの v0 の契約（個体・種・集団・EcoVote・代謝・淘汰・繁殖・突然変異・seed 再現・指標）を定める。
-- 状態: v0 実装（Issue #391）。Core 非依存の純粋な実装と試験を含む。Core 接続（局面から候補を作る adapter）、Registry 登録、Pure/Reference の正式登録、GUI、永続進化、リーグ結果からの数値の自動調整は後続単位（下の未解決事項）。
-- 最終確認日: 2026-12-22
+- 状態: v0 実装（Issue #391）。Core 非依存の純粋な実装、Pure/Reference の設定、Dataset の行形式、Ecosystem Viewer と試験を含む。Core 接続（局面から候補を作る adapter）、Registry 登録、League GUI への組み込み、永続進化、リーグ結果からの数値の自動調整は後続単位（下の未解決事項）。
+- 最終確認日: 2026-12-28
 - 承認: 主担当 / 承認日: 2026-12-22
 - 関連文書: [ISSUES_428-357（#391 の完了条件）](../ai_catalog/ISSUES_428-357.md)、[鳴（Promotion 特化 AI）v1](MEI_PROMOTION_V1.md)（純粋関数として切り出す形の手本）
 
@@ -16,7 +16,7 @@
 
 - 対象: `tools/kizuna`（ライブラリ `kadoka_shogi_kizuna`、ヘッダー `kadoka/kizuna/kizuna.hpp`、実装 `tools/kizuna/src/kizuna.cpp`）、試験 `tests/kizuna_test.cpp`（試験名 `kadoka_kizuna_test`）。
 - 依存: 標準ライブラリのみ。Core（`kadoka_shogi_core`）には依存しない。
-- 実装済み（v0）: Genome、Species、Organism、初期集団の manifest、採点、EcoVote、安全候補の床（Base 強度の下限）、代謝、適応度の更新（反事実の質と実際の手の結果）、死、繁殖、突然変異、集団上限と置換、同種の密度罰、希少種の保護、全滅時の緊急の種子バンク、系譜（親子の記録）、共生の telemetry（異種の支持個体の組数）、多様性の指標、単一種への偏りの検出、判断の記録、状態のハッシュ（seed 再現の検査）、評価と確定の分離（候補の simulation では集団を変えない）。
+- 実装済み（v0）: Genome、Species、Organism、初期集団の manifest、採点、EcoVote、安全候補の床（Base 強度の下限）、代謝、適応度の更新（反事実の質と実際の手の結果）、死、繁殖、突然変異、集団上限と置換、同種の密度罰、希少種の保護、全滅時の緊急の種子バンク、系譜（親子の記録）、共生の telemetry（異種の支持個体の組数）、多様性の指標、単一種への偏りの検出、判断の記録、状態のハッシュ（seed 再現の検査）、評価と確定の分離（候補の simulation では集団を変えない）、Pure/Reference 6件の設定、niche 適応と共生の energy（公式 v0 では無効）、Dataset の行形式、Ecosystem Viewer。
 - 未実装（後続）: 下の「未解決事項」を参照。
 
 ## 構成
@@ -111,6 +111,39 @@ EcoVote(m) = sum_i score_i(m) * confidence_i * normalized_energy_i * diversity_i
 
 これらは #391 の仮の値です（実測後に調整する。採用条件は Issue の採用条件を使う）。
 
+## Pure / Reference の設定（#317）
+
+集団系の5件は、床なし・上限 8・初期数は上限以下を共通にし、突然変異と密度罰を止めた土台に、対象の機構だけを足します。機構の差を観測しやすくするためです。
+
+| 名前                             | 土台との差                  | 観測するもの            |
+| ------------------------------ | ---------------------- | ----------------- |
+| pure_birth_death_population_v1 | なし                     | 繁殖と死だけの適応         |
+| pure_mutation_population_v1    | mutation_rate 1.0      | 突然変異による探索         |
+| pure_niche_selection_v1        | niche_strength 1.0     | 局面ごとの優勢種の交代       |
+| pure_density_competition_v1    | density_penalty 1.0    | 単一種への偏りの抑制        |
+| pure_symbiosis_credit_v1       | symbiosis_bonus 0.1    | 異種の共同支持への報酬       |
+
+- niche の適合度（`niche_affinity`）は、候補の特徴量の絶対値の平均（争点の強さ）を、種の基準の特性が 0.5 を超える軸で加重平均した値です。投票の重みと、成功時の食料に `1 + niche_strength * 適合度` を掛けます。案の比較: (a) 呼び出し側が局面の種類（序盤・攻め合いなど）を渡す案は、Core の分類仕様が必要なため退けました。(b) 学習した種ごとの適合表は、v0 の一局ごとの初期化では標本が足りないため退けました。
+- 共生の energy は、実際の手の評価が上がり（td > 0）、2種以上が支持した場合に、支持個体へ `symbiosis_bonus * td` を配ります。公式 v0 は Issue の指定どおり telemetry だけ（0）です。組ごとの補完性を学習する案は、v0 では標本が足りないため退けました。
+- `niche_strength` と `symbiosis_bonus` の数値は仮の値です（#391）。
+
+## Dataset の行形式（`kadoka.kizuna.dataset` version 1）
+
+`kadoka/kizuna/dataset.hpp` が、一局を JSON Lines の行として返します。ファイルへの保存は呼び出し側が行います。
+
+| 行（type） | 主な内容                                                                                             |
+| ------- | ------------------------------------------------------------------------------------------------ |
+| header  | game_id、source（self_play などの由来）、participant_id、manifest、config、初期集団（Genome と種）                      |
+| turn    | 手番、候補、EcoVote、選ばれた手、eval_delta、個体ごとの提案、確定後の集団（fitness・energy・年齢・親）、要約、事象（birth/death/mutation など）、系譜、状態ハッシュ |
+| result  | 結果（win / loss / draw）、生き残った個体と初代の祖先                                                              |
+
+- 64bit の seed と状態ハッシュは、JSON の数値の精度を超えるため文字列にします。有限でない数値は例外にします。
+- 案の比較: 一局を1つの JSON にする案は、途中終了した対局が読めなくなるため退けました。二値形式は、Viewer と後の解析で専用の読み手が必要になるため退けました。
+
+## Ecosystem Viewer（#323）
+
+`ui/ecosystem_viewer/index.html` をブラウザで開き、上の JSON Lines を選びます。サーバーは不要で、ファイルは外へ送りません。個体の点（色は種、大きさは energy）、年齢、Genome の要約、系譜、種の割合の時系列、優勢種、多様性、EcoVote、事象（BIRTH・DEATH・MUTATION・EXTINCTION・DOMINANCE・SYMBIOSIS・ECO_COLLAPSE）を表示します。DOMINANCE は「占有率 0.5 以上の最大種が変わった手番」、SYMBIOSIS は「symbiosis_pairs が 1 以上の手番」として Viewer が導きます（0.5 は表示用の仮の値、#391）。案の比較: Desktop GUI への直接の組み込みは League GUI（#323）の画面仕様を待つため、独立した静的画面にしました。
+
 ## 試験
 
 `kadoka_kizuna_test` で次を検査します。
@@ -125,29 +158,23 @@ EcoVote(m) = sum_i score_i(m) * confidence_i * normalized_energy_i * diversity_i
 - 種の個体数が0になると Extinction。全滅時に緊急の種子バンクから復元する。
 - 指標: 1種だけの集団では richness 1、dominance 1、Shannon 0。等分の集団では Shannon が ln(種数)。
 - 希少種の保護: 個体数が rare_species_floor 以下の種は、死で減らない。
+- Pure 5件の設定差、niche の適合度、共生の energy、負の値の拒否。
+- Dataset の3種の行の必須項目、エスケープ、順序違いの呼び出しの拒否。
+- `kadoka_kizuna_viewer_test`（node がある環境のみ）: Viewer の読み込みの検査と事象の導出。
 
-## 仕様不足（#391）
+## 依存で未接続の部分（#391）
 
-Issue #391 の完了条件のうち、Core や他 Issue の仕様を待つ項目です。推測の値は置かず、ここに依存先を残します。
-
-- Dataset recipe（保存項目の形式）: Issue が挙げる保存項目（initial ecosystem、手番ごとの集団の要約、Genome と種、提案、fitness、birth/death、突然変異の系譜、選ばれた手、結果）はあるが、スキーマ・version・保存先が未定義。依存: 学習データの由来と保存形式を定める仕様（`doc/training/TRAINING_RECIPE_V1.md` 系）。
-- Pure/Reference の残り5件（#317）: `pure_birth_death_population_v1`、`pure_mutation_population_v1`、`pure_niche_selection_v1`、`pure_density_competition_v1`、`pure_symbiosis_credit_v1` の各設定（どの機構を止めるか）が未定義。v0 で定義したのは `pure_ecovote_v1` のみ。依存: #317 の Pure/Reference 仕様。
-- Pure/Reference の Registry 登録: 依存: Core の Registry（#217 系）。
-- Core 接続 adapter（局面から候補と特徴量を作る）: 依存: #217（Core の履歴・合法手・終局判定）。
-- GUI Ecosystem Viewer: 依存: #323 の表示仕様（個体の表示、時系列、事象の表示の形式）。
-- 永続進化（PersistentPopulation）の checkpoint と hash の形式: 未定義。依存: checkpoint 仕様。
-- 採用条件の閾値（固有目的の改善、生態系 OFF との比較、ablation）: 実測が必要。依存: Core の対局（league）結果。閾値は実測後に定義する。
+- Core 接続 adapter（局面から候補と特徴量を作る）: #217（Core の履歴・合法手・終局判定）。
+- Pure/Reference の Registry 登録と対局への統合（Merry Slime #16 から1 Expert として呼ぶ）: Core の Registry（#217 系）。
+- League GUI への Viewer の組み込みと、対局中の実時間表示: #323。
+- Dataset の Registry 登録と学習データとしての取り込み: 学習データの保存・由来の仕様（`doc/training/DATASET_REGISTRY_V1.md`）への接続。
 
 ## 未解決事項（後続単位）
 
-- Core 接続（#391 の後続。`#217` の Core 履歴・合法手・終局判定から候補と特徴量を作る adapter）: 未実装。
-- Registry 登録・Pure/Reference の正式登録・対局の統合（Merry Slime から1 Expert として呼ぶ）: 未実装（#391）。
-- GUI Ecosystem Viewer（個体の表示、時系列、事象の表示）: 未実装（#391）。
 - 永続進化（PersistentPopulation、checkpoint と hash）: 未実装（#391。v0 は一局ごとに初期化）。
-- 共生の繁殖 bonus（SymbiosisCredit）: 未実装（#391 の v1）。v0 は telemetry だけ。
 - Food Web（種間の相互作用行列）: 未実装（#391 の v1+）。
 - HorizonPreference を採点に使うこと: 未実装（#391 の v1）。
-- リーグ結果の系譜統計から starter ecosystem を調整すること（オフライン進化）: 未実装（#391）。採用条件の閾値は実測後に定義する。
+- リーグ結果の系譜統計から starter ecosystem を調整すること（オフライン進化）: 未実装（#391）。
 - 種の自動 clustering（speciation）: 未実装（#391 の v1+）。
-- 同条件の「生態系 OFF」比較、ablation（集団の大きさ・突然変異率・密度罰）: 試験の入口だけ。実測は未実施（#391）。
-- 採用条件（Issue の「固有目的が改善し、既存制約を満たす」）の判定: 未実施（#391。勝率のみで設計を正当化しない）。
+- 同条件の「生態系 OFF」比較、ablation（集団の大きさ・突然変異率・密度罰）: 実測は未実施（#391）。
+- 採用条件（固有目的が改善し、既存制約を満たす）の判定: 未実施（#391。閾値は実測後に定義する）。
