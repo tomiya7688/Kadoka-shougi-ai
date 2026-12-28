@@ -376,6 +376,79 @@ void test_metrics() {
 /*
 {
   "責務": {
+    "test_density_penalty_scales_vote": "同種の密度罰が EcoVote の重みを 1 / (1 + 罰 × 密度) で縮めることを検査する"
+  },
+  "処理": [
+    "1: 個体が1体だけの集団（密度 1）で、罰 0 と罰 1 の EcoVote を比べる",
+    "2: 罰 1 の EcoVote は罰 0 の半分になる（重みは 1 / (1 + 1 × 1) = 1/2）",
+    "3: 少なくとも1つの候補は 0 でない値を持つ（比較が空でないこと）"
+  ]
+}
+*/
+void test_density_penalty_scales_vote() {
+    InitialPopulationManifest m{};
+    m.seed = 7;
+    m.population_size = 1;
+    m.species_minimum = {1, 0, 0, 0, 0, 0, 0};
+    const auto cands = make_candidates(3, 3, 0.0);
+
+    EcoConfig free_config = official_v0_config();
+    free_config.density_penalty = 0.0;
+    EcoConfig penalized = official_v0_config();
+    penalized.density_penalty = 1.0;
+
+    const EcoDecision d0 = EcosystemState(m, free_config).evaluate(cands);
+    const EcoDecision d1 = EcosystemState(m, penalized).evaluate(cands);
+    check(d0.eco_vote.size() == cands.size() && d1.eco_vote.size() == cands.size(),
+          "EcoVote の数が候補の数と一致しません");
+
+    bool nonzero = false;
+    for (std::size_t j = 0; j < cands.size(); ++j) {
+        check(std::abs(2.0 * d1.eco_vote[j] - d0.eco_vote[j]) < 1e-12,
+              "密度罰による重みの縮小が 1 / (1 + 罰 × 密度) と一致しません");
+        nonzero = nonzero || std::abs(d0.eco_vote[j]) > 1e-9;
+    }
+    check(nonzero, "比較できる 0 でない EcoVote がありません");
+}
+
+/*
+{
+  "責務": {
+    "test_fitness_credit_updates_ema": "確定で適応度の移動平均が信号（候補の差分と実際の手の結果）から更新されることを検査する"
+  },
+  "処理": [
+    "1: 全候補の基準評価が同じで、評価の差分が 0 なので、各個体の信号は 0.5 になる",
+    "2: 初期の適応度 0 から、移動平均は alpha × 0.5 になる",
+    "3: 確定後も生き残った既存個体はこの値を持つ（少なくとも1体は検査する）"
+  ]
+}
+*/
+void test_fitness_credit_updates_ema() {
+    InitialPopulationManifest m{};
+    m.seed = 11;
+    const EcoConfig config = official_v0_config();
+    EcosystemState state(m, config);
+    const auto before = state.organisms();
+    const auto cands = make_candidates(5, 4, 0.0);
+    const EcoDecision d = state.evaluate(cands);
+    state.commit_transition(d, cands, 0.0);
+
+    const double expected = config.alpha * 0.5;
+    std::size_t checked = 0;
+    for (const Organism& after : state.organisms()) {
+        for (const Organism& prev : before) {
+            if (prev.id == after.id) {
+                check(std::abs(after.fitness_ema - expected) < 1e-12, "適応度の移動平均が alpha × 信号と一致しません");
+                ++checked;
+            }
+        }
+    }
+    check(checked > 0, "確定後に検査できる既存個体がありません");
+}
+
+/*
+{
+  "責務": {
     "test_presets": "プリセットの床と集団の上限を検査する"
   },
   "処理": [
@@ -421,6 +494,8 @@ int main() {
         {"extinction_and_emergency_restore", test_extinction_and_emergency_restore},
         {"rare_species_protection", test_rare_species_protection},
         {"metrics", test_metrics},
+        {"density_penalty_scales_vote", test_density_penalty_scales_vote},
+        {"fitness_credit_updates_ema", test_fitness_credit_updates_ema},
         {"presets", test_presets},
     };
     for (const auto& [name, fn] : tests) {
