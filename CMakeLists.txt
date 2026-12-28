@@ -210,6 +210,8 @@ target_link_libraries(kadoka_dataset_publish PRIVATE kadoka_shogi_dataset_regist
 
 # 学習枠はflockとtasksetを使うため、起動CLIの試験はLinuxだけで登録する
 if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_test(NAME compare_cycle_test COMMAND ${Python3_EXECUTABLE}
+                                           ${CMAKE_CURRENT_SOURCE_DIR}/tests/league_learning/compare_cycle_test.py)
   add_test(NAME cycle_launch_test COMMAND ${Python3_EXECUTABLE}
                                           ${CMAKE_CURRENT_SOURCE_DIR}/tests/league_learning/cycle_launch_test.py)
   set_tests_properties(cycle_launch_test PROPERTIES ENVIRONMENT
