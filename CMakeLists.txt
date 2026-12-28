@@ -136,7 +136,8 @@ target_include_directories(kadoka_shogi_pure_thompson PUBLIC ${CMAKE_CURRENT_SOU
 target_link_libraries(kadoka_shogi_pure_thompson PUBLIC kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_pure_successor_features_gpi: 成功特徴量と GPI で候補手を選ぶ Core 向け Engine を提供する（Issue #552）], 依存: [kadoka_shogi_core] }
-add_library(kadoka_shogi_pure_successor_features_gpi tools/pure_successor_features_gpi/src/sf_gpi_engine.cpp)
+add_library(kadoka_shogi_pure_successor_features_gpi tools/pure_successor_features_gpi/src/sf_gpi_engine.cpp
+                                                      tools/pure_successor_features_gpi/src/sf_gpi_learning.cpp)
 set_target_properties(kadoka_shogi_pure_successor_features_gpi PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_pure_successor_features_gpi kadoka_rule_check)
@@ -171,6 +172,20 @@ set_target_properties(kadoka_shogi_pure_flat_monte_carlo_league PROPERTIES WINDO
 target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
+# { 責務: [kadoka_shogi_pure_successor_features_gpi_league: 成功特徴量 GPI の Registry 登録と先後交換の対局集計を提供する（Issue #552）], 依存: [kadoka_shogi_pure_successor_features_gpi] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_successor_features_gpi_league tools/pure_successor_features_gpi/src/sf_gpi_league.cpp)
+set_target_properties(kadoka_shogi_pure_successor_features_gpi_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(
+  kadoka_shogi_pure_successor_features_gpi_league
+  PUBLIC kadoka_shogi_pure_successor_features_gpi kadoka_shogi_runtime kadoka_shogi_best_manifest
+         kadoka_shogi_league_scheduler)
+
+# { 責務: [kadoka_successor_gpi_eval: 成功特徴量 GPI の学習・対局評価・計測を実行する（Issue #552）], 依存: [kadoka_shogi_pure_successor_features_gpi_league] [kadoka_shogi_pure_flat_monte_carlo] }
+add_executable(kadoka_successor_gpi_eval tools/pure_successor_features_gpi/src/sf_gpi_eval_main.cpp)
+target_link_libraries(kadoka_successor_gpi_eval PRIVATE kadoka_shogi_pure_successor_features_gpi_league
+                                                        kadoka_shogi_pure_flat_monte_carlo)
 
 add_library(
   kadoka_shogi_training_recipe
@@ -1043,6 +1058,17 @@ if(BUILD_TESTING)
     target_compile_options(pure_successor_features_gpi_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_successor_features_gpi_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_successor_features_gpi_league_test: 学習の再現性・設定の往復・Registry 登録・先後交換の対局を検証する（Issue #552）], 依存: [kadoka_shogi_pure_successor_features_gpi_league] }
+  add_executable(pure_successor_features_gpi_league_test tests/pure_successor_features_gpi_league_test.cpp)
+  target_link_libraries(pure_successor_features_gpi_league_test
+                        PRIVATE kadoka_shogi_pure_successor_features_gpi_league)
+  add_test(NAME pure_successor_features_gpi_league_test COMMAND pure_successor_features_gpi_league_test)
+  if(MSVC)
+    target_compile_options(pure_successor_features_gpi_league_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_successor_features_gpi_league_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)

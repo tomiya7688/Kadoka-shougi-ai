@@ -43,7 +43,7 @@ using PolicyMatrix = std::array<std::array<double, kFeatureDim>, kFeatureDim>;
     "reward_weights": "報酬の重み w。報酬は w と φ の内積で表す"
   },
   "補足": [
-    "既定値は暫定 preset（#552）。学習で w と M_i を調整する仕組みは未実装（学習の依存先は #552 の欠落リストに書く）",
+    "既定値は暫定 preset（#552）。w と M_i は sf_gpi_learning.hpp の自己対局で学習できる",
     "値の尺度を決めるまで score_cp は 0 を返す（#552）"
   ]
 }
