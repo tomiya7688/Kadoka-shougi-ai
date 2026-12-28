@@ -34,3 +34,5 @@ Checksumは破損検出用であり、改ざん防止署名ではありません
 ## 確認
 
 `checkpoint_store_test` は全stateのround-trip、既存targetを壊さないこと、config/dataset不一致、checksum破損、不正な必須fieldの拒否を確認します。
+
+`checkpoint_resume_continuity_test` は、4 step後にcheckpointを保存してload後に6 step進めた結果が、中断なしの10 stepと重み・optimizer状態・乱数状態・dataset cursorまで一致することを確認します。乱数状態を復元しない場合は一致しないことも確認し、RNG継続の検査が有効であることを保証します。
