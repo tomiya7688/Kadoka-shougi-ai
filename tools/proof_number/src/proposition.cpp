@@ -82,8 +82,8 @@ std::optional<ProofNumbers> ProofCache::find(const NodeKey& key, const std::stri
 }
 
 /* {"責務": "can_resume: 作業記録を、同じ命題・同じ審判版・同じ checker 版として再開してよいか判定する", "処理": ["1: 命題キーが一致するか調べる", "2: ルール版と checker 版が一致するか調べる", "3: 全て一致した時だけ再開を許す"], "引数": {"record": "保存された作業記録", "proposition_key": "今回の命題キー", "rule_version": "今回の審判ルールの版", "checker_version": "今回の checker の版"}, "戻り値": {"resumable": "再開してよければ true"}, "副作用": "なし", "エラー": "なし"} */
-bool can_resume(const ProofWorkRecord& record, const std::string& proposition_key,
-                const std::string& rule_version, const std::string& checker_version) {
+bool can_resume(const ProofWorkRecord& record, const std::string& proposition_key, const std::string& rule_version,
+                const std::string& checker_version) {
     // 審判ルールや checker が変わった途中の探索は、結果の根拠が揃わないため再開しない
     return record.proposition_key == proposition_key && record.rule_version == rule_version &&
            record.checker_version == checker_version;

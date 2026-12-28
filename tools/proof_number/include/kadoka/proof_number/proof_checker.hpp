@@ -2,6 +2,8 @@
 
 /* {"責務": "証明証跡（CertificateNode）と、探索器に依存しない独立 checker（check_certificate）を提供する。証明の正しさは探索木の pn/dn ではなく、この checker が局面からルール通りに再検証した結果で決める", "依存": ["kadoka/proof_number/proposition.hpp"], "契約": {"Game": ["State", "Move", "legal_moves(State) -> vector<Move>", "apply(State, Move) -> State", "terminal(State) -> optional<Outcome>（根側視点）", "root_to_move(State) -> bool", "Move は operator== を持つ"]}} */
 
+#include "kadoka/proof_number/proposition.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -10,13 +12,10 @@
 #include <utility>
 #include <vector>
 
-#include "kadoka/proof_number/proposition.hpp"
-
 namespace kadoka::proof_number {
 
 /* {"責務": "CertificateNode: 証明証跡の1節点。根側の手番では選んだ1手、相手側の手番では全応答を子として持つ", "フィールド": {"move": "親から見た着手。根の節点では空", "children": "根側なら選んだ1手の子、相手側なら全合法手の子。終局の葉では空"}, "補足": ["葉は終局（根側勝利）の根拠を主張する"]} */
-template <typename Move>
-struct CertificateNode {
+template <typename Move> struct CertificateNode {
     std::optional<Move> move;
     std::vector<CertificateNode> children;
 };

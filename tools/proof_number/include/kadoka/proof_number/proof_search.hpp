@@ -2,16 +2,16 @@
 
 /* {"責務": "PN 探索の参照実装（ProofSearch）を提供する。木構造で pn/dn を更新し、手数上限と探索回数の予算を守り、途中で中断しても同じ探索を再開できる。結果は確定ではなく、独立 checker（confirm）が通るまで勝敗確定扱いしない", "依存": ["kadoka/proof_number/proof_number.hpp", "kadoka/proof_number/proposition.hpp", "kadoka/proof_number/proof_checker.hpp"], "契約": {"Game": "proof_checker.hpp の契約と同じ。加えて、合法手が無い相手番は終局として terminal() が返す"}, "補足": ["初期版は木構造で、局面の共有（transposition DAG）は行わない", "NN 推定や深さ打切りの値で節点を証明済みにしない"]} */
 
+#include "kadoka/proof_number/proof_checker.hpp"
+#include "kadoka/proof_number/proof_number.hpp"
+#include "kadoka/proof_number/proposition.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
-
-#include "kadoka/proof_number/proof_checker.hpp"
-#include "kadoka/proof_number/proof_number.hpp"
-#include "kadoka/proof_number/proposition.hpp"
 
 namespace kadoka::proof_number {
 
@@ -23,9 +23,8 @@ struct SearchResult {
 };
 
 /* {"責務": "ProofSearch: 1つの命題について、根の局面から木構造の PN 探索を行う。探索は pn/dn の更新を統計的な値と分離し、証明証跡は独立 checker で検証する", "フィールド": {"game_": "審判（参照）", "root_": "証明の根の局面", "spec_": "証明対象の命題", "nodes_": "探索木の節点列。0 が根", "total_expansions_": "これまでの探索回数"}, "補足": ["run を繰り返し呼ぶと、中断した位置から続けて探索する"]} */
-template <typename Game>
-class ProofSearch {
-public:
+template <typename Game> class ProofSearch {
+  public:
     using State = typename Game::State;
     using Move = typename Game::Move;
     using Certificate = CertificateNode<Move>;
@@ -75,7 +74,7 @@ public:
         return check_certificate(game_, root_, *certificate, spec_.horizon_plies);
     }
 
-private:
+  private:
     /* {"責務": "Node: 探索木の1節点。局面、手数、手番、終局、未展開手、子、pn/dn を持つ", "フィールド": {"fixed": "終局または手数切れで値が固定され、更新しない節点かどうか", "unexpanded": "まだ展開していない合法手"}} */
     struct Node {
         State state;

@@ -2,13 +2,13 @@
 
 /* {"責務": "証明対象の命題（PropositionSpec）、命題の同一性キー、局面の完全照合付きキャッシュ、再開可能な作業記録を提供する。Issue #436 の命題型・証明キャッシュ・中断再開の部品で、Core や局面表現に依存しない", "依存": []} */
 
+#include "kadoka/proof_number/proof_number.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
-
-#include "kadoka/proof_number/proof_number.hpp"
 
 namespace kadoka::proof_number {
 
@@ -56,14 +56,14 @@ struct NodeKey {
 
 /* {"責務": "ProofCache: 検証済みの証明・反証結果を、命題キーと完全な局面キーで照合して保持する", "処理": ["store: 確定した結果を保存する", "find: ハッシュと完全キーと命題キーが全て一致する結果だけを返す"], "フィールド": {"buckets_": "ハッシュごとの候補列"}, "補足": ["未確定（Unknown）の結果は保存できない", "保存する結果は独立 checker で検証済みであること"]} */
 class ProofCache {
-public:
+  public:
     /* {"責務": "store: 検証済みの確定結果を保存する", "処理": ["1: 結果が未確定でないか検査する", "2: ハッシュの候補列へ追加する"], "引数": {"key": "局面キー", "proposition_key": "命題キー", "numbers": "確定した証明数・反証数"}, "戻り値": {}, "副作用": "候補列を変更する", "エラー": {"std::invalid_argument": "pn と dn のどちらも 0 でない（未確定）場合"}} */
     void store(const NodeKey& key, const std::string& proposition_key, ProofNumbers numbers);
 
     /* {"責務": "find: 完全一致する確定結果を探す", "処理": ["1: ハッシュの候補列を読む", "2: 局面キーと命題キーが完全一致する候補だけを返す"], "引数": {"key": "局面キー", "proposition_key": "命題キー"}, "戻り値": {"numbers": "一致した確定結果。無ければ空"}, "副作用": "なし", "エラー": "なし"} */
     std::optional<ProofNumbers> find(const NodeKey& key, const std::string& proposition_key) const;
 
-private:
+  private:
     /* {"責務": "Entry: キャッシュの1件。照合に必要な全項目を持つ", "フィールド": {"key": "局面キー", "proposition_key": "命題キー", "numbers": "確定結果"}} */
     struct Entry {
         NodeKey key;
@@ -83,7 +83,7 @@ struct ProofWorkRecord {
 };
 
 /* {"責務": "can_resume: 作業記録を、同じ命題・同じ審判版・同じ checker 版として再開してよいか判定する", "処理": ["1: 命題キーが一致するか調べる", "2: ルール版と checker 版が一致するか調べる", "3: 全て一致した時だけ再開を許す"], "引数": {"record": "保存された作業記録", "proposition_key": "今回の命題キー", "rule_version": "今回の審判ルールの版", "checker_version": "今回の checker の版"}, "戻り値": {"resumable": "再開してよければ true"}, "副作用": "なし", "エラー": "なし"} */
-bool can_resume(const ProofWorkRecord& record, const std::string& proposition_key,
-                const std::string& rule_version, const std::string& checker_version);
+bool can_resume(const ProofWorkRecord& record, const std::string& proposition_key, const std::string& rule_version,
+                const std::string& checker_version);
 
 } // namespace kadoka::proof_number
