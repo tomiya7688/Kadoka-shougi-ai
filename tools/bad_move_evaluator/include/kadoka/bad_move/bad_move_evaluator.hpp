@@ -120,6 +120,15 @@ struct SafetySelectionConfig {
                                                    const SafetySelectionConfig& config);
 
 // {
+//   責務: [piece_loss_value: 駒を失った時の価値（点）を返す],
+//   引数: [type: 駒の種類],
+//   戻り値: [value: 歩1・香桂3・銀金と成り小駒5・角8・飛馬10・龍12。王と空は0],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] double piece_loss_value(shogi::PieceType type) noexcept;
+
+// {
 //   責務: [RuleBasedBadMoveEvaluator: 着手後の相手の合法な取りによる即時駒損から badness を求める決定的な参照実装],
 //   処理: [1: 着手後の局面で相手の合法手を生成する] [2: 相手の取りで失う自駒の価値の最大を求める]
 //         [3: 価値を full_loss_value で割って [0, 1] に丸め badness とする] [4: confidence は 1、risk と collapse は未計算（nullopt）],

@@ -54,7 +54,12 @@ enum class SelectionReason { safe_candidate, least_bad_fallback, low_confidence_
   "フィールド": {
     "profile": "実行プロファイル名。v1 は deterministic のみ受け付ける（randomizer は未実装）",
     "evaluator_name": "使う BadMoveEvaluator の name()。実際の評価器と一致しなければ拒否する",
-    "safety": "安全手選択の閾値（unsafe_threshold と min_confidence）"
+    "safety": "安全手選択の閾値（unsafe_threshold と min_confidence）",
+    "risk_strategy": "応手の集約方式。worst_case か cvar",
+    "cvar_alpha": "cvar の下側の割合 (0, 1]。worst_case では使わない",
+    "badness_weight": "統合で badness に掛ける重み（正）",
+    "risk_weight": "統合で risk に掛ける重み（0 以上）",
+    "full_loss_value": "risk が 1.0 になる駒の損失（点）"
   },
   "補足": ["既定値は既存の SafetySelectionConfig の既定（0.5 / 0.0）と、参照評価器の名前に合わせる"]
 }
@@ -62,7 +67,12 @@ enum class SelectionReason { safe_candidate, least_bad_fallback, low_confidence_
 struct FullEngineConfig {
     std::string profile = "deterministic";
     std::string evaluator_name = "rule_based_material_loss";
-    bad_move::SafetySelectionConfig safety{};
+    bad_move::SafetySelectionConfig safety{}; // 既定の閾値 0.5 は実測前の仮値（#200）
+    std::string risk_strategy = "worst_case";
+    double cvar_alpha = 0.1;       // 実測前の仮値（#200）
+    double badness_weight = 1.0;   // 合成局面で確認した仮値（#199）
+    double risk_weight = 1.0;      // 合成局面で確認した仮値（#199）
+    double full_loss_value = 10.0; // 参照評価器の既定に合わせた仮値（#200）
 };
 
 /*
@@ -75,7 +85,8 @@ struct FullEngineConfig {
   "処理": [
     "profile が deterministic か確かめる",
     "evaluator_name が空でないか確かめる",
-    "unsafe_threshold と min_confidence が [0, 1] の有限値か確かめる"
+    "unsafe_threshold と min_confidence が [0, 1] の有限値か確かめる",
+    "risk_strategy・cvar_alpha・重み・full_loss_value の範囲を確かめる"
   ]
 }
 */
@@ -135,7 +146,7 @@ struct KataiDecision {
   "エラー": {
     "std::invalid_argument": "設定が不正、評価器名が不一致、または評価の契約違反"
   },
-  "補足": ["risk・score fusion・応手探索は未接続（依存: Core の探索と応手評価、#199）"]
+  "補足": ["応手探索と Score Fusion は、評価器に FullEngineEvaluator を渡すと適用される"]
 }
 */
 [[nodiscard]] KataiDecision select_katai_move(const shogi::Position& position, std::span<const Move> legal_moves,

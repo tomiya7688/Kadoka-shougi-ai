@@ -1,117 +1,95 @@
 # かたいやつ Full Engine 統合 v1
 
-- 目的: 公式AI「かたいやつ」の Full Engine の統合点（設定値・着手選択・manifest 生成）を定め、依存せずに作れる部分を実装の範囲として明記します。
-- 状態: 一部実装（統合点・設定検査・manifest 生成・テスト済み、CMake に登録済み）。同じ kadoka_shogi_katai 内に、1局対局の核（`katai_game`）と Risk Search の変換（`katai_risk`）も入りました（[KATAI_ENGINE_V1](KATAI_ENGINE_V1.md)）。ただし Full Engine への組込みは未実装です。risk・fusion の組込みは #199 の仕様（未決）待ち、探索・USI・league 登録は依存先待ちです（各節の「依存」を参照）。
-- 最終確認日: 2026-12-25
+- 目的: 公式AI「かたいやつ」を、実際に対局できる Full Engine として構成する方法を定めます。
+- 状態: 実装済み（テスト付き、CMake に登録済み）。学習評価器（#198）と Katai 専用 Fusion の学習・調整版（#199）は、差し替え口だけを用意して未接続です。
+- 最終確認日: 2026-12-28
 - 親ページ: [かたいやつ用 Badness / Risk 評価I/F v1](BAD_MOVE_EVALUATOR_V1.md)
-- 関連Issue: #200（本体）、#15（評価I/F）、#199（Katai 用 Score Fusion）、#498（接続仕様レビュー）
+- 関連Issue: #200（本体）、#15（評価I/F）、#198、#199、#201、#379
 
 > **この文書は日本語正本（canonical document）です。**
 
 ## 要約
 
-かたいやつは、最善手を当てるAIではなく、危険な手を除外するAIです。Full Engine は次の順で1手を選びます。
+かたいやつは、最善手を当てるAIではなく、危険な手を除外するAIです。合法手ごとに悪手評価を求め、相手の全応手を調べた危険度を重ね、安全な手を選びます。全手が危険でも投了せず、least-bad の手を返します。USI では `kadoka_usi_engine --ai katai` で起動し、AI Package は `official/katai_yatsu/` にあります。
+
+## 処理順（1手）
 
 ```text
 Position
-  → legal move generation（呼び出し側）
-  → BadMoveEvaluator（評価器。v1 の参照は RuleBasedBadMoveEvaluator）
-  → optional Risk Search（未接続）
-  → Katai Score Fusion（未接続）
-  → unsafe filtering（閾値未満の有効な手）
-  → safest / least-bad selection
-  → optional normal-value tie break（未接続）
-  → move
+  → 合法手生成
+  → BadMoveEvaluator（参照実装 RuleBasedBadMoveEvaluator。#198 の学習器はここを差し替える）
+  → Risk Search（相手の全応手。最悪ケースまたは CVaR。即詰みは collapse）
+  → Score Fusion（KataiFusion。#199 は ScoreFusion を差し替える）
+  → unsafe filtering → safest / least-bad
+  → 手
 ```
 
-今回実装したのは、評価器から手を選ぶ統合点 `select_katai_move`、設定値 `FullEngineConfig` とその検査、そして Full 層 manifest を作る `build_full_engine_manifest` です。全候補が危険でも投了せず、least-bad の手を返します。
+`FullEngineEvaluator` は `BadMoveEvaluator` を包む形で、応手探索と Fusion を重ねます。`name()` は元の評価器の名前を返すため、`select_katai_move`、`play_katai_game`、`choose_katai_usi_move` にそのまま渡せます。
 
-## 実装の範囲（kadoka_shogi_katai）
+## 応手の危険度（risk と collapse）
 
-| 対象 | 実装 | 場所 |
+- 応手ごとの駒の収支 = 自分の手で取った駒 − 応手で失う駒 + 取り返せる駒。0 以下で、下限は `-full_loss_value` です。
+- 収支を `RiskSearchStrategy` で集約し、`risk_from_replies` で `[0, 1]` の risk にします。
+- 応手の中に即詰みがある手は `collapse = 1` です。
+- 応手が無い手（相手を詰ませる手）は risk 0 です。
+- 思考時間を超えたら、残りの手は risk 1.0 とします。未調査の手を安全とみなさないためです。調査済みの安全な手が必ず優先されます。
+- 調べるのは応手1手と取り返し1手だけです。長い取り合いと2手以上の詰みは見ません。
+
+## Score Fusion（KataiFusion）
+
+`統合値 = collapse + (1 - collapse) × 0.99 × (badness と risk の加重平均)` です。即詰みを許す手は 1.0、それ以外は 0.99 以下になります。
+
+## 仕様の選択と理由
+
+| 論点 | 決定 | 退けた案と理由 |
 | --- | --- | --- |
-| 設定値 `FullEngineConfig` と検査 | 実装済み | `tools/katai/include/kadoka/katai/full_engine.hpp` |
-| 設定の文字列 map（hash の入力） | 実装済み | `to_config_map` |
-| 着手選択 `select_katai_move` | 実装済み（評価器 1 つ・risk と fusion は無し） | 同上 |
-| 着手理由 `SelectionReason` | 実装済み（4種） | 同上 |
-| Full 層 manifest `build_full_engine_manifest` | 実装済み（orchestrator と evaluation の構成要素） | 同上 |
-| テスト | 実装済み（`katai_full_engine_test`） | `tests/katai_full_engine_test.cpp` |
+| Fusion | KataiFusion | 汎用の加重平均だけでは、駒損の無い即詰み（0.5）が飛車の放置（1.0）より安全になるため退けました。 |
+| 応手の集約 | 既定は最悪ケース。`cvar` も選べる | CVaR は少数の致命的な応手を平均で薄めるため、防御特化の既定にしません。 |
+| risk の定義 | 取り返しを含む駒の収支 | badness（取られる駒の価値だけ）と同じ計算では、情報が増えず、交換を危険と扱い続けます。 |
+| USI の起動 | 既存 `kadoka_usi_engine` の起動引数 `--ai katai` | 別の実行ファイルは、`position` の解析が重複するため退けました。 |
+| AI Package の置き場所 | `official/katai_yatsu/` | 名前付きAIは制限ライセンスの領域に分けます（指示 D-34・D-35）。 |
+| 乱数と seed | Full Engine は `deterministic` のみで seed を持たない | manifest に使わない seed を書くと再現条件を誤解させます。randomizer を入れる時に追加します。 |
+| 勝ち段 | 入れない | 完了条件に無く、#379 の辞書順目的関数で扱います。 |
 
-### 設定値
+重み 1:1、`unsafe_threshold` 0.5、`full_loss_value` 10、上限 0.99 は仮値です（#199・#200）。合成局面（即詰み、飛車の放置、ただ取り、取り返せる交換）で期待どおりの順序になることを確認しました。棋力に対する最適値ではありません。実測は #201 の Profile で行います。
 
-`FullEngineConfig` は次の3項目を持ちます。
+## 設定と再現性
 
-| フィールド | 既定値 | 制約 |
-| --- | --- | --- |
-| `profile` | `deterministic` | v1 は `deterministic` のみ（randomizer は未実装） |
-| `evaluator_name` | `rule_based_material_loss` | 空でないこと。渡された評価器の `name()` と一致しなければ拒否 |
-| `safety.unsafe_threshold` | 0.5 | [0, 1] の有限値（既存の `SafetySelectionConfig` の既定に合わせる） |
-| `safety.min_confidence` | 0.0 | [0, 1] の有限値（既存の既定に合わせる） |
+`FullEngineConfig` は `profile`、`evaluator_name`、`safety`、`risk_strategy`、`cvar_alpha`、`badness_weight`、`risk_weight`、`full_loss_value` を持ちます。`to_config_map` で全項目を manifest の `config` に入れるため、変更すると `config_hash` が変わります。
 
-新しく決めた数値はありません。既定値はすべて既存の `SafetySelectionConfig` と参照評価器（`RuleBasedBadMoveEvaluator`）の既定です。
+## AI Package と league 個体
 
-### 着手選択の規則
+`build_katai_package` が次の4ファイルを生成し、試験がリポジトリの内容との一致を検査します。
 
-1. 設定を検査し、評価器名が一致することを確かめる。違えば `invalid_argument`。
-2. 合法手が無ければ着手を作らず `no_legal_move` を返す。投了の判断は呼び出し側に任せる。
-3. 評価器で合法手ごとの評価を得て、契約（件数・順序・値域）を検査する。
-4. 安全手選択（`select_safe_move`）で、`confidence >= min_confidence` の有効な手の中から、`badness < unsafe_threshold` の最小の手を選ぶ。無ければ有効な手の中で badness 最小（least-bad）。同点は入力順。
-5. 有効な評価が1つも無ければ、信頼度の下限を外して least-bad を選ぶ（`low_confidence_fallback`）。
-
-| `SelectionReason` | 意味 |
+| ファイル | 内容 |
 | --- | --- |
-| `safe_candidate` | 閾値未満の有効な手を選んだ |
-| `least_bad_fallback` | 全候補が閾値以上のため、least-bad を選んだ |
-| `low_confidence_fallback` | 信頼度の下限を満たす評価が無く、下限を外して選んだ |
-| `no_legal_move` | 合法手が無い。着手は無い |
+| `manifest.json` | Full 層の `kadoka.best_manifest.v1` |
+| `permissions.json` | 権限なし、CPU 1、RAM 256 MB（仮値、#200） |
+| `ai_metadata.json` | Model Hub 向けの `kadoka.ai_metadata.v1`（起動引数を含む） |
+| `participants.tsv` | league の participant registry（かたいやつ1件） |
 
-手5の扱いは、「投了しない」原則と既存の `select_safe_move` の `nullopt` 戻りを両立させるための本設計の判断です。下限を外すと有効な評価が必ず1つ残るため、合法手がある局面では必ず手を返します。
+内容を変えた時は `katai_full_game_test official/katai_yatsu --write` で作り直します。持ち時間の設定は秒読み1秒を仮値にしています（#200）。
 
-### manifest
+## 時間制御とキャンセル
 
-`build_full_engine_manifest` は Full 層（`layer = full`）の manifest を作ります。
-
-- 構成要素: `orchestrator`（識別子 `katai_full_engine`）と `evaluation`（識別子は評価器名）。版は `1.0.0`。
-- `config` は `to_config_map` の結果（`profile`・`evaluator`・`unsafe_threshold`・`min_confidence`）。`config_hash` は既存の `refresh_config_hash` で計算する。
-- 閾値や評価器を変えると `config_hash` が変わるため、評価器・risk・fusion 設定の再現性を hash で確かめられます。
-- `package_version` が空なら検査で拒否します。
-
-## 未実装（依存つき）
-
-次の項目は、依存先が無いため今回は実装していません。設計の位置づけだけを記録します。
-
-| 項目 | 状態 | 依存 |
-| --- | --- | --- |
-| RiskSearchStrategy の接続 | 未実装（依存: Core の応手探索と、応手ごとの評価を作る処理） | `doc/training/RISK_SEARCH_STRATEGY_V1.md`、Core の探索 |
-| Katai 用 Score Fusion（badness・risk・collapse の統合） | 未実装（依存: risk の接続、#199 の仕様） | #199、`doc/training/SCORE_FUSION_V1.md` |
-| 勝機検証・normal value の tie-break | 未実装（依存: Core の評価値、#379 の辞書順目的関数） | Core の評価、#379 |
-| 学習 Evaluator（#198） | 未実装（依存: 学習パイプライン） | #198、`doc/training/BAD_MOVE_LABEL_GENERATOR_V1.md` |
-| 玉周辺の守備変化の特徴 | 未実装（`BAD_MOVE_EVALUATOR_V1.md` の後続Issue） | 後続Issue |
-| randomizer と seed の保存 | 未実装（v1 は deterministic のみ） | `NearBestRandomizer` の接続、seed の保存先（#498 で未確定） |
-| USI 統合（`go` で本エンジンを返す） | 未実装（依存: Core の探索、#498 の接続仕様の承認） | `doc/specifications/KADOKA_USI_ENGINE.md` |
-| 時間制御・キャンセル | 未実装（依存: USI 統合） | `doc/specifications/USI_MATCH_RUNNER.md` |
-| AI Package の生成（artifact 化） | 未実装（依存: AI Package の生成手順。manifest 生成は済み） | `doc/specifications/AI_PACKAGE_*` |
-| league participant 登録 | 未実装（依存: #498 の承認、#201 の Profile） | `tools/kadoka_best/include/kadoka/best/participant_registry.hpp` |
-| 1局の対局 smoke | 核は実装済み（`katai_game`、固定 sfen・固定 seed。[KATAI_ENGINE_V1](KATAI_ENGINE_V1.md)）。Full Engine 経由の smoke は未実装（依存: Full Engine への組込み、USI 統合） | 上記すべて |
-
-今回の deterministic smoke は、参照評価器を `startpos` に当てた決定性（同じ入力で同じ手）と、全候補危険時・信頼度不足時の fallback の検査までです。Full Engine 経由で1局を指す smoke ではありません。
-
-### 仕様不足（#200）
-
-- Katai 用 Score Fusion（#199）: 欠損 head（risk・collapse）を「安全」と誤認しない具体規則、同点の扱い、catastrophe gate の閾値が Issue と設計書に無いため、未実装です。`tools/score_fusion/` の汎用加重平均は既存のまま、Katai 用の組み方は決めていません。
-- USI 統合・時間制御・league 登録: #498 の接続仕様の承認待ちのため、未実装です。
-- AI Package の artifact 生成: 生成手順が設計書に無いため、未実装です（manifest 生成は済み）。
-- 勝機検証（強制勝ち・証明勝ちと推定攻撃の区別）: Issue の「勝機検証」が、Core の評価値と #379 の辞書順目的関数に依存するため、未実装です。
+`go` の持ち時間指定から締め切りを作り、超えたら残りの手の応手探索を打ち切ります。元の評価器の実行中は打ち切りません。`stop` コマンドは、既存の USI エンジンと同じく処理しません。
 
 ## 検証
 
-`katai_full_engine_test` は次を検査します。
+| CTest 名 | 内容 |
+| --- | --- |
+| `katai_full_game_test` | 合成局面の順序、打ち切り、平手から終局までの1局と決定性、AI Package の一致 |
+| `katai_usi_protocol_test` | USI で30手の対局、合法手だけで進むこと、決定性、短い持ち時間 |
+| `katai_full_engine_test` | 設定検査、安全手選択、least-bad、manifest |
+| `katai_engine_test`、`katai_game_test`、`katai_risk_test`、`katai_usi_test` | 選択の核、対局の核、Risk の変換、USI 向けの1手 |
 
-- 既定設定が有効で、config map の値が `0.5` と `0` になること。
-- 不正なプロファイル・空の評価器名・NaN や範囲外の閾値を拒否すること。
-- 閾値未満の唯一の手を `safe_candidate` で選ぶこと。全手危険なら `least_bad_fallback` で最小の手を選ぶこと。同点は入力順であること。
-- 信頼度不足で `low_confidence_fallback` になり、手を返すこと。
-- 合法手が無ければ `no_legal_move` で手を作らないこと。評価器名の不一致を拒否すること。
-- 参照評価器で `startpos` を2回評価し、同じ手と理由になること。
-- manifest が検査を通り、直列化・復元後も `config_hash` が一致すること。閾値を変えると hash が変わること。
-- `package_version` が空なら拒否すること。
+1局の対局の進行と終局の規則は [KATAI_ENGINE_V1](KATAI_ENGINE_V1.md) を参照してください。
+
+## 未接続（依存）
+
+| 項目 | 依存先 |
+| --- | --- |
+| 学習 BadMoveEvaluator | #198 |
+| 学習・調整した Katai 用 Fusion | #199 |
+| 採用条件の実測と閾値の確定 | #201 |
+| 勝ち段（強制勝ち・唯一応手の扱い） | #379 |

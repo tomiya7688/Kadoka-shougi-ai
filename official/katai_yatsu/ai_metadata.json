@@ -1,0 +1,13 @@
+{
+  "format": "kadoka.ai_metadata.v1",
+  "model_id": "kadoka.shogi.katai_yatsu",
+  "model_name": "かたいやつ",
+  "model_version": "0.1.0",
+  "architecture": "bad_move_filter_reply_search",
+  "game": "shogi",
+  "variant": "character",
+  "runtime_requirements": {"runtime": "kadoka_usi_engine", "arguments": ["--ai", "katai"], "gpu_required": false},
+  "determinism": {"seed_supported": false, "mode": "deterministic"},
+  "distribution": {"kind": "bundled"},
+  "license": {"technical": "official/LICENSE.md", "character": "CHARACTER_LICENSE.md"}
+}

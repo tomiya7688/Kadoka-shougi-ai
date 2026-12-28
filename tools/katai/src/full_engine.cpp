@@ -111,6 +111,16 @@ std::vector<std::string> validate_full_engine_config(const FullEngineConfig& con
         errors.emplace_back("unsafe_threshold must be a finite value in [0, 1]");
     if (!in_unit_range(config.safety.min_confidence))
         errors.emplace_back("min_confidence must be a finite value in [0, 1]");
+    if (config.risk_strategy != "worst_case" && config.risk_strategy != "cvar")
+        errors.emplace_back("risk_strategy must be worst_case or cvar");
+    if (!std::isfinite(config.cvar_alpha) || config.cvar_alpha <= 0.0 || config.cvar_alpha > 1.0)
+        errors.emplace_back("cvar_alpha must be within (0, 1]");
+    if (!std::isfinite(config.badness_weight) || config.badness_weight <= 0.0)
+        errors.emplace_back("badness_weight must be positive");
+    if (!std::isfinite(config.risk_weight) || config.risk_weight < 0.0)
+        errors.emplace_back("risk_weight must be non-negative");
+    if (!std::isfinite(config.full_loss_value) || config.full_loss_value <= 0.0)
+        errors.emplace_back("full_loss_value must be positive");
     return errors;
 }
 
@@ -121,7 +131,7 @@ std::vector<std::string> validate_full_engine_config(const FullEngineConfig& con
   "戻り値": { "config_map": "キーと値の文字列 map" },
   "副作用": {},
   "エラー": {},
-  "処理": ["profile・evaluator・unsafe_threshold・min_confidence の4キーを作る", "数値は format_double で固定表記にする"]
+  "処理": ["profile・evaluator・閾値・risk と fusion の設定のキーを作る", "数値は format_double で固定表記にする"]
 }
 */
 std::map<std::string, std::string> to_config_map(const FullEngineConfig& config) {
@@ -130,6 +140,12 @@ std::map<std::string, std::string> to_config_map(const FullEngineConfig& config)
     config_map["evaluator"] = config.evaluator_name;
     config_map["unsafe_threshold"] = format_double(config.safety.unsafe_threshold);
     config_map["min_confidence"] = format_double(config.safety.min_confidence);
+    config_map["risk_strategy"] = config.risk_strategy;
+    config_map["cvar_alpha"] = format_double(config.cvar_alpha);
+    config_map["badness_weight"] = format_double(config.badness_weight);
+    config_map["risk_weight"] = format_double(config.risk_weight);
+    config_map["full_loss_value"] = format_double(config.full_loss_value);
+    config_map["fusion"] = "katai_fusion_v1";
     return config_map;
 }
 
@@ -153,7 +169,7 @@ std::map<std::string, std::string> to_config_map(const FullEngineConfig& config)
   "戻り値": { "decision": "選択結果" },
   "副作用": {},
   "エラー": { "std::invalid_argument": "設定が不正、評価器名が不一致、または評価の契約違反" },
-  "補足": ["risk・score fusion・応手探索は未接続（依存: Core の探索と応手評価、#199）"]
+  "補足": ["応手探索と Score Fusion は、評価器に FullEngineEvaluator を渡すと適用される"]
 }
 */
 KataiDecision select_katai_move(const shogi::Position& position, std::span<const Move> legal_moves,

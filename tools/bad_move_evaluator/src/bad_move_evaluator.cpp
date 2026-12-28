@@ -39,6 +39,28 @@ void require_optional_unit(const std::optional<double>& value, const std::string
 }
 
 // {
+//   責務: [max_immediate_loss: 着手後に相手の合法な取りで失う自駒の最大価値を求める],
+//   処理: [1: 着手後の局面で相手の合法手を生成する] [2: 行先に自駒がある相手の取りの価値を比べる] [3: 最大値を返す],
+//   引数: [after: 着手後の局面（相手の手番）] [mover: 着手した側の色],
+//   戻り値: [loss: 失う駒の最大価値（取られる駒が無ければ 0）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+double max_immediate_loss(const shogi::Position& after, const shogi::Color mover) {
+    double loss = 0.0;
+    for (const Move& reply : shogi::generate_legal_moves(after)) {
+        const shogi::Piece& target = after.at(reply.to);
+        // 取られるのは着手した側の駒だけを数える。
+        if (target.empty() || target.color != mover)
+            continue;
+        loss = std::max(loss, piece_loss_value(target.type));
+    }
+    return loss;
+}
+
+} // namespace
+
+// {
 //   責務: [piece_loss_value: 駒種ごとの駒損の目安価値を返す（参照実装の固定表）],
 //   処理: [1: 駒種を価値へ対応づける] [2: 玉は取られない前提のため 0 とする],
 //   引数: [type: 駒種],
@@ -73,28 +95,6 @@ double piece_loss_value(const shogi::PieceType type) noexcept {
     }
     return 0.0;
 }
-
-// {
-//   責務: [max_immediate_loss: 着手後に相手の合法な取りで失う自駒の最大価値を求める],
-//   処理: [1: 着手後の局面で相手の合法手を生成する] [2: 行先に自駒がある相手の取りの価値を比べる] [3: 最大値を返す],
-//   引数: [after: 着手後の局面（相手の手番）] [mover: 着手した側の色],
-//   戻り値: [loss: 失う駒の最大価値（取られる駒が無ければ 0）],
-//   副作用: [なし],
-//   エラー: [なし]
-// }
-double max_immediate_loss(const shogi::Position& after, const shogi::Color mover) {
-    double loss = 0.0;
-    for (const Move& reply : shogi::generate_legal_moves(after)) {
-        const shogi::Piece& target = after.at(reply.to);
-        // 取られるのは着手した側の駒だけを数える。
-        if (target.empty() || target.color != mover)
-            continue;
-        loss = std::max(loss, piece_loss_value(target.type));
-    }
-    return loss;
-}
-
-} // namespace
 
 // {
 //   責務: [same_move: 2つの指し手が同じ着手かを、着手の全フィールドで判定する],

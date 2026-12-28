@@ -1,13 +1,17 @@
 #include "go_time.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/alpha_beta/evaluation_terms.hpp"
+#include "kadoka/katai/full_evaluator.hpp"
+#include "kadoka/katai/katai_usi.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
 
 #include <charconv>
+#include <chrono>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -33,7 +37,8 @@ constexpr std::int64_t kDefaultNodeLimit = 1000000;
   "フィールド": {
     "position": "現在の局面。既定は平手の開始局面",
     "max_depth": "探索の最大の深さ（1以上）。既定は 3。setoption name Depth で変わる",
-    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる"
+    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる",
+    "katai": "true なら αβ探索の代わりに、かたいやつの Full Engine で手を選ぶ（起動引数 --ai katai）"
   },
   "副作用": { "max_depth": "setoption name Depth を受けた時だけ変わる", "evaluator": "setoption name EvalTerms が有効な時だけ変わる" }
 }
@@ -43,7 +48,33 @@ struct EngineState {
     int max_depth = kDefaultDepth;
     std::shared_ptr<const kadoka::alpha_beta::Evaluator> evaluator{
         kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)};
+    bool katai = false;
 };
+
+/*
+{
+  "責務": { "choose_katai_bestmove": "かたいやつの Full Engine で現在の局面の手を選び、USI の文字列にする" },
+  "処理": [
+    "思考時間があれば締め切りを作り、超えたら残りの手の応手探索を打ち切る",
+    "参照評価器を Full Engine の評価器で包み、安全手（全危険時は least-bad）を選ぶ"
+  ],
+  "引数": { "state": "局面（変更しない）", "time_limit_ms": "1 手の思考時間（ミリ秒）。空なら制限なし" },
+  "戻り値": { "text": "bestmove に続ける USI 文字列。合法手が無い時だけ resign" },
+  "副作用": { "なし": "局面と設定は変えない" },
+  "エラー": { "invalid_argument": "評価の契約違反（呼び出し側で報告する）" }
+}
+*/
+std::string choose_katai_bestmove(const EngineState& state, std::optional<std::int64_t> time_limit_ms) {
+    std::function<bool()> should_stop;
+    if (time_limit_ms) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(*time_limit_ms);
+        should_stop = [deadline] { return std::chrono::steady_clock::now() >= deadline; };
+    }
+    const kadoka::katai::FullEngineConfig config;
+    const kadoka::bad_move::RuleBasedBadMoveEvaluator base;
+    const kadoka::katai::FullEngineEvaluator evaluator(base, config, should_stop);
+    return kadoka::katai::choose_katai_usi_move(state.position, evaluator, config.safety);
+}
 
 /*
 {
@@ -252,16 +283,24 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
   "責務": { "main": "標準入力の USI コマンドを 1 行ずつ処理し、応答を標準出力へ返す" },
   "処理": [
     "1 行ずつコマンドを読み、対応する応答を出して flush する",
-    "go は αβ探索で手を選ぶ",
+    "go は αβ探索で手を選ぶ。--ai katai の時は、かたいやつの Full Engine で選ぶ",
     "quit で 0 を返して終了する"
   ],
-  "引数": { "なし": "コマンドライン引数は読まず、無視する" },
-  "戻り値": { "exit_code": "正常終了は 0" },
+  "引数": { "argc / argv": "--ai katai でかたいやつを選ぶ。--ai 以外の引数は無視する" },
+  "戻り値": { "exit_code": "正常終了は 0。--ai の値が不正なら 2" },
   "副作用": { "標準出力": "USI の応答を出す", "標準エラー": "不正な position・setoption を報告する" }
 }
 */
-int main() {
+int main(int argc, char* argv[]) {
     EngineState state;
+    // --ai で始まらない引数は従来どおり無視する。
+    if (argc > 1 && std::string(argv[1]) == "--ai") {
+        if (argc != 3 || std::string(argv[2]) != "katai") {
+            std::cerr << "--ai には katai だけを指定できます\n";
+            return 2;
+        }
+        state.katai = true;
+    }
 
     std::string line;
     while (std::getline(std::cin, line)) {
@@ -276,7 +315,7 @@ int main() {
 
         const std::string& command = tokens[0];
         if (command == "usi") {
-            std::cout << "id name Kadoka\n";
+            std::cout << (state.katai ? "id name かたいやつ\n" : "id name Kadoka\n");
             std::cout << "id author Tomiya\n";
             std::cout << "usiok\n" << std::flush;
         } else if (command == "isready") {
@@ -291,9 +330,10 @@ int main() {
             // 内部の例外で終了せず、手を返せないときは resign を返す。
             std::string best = "resign";
             try {
-                best =
-                    choose_bestmove(state, read_node_limit(tokens),
-                                    kadoka::usi_engine::compute_time_limit_ms(tokens, state.position.side_to_move()));
+                const auto time_limit =
+                    kadoka::usi_engine::compute_time_limit_ms(tokens, state.position.side_to_move());
+                best = state.katai ? choose_katai_bestmove(state, time_limit)
+                                   : choose_bestmove(state, read_node_limit(tokens), time_limit);
             } catch (const std::exception& error) {
                 std::cerr << "着手の生成に失敗しました: " << error.what() << '\n';
             }

@@ -358,13 +358,21 @@ target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 add_library(kadoka_shogi_katai tools/katai/src/full_engine.cpp
                                tools/katai/src/katai_engine.cpp tools/katai/src/katai_game.cpp
                                tools/katai/src/katai_tuning.cpp tools/katai/src/katai_risk.cpp
-                               tools/katai/src/katai_usi.cpp)
+                               tools/katai/src/katai_usi.cpp tools/katai/src/full_evaluator.cpp)
 
 add_dependencies(kadoka_shogi_katai kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_katai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/katai/include)
 
-target_link_libraries(kadoka_shogi_katai PUBLIC kadoka_shogi_bad_move_evaluator kadoka_shogi_risk_search kadoka_shogi_best_manifest)
+target_link_libraries(kadoka_shogi_katai PUBLIC kadoka_shogi_bad_move_evaluator kadoka_shogi_risk_search
+                                                kadoka_shogi_best_manifest kadoka_shogi_score_fusion)
+
+# { 責務: [kadoka_shogi_katai_package: かたいやつの AI Package（manifest・権限・metadata・league 個体）を生成する], 依存: [kadoka_shogi_katai] [kadoka_shogi_ai_package] }
+add_library(kadoka_shogi_katai_package tools/katai/src/katai_package.cpp)
+
+add_dependencies(kadoka_shogi_katai_package kadoka_rule_check)
+
+target_link_libraries(kadoka_shogi_katai_package PUBLIC kadoka_shogi_katai kadoka_shogi_ai_package)
 
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
@@ -374,7 +382,7 @@ target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
 add_executable(kadoka_usi_engine tools/usi_engine/main.cpp)
 target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
 
-target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
+target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_katai)
 
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
@@ -499,6 +507,11 @@ if(BUILD_TESTING)
   add_executable(katai_usi_test tests/katai_usi_test.cpp)
   target_link_libraries(katai_usi_test PRIVATE kadoka_shogi_katai)
   add_test(NAME katai_usi_test COMMAND katai_usi_test)
+
+  # { 責務: [katai_full_game_test: Full Engine の応手危険度・統合・1局の決定性・AI Package と league 個体の一致を検証する], 依存: [kadoka_shogi_katai_package] }
+  add_executable(katai_full_game_test tests/katai_full_game_test.cpp)
+  target_link_libraries(katai_full_game_test PRIVATE kadoka_shogi_katai_package)
+  add_test(NAME katai_full_game_test COMMAND katai_full_game_test ${CMAKE_CURRENT_SOURCE_DIR}/official/katai_yatsu)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
@@ -800,6 +813,10 @@ if(BUILD_TESTING)
 
   add_test(NAME usi_engine_protocol_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_engine_protocol_test.py
+                   $<TARGET_FILE:kadoka_usi_engine>)
+  # { 責務: [katai_usi_protocol_test: --ai katai の USI 対局が合法手だけで進み決定的かを検証する], 依存: [kadoka_usi_engine] }
+  add_test(NAME katai_usi_protocol_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/katai_usi_protocol_test.py
                    $<TARGET_FILE:kadoka_usi_engine>)
 
   # 番犬ヌーヌーの Opening Territory / TerritoryTracker の検査（#508）
