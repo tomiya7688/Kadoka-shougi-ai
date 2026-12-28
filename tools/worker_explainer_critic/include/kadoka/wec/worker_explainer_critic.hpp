@@ -309,6 +309,16 @@ std::vector<VerificationTool> tools_for(ClaimKind kind);
 ClaimStatus aggregate_claim_status(const std::vector<ClaimCheck>& checks);
 
 /* {
+  "責務": "validate_explanation: Explanation の表現形式に依らない共通形の不整合を検出する（言語の真偽は判定しない）",
+  "処理": "信頼度が有限で0以上1以下か、claim の識別子が空でなく一意か、根拠を作れた（cannot_justify が偽）説明に claim が1つ以上あるかを確かめる",
+  "引数": { "explanation": "検査する説明" },
+  "戻り値": "問題の説明文の列。空なら共通形として整合している",
+  "副作用": "なし",
+  "エラー": "なし（不整合は戻り値で返す）"
+} */
+std::vector<std::string> validate_explanation(const Explanation& explanation);
+
+/* {
   "責務": "FailureRecord: 反例記憶の1件。提案・説明・反証・結果を残し、同じ失敗の再利用に使う",
   "フィールド": {
     "pattern_key": "局面パターンの識別子",

@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <set>
@@ -643,6 +644,38 @@ void test_claim_tools_and_json() {
 }
 
 /* {
+  "責務": "test_validate_explanation: 説明の共通形の不整合（信頼度、claim の識別子、claim 不足）を検出し、整合した説明は通すことを確かめる",
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_validate_explanation() {
+    Explanation good;
+    good.claims = {Claim{"c1", "主張", ClaimKind::Tactical, true}};
+    good.confidence = 0.5;
+    require(validate_explanation(good).empty(), "整合した説明は問題が無いはず");
+
+    Explanation unjustified;
+    unjustified.cannot_justify = true;
+    require(validate_explanation(unjustified).empty(), "根拠を作れなかった説明は claim 無しでも整合するはず");
+
+    Explanation no_claim;
+    require(validate_explanation(no_claim).size() == 1, "claim の無い根拠は問題とするはず");
+
+    Explanation bad_confidence = good;
+    bad_confidence.confidence = 1.5;
+    require(validate_explanation(bad_confidence).size() == 1, "1 を超える信頼度は問題とするはず");
+    bad_confidence.confidence = std::numeric_limits<double>::quiet_NaN();
+    require(validate_explanation(bad_confidence).size() == 1, "NaN の信頼度は問題とするはず");
+
+    Explanation duplicated = good;
+    duplicated.claims.push_back(Claim{"c1", "別の主張", ClaimKind::Other, false});
+    duplicated.claims.push_back(Claim{"", "識別子なし", ClaimKind::Other, true});
+    require(validate_explanation(duplicated).size() == 2, "重複と空の識別子を問題とするはず");
+}
+
+/* {
   "責務": "test_invalid_construction_is_rejected: 役割や上限が不正な制御器を作らないことを確かめる",
   "引数": {},
   "戻り値": "なし",
@@ -681,6 +714,7 @@ int main() {
         {"counterexample_memory_jsonl_round_trip", test_counterexample_memory_jsonl_round_trip},
         {"claim_tools_and_json", test_claim_tools_and_json},
         {"invalid_construction_is_rejected", test_invalid_construction_is_rejected},
+        {"validate_explanation", test_validate_explanation},
     };
     int failed = 0;
     for (const auto& [name, test] : tests) {
