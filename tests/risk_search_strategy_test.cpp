@@ -216,14 +216,14 @@ std::vector<double> synthetic_loss_rates(const std::span<const double> alphas, c
 }
 
 // {
-//   責務: [test_provisional_alpha_is_best_on_synthetic_data: 仮の alpha が合成データの候補中で敗率最小であることを確かめる],
-//   処理: [1: 相手の強さ・推定誤差・敗けの境界の12条件で候補ごとの敗率を平均する] [2: 仮の値の平均が最小か確かめる],
+//   責務: [test_provisional_alpha_is_best_on_synthetic_data: 仮の alpha（#54） が合成データの候補中で敗率最小であることを確かめる],
+//   処理: [1: 相手の強さ・推定誤差・敗けの境界の12条件で候補ごとの敗率を平均する] [2: 仮の値（#54）の平均が最小か確かめる],
 //   引数: [なし],
 //   戻り値: [],
 //   副作用: [候補ごとの平均敗率を標準出力へ書く],
 //   エラー: [より敗率の低い候補があればruntime_error]
 // }
-void test_provisional_alpha_is_best_on_synthetic_data() {
+void test_provisional_alpha_is_best_on_synthetic_data() { // 仮の値（#54）
     const std::vector<double> alphas{kProvisionalCvarAlpha, 0.05, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0};
     std::vector<double> means(alphas.size(), 0.0);
     for (const double best_reply : {0.25, 0.5, 0.75})
@@ -236,7 +236,7 @@ void test_provisional_alpha_is_best_on_synthetic_data() {
     for (std::size_t i = 0; i < alphas.size(); ++i)
         std::cout << "alpha " << alphas[i] << " loss " << means[i] << '\n';
     for (const double mean : means)
-        require(means.front() <= mean, "provisional alpha must minimise the synthetic loss rate");
+        require(means.front() <= mean, "provisional alpha must minimise the synthetic loss rate"); // 仮の値（#54）
 }
 
 } // namespace
@@ -248,7 +248,7 @@ int main() {
         test_cvar_bounds_worst_case();
         test_select_safest_prefers_robust_move();
         test_invalid_inputs_rejected();
-        test_provisional_alpha_is_best_on_synthetic_data();
+        test_provisional_alpha_is_best_on_synthetic_data(); // 仮の値（#54）
     } catch (const std::exception& error) {
         std::cerr << "risk_search_strategy_test failed: " << error.what() << '\n';
         return 1;
