@@ -54,10 +54,9 @@
 
 以下は Issue #208 の本文と既存の設計書だけでは決まらず、推測で定めていない項目です。
 
-- Searcher の型: 役割と入出力の形が未定です。v1 では Strategy の rank で代替しています。
-- manifest 接続の形式: 手法（Strategy・Trainer）を #205 の共通 manifest のどの項目に載せるか、項目名と schema が未定です（`KADOKA_BEST_MANIFEST_V1` は Raw・Integrated・Full の構成を扱います）。
-- Tetris の継続的な意思決定の粒度: 1 手をピース配置とするか、回転や移動の単位とするかが未定です。
-- Orchestrator の重み付き ensemble、計算資源の配分、fallback: 配分の規則と重みの根拠がまだありません（#213）。
+- Searcher の型: 探索に状態の `apply` が必要かは #210 の探索方式で決まります。v1 では Strategy の rank で代替し、型の形は #210 で定めます（依存: #210）。判断の根拠は下の「Searcher と Tetris の粒度」を参照。
+- manifest 接続の形式: 手法（Strategy・Trainer）を #205 の共通 manifest のどの項目に載せるか、項目名と schema が未定です（`KADOKA_BEST_MANIFEST_V1` は Raw・Integrated・Full の構成を扱います）。main に #205 の `AI_TECHNIQUE_CATALOG_V1` と `contract.hpp` がないため接続できません（依存: #205）。
+- Orchestrator の重み付き ensemble、計算資源の配分、fallback: 配分の規則と重みの根拠がまだありません（依存: #213）。
 
 ## 決定（#208）
 
@@ -78,6 +77,16 @@
 - `Evaluation::value` の尺度は Evaluator ごとに異なり、手法の間で直接比べません。
 - `RoutedOrchestrator` は、範囲外の番号を `std::logic_error` にします。`ComputeBudget` は選んだ手法へそのまま渡します。
 - 制限（ComputeBudget、DecisionLimits）の数え方と設定 hash への正規化は、次の節で決めました。
+
+### 決定: Searcher と Tetris の粒度（#208）
+
+| 項目 | 採用した案 | 理由 | 退けた案と理由 |
+| --- | --- | --- | --- |
+| Tetris の継続的な意思決定の粒度 | 1 手 = 1 ピースの配置（回転・列・落下を含む完成形）。出現順は `ChanceGameAdapter` の chance で表す | 合法手は有限で数十件程度のため全列挙でき、1 回の `rank` で全手を比べられます。手の評価尺度（配置の良さ）が手の段階で変わりません | 回転・移動の単位ごとに手を分ける案。途中のピース（落下中の状態）を State と Observation に持つ必要があり、途中の手同士を `rank` が比べることになります |
+| Searcher の型 | v1 では型を追加せず、Strategy の rank で代替する（依存: #210） | 探索に状態の `apply` が要るかは #210 の探索方式で決まります。今決めると消費者がないまま形が固定されます。Strategy は観測だけを受けるため、探索が盤面を読む形は「Strategy は観測に含まれない盤面を見ない」と衝突する可能性があり、#210 で別途検討します | (a) `search(adapter, state, budget)` を今定義する案。消費者がなく、観測の境界と衝突します。(b) Strategy に `search` を足す案。`rank` と役割が重なります |
+
+- Tetris の 1 手が 1 ピースの配置のため、「継続的な意思決定」は Action の列（ピースごとの配置）で表します。終局の得点は `outcome` が返します。
+- Searcher の型は #210 の完了時に決めます。それまでの v1 の利用は `rank` と `ComputeBudget` だけです。
 
 ### 決定: DecisionLimits の規則（#208）
 
