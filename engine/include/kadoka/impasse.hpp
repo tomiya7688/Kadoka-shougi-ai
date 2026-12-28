@@ -60,10 +60,8 @@ enum class Move500ImpasseStatus : std::uint8_t {
 // declaration attempt. Failing any represented declaration condition is a loss
 // by declarer. Clock validity and prior agreement state belong to the runtime or
 // protocol layer because Position does not contain match-clock state.
-[[nodiscard]] EnteringKingDeclarationResult adjudicate_entering_king_declaration(
-    const Position& position,
-    Color declarer
-);
+[[nodiscard]] EnteringKingDeclarationResult adjudicate_entering_king_declaration(const Position& position,
+                                                                                 Color declarer);
 
 // Objective positional prerequisite for the mutually agreed impasse procedure:
 // at least one king has entered the enemy camp. The subjective "no prospect of
@@ -74,16 +72,13 @@ enum class Move500ImpasseStatus : std::uint8_t {
 // responsible for establishing agreement.
 // The default is the JSA 24-point rule; optional tournament 27-point policies
 // are explicit so league/benchmark configuration can reproduce event rules.
-[[nodiscard]] MutualImpasseResult adjudicate_mutual_impasse_points(
-    const Position& position,
-    MutualImpassePolicy policy = MutualImpassePolicy::Jsa24Point
-);
+[[nodiscard]] MutualImpasseResult
+adjudicate_mutual_impasse_points(const Position& position,
+                                 MutualImpassePolicy policy = MutualImpassePolicy::Jsa24Point);
 
 // Detects the automatic 500-move impasse rule from canonical position history.
 // When move 500 ends in check, adjudication is deferred until that checking
 // side first makes a move that does not continue the check.
-[[nodiscard]] Move500ImpasseStatus adjudicate_500_move_impasse(
-    const std::vector<Position>& history
-);
+[[nodiscard]] Move500ImpasseStatus adjudicate_500_move_impasse(const std::vector<Position>& history);
 
 } // namespace kadoka::shogi

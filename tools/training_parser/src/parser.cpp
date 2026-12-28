@@ -25,17 +25,13 @@ void ParserRegistry::add(std::shared_ptr<const Parser> parser) {
         throw std::invalid_argument("parser id must not be empty");
     }
 
-    const auto [_, inserted] =
-        parsers_.emplace(parser_id, std::move(parser));
+    const auto [_, inserted] = parsers_.emplace(parser_id, std::move(parser));
     if (!inserted) {
-        throw std::invalid_argument(
-            "duplicate parser id: " + parser_id
-        );
+        throw std::invalid_argument("duplicate parser id: " + parser_id);
     }
 }
 
-const Parser* ParserRegistry::find(
-    std::string_view parser_id) const noexcept {
+const Parser* ParserRegistry::find(std::string_view parser_id) const noexcept {
     const auto found = parsers_.find(std::string(parser_id));
     return found == parsers_.end() ? nullptr : found->second.get();
 }

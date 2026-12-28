@@ -37,20 +37,15 @@ constexpr bool mandatory_promotion(PieceType type, Color color, int to_rank) noe
     return type == PieceType::Knight && (to_rank == last || to_rank == second_last);
 }
 
-void add_board_move(
-    const Position& position,
-    std::vector<Move>& moves,
-    Square from,
-    Square to,
-    PieceType type,
-    Color color) {
+void add_board_move(const Position& position, std::vector<Move>& moves, Square from, Square to, PieceType type,
+                    Color color) {
     const Piece& target = position.at(to);
     if (!target.empty() && target.color == color) {
         return;
     }
 
-    const bool can_promote = promotable(type)
-        && (in_promotion_zone(color, from.rank) || in_promotion_zone(color, to.rank));
+    const bool can_promote =
+        promotable(type) && (in_promotion_zone(color, from.rank) || in_promotion_zone(color, to.rank));
     const bool must_promote = mandatory_promotion(type, color, to.rank);
 
     if (!must_promote) {
@@ -61,38 +56,20 @@ void add_board_move(
     }
 }
 
-void add_step(
-    const Position& position,
-    std::vector<Move>& moves,
-    Square from,
-    PieceType type,
-    Color color,
-    int df,
-    int dr) {
+void add_step(const Position& position, std::vector<Move>& moves, Square from, PieceType type, Color color, int df,
+              int dr) {
     const int forward = color == Color::Black ? -1 : 1;
     const int file = static_cast<int>(from.file) + df;
     const int rank = static_cast<int>(from.rank) + dr * forward;
     if (!inside(file, rank)) {
         return;
     }
-    add_board_move(
-        position,
-        moves,
-        from,
-        Square{static_cast<std::uint8_t>(file), static_cast<std::uint8_t>(rank)},
-        type,
-        color);
+    add_board_move(position, moves, from, Square{static_cast<std::uint8_t>(file), static_cast<std::uint8_t>(rank)},
+                   type, color);
 }
 
-void add_slide(
-    const Position& position,
-    std::vector<Move>& moves,
-    Square from,
-    PieceType type,
-    Color color,
-    int df,
-    int dr,
-    bool relative_forward) {
+void add_slide(const Position& position, std::vector<Move>& moves, Square from, PieceType type, Color color, int df,
+               int dr, bool relative_forward) {
     const int forward = color == Color::Black ? -1 : 1;
     const int rank_step = relative_forward ? dr * forward : dr;
     int file = static_cast<int>(from.file) + df;
@@ -117,8 +94,12 @@ void add_slide(
 
 void add_gold_moves(const Position& position, std::vector<Move>& moves, Square from, PieceType type, Color color) {
     constexpr std::array<std::array<int, 2>, 6> deltas{{
-        {{-1, 1}}, {{0, 1}}, {{1, 1}},
-        {{-1, 0}}, {{1, 0}}, {{0, -1}},
+        {{-1, 1}},
+        {{0, 1}},
+        {{1, 1}},
+        {{-1, 0}},
+        {{1, 0}},
+        {{0, -1}},
     }};
     for (const auto& delta : deltas) {
         add_step(position, moves, from, type, color, delta[0], delta[1]);
@@ -232,7 +213,7 @@ std::vector<Move> generate_pseudo_legal_moves(const Position& position) {
     }
 
     constexpr std::array<PieceType, 7> hand_types{
-        PieceType::Pawn, PieceType::Lance, PieceType::Knight, PieceType::Silver,
+        PieceType::Pawn, PieceType::Lance,  PieceType::Knight, PieceType::Silver,
         PieceType::Gold, PieceType::Bishop, PieceType::Rook,
     };
     for (PieceType type : hand_types) {

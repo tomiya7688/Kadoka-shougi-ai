@@ -26,27 +26,18 @@ struct ClockChargeResult {
 };
 
 class MatchClock {
-public:
-    MatchClock(
-        std::optional<PlayerTimeControl> black,
-        std::optional<PlayerTimeControl> white
-    );
+  public:
+    MatchClock(std::optional<PlayerTimeControl> black, std::optional<PlayerTimeControl> white);
 
     void begin_turn(Color side) noexcept;
 
-    [[nodiscard]] SearchLimits effective_search_limits(
-        Color side,
-        const SearchLimits& configured
-    ) const;
+    [[nodiscard]] SearchLimits effective_search_limits(Color side, const SearchLimits& configured) const;
 
-    [[nodiscard]] ClockChargeResult charge(
-        Color side,
-        std::chrono::nanoseconds elapsed
-    ) noexcept;
+    [[nodiscard]] ClockChargeResult charge(Color side, std::chrono::nanoseconds elapsed) noexcept;
 
     [[nodiscard]] MatchClockSnapshot snapshot() const noexcept;
 
-private:
+  private:
     struct SideState {
         std::optional<PlayerTimeControl> control{};
         std::chrono::nanoseconds main_remaining{0};

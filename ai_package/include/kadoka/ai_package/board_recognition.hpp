@@ -40,13 +40,12 @@ struct ObservationCaptureResult {
     std::string message{};
 
     [[nodiscard]] bool succeeded() const noexcept {
-        return frame.has_value()
-            && failure == ObservationCaptureFailure::None;
+        return frame.has_value() && failure == ObservationCaptureFailure::None;
     }
 };
 
 class ObservationSource {
-public:
+  public:
     virtual ~ObservationSource() = default;
 
     [[nodiscard]] virtual ObservationCaptureResult capture() = 0;
@@ -77,18 +76,15 @@ struct BoardRecognitionResult {
     std::string message{};
 
     [[nodiscard]] bool succeeded() const noexcept {
-        return state.has_value()
-            && failure == BoardRecognitionFailure::None;
+        return state.has_value() && failure == BoardRecognitionFailure::None;
     }
 };
 
 class BoardRecognitionAdapter {
-public:
+  public:
     virtual ~BoardRecognitionAdapter() = default;
 
-    [[nodiscard]] virtual BoardRecognitionResult recognize(
-        const ObservationFrame& frame
-    ) = 0;
+    [[nodiscard]] virtual BoardRecognitionResult recognize(const ObservationFrame& frame) = 0;
 };
 
 struct RecognitionAcceptancePolicy {
@@ -114,15 +110,9 @@ enum class ObservationPipelineStatus : std::uint8_t {
 };
 
 struct ObservationPipelineResult {
-    ObservationPipelineStatus status{
-        ObservationPipelineStatus::CaptureFailed
-    };
-    ObservationCaptureFailure capture_failure{
-        ObservationCaptureFailure::None
-    };
-    BoardRecognitionFailure recognition_failure{
-        BoardRecognitionFailure::None
-    };
+    ObservationPipelineStatus status{ObservationPipelineStatus::CaptureFailed};
+    ObservationCaptureFailure capture_failure{ObservationCaptureFailure::None};
+    BoardRecognitionFailure recognition_failure{BoardRecognitionFailure::None};
     std::optional<ObservedGameState> state{};
     RecognitionConfidence confidence{};
     std::string message{};
@@ -132,23 +122,14 @@ struct ObservationPipelineResult {
     }
 };
 
-[[nodiscard]] std::size_t bytes_per_pixel(
-    ObservationPixelFormat format
-) noexcept;
+[[nodiscard]] std::size_t bytes_per_pixel(ObservationPixelFormat format) noexcept;
 
-[[nodiscard]] bool is_valid_observation_frame(
-    const ObservationFrame& frame
-) noexcept;
+[[nodiscard]] bool is_valid_observation_frame(const ObservationFrame& frame) noexcept;
 
-[[nodiscard]] bool is_valid_recognition_confidence(
-    const RecognitionConfidence& confidence
-) noexcept;
+[[nodiscard]] bool is_valid_recognition_confidence(const RecognitionConfidence& confidence) noexcept;
 
-[[nodiscard]] ObservationPipelineResult observe_into(
-    ObservationSource& source,
-    BoardRecognitionAdapter& recognition,
-    InternalBoardConverter& converter,
-    const RecognitionAcceptancePolicy& policy = {}
-);
+[[nodiscard]] ObservationPipelineResult observe_into(ObservationSource& source, BoardRecognitionAdapter& recognition,
+                                                     InternalBoardConverter& converter,
+                                                     const RecognitionAcceptancePolicy& policy = {});
 
 } // namespace kadoka::shogi::ai_package

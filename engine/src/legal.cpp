@@ -1,5 +1,5 @@
-#include "kadoka/movegen.hpp"
 #include "kadoka/attack.hpp"
+#include "kadoka/movegen.hpp"
 
 #include <cstdint>
 
@@ -11,8 +11,7 @@ bool dropped_pawn_attacks_king(const Position& position, const Move& move, Color
         return false;
     }
 
-    const int attack_rank = static_cast<int>(move.to.rank)
-        + (mover == Color::Black ? -1 : 1);
+    const int attack_rank = static_cast<int>(move.to.rank) + (mover == Color::Black ? -1 : 1);
     if (attack_rank < 1 || attack_rank > 9) {
         return false;
     }
@@ -22,9 +21,7 @@ bool dropped_pawn_attacks_king(const Position& position, const Move& move, Color
         static_cast<std::uint8_t>(attack_rank),
     };
     const Piece& target = position.at(attacked);
-    return !target.empty()
-        && target.color == opposite(mover)
-        && target.type == PieceType::King;
+    return !target.empty() && target.color == opposite(mover) && target.type == PieceType::King;
 }
 
 bool has_legal_evasion(const Position& checked_position) {
@@ -39,8 +36,7 @@ bool has_legal_evasion(const Position& checked_position) {
 }
 
 bool is_pawn_drop_mate(const Position& position, const Move& move, Color mover) {
-    return dropped_pawn_attacks_king(position, move, mover)
-        && !has_legal_evasion(position);
+    return dropped_pawn_attacks_king(position, move, mover) && !has_legal_evasion(position);
 }
 
 } // namespace

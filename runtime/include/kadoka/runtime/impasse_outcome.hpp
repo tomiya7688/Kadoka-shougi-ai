@@ -5,9 +5,8 @@
 
 namespace kadoka::shogi::runtime {
 
-[[nodiscard]] constexpr GameOutcome entering_king_declaration_outcome(
-    const EnteringKingDeclarationResult& declaration,
-    Color declarer) noexcept {
+[[nodiscard]] constexpr GameOutcome entering_king_declaration_outcome(const EnteringKingDeclarationResult& declaration,
+                                                                      Color declarer) noexcept {
     switch (declaration.verdict) {
     case EnteringKingDeclarationVerdict::Win:
         return make_win_outcome(declarer, GameEndReason::Impasse);
@@ -19,8 +18,7 @@ namespace kadoka::shogi::runtime {
     return make_unresolved_outcome(GameEndReason::Impasse);
 }
 
-[[nodiscard]] constexpr GameOutcome mutual_impasse_outcome(
-    const MutualImpasseResult& impasse) noexcept {
+[[nodiscard]] constexpr GameOutcome mutual_impasse_outcome(const MutualImpasseResult& impasse) noexcept {
     switch (impasse.verdict) {
     case MutualImpasseVerdict::Replay:
         return make_replay_outcome(GameEndReason::Impasse);

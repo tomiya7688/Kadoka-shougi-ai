@@ -51,11 +51,7 @@ struct MatchResult {
 
 // Runs a GUI-free match using the same validated runtime path for both engines.
 // Only accepted legal moves enter accepted_moves and advance final_position.
-[[nodiscard]] MatchResult run_headless_match(
-    Engine& black_engine,
-    Engine& white_engine,
-    const Position& initial_position,
-    const MatchLimits& limits = {}
-);
+[[nodiscard]] MatchResult run_headless_match(Engine& black_engine, Engine& white_engine,
+                                             const Position& initial_position, const MatchLimits& limits = {});
 
 } // namespace kadoka::shogi::runtime

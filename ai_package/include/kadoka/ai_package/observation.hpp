@@ -21,22 +21,18 @@ void validate_observed_game_state(const ObservedGameState& state);
 // board representation. Screen-recognition adapters can target this same
 // boundary without requiring JSON in the search hot path.
 class InternalBoardConverter {
-public:
+  public:
     virtual ~InternalBoardConverter() = default;
 
-    virtual void assign_observed_state(
-        const ObservedGameState& state
-    ) = 0;
+    virtual void assign_observed_state(const ObservedGameState& state) = 0;
 };
 
 // Reference implementation for packages that are happy to reuse the project's
 // Position representation internally. Production engines remain free to use a
 // different representation by implementing InternalBoardConverter.
 class ReferenceInternalBoard final : public InternalBoardConverter {
-public:
-    void assign_observed_state(
-        const ObservedGameState& state
-    ) override;
+  public:
+    void assign_observed_state(const ObservedGameState& state) override;
 
     [[nodiscard]] const Position& position() const noexcept {
         return position_;
@@ -50,14 +46,12 @@ public:
         return initialized_;
     }
 
-private:
+  private:
     Position position_{};
     runtime::PlayerClock clock_{};
     bool initialized_{false};
 };
 
-[[nodiscard]] ObservedGameState observed_state_from_player_observation(
-    const runtime::PlayerObservation& observation
-);
+[[nodiscard]] ObservedGameState observed_state_from_player_observation(const runtime::PlayerObservation& observation);
 
 } // namespace kadoka::shogi::ai_package

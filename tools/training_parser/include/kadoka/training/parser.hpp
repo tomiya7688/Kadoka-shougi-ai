@@ -82,7 +82,7 @@ struct ParserSource {
 };
 
 class ParsedRecordSink {
-public:
+  public:
     virtual ~ParsedRecordSink() = default;
 
     virtual void on_record(ParsedRecord record) = 0;
@@ -90,17 +90,15 @@ public:
 };
 
 class CollectingParsedRecordSink final : public ParsedRecordSink {
-public:
+  public:
     void on_record(ParsedRecord record) override;
     void on_error(ParseError error) override;
 
-    [[nodiscard]] const std::vector<ParsedRecord>& records()
-        const noexcept {
+    [[nodiscard]] const std::vector<ParsedRecord>& records() const noexcept {
         return records_;
     }
 
-    [[nodiscard]] const std::vector<ParseError>& errors()
-        const noexcept {
+    [[nodiscard]] const std::vector<ParseError>& errors() const noexcept {
         return errors_;
     }
 
@@ -112,35 +110,30 @@ public:
         return errors_;
     }
 
-private:
+  private:
     std::vector<ParsedRecord> records_{};
     std::vector<ParseError> errors_{};
 };
 
 class Parser {
-public:
+  public:
     virtual ~Parser() = default;
 
     [[nodiscard]] virtual std::string_view id() const noexcept = 0;
     [[nodiscard]] virtual std::string_view display_name() const noexcept = 0;
 
-    [[nodiscard]] virtual ParseSummary parse(
-        std::span<const ParserSource> sources,
-        ParsedRecordSink& sink
-    ) const = 0;
+    [[nodiscard]] virtual ParseSummary parse(std::span<const ParserSource> sources, ParsedRecordSink& sink) const = 0;
 };
 
 class ParserRegistry {
-public:
+  public:
     void add(std::shared_ptr<const Parser> parser);
 
-    [[nodiscard]] const Parser* find(
-        std::string_view parser_id
-    ) const noexcept;
+    [[nodiscard]] const Parser* find(std::string_view parser_id) const noexcept;
 
     [[nodiscard]] std::vector<std::string> parser_ids() const;
 
-private:
+  private:
     std::map<std::string, std::shared_ptr<const Parser>> parsers_{};
 };
 

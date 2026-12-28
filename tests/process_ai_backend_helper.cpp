@@ -25,11 +25,11 @@ int main(int argc, char** argv) {
     std::string line;
 
     while (std::getline(std::cin, line)) {
-        if (line.rfind("request ", 0) != 0) continue;
+        if (line.rfind("request ", 0) != 0)
+            continue;
 
-        const std::size_t request_id = static_cast<std::size_t>(
-            std::stoull(line.substr(std::string("request ").size()))
-        );
+        const std::size_t request_id =
+            static_cast<std::size_t>(std::stoull(line.substr(std::string("request ").size())));
         ++request_count;
 
         bool mutual_impasse_offer = false;

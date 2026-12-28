@@ -58,25 +58,15 @@ struct NativeActionApplication {
     bool resigned{false};
 };
 
-[[nodiscard]] PlayerObservation make_player_observation(
-    const Position& position,
-    PlayerClock clock = {}
-);
+[[nodiscard]] PlayerObservation make_player_observation(const Position& position, PlayerClock clock = {});
 
-[[nodiscard]] NativeActionApplication apply_player_action(
-    const Position& position,
-    const PlayerAction& action
-);
+[[nodiscard]] NativeActionApplication apply_player_action(const Position& position, const PlayerAction& action);
 
 [[nodiscard]] std::string move_to_usi(const Move& move);
 [[nodiscard]] Move move_from_usi(std::string_view usi);
 
-[[nodiscard]] std::string serialize_player_observation(
-    const PlayerObservation& observation
-);
-[[nodiscard]] PlayerObservation deserialize_player_observation(
-    std::string_view json
-);
+[[nodiscard]] std::string serialize_player_observation(const PlayerObservation& observation);
+[[nodiscard]] PlayerObservation deserialize_player_observation(std::string_view json);
 
 [[nodiscard]] std::string serialize_player_action(const PlayerAction& action);
 [[nodiscard]] PlayerAction deserialize_player_action(std::string_view json);

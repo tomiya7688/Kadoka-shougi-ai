@@ -9,13 +9,8 @@ namespace kadoka::shogi {
 namespace {
 
 constexpr std::array<PieceType, 7> hand_piece_types{
-    PieceType::Pawn,
-    PieceType::Lance,
-    PieceType::Knight,
-    PieceType::Silver,
-    PieceType::Gold,
-    PieceType::Bishop,
-    PieceType::Rook,
+    PieceType::Pawn, PieceType::Lance,  PieceType::Knight, PieceType::Silver,
+    PieceType::Gold, PieceType::Bishop, PieceType::Rook,
 };
 
 [[nodiscard]] constexpr bool is_enemy_camp(Color color, std::uint8_t rank) noexcept {
@@ -54,9 +49,7 @@ constexpr std::array<PieceType, 7> hand_piece_types{
     return points;
 }
 
-[[nodiscard]] MutualImpasseVerdict adjudicate_24_point(
-    std::uint32_t black_points,
-    std::uint32_t white_points) {
+[[nodiscard]] MutualImpasseVerdict adjudicate_24_point(std::uint32_t black_points, std::uint32_t white_points) {
     const bool black_has_24 = black_points >= 24;
     const bool white_has_24 = white_points >= 24;
     if (black_has_24 && white_has_24) {
@@ -71,10 +64,8 @@ constexpr std::array<PieceType, 7> hand_piece_types{
     return MutualImpasseVerdict::InvalidMaterial;
 }
 
-[[nodiscard]] MutualImpasseVerdict adjudicate_27_point(
-    std::uint32_t black_points,
-    std::uint32_t white_points,
-    bool white_wins_tie) {
+[[nodiscard]] MutualImpasseVerdict adjudicate_27_point(std::uint32_t black_points, std::uint32_t white_points,
+                                                       bool white_wins_tie) {
     const bool black_qualifies = black_points >= 27;
     const bool white_qualifies = white_points >= 27;
 
@@ -126,19 +117,15 @@ ImpasseAnalysis analyze_impasse(const Position& position, Color color) {
     return analysis;
 }
 
-EnteringKingDeclarationResult adjudicate_entering_king_declaration(
-    const Position& position,
-    Color declarer) {
+EnteringKingDeclarationResult adjudicate_entering_king_declaration(const Position& position, Color declarer) {
     EnteringKingDeclarationResult result;
     result.analysis = analyze_impasse(position, declarer);
     result.declarer_to_move = position.side_to_move() == declarer;
     result.before_500_moves = position.ply() <= 500;
 
-    const bool structural_conditions = result.declarer_to_move
-        && result.before_500_moves
-        && result.analysis.king_in_enemy_camp
-        && result.analysis.enemy_camp_piece_count >= 10
-        && !result.analysis.in_check;
+    const bool structural_conditions = result.declarer_to_move && result.before_500_moves &&
+                                       result.analysis.king_in_enemy_camp &&
+                                       result.analysis.enemy_camp_piece_count >= 10 && !result.analysis.in_check;
 
     if (!structural_conditions) {
         result.verdict = EnteringKingDeclarationVerdict::Loss;
@@ -156,13 +143,11 @@ EnteringKingDeclarationResult adjudicate_entering_king_declaration(
 }
 
 bool is_mutual_impasse_agreement_position(const Position& position) {
-    return analyze_impasse(position, Color::Black).king_in_enemy_camp
-        || analyze_impasse(position, Color::White).king_in_enemy_camp;
+    return analyze_impasse(position, Color::Black).king_in_enemy_camp ||
+           analyze_impasse(position, Color::White).king_in_enemy_camp;
 }
 
-MutualImpasseResult adjudicate_mutual_impasse_points(
-    const Position& position,
-    MutualImpassePolicy policy) {
+MutualImpasseResult adjudicate_mutual_impasse_points(const Position& position, MutualImpassePolicy policy) {
     MutualImpasseResult result;
     result.black_points = analyze_impasse(position, Color::Black).total_points;
     result.white_points = analyze_impasse(position, Color::White).total_points;

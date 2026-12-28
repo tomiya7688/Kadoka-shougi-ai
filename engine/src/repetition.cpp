@@ -30,11 +30,8 @@ bool same_repetition_state(const Position& lhs, const Position& rhs) {
     return true;
 }
 
-bool checked_on_every_move(
-    std::span<const Position> history,
-    std::size_t first,
-    std::size_t fourth,
-    Color checking_side) {
+bool checked_on_every_move(std::span<const Position> history, std::size_t first, std::size_t fourth,
+                           Color checking_side) {
     bool saw_move = false;
     for (std::size_t index = first + 1; index <= fourth; ++index) {
         const Position& after_move = history[index];

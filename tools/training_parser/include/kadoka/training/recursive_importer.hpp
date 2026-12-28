@@ -30,9 +30,7 @@ enum class ImportDiagnosticCode : std::uint8_t {
 };
 
 struct ImportDiagnostic {
-    ImportDiagnosticSeverity severity{
-        ImportDiagnosticSeverity::Warning
-    };
+    ImportDiagnosticSeverity severity{ImportDiagnosticSeverity::Warning};
     ImportDiagnosticCode code{ImportDiagnosticCode::UnsupportedFile};
     std::string path{};
     std::string game_id{};
@@ -50,16 +48,12 @@ struct ImportSummary {
 };
 
 class RecursiveTrainingImporter {
-public:
-    explicit RecursiveTrainingImporter(const ParserRegistry& registry)
-        : registry_(&registry) {}
+  public:
+    explicit RecursiveTrainingImporter(const ParserRegistry& registry) : registry_(&registry) {}
 
-    [[nodiscard]] ImportSummary import_folder(
-        const std::filesystem::path& root,
-        ParsedRecordSink& sink
-    ) const;
+    [[nodiscard]] ImportSummary import_folder(const std::filesystem::path& root, ParsedRecordSink& sink) const;
 
-private:
+  private:
     const ParserRegistry* registry_{nullptr};
 };
 

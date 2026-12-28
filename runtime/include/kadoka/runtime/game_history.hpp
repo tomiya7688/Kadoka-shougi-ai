@@ -50,100 +50,59 @@ struct GameAuxRecord {
     std::optional<GameOutcome> terminal{};
 };
 
-[[nodiscard]] std::string make_ulid(
-    std::uint64_t timestamp_ms,
-    const std::array<std::uint8_t, 10>& entropy
-);
+[[nodiscard]] std::string make_ulid(std::uint64_t timestamp_ms, const std::array<std::uint8_t, 10>& entropy);
 [[nodiscard]] std::string generate_ulid();
 [[nodiscard]] bool is_valid_ulid(std::string_view value) noexcept;
 
-[[nodiscard]] BoardStateRecord make_board_state_record(
-    std::string game_id,
-    std::uint64_t ply,
-    const Position& position,
-    HistoryClock clock = {}
-);
+[[nodiscard]] BoardStateRecord make_board_state_record(std::string game_id, std::uint64_t ply, const Position& position,
+                                                       HistoryClock clock = {});
 
-[[nodiscard]] std::string serialize_board_state_record(
-    const BoardStateRecord& record
-);
-[[nodiscard]] BoardStateRecord deserialize_board_state_record(
-    std::string_view json
-);
+[[nodiscard]] std::string serialize_board_state_record(const BoardStateRecord& record);
+[[nodiscard]] BoardStateRecord deserialize_board_state_record(std::string_view json);
 
-[[nodiscard]] std::string serialize_game_aux_record(
-    const GameAuxRecord& record
-);
-[[nodiscard]] GameAuxRecord deserialize_game_aux_record(
-    std::string_view json
-);
+[[nodiscard]] std::string serialize_game_aux_record(const GameAuxRecord& record);
+[[nodiscard]] GameAuxRecord deserialize_game_aux_record(std::string_view json);
 
-[[nodiscard]] std::string serialize_board_state_jsonl(
-    std::span<const BoardStateRecord> records
-);
-[[nodiscard]] std::vector<BoardStateRecord> deserialize_board_state_jsonl(
-    std::string_view jsonl
-);
+[[nodiscard]] std::string serialize_board_state_jsonl(std::span<const BoardStateRecord> records);
+[[nodiscard]] std::vector<BoardStateRecord> deserialize_board_state_jsonl(std::string_view jsonl);
 
-[[nodiscard]] std::string serialize_game_aux_jsonl(
-    std::span<const GameAuxRecord> records
-);
-[[nodiscard]] std::vector<GameAuxRecord> deserialize_game_aux_jsonl(
-    std::string_view jsonl
-);
+[[nodiscard]] std::string serialize_game_aux_jsonl(std::span<const GameAuxRecord> records);
+[[nodiscard]] std::vector<GameAuxRecord> deserialize_game_aux_jsonl(std::string_view jsonl);
 
-void write_board_state_jsonl(
-    std::ostream& output,
-    std::span<const BoardStateRecord> records
-);
-[[nodiscard]] std::vector<BoardStateRecord> read_board_state_jsonl(
-    std::istream& input
-);
+void write_board_state_jsonl(std::ostream& output, std::span<const BoardStateRecord> records);
+[[nodiscard]] std::vector<BoardStateRecord> read_board_state_jsonl(std::istream& input);
 
-void write_game_aux_jsonl(
-    std::ostream& output,
-    std::span<const GameAuxRecord> records
-);
-[[nodiscard]] std::vector<GameAuxRecord> read_game_aux_jsonl(
-    std::istream& input
-);
+void write_game_aux_jsonl(std::ostream& output, std::span<const GameAuxRecord> records);
+[[nodiscard]] std::vector<GameAuxRecord> read_game_aux_jsonl(std::istream& input);
 
 class GameHistoryRecorder {
-public:
-    explicit GameHistoryRecorder(
-        Position initial_position,
-        HistoryClock initial_clock = {},
-        std::string game_id = {}
-    );
+  public:
+    explicit GameHistoryRecorder(Position initial_position, HistoryClock initial_clock = {}, std::string game_id = {});
 
     [[nodiscard]] const std::string& game_id() const noexcept {
         return game_id_;
     }
-    [[nodiscard]] std::uint64_t ply() const noexcept { return ply_; }
+    [[nodiscard]] std::uint64_t ply() const noexcept {
+        return ply_;
+    }
     [[nodiscard]] const Position& position() const noexcept {
         return position_;
     }
-    [[nodiscard]] const std::vector<BoardStateRecord>& board_states()
-        const noexcept {
+    [[nodiscard]] const std::vector<BoardStateRecord>& board_states() const noexcept {
         return board_states_;
     }
-    [[nodiscard]] const std::vector<GameAuxRecord>& events()
-        const noexcept {
+    [[nodiscard]] const std::vector<GameAuxRecord>& events() const noexcept {
         return events_;
     }
 
     // Applies the normal public Player API action through the authoritative
     // native bridge and records the resulting action event. Accepted moves
     // append exactly one new BoardState; illegal actions leave ply unchanged.
-    [[nodiscard]] ActionResult apply_and_record(
-        Color actor,
-        const PlayerAction& action,
-        HistoryClock clock_after = {}
-    );
+    [[nodiscard]] ActionResult apply_and_record(Color actor, const PlayerAction& action, HistoryClock clock_after = {});
 
     void record_terminal(const GameOutcome& outcome);
 
-private:
+  private:
     std::string game_id_{};
     Position position_{};
     std::uint64_t ply_{0};
