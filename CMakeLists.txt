@@ -750,9 +750,9 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
 
-  # { 責務: [game_ai_contract_test: 共通契約の型検査、Strategy の差し替え、順位表と Trainer の検証をする], 依存: [kadoka_shogi_game_ai_contract] }
+  # { 責務: [game_ai_contract_test: 共通契約の型検査、Strategy の差し替え、順位表と Trainer の検証、設定 hash の例の検証をする], 依存: [kadoka_shogi_game_ai_contract] [kadoka_shogi_best_manifest] }
   add_executable(game_ai_contract_test tests/game_ai_contract_test.cpp)
-  target_link_libraries(game_ai_contract_test PRIVATE kadoka_shogi_game_ai_contract)
+  target_link_libraries(game_ai_contract_test PRIVATE kadoka_shogi_game_ai_contract kadoka_shogi_best_manifest)
   add_test(NAME game_ai_contract_test COMMAND game_ai_contract_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }

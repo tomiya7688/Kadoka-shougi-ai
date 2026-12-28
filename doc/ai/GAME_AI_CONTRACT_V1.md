@@ -90,7 +90,7 @@
 
 ### 決定: DecisionLimits の規則（#208）
 
-`DecisionLimits` は、AI 手法の共通契約（#205 の `AI_TECHNIQUE_CATALOG_V1` と `contract.hpp`。本書の更新時点では main に未取り込み）の、1 手の決定に与える制限です。`time_limit_ms`、`node_limit`、`depth_limit` を持ち、未指定は上限なしです。#205・#209 の `TechniqueRegistration` への変換が待っていた、設定 hash の正規化規則を次のとおり決めます。正規化の関数（`DecisionLimits`、`limits_config_map`、`search_config_map`、`canonical_config_json`）は `game_ai_contract.hpp` に実装済みです。SHA-256 の計算は含みません。hash は #205 の `compute_config_hash` で計算し、その接続は #205 の完了後に行います。
+`DecisionLimits` は、AI 手法の共通契約（#205 の `AI_TECHNIQUE_CATALOG_V1` と `contract.hpp`。本書の更新時点では main に未取り込み）の、1 手の決定に与える制限です。`time_limit_ms`、`node_limit`、`depth_limit` を持ち、未指定は上限なしです。#205・#209 の `TechniqueRegistration` への変換が待っていた、設定 hash の正規化規則を次のとおり決めます。正規化の関数（`DecisionLimits`、`limits_config_map`、`search_config_map`、`canonical_config_json`）は `game_ai_contract.hpp` に実装済みです。SHA-256 の計算は含みません。hash は Kadoka Best の `kadoka::best::compute_config_hash`（`tools/kadoka_best/include/kadoka/best/manifest.hpp`、main に存在）で計算し、`game_ai_contract_test` が本書の例の hash 値と一致することを確かめます。`ParticipantRegistry` への接続は #205 の `contract.hpp` の完了後に行います。
 
 #### 決定（案 B）
 
@@ -128,7 +128,7 @@
 
 ## 完了確認
 
-- `game_ai_contract_test` は、Nim の Adapter が GameAdapter を満たすこと、Random と Greedy の Strategy が Strategy を満たすこと、ToyTrainer が Trainer を満たすことを static_assert で確かめます。
+- `game_ai_contract_test` は、制限の設定 hash（時間 1000 ミリ秒、ノード 10000 の例、空 config）が `kadoka::best::compute_config_hash` の値と一致すること、Nim の Adapter が GameAdapter を満たすこと、Random と Greedy の Strategy が Strategy を満たすこと、ToyTrainer が Trainer を満たすことを static_assert で確かめます。
 - Greedy を先手にした石数が 4 の倍数でない対局は、すべて先手が勝つことを確かめます。Random と Greedy の入れ替えでも全局が終局し、両視点の結果が整合することを確かめます。
 - 検証用の札のゲームで chance node と hidden-information の契約を確かめ、Evaluator の不正値と `RoutedOrchestrator` の手法の切り替えと範囲外の番号を確かめます。
 - 同じ seed の順位表が一致すること、重複した手と範囲外の確信度が `std::logic_error` になること、合法手が空の拒否、中断要求、`resume` と `train` の一致を確かめます。

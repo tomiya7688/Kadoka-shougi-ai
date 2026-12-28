@@ -1,3 +1,4 @@
+#include "kadoka/best/manifest.hpp"
 #include "kadoka/game_ai/game_ai_contract.hpp"
 
 #include <algorithm>
@@ -764,6 +765,12 @@ int main() {
               "search の入力に制限と手法の設定を合わせること");
         check(canonical_config_json({{"quote\"key", "back\\slash\n"}}) == R"({"quote\"key":"back\\slash\u000a"})",
               "JSON の文字列を escape すること");
+        check(kadoka::best::compute_config_hash(limits_config_map(limits)) ==
+                  "sha256:7957925584117861ed81213dfb5f37a2ec58d704be1fd1facfdfc9df3240ecf9",
+              "時間制御の hash が GAME_AI_CONTRACT_V1 の例と一致すること");
+        check(kadoka::best::compute_config_hash({}) ==
+                  "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "orchestrator が無い時の空 config の hash が一致すること");
 
         const HighCardAdapter cards{};
         HighCardAdapter::State deal;
