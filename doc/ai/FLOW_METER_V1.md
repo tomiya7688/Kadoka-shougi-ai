@@ -12,14 +12,14 @@
 
 ## 対象と未接続
 
-| 完了条件 | 実装 | 未接続の接続部分 |
-| --- | --- | --- |
-| FlowState contract・FlowMeter・TurningPointDetector | `flow_decision`（`FlowState`・`FlowHistory`・`detect_turning_points`）と `flow_meter` | なし |
-| FlowCompatibility・Continuation・Reset・SuperstitionLayer | `select_flow_move`・`choose_flow_move` | 探索の評価値を `board_value` に渡す部分（#217） |
-| history-aware search state | `DecisionState`・`flow_trajectory_score` | αβ探索の置換表キーへの組み込み（#217） |
-| ablation・benchmark | `tools/flow_lab` の `run_ablation`・`game_metrics`・`turning_prediction` | 対局を回して Rating を測る部分（#205・#323） |
-| Pure/Reference | `pure_*_v1` の6件 | Registry への登録（#317） |
-| #323 Flow Meter | `flow_meter_json`（描画用データ） | GUI の描画（#323） |
+| 完了条件                                                  | 実装                                                                                  | 未接続の接続部分                                |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| FlowState contract・FlowMeter・TurningPointDetector       | `flow_decision`（`FlowState`・`FlowHistory`・`detect_turning_points`）と `flow_meter` | なし                                            |
+| FlowCompatibility・Continuation・Reset・SuperstitionLayer | `select_flow_move`・`choose_flow_move`                                                | 探索の評価値を `board_value` に渡す部分（#217） |
+| history-aware search state                                | `DecisionState`・`flow_trajectory_score`                                              | αβ探索の置換表キーへの組み込み（#217）          |
+| ablation・benchmark                                       | `tools/flow_lab` の `run_ablation`・`game_metrics`・`turning_prediction`              | 対局を回して Rating を測る部分（#205・#323）    |
+| Pure/Reference                                            | `pure_*_v1` の6件                                                                     | Registry への登録（#317）                       |
+| #323 Flow Meter                                           | `flow_meter_json`（描画用データ）                                                     | GUI の描画（#323）                              |
 
 既存の `FlowStateV0` と `FlowObjective` は、連続駒取りの参照実装として変更しません。
 
@@ -37,12 +37,12 @@ value_t = clamp(alpha * value_{t-1} + sign(mover) * (capture_weight * capture + 
 
 ## 係数（仮の値）
 
-| 係数               | 既定値  | 扱い                              |
-| ---------------- | ---- | ------------------------------- |
-| alpha            | 0.8  | 仮の値（Issue #372 で調整する。範囲は [0,1]） |
-| capture_weight   | 0.2  | 仮の値（Issue #372 で調整する。0 以上）      |
-| check_weight     | 0.15 | 仮の値（Issue #372 で調整する。0 以上）      |
-| promotion_weight | 0.1  | 仮の値（Issue #372 で調整する。0 以上）      |
+| 係数             | 既定値 | 扱い                                          |
+| ---------------- | ------ | --------------------------------------------- |
+| alpha            | 0.8    | 仮の値（Issue #372 で調整する。範囲は [0,1]） |
+| capture_weight   | 0.2    | 仮の値（Issue #372 で調整する。0 以上）       |
+| check_weight     | 0.15   | 仮の値（Issue #372 で調整する。0 以上）       |
+| promotion_weight | 0.1    | 仮の値（Issue #372 で調整する。0 以上）       |
 
 係数の根拠は未実測です。リーグの対局結果から値を決めるときは、`FlowMeterParams` の値だけを差し替えます。
 
@@ -50,16 +50,16 @@ value_t = clamp(alpha * value_{t-1} + sign(mover) * (capture_weight * capture + 
 
 値の更新は FlowMeter の式に、評価変化 `eval_weight * eval_delta`（先手視点）を加えた形です。評価がなければ `FlowMeterV0` と同じ値になります。視点の側の値が `neutral_band` を超えれば追い風、下回れば向かい風です。
 
-| 項目 | 定義 |
-| --- | --- |
-| confidence・initiative | 直近 `window` 手の事象数（差）を `window` で割る |
-| persistence・volatility | 同じ向きが続く手数・直近の平均変化量 |
-| comeback_pressure・collapse_risk | 直近の最小値からの回復量・最大値からの下落量 |
-| 転換点 | 向きの反転、または1手の変化が `surge` 以上。原因は blunder・king_escape・promotion・major_exchange・capture・attack・evaluation_reversal・fade の順に判定 |
-| 適合度（追い風） | `強さ × (2 × min(1, 0.5王手 + 0.5駒取り + 0.25成り) - 1)` |
-| 適合度（向かい風） | 駒取りは `+強さ`、駒取りでない王手と成りは `-強さ`、その他は0 |
-| 迷信 | 3連続の事象、同じ駒種の連続活躍、直前の勝負手の成功、相手の2連続の後退。成立数 / 4 |
-| 合計点 | `board_value + lambda × 適合度 + mu × 迷信`。同点は先の候補 |
+| 項目                             | 定義                                                                                                                                                      |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| confidence・initiative           | 直近 `window` 手の事象数（差）を `window` で割る                                                                                                          |
+| persistence・volatility          | 同じ向きが続く手数・直近の平均変化量                                                                                                                      |
+| comeback_pressure・collapse_risk | 直近の最小値からの回復量・最大値からの下落量                                                                                                              |
+| 転換点                           | 向きの反転、または1手の変化が `surge` 以上。原因は blunder・king_escape・promotion・major_exchange・capture・attack・evaluation_reversal・fade の順に判定 |
+| 適合度（追い風）                 | `強さ × (2 × min(1, 0.5王手 + 0.5駒取り + 0.25成り) - 1)`                                                                                                 |
+| 適合度（向かい風）               | 駒取りは `+強さ`、駒取りでない王手と成りは `-強さ`、その他は0                                                                                             |
+| 迷信                             | 3連続の事象、同じ駒種の連続活躍、直前の勝負手の成功、相手の2連続の後退。成立数 / 4                                                                        |
+| 合計点                           | `board_value + lambda × 適合度 + mu × 迷信`。同点は先の候補                                                                                               |
 
 停止理由は `selected`・`no_candidates`（終局）・`cancelled`・`budget` です。ablation は、Off が `lambda=mu=0`、Shuffled が seed で手の順を混ぜた記録、Inverted が相手視点の流れです。`superstition_cost` は `mu=0` の時との実現値の差です。実現値は集計だけに使い、選択には渡しません。
 
