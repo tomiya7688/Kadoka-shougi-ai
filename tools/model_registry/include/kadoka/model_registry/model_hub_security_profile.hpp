@@ -1,9 +1,11 @@
 #pragma once
 
 #include "kadoka/ai_package/manifest_permissions.hpp"
+#include "kadoka/model_registry/security_view.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <optional>
@@ -25,6 +27,7 @@ namespace kadoka::model_registry {
     "kSecurityProfileVersion は v1 のみを受け付ける版番号",
     "kDefaultSecurityProfileName は既定で選ばれるプロファイル名（standard）",
     "上限値は入力の肥大化と無制限な登録を防ぐ",
+    "kMaxSecurityProfileJsonBytes は件数上限まで登録した状態を保存・再読込できる大きさ（128 KiB）にする",
     "kMaxPackageOverrides は パッケージごとの上書きの件数上限（256件）で、AI Package 単位の少数を想定する"
   ],
   "補足": [
@@ -42,7 +45,7 @@ inline constexpr std::string_view kDefaultSecurityProfileName = kStandardSecurit
 inline constexpr std::size_t kMaxSecurityProfileNameLength = 64;
 inline constexpr std::size_t kMaxSecurityProfiles = 64;
 inline constexpr std::size_t kMaxPackageOverrides = 256;
-inline constexpr std::size_t kMaxSecurityProfileJsonBytes = std::size_t{64} * 1024U;
+inline constexpr std::size_t kMaxSecurityProfileJsonBytes = std::size_t{128} * 1024U;
 
 /*
 {
@@ -81,7 +84,7 @@ enum class ProfileDecision {
     "SecurityProfileErrorCode": "プロファイル操作で発生した問題の種類を表す"
   },
   "処理": [
-    "JSON構文、schema・version、未知の項目、未知の権限種別、判断値、型、必須項目、重複、名前、未登録プロファイルを区別する"
+    "JSON構文、schema・version、未知の項目、未知の権限種別、判断値、型、必須項目、重複、名前、未登録プロファイル、ファイル入出力の失敗を区別する"
   ]
 }
 */
@@ -102,6 +105,7 @@ enum class SecurityProfileErrorCode {
     too_large,
     profile_in_use,
     too_many_overrides,
+    io_error,
 };
 
 /*
@@ -225,13 +229,15 @@ class SecurityProfileError : public std::runtime_error {
   },
   "フィールド": {
     "name": "プロファイル名（英数字で始まり、英数字・_・.・- からなる1〜64文字）",
-    "decisions": "権限種別ごとの判断。6種すべてを必ず持つ"
+    "decisions": "権限種別ごとの判断。6種すべてを必ず持つ",
+    "limits": "利用者が設定した資源上限（CPUコア・RAM・VRAM）。未設定は nullopt で、組み込みの工場出荷時は未設定"
   }
 }
 */
 struct SecurityProfile {
     std::string name{};
     std::map<PermissionKind, ProfileDecision> decisions{};
+    std::optional<ResourceLimits> limits{};
 };
 
 /*
@@ -885,6 +891,58 @@ class SecurityProfileStore {
     }
     */
     [[nodiscard]] std::string serialize() const;
+
+    /*
+    {
+      "責務": {
+        "save": "ストア全体を設定ファイルへ保存する"
+      },
+      "処理": [
+        "1: serialize の結果を同じディレクトリの一時ファイル（path + .tmp）へ書く",
+        "2: 書き込みに成功した場合だけ path へ rename して置き換える",
+        "3: 失敗時は一時ファイルを消し、既存の設定ファイルを残す"
+      ],
+      "引数": {
+        "path": "保存先の設定ファイル。親ディレクトリが無ければ作る"
+      },
+      "戻り値": {},
+      "副作用": {
+        "ファイル書き込み": "path を置き換える。単一の書き手を前提とし、fsync はしない"
+      },
+      "エラー": {
+        "io_error": "ディレクトリ作成・書き込み・置き換えに失敗した場合に投げる"
+      }
+    }
+    */
+    void save(const std::filesystem::path& path) const;
+
+    /*
+    {
+      "責務": {
+        "load": "設定ファイルからストアを再読込する"
+      },
+      "処理": [
+        "1: ファイルが存在しなければ工場出荷時の状態を返す（初回起動）",
+        "2: 通常ファイルを上限の大きさまで読む",
+        "3: deserialize で厳格に復元する。壊れた内容は既定値へ置き換えず拒否する"
+      ],
+      "引数": {
+        "path": "読み込む設定ファイル"
+      },
+      "戻り値": {
+        "store": "復元したストア"
+      },
+      "副作用": {
+        "なし": "ファイルを読むのみ"
+      },
+      "エラー": {
+        "io_error": "確認・読み取りに失敗した場合や通常ファイルでない場合に投げる",
+        "too_large": "ファイルが上限を超える場合に投げる",
+        "その他": "内容の不正は deserialize と同じ SecurityProfileError を投げる"
+      }
+    }
+    */
+    [[nodiscard]] static SecurityProfileStore load(const std::filesystem::path& path);
 
     /*
     {

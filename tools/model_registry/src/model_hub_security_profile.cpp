@@ -6,6 +6,8 @@
 #include <array>
 #include <charconv>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <set>
 #include <string>
@@ -452,13 +454,61 @@ JsonValue parse_json_document(const std::string_view input) {
 /*
 {
   "責務": {
+    "parse_resource_limits": "JSON objectを資源上限へ検査しながら変換する"
+  },
+  "処理": [
+    "1: object であり未知の項目が無いことを確認する",
+    "2: cpu_cores・ram_mb・vram_mb がすべて非負整数であることを確認する"
+  ],
+  "引数": {
+    "value": "resource_limits のJSON value",
+    "path": "resource_limits のJSONパス"
+  },
+  "戻り値": {
+    "limits": "検査済みの資源上限"
+  },
+  "副作用": {
+    "なし": "変換のみを行う"
+  },
+  "エラー": {
+    "invalid_type": "型が違う場合に投げる",
+    "unknown_field": "未知の項目がある場合に投げる",
+    "missing_field": "必須項目が欠けている場合に投げる"
+  }
+}
+*/
+ResourceLimits parse_resource_limits(const JsonValue& value, const std::string& path) {
+    if (value.kind != JsonValue::Kind::object)
+        throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, path,
+                                   "resource_limitsはobjectで指定してください。");
+    check_known_keys(value, {"cpu_cores", "ram_mb", "vram_mb"}, path);
+    ResourceLimits limits;
+    const std::array<std::pair<const char*, std::uint64_t*>, 3> fields{
+        {{"cpu_cores", &limits.cpu_cores}, {"ram_mb", &limits.ram_mb}, {"vram_mb", &limits.vram_mb}}};
+    for (const auto& [key, target] : fields) {
+        const JsonValue* member = find_member(value, key);
+        if (member == nullptr)
+            throw SecurityProfileError(SecurityProfileErrorCode::missing_field, path + "." + key,
+                                       "資源上限の項目が欠けています。");
+        if (member->kind != JsonValue::Kind::integer)
+            throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, path + "." + key,
+                                       "資源上限は非負の整数で指定してください。");
+        *target = member->number;
+    }
+    return limits;
+}
+
+/*
+{
+  "責務": {
     "parse_profile": "JSON objectを1件のSecurityProfileへ検査しながら変換する"
   },
   "処理": [
     "1: object であり未知の項目が無いことを確認する",
     "2: name を検査する",
     "3: decisions の各キーを権限種別、各値を判断値として検査する",
-    "4: 6種すべてが揃っていることを確認する"
+    "4: 6種すべてが揃っていることを確認する",
+    "5: resource_limits があれば資源上限を検査する"
   ],
   "引数": {
     "value": "プロファイルのJSON value",
@@ -484,7 +534,7 @@ SecurityProfile parse_profile(const JsonValue& value, const std::string& path) {
     if (value.kind != JsonValue::Kind::object)
         throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, path,
                                    "プロファイルはobjectで指定してください。");
-    check_known_keys(value, {"name", "decisions"}, path);
+    check_known_keys(value, {"name", "decisions", "resource_limits"}, path);
 
     const JsonValue* name = find_member(value, "name");
     if (name == nullptr)
@@ -526,6 +576,8 @@ SecurityProfile parse_profile(const JsonValue& value, const std::string& path) {
             throw SecurityProfileError(SecurityProfileErrorCode::missing_field,
                                        path + ".decisions." + std::string(entry.key), "権限種別の判断が欠けています。");
     }
+    if (const JsonValue* limits = find_member(value, "resource_limits"))
+        profile.limits = parse_resource_limits(*limits, path + ".resource_limits");
     return profile;
 }
 
@@ -886,6 +938,8 @@ std::string_view security_profile_error_name(const SecurityProfileErrorCode code
         return "profile_in_use";
     case SecurityProfileErrorCode::too_many_overrides:
         return "too_many_overrides";
+    case SecurityProfileErrorCode::io_error:
+        return "io_error";
     }
     return "unknown";
 }
@@ -1445,6 +1499,7 @@ SecurityProfile SecurityProfileStore::effective_profile(const std::string_view p
     "1: schema・version・既定・プロファイルを固定の順序で出力する",
     "2: プロファイルは名前順、権限種別は定義順に並べる",
     "3: 2個の空白による固定の字下げを用いる",
+    "補足: 資源上限は設定したプロファイルだけ resource_limits として出力する",
     "4: パッケージ上書きは空でなければ package_overrides として出力し、空なら省略する（旧版と同じバイト列）"
   ],
   "引数": {},
@@ -1481,8 +1536,15 @@ std::string SecurityProfileStore::serialize() const {
                        std::string(decision_name(profile.decisions.at(entry.kind))) + "\"";
                 out += index + 1 < kPermissionKeys.size() ? ",\n" : "\n";
             }
-            out += "      }\n";
-            out += "    }";
+            out += "      }";
+            if (profile.limits) {
+                out += ",\n      \"resource_limits\": {\n";
+                out += "        \"cpu_cores\": " + std::to_string(profile.limits->cpu_cores) + ",\n";
+                out += "        \"ram_mb\": " + std::to_string(profile.limits->ram_mb) + ",\n";
+                out += "        \"vram_mb\": " + std::to_string(profile.limits->vram_mb) + "\n";
+                out += "      }";
+            }
+            out += "\n    }";
             out += ++profile_index < profiles_.size() ? ",\n" : "\n";
         }
         out += "  ]";
@@ -1636,6 +1698,98 @@ SecurityProfileStore SecurityProfileStore::deserialize(const std::string_view js
         }
     }
     return SecurityProfileStore(std::move(loaded), default_profile->text, std::move(overrides));
+}
+
+/*
+{
+  "責務": {
+    "save": "ストア全体を一時ファイル経由で設定ファイルへ保存する"
+  },
+  "処理": [
+    "1: 親ディレクトリを作る",
+    "2: 前回の異常終了で残った一時ファイル（リンクならリンク自体）を消す",
+    "3: 一時ファイルへ書いて閉じる",
+    "4: path へ rename する。失敗時は一時ファイルを消す"
+  ],
+  "引数": {
+    "path": "保存先の設定ファイル"
+  },
+  "戻り値": {},
+  "副作用": {
+    "ファイル書き込み": "path を置き換える"
+  },
+  "エラー": {
+    "io_error": "ディレクトリ作成・書き込み・置き換えに失敗した場合に投げる"
+  }
+}
+*/
+void SecurityProfileStore::save(const std::filesystem::path& path) const {
+    const std::string json = serialize();
+    auto temporary = path;
+    temporary += ".tmp";
+    std::error_code error;
+    if (path.has_parent_path())
+        std::filesystem::create_directories(path.parent_path(), error);
+    if (!error)
+        std::filesystem::remove(temporary, error);
+    if (error)
+        throw SecurityProfileError(SecurityProfileErrorCode::io_error, path.string(), "保存先を準備できません。");
+
+    std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+    output.write(json.data(), static_cast<std::streamsize>(json.size()));
+    output.close();
+    if (output)
+        std::filesystem::rename(temporary, path, error);
+    if (!output || error) {
+        std::error_code ignored;
+        std::filesystem::remove(temporary, ignored);
+        throw SecurityProfileError(SecurityProfileErrorCode::io_error, path.string(), "設定を保存できません。");
+    }
+}
+
+/*
+{
+  "責務": {
+    "load": "設定ファイルからストアを再読込する"
+  },
+  "処理": [
+    "1: 存在しなければ工場出荷時の状態を返す",
+    "2: 通常ファイルであることを確認する",
+    "3: 上限+1バイトまで読み、deserialize で大きさと内容を検査する"
+  ],
+  "引数": {
+    "path": "読み込む設定ファイル"
+  },
+  "戻り値": {
+    "store": "復元したストア"
+  },
+  "副作用": {
+    "なし": "ファイルを読むのみ"
+  },
+  "エラー": {
+    "io_error": "確認・読み取りに失敗した場合や通常ファイルでない場合に投げる",
+    "too_large": "ファイルが上限を超える場合に投げる",
+    "その他": "内容の不正は deserialize のエラーをそのまま投げる"
+  }
+}
+*/
+SecurityProfileStore SecurityProfileStore::load(const std::filesystem::path& path) {
+    std::error_code error;
+    const auto status = std::filesystem::status(path, error);
+    if (status.type() == std::filesystem::file_type::not_found)
+        return SecurityProfileStore();
+    if (error || !std::filesystem::is_regular_file(status))
+        throw SecurityProfileError(SecurityProfileErrorCode::io_error, path.string(), "設定ファイルを開けません。");
+
+    std::ifstream input(path, std::ios::binary);
+    if (!input)
+        throw SecurityProfileError(SecurityProfileErrorCode::io_error, path.string(), "設定ファイルを開けません。");
+    std::string json(kMaxSecurityProfileJsonBytes + 1, '\0');
+    input.read(json.data(), static_cast<std::streamsize>(json.size()));
+    if (input.bad())
+        throw SecurityProfileError(SecurityProfileErrorCode::io_error, path.string(), "設定ファイルを読めません。");
+    json.resize(static_cast<std::size_t>(input.gcount()));
+    return deserialize(json);
 }
 
 } // namespace kadoka::model_registry

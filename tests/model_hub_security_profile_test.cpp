@@ -1,7 +1,11 @@
 #include "kadoka/model_registry/model_hub_security_profile.hpp"
 
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -190,6 +194,98 @@ void expect_error_from_json(const std::string& json, const SecurityProfileErrorC
 /*
 {
   "責務": {
+    "run_file_tests": "資源上限と設定ファイルの保存・再読込を検査する"
+  },
+  "処理": [
+    "1: 資源上限の往復と不正入力を検査する",
+    "2: 一時ディレクトリで保存・再読込・初回起動・破損・保存失敗を検査する",
+    "3: 件数上限まで登録した状態を保存して読み直す",
+    "4: 作業用ディレクトリを消す"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {
+    "ファイル": "カレントディレクトリに作業用ディレクトリを作り、終了時に消す"
+  },
+  "エラー": {
+    "runtime_error": "検査が失敗した場合に投げる"
+  }
+}
+*/
+void run_file_tests() {
+    namespace fs = std::filesystem;
+    constexpr auto kMax = std::numeric_limits<std::uint64_t>::max();
+
+    SecurityProfileStore limited;
+    SecurityProfile lab = make_uniform("lab", ProfileDecision::ask);
+    lab.limits = kadoka::model_registry::ResourceLimits{4, 0, kMax};
+    limited.set_profile(lab);
+    limited.set_package_override("pkg.a", "lab");
+    limited.set_default_profile("strict");
+    const std::string json = limited.serialize();
+    const auto parsed = SecurityProfileStore::deserialize(json);
+    check(parsed.serialize() == json, "資源上限を含む状態はバイト単位で一致するべきです");
+    check(parsed.get_profile("lab").limits == lab.limits, "資源上限が復元されるべきです");
+    check(!parsed.get_profile("strict").limits.has_value(), "未設定の資源上限は nullopt のままであるべきです");
+    expect_error_from_json(replace_once(json, "\"ram_mb\": 0", "\"ram_mb\": \"0\""),
+                           SecurityProfileErrorCode::invalid_type, "文字列の資源上限は拒否されるべきです");
+    expect_error_from_json(replace_once(json, "\"ram_mb\": 0,", ""), SecurityProfileErrorCode::missing_field,
+                           "資源上限の欠落は拒否されるべきです");
+    expect_error_from_json(replace_once(json, "\"ram_mb\"", "\"disk_mb\""), SecurityProfileErrorCode::unknown_field,
+                           "未知の資源項目は拒否されるべきです");
+
+    const fs::path root = "model_hub_security_profile_test_work";
+    fs::remove_all(root);
+    const fs::path file = root / "nested" / "settings.json";
+    check(SecurityProfileStore::load(file).serialize() == SecurityProfileStore().serialize(),
+          "設定ファイルが無ければ工場出荷時の状態であるべきです");
+    limited.save(file);
+    check(SecurityProfileStore::load(file).serialize() == json, "保存した内容を再読込できるべきです");
+    limited.clear_package_override("pkg.a");
+    limited.save(file);
+    check(SecurityProfileStore::load(file).serialize() == limited.serialize(), "上書き保存が反映されるべきです");
+    check(!fs::exists(root / "nested" / "settings.json.tmp"), "一時ファイルは残らないべきです");
+
+    expect_code(
+        SecurityProfileErrorCode::io_error, [&root]() { (void)SecurityProfileStore::load(root); },
+        "ディレクトリは読み込めないべきです");
+    expect_code(
+        SecurityProfileErrorCode::io_error, [&limited, &root]() { limited.save(root / "nested"); },
+        "ディレクトリへの保存は失敗するべきです");
+    check(!fs::exists(root / "nested.tmp"), "失敗した保存の一時ファイルは残らないべきです");
+
+    std::ofstream(file, std::ios::binary | std::ios::trunc) << "{";
+    expect_code(
+        SecurityProfileErrorCode::invalid_json, [&file]() { (void)SecurityProfileStore::load(file); },
+        "壊れた設定は既定値に置き換えず拒否するべきです");
+    std::ofstream(file, std::ios::binary | std::ios::trunc)
+        << std::string(kadoka::model_registry::kMaxSecurityProfileJsonBytes + 1, ' ');
+    expect_code(
+        SecurityProfileErrorCode::too_large, [&file]() { (void)SecurityProfileStore::load(file); },
+        "大きすぎる設定ファイルは拒否するべきです");
+
+    SecurityProfileStore full;
+    std::string name(64, 'n');
+    for (std::size_t index = 0; full.list_profiles().size() < kadoka::model_registry::kMaxSecurityProfiles; ++index) {
+        const std::string suffix = std::to_string(index);
+        SecurityProfile profile = make_uniform(name.substr(0, 64 - suffix.size()) + suffix, ProfileDecision::allow);
+        profile.limits = kadoka::model_registry::ResourceLimits{kMax, kMax, kMax};
+        full.set_profile(profile);
+    }
+    const std::string longest = full.list_profiles().front().name;
+    for (std::size_t index = 0; index < kadoka::model_registry::kMaxPackageOverrides; ++index) {
+        const std::string suffix = std::to_string(index);
+        full.set_package_override(name.substr(0, 64 - suffix.size()) + suffix, longest);
+    }
+    full.save(file);
+    check(SecurityProfileStore::load(file).serialize() == full.serialize(),
+          "件数上限まで登録した状態も保存・再読込できるべきです");
+    fs::remove_all(root);
+}
+
+/*
+{
+  "責務": {
     "run_all_tests": "全検査を順に実行し、件数を返す"
   },
   "処理": [
@@ -348,8 +444,8 @@ int run_all_tests() {
     expect_error_from_json(json.substr(0, json.size() / 2), SecurityProfileErrorCode::invalid_json,
                            "途中で切れたJSONは拒否されるべきです");
     expect_error_from_json(json + " x", SecurityProfileErrorCode::invalid_json, "末尾の余分な文字は拒否されるべきです");
-    expect_error_from_json(std::string(70000, ' ') + "{}", SecurityProfileErrorCode::too_large,
-                           "上限を超える入力は拒否されるべきです");
+    expect_error_from_json(std::string(kadoka::model_registry::kMaxSecurityProfileJsonBytes + 1, ' ') + "{}",
+                           SecurityProfileErrorCode::too_large, "上限を超える入力は拒否されるべきです");
 
     // 誤りの場所が分かること
     try {
@@ -547,6 +643,8 @@ int run_all_tests() {
     many += "}";
     expect_error_from_json(with_overrides(many), SecurityProfileErrorCode::too_many_overrides,
                            "上書きの件数上限を超える保存内容は拒否されるべきです");
+
+    run_file_tests();
 
     return g_assertions;
 }

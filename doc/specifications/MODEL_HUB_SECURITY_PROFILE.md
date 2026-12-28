@@ -1,14 +1,14 @@
 # Model Hub Security Profile
 
 - 目的: Model Hub で利用者が選ぶ権限プロファイル（strict / standard / permissive と利用者作成のプロファイル）の内容と、取得・設定・一覧・初期化 API、および JSON 保存形式を定義します。
-- 状態: 実装済みの核（メモリ上の状態と直列化・復元）の仕様です。ファイルの読み書きや永続化の場所は本書の対象外です。
-- 最終確認日: 2026-12-24
+- 状態: 実装済みの核（状態・直列化・復元・ファイルへの保存と再読込）の仕様です。保存先の場所の決定は呼び出し側が行います。
+- 最終確認日: 2026-12-28
 
 ## 要約
 
 Security Profile は、AI Package の 6 種の権限（network / filesystem / child_process / native_library / environment / gpu）それぞれに `allow`・`deny`・`ask` のいずれかを割り当てた名前つきの設定です。組み込みの `strict`・`standard`・`permissive` と、利用者が作る任意の名前のプロファイルを持ち、既定のプロファイルを 1 つ選びます。
 
-パッケージごとに既定とは別のプロファイルを割り当てられます（パッケージ上書き）。適用は上書きが既定より優先します。コアの API は `SecurityProfileStore` が担い、ファイルには触れません。保存形式は `kadoka.model_hub_security_profile` の version 1 で、直列化した文字列を読み直すと、もう一度直列化した結果がバイト単位で一致します。未知の版・未知の権限種別・不正な値は、構造化された `SecurityProfileError`（問題の種類・場所・理由）で拒否します。
+パッケージごとに既定とは別のプロファイルを割り当てられます（パッケージ上書き）。適用は上書きが既定より優先します。API は `SecurityProfileStore` が担い、指定されたパスへの保存（`save`）と再読込（`load`）を行います。プロファイルごとに資源上限（CPU コア・RAM・VRAM）も設定できます。保存形式は `kadoka.model_hub_security_profile` の version 1 で、直列化した文字列を読み直すと、もう一度直列化した結果がバイト単位で一致します。未知の版・未知の権限種別・不正な値は、構造化された `SecurityProfileError`（問題の種類・場所・理由）で拒否します。
 
 ## 対象と参照
 
@@ -52,6 +52,24 @@ Security Profile は、AI Package の 6 種の権限（network / filesystem / ch
 
 プロファイル名は 1〜64 文字で、先頭は英数字、以降は英数字・`_`・`.`・`-` だけを使えます。6 種の権限は必ず揃っている必要があります。
 
+## 資源上限
+
+`SecurityProfile::limits` は、[Security View](../../tools/model_registry/include/kadoka/model_registry/security_view.hpp) の `ResourceLimits`（`cpu_cores`・`ram_mb`・`vram_mb`）を再利用します。
+
+- 未設定（`std::nullopt`）は「利用者が指定していない」を表します。組み込みの工場出荷時はすべて未設定です。
+- 設定する場合は 3 項目すべてが必要で、0 はその資源を許さないことを表します。
+- 権限の判断と Security View 用の方針（`UserSecurityProfile`）への変換は、まだ接続していません（[#64](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/64)）。`ask` の解決と対象の一覧が必要なためです。
+
+## 保存と再読込
+
+| 操作   | 内容                                                                                             |
+| ------ | ------------------------------------------------------------------------------------------------ |
+| `save` | `path.tmp` へ書いてから `path` へ rename します。失敗時は `io_error` で、既存の設定を残します。 |
+| `load` | ファイルが無ければ工場出荷時の状態を返します。壊れた内容は拒否し、既定値に置き換えません。       |
+
+- 保存先のパスは呼び出し側が指定します。書き手は 1 つを前提とし、`fsync` はしません。
+- 壊れた設定を黙って既定値に戻すと、利用者が `strict` にした方針が緩むおそれがあるため、拒否を選びます。
+
 ## パッケージ上書き
 
 `SecurityProfileStore` は、AI Package の識別子ごとに適用するプロファイル名を持ちます。上書きが無いパッケージは既定のプロファイルに従います。
@@ -93,10 +111,11 @@ Security Profile は、AI Package の 6 種の権限（network / filesystem / ch
 ```
 
 - `serialize` は、プロファイルを名前順に、権限種別を定義順に並べ、2 個の空白で字下げします。
-- `deserialize` は次の順に検査します。入力が 64 KiB 以下であること、JSON 構文、重複キーの拒否、`schema`、`version`、未知の項目、既定の存在、件数上限（組み込みを含む総数で 64 件）、各プロファイルの名前・権限種別・判断値・必須項目です。
+- `deserialize` は次の順に検査します。入力が 128 KiB 以下であること、JSON 構文、重複キーの拒否、`schema`、`version`、未知の項目、既定の存在、件数上限（組み込みを含む総数で 64 件）、各プロファイルの名前・権限種別・判断値・必須項目です。
 - 空白の違う入力も受け付けます。保存時は常に上記の固定形式になります。
 - `package_overrides`（任意）は、パッケージ識別子から適用するプロファイル名への object です。例: `"package_overrides": { "pkg.a": "permissive" }`。上書きが無い場合は項目ごと省略するため、上書きを使わない保存内容は従来の版と同じバイト列になります。`profiles` の後、閉じ括弧の前に並べ、識別子の順に出力します。
-- 版は 1 のままです。`package_overrides` は任意の項目として追加し、旧版の保存内容（項目が無いもの）もそのまま読めます。
+- `resource_limits`（任意）は、プロファイルの `decisions` の後に `{"cpu_cores": 4, "ram_mb": 4096, "vram_mb": 8192}` の形で置きます。未設定なら省略します。
+- 版は 1 のままです。`resource_limits` も任意の項目です。`package_overrides` は任意の項目として追加し、旧版の保存内容（項目が無いもの）もそのまま読めます。
 
 ## エラー
 
@@ -117,10 +136,11 @@ Security Profile は、AI Package の 6 種の権限（network / filesystem / ch
 | `too_many_profiles` / `too_large`            | 件数上限、入力サイズ上限の超過                  |
 | `profile_in_use`                             | 上書きに使われているプロファイルの削除                  |
 | `too_many_overrides`                         | パッケージ上書きの件数上限（256件）の超過              |
+| `io_error`                                   | 設定ファイルの読み書きの失敗、通常ファイルでないパス  |
 
 ## 決定事項
 
-- 組み込み 3 種を含む全体を 1 つの JSON にまとめ、保存先の選択は呼び出し側に任せます。コアはファイルに触れません。
+- 組み込み 3 種を含む全体を 1 つの JSON にまとめ、保存先の選択は呼び出し側に任せます。
 - 未知の権限種別は、JSON でも型つき API でも拒否します。
 - 既定の利用者プロファイルを削除した場合は、既定を `standard` に戻します。黙って別のプロファイルを選ぶことはしません。
 - 組み込みの内容を変更できるようにし、`reset_profile` で工場出荷時の内容に戻せるようにします。
@@ -129,6 +149,6 @@ Security Profile は、AI Package の 6 種の権限（network / filesystem / ch
 
 ## 未対応
 
-- ファイルからの読み込み・書き込み、保存先の決定。
-- 資源上限（resource limits）の設定。未実装（依存: 番号未確認）。別の Issue で扱います（Issue 番号は未確認です。#80 の完了条件から外しています）。
-- 旧版からの移行（version 1 のみを受け付けます）。未実装（依存: 番号未確認）。
+- 既定の保存先の決定（呼び出し側がパスを指定します）。
+- Security View・実行時の強制への接続（[#64](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/64)）。
+- 版の移行処理。版は 1 だけで移行元の旧版が無いため、未知の版は `unsupported_version` で拒否します。版を上げる変更の時に移行を追加します。任意項目の追加は版を上げません。
