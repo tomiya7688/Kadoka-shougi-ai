@@ -1,8 +1,8 @@
 # かたいやつ用 悪手教師データ生成 v1
 
 - 目的: 対局記録から悪手の教師行を作り、対局単位の分割と、安全判定と後続評価の不一致（false negative / false positive）の収集を行う手順を定めます（#198）。
-- 状態: 教師データ生成（純粋部分）は実装済み（テスト付き、CMake に登録済み）。学習 BadMoveEvaluator 本体（BadnessHead・損失・checkpoint metadata・評価指標）は未実装（依存: 学習基盤、#198）。
-- 最終確認日: 2026-12-23
+- 状態: 教師データ生成（純粋部分）は実装済み（テスト付き、CMake に登録済み）。学習 BadMoveEvaluator 本体は [学習型 BadMoveEvaluator](BAD_MOVE_MODEL_V1.md) で実装済みです（#198）。
+- 最終確認日: 2026-12-28
 - 親ページ: [悪手ラベル生成器 v1](../../training/BAD_MOVE_LABEL_GENERATOR_V1.md)
 
 > **この文書は日本語正本（canonical document）です。**
@@ -15,7 +15,7 @@
 - 全局面を対局単位で学習・検証・テストに分け、同じ対局の局面が複数の分割に入らないようにします。
 - 後続評価の観測（崩壊したか）がある局面について、候補を「危険」、非候補を「安全」とみなして不一致を集めます。安全と判定したのに崩壊した局面（false negative）は高優先度の hard sample です。
 
-学習モデル本体は本書の範囲外です（依存: 学習基盤、#198）。
+学習モデル本体は [学習型 BadMoveEvaluator](BAD_MOVE_MODEL_V1.md) を参照してください。
 
 ## 入力
 
@@ -59,8 +59,7 @@
 
 ## 非対象
 
-- 学習モデル本体（BadnessHead・risk・collapse の head、損失関数、checkpoint metadata、評価指標の計算）は未実装（依存: 学習基盤、#198）。
-- risk・collapse の教師行は v1 では作りません。risk・collapse の head は学習基盤と合わせて後続で定めます（#198）。
+- 学習モデル本体、risk・collapse の教師行は [学習型 BadMoveEvaluator](BAD_MOVE_MODEL_V1.md) で扱います。
 - Blame Assignment 本体と崩壊イベントへの変換は既存の `tools/blame` を使い、本書では実装しません。
 - Dataset Recipe の混合比と Auto Tuning は [かたいやつ用 Dataset Recipe v1](../../training/KATAI_DATASET_RECIPE_V1.md) に従い、本書では決めません。
 

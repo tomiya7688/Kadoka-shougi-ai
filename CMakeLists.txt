@@ -1192,6 +1192,20 @@ if(BUILD_TESTING)
   add_test(NAME bad_move_teacher_test COMMAND bad_move_teacher_test)
 endif()
 
+# { 責務: [kadoka_shogi_bad_move_model: 学習型 BadMoveEvaluator の教師target生成・学習・checkpoint・決定的な評価を提供する], 依存: [kadoka_shogi_bad_move_evaluator] [kadoka_shogi_bad_move_teacher] [kadoka_blame] [kadoka_shogi_relabeler] [kadoka_shogi_checkpoint_store] }
+add_library(kadoka_shogi_bad_move_model tools/bad_move_model/src/model.cpp tools/bad_move_model/src/teacher_pipeline.cpp)
+target_link_libraries(kadoka_shogi_bad_move_model
+                      PUBLIC kadoka_shogi_bad_move_evaluator kadoka_shogi_bad_move_teacher kadoka_blame
+                             kadoka_shogi_relabeler kadoka_shogi_checkpoint_store)
+target_include_directories(kadoka_shogi_bad_move_model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/bad_move_model/include)
+
+if(BUILD_TESTING)
+  # { 責務: [bad_move_model_test: 教師target・hard mining・分割・checkpoint・決定的評価を検証する], 依存: [kadoka_shogi_bad_move_model] }
+  add_executable(bad_move_model_test tests/bad_move_model_test.cpp)
+  target_link_libraries(bad_move_model_test PRIVATE kadoka_shogi_bad_move_model)
+  add_test(NAME bad_move_model_test COMMAND bad_move_model_test)
+endif()
+
 # { 責務: [kadoka_shogi_minimax_regret: 未来の場合ごとの後知恵最善との差（後悔）を行列にし、Minimax・期待・CVaR・頑健な後悔で候補手を選ぶ計算を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_minimax_regret tools/minimax_regret/src/minimax_regret.cpp)
 
