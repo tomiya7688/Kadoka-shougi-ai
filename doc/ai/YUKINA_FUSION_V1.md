@@ -19,14 +19,14 @@
 
 ## 依存先と未接続の口
 
-| 依存先 | 未接続の内容 | 接続する口 |
-| --- | --- | --- |
-| 熊のリン GraphSchema（#403、main に無い） | 共有スキーマへの差し替え。フォークはしません | `RelationGraph`・`NodeKind`・`RelationKind`（暫定） |
-| 学習基盤と重み形式（main に無い） | 学習済み重みの読み込み、branch dropout | `YukinaNetwork` の重み列 |
-| 対局 runner の結果 | 同予算・固定時間のレーティング | `fusion_gain`・`yukina_dashboard_json` の `ratings` |
-| GPU 推論 backend | GTX1080 の実測 | `LatencySplit` と `kadoka_yukina_benchmark` |
-| Dashboard 画面（#323）、Merry（#16） | 表示とルーティング | `yukina_dashboard_json`・`Evaluation` |
-| 行動の共有符号化（main に無い） | Policy 出力の共有 index | 着手は USI 文字列 |
+| 依存先                             | 未接続の内容                     | 接続する口                                             |
+| ------------------------------- | -------------------------- | ------------------------------------------------- |
+| 熊のリン GraphSchema（#403、main に無い） | 共有スキーマへの差し替え。フォークはしません     | `RelationGraph`・`NodeKind`・`RelationKind`（暫定）     |
+| 学習基盤と重み形式（main に無い）             | 学習済み重みの読み込み、branch dropout | `YukinaNetwork` の重み列                              |
+| 対局 runner の結果                   | 同予算・固定時間のレーティング            | `fusion_gain`・`yukina_dashboard_json` の `ratings` |
+| GPU 推論 backend                  | GTX1080 の実測                | `LatencySplit` と `kadoka_yukina_benchmark`        |
+| Dashboard 画面（#323）、Merry（#16）   | 表示とルーティング                  | `yukina_dashboard_json`・`Evaluation`              |
+| 行動の共有符号化（main に無い）              | Policy 出力の共有 index         | 着手は USI 文字列                                       |
 
 ## ネットワーク（`network.hpp`）
 
@@ -69,24 +69,24 @@
 
 ### ノードのID
 
-| ID | 種類 | 内容 |
-| --- | --- | --- |
+| ID      | 種類     | 内容                                        |
+| ------- | ------ | ----------------------------------------- |
 | 0 から 80 | Square | 升。ID は Core の盤面添字 `（段-1）*9+（筋-1）` と一致します。 |
-| 81 | Hand | 先手の持駒 |
-| 82 | Hand | 後手の持駒 |
-| 83 以降 | Piece | 盤上の駒。升ID の順に1駒1ノードです。 |
+| 81      | Hand   | 先手の持駒                                     |
+| 82      | Hand   | 後手の持駒                                     |
+| 83 以降   | Piece  | 盤上の駒。升ID の順に1駒1ノードです。                     |
 
 升ノードと持駒ノードは局面によらず固定IDです。駒ノードの数は局面ごとに変わります（平手は40）。
 
 ### 辺の種類
 
-| 種類 | 始点 → 終点 | 意味 |
-| --- | --- | --- |
-| Occupy | 駒 → 升 | 駒がその升に居る |
-| Attack | 駒 → 升 | 一手の利きで届く、空または敵の駒の升（桂・歩・銀・金系・玉・馬の縦横・龍の斜め） |
-| Sliding | 駒 → 升 | 飛び筋（香・角・飛・馬の斜め・龍の縦横）で届く升。最初の駒で止まり、その升を含めます |
-| Defense | 駒 → 駒 | 利きで届く味方の駒（守り） |
-| Hand | 持駒 → 升 | 持駒が1枚以上ある色について、空の升（打てる候補） |
+| 種類      | 始点 → 終点 | 意味                                         |
+| ------- | ------- | ------------------------------------------ |
+| Occupy  | 駒 → 升   | 駒がその升に居る                                   |
+| Attack  | 駒 → 升   | 一手の利きで届く、空または敵の駒の升（桂・歩・銀・金系・玉・馬の縦横・龍の斜め）   |
+| Sliding | 駒 → 升   | 飛び筋（香・角・飛・馬の斜め・龍の縦横）で届く升。最初の駒で止まり、その升を含めます |
+| Defense | 駒 → 駒   | 利きで届く味方の駒（守り）                              |
+| Hand    | 持駒 → 升  | 持駒が1枚以上ある色について、空の升（打てる候補）                  |
 
 ### 規則と既定の判断
 
@@ -97,21 +97,21 @@
 
 ## 完了条件の達成状況（Issue #404 の Acceptance）
 
-| 完了条件 | 状態 | 根拠・残り |
-| --- | --- | --- |
-| shared Rin GraphSchema | 残り（接続） | #403 が main に無いため暫定定義 |
-| CNN branch | 達成 | `YukinaNetwork`（未学習の重み） |
-| GNN branch | 達成 | 関係別メッセージ伝播 |
-| square alignment | 達成 | 両枝を同じ向きの升順へ整列 |
-| gated fusion | 達成 | `SquareGatedFusion` |
-| Policy/WDL | 達成 | 合法手の Policy と WDL（未学習） |
-| CNN/GNN ablations | 達成 | `FusionMode`、関係の除去 |
-| FusionGain | 達成 | `fusion_gain`。対局結果の供給は接続 |
-| disagreement dataset | 達成 | 収集・重複除外・保存と復元 |
-| GTX1080 benchmark | 残り（接続） | CPU の計測のみ。GPU backend が無い |
-| Raw/Integrated/Full | 達成（登録） | 層別の個体 ID。層ごとの挙動差は #382 の接続 |
-| Pure/Reference | 達成 | Registry 登録と推論の切り替え |
-| Yukina Dashboard | 達成（データ） | JSON 出力。画面は #323 の接続 |
+| 完了条件                   | 状態      | 根拠・残り                      |
+| ---------------------- | ------- | -------------------------- |
+| shared Rin GraphSchema | 残り（接続）  | #403 が main に無いため暫定定義      |
+| CNN branch             | 達成      | `YukinaNetwork`（未学習の重み）    |
+| GNN branch             | 達成      | 関係別メッセージ伝播                 |
+| square alignment       | 達成      | 両枝を同じ向きの升順へ整列              |
+| gated fusion           | 達成      | `SquareGatedFusion`        |
+| Policy/WDL             | 達成      | 合法手の Policy と WDL（未学習）     |
+| CNN/GNN ablations      | 達成      | `FusionMode`、関係の除去         |
+| FusionGain             | 達成      | `fusion_gain`。対局結果の供給は接続   |
+| disagreement dataset   | 達成      | 収集・重複除外・保存と復元              |
+| GTX1080 benchmark      | 残り（接続）  | CPU の計測のみ。GPU backend が無い  |
+| Raw/Integrated/Full    | 達成（登録）  | 層別の個体 ID。層ごとの挙動差は #382 の接続 |
+| Pure/Reference         | 達成      | Registry 登録と推論の切り替え        |
+| Yukina Dashboard       | 達成（データ） | JSON 出力。画面は #323 の接続       |
 
 ## 仕様不足（推測せず未決のまま残すもの）
 
