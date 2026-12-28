@@ -103,16 +103,16 @@
 - `candidates_v0.json` の12件は時間予算（1・5・20 ms）の比較表で、参加者の人数には数えません。8個体の予算は、中央の 5 ms を仮の値（#549）にします。
 - 退けた案: 比較表の12件をそのまま参加者にする案は、名前と方式が8体の指定と合わないため退けました。
 
-| `participant_id`       | 固有の方式（`method`）                                              |
-| ---------------------- | ------------------------------------------------------------ |
+| `participant_id`       | 固有の方式（`method`）                                             |
+| ---------------------- | ----------------------------------------------------------- |
 | `dg_fast_pvs`          | `incremental_handcrafted_pvs`（差分手作り評価・反復深化 PVS・TT・SEE・静止探索） |
-| `dg_fast_tactical`     | `forcing_move_tactical_search`（強制手・交換・王手応手を優先）                |
-| `dg_fast_nnue`         | `light_nnue_search`（小型差分 NNUE＋PVS、量子化と SIMD）                  |
-| `dg_fast_nnue_compact` | `compact_nnue_search`（より小さい独立 NNUE、速度重視）                       |
-| `dg_fast_policy`       | `policy_ordering_search`（小型量子化 Policy の着手順序＋軽量探索）             |
-| `dg_fast_puct`         | `light_puct_search`（小型 Policy/Value＋少数 PUCT、バッチ費用込み）           |
-| `dg_fast_endgame`      | `mate_endgame_assisted_search`（差分評価＋予算付き詰み証明・寄せ探索）            |
-| `dg_fast_adaptive`     | `adaptive_budget_search`（軽量評価＋局面の難しさで予算配分）                     |
+| `dg_fast_tactical`     | `forcing_move_tactical_search`（強制手・交換・王手応手を優先）              |
+| `dg_fast_nnue`         | `light_nnue_search`（小型差分 NNUE＋PVS、量子化と SIMD）                |
+| `dg_fast_nnue_compact` | `compact_nnue_search`（より小さい独立 NNUE、速度重視）                    |
+| `dg_fast_policy`       | `policy_ordering_search`（小型量子化 Policy の着手順序＋軽量探索）           |
+| `dg_fast_puct`         | `light_puct_search`（小型 Policy/Value＋少数 PUCT、バッチ費用込み）        |
+| `dg_fast_endgame`      | `mate_endgame_assisted_search`（差分評価＋予算付き詰み証明・寄せ探索）          |
+| `dg_fast_adaptive`     | `adaptive_budget_search`（軽量評価＋局面の難しさで予算配分）                  |
 
 #### 公式リーグとの兼任
 
