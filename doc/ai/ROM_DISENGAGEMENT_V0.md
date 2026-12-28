@@ -79,15 +79,15 @@ RomScore = 0.4 * DisengagementGain + 0.2 * EscapeQuality + 0.1 * PursuitCost
 
 `rom_pure_reference` は、技法1つだけで指し手を選ぶ参照実装です。ROM の統合版の部品を使わず、Core の合法手と利き判定だけで計算します。同点は合法手の並びの早い方を選びます。
 
-| 機械名                           | 値（大きいほど良い）              |
-| ----------------------------- | ----------------------- |
-| `pure_contact_avoidance_v1`   | -（指した後の接触数）             |
-| `pure_disengagement_gain_v1`  | 指す前の接触数 - 指した後の接触数      |
-| `pure_escape_network_v1`      | 動かした駒の安全な次の移動数          |
-| `pure_pursuit_cost_v1`        | 1 - 動かした駒を攻撃する応手の割合     |
-| `pure_slugfest_avoidance_v1`  | -（自駒を取る応手数 + 相互脅威の組数）   |
-| `pure_safe_hit_v1`            | 取り返されない捕獲の駒の価値（それ以外は 0） |
-| `pure_rom_selector_v1`        | Progress Floor の内でスコア最大 |
+| 機械名                          | 値（大きいほど良い）              |
+| ---------------------------- | ----------------------- |
+| `pure_contact_avoidance_v1`  | -（指した後の接触数）             |
+| `pure_disengagement_gain_v1` | 指す前の接触数 - 指した後の接触数      |
+| `pure_escape_network_v1`     | 動かした駒の安全な次の移動数          |
+| `pure_pursuit_cost_v1`       | 1 - 動かした駒を攻撃する応手の割合     |
+| `pure_slugfest_avoidance_v1` | -（自駒を取る応手数 + 相互脅威の組数）   |
+| `pure_safe_hit_v1`           | 取り返されない捕獲の駒の価値（それ以外は 0） |
+| `pure_rom_selector_v1`       | Progress Floor の内でスコア最大 |
 
 - 指す前の接触数はどの候補でも同じため、接触回避と離脱の利得は同じ手を選びます。本文の式（`ContactBefore - ContactAfter`）を変えず、値の意味の違いだけを残しました。
 - 統合版を呼んで作る案は、突き合わせの意味が無くなるため退けました。
@@ -100,14 +100,14 @@ RomScore = 0.4 * DisengagementGain + 0.2 * EscapeQuality + 0.1 * PursuitCost
 
 `turn_failure_tags` と `history_failure_tags` の結果を `failure_tags` に入れて保存します。
 
-| 名前                  | 条件                             |
-| ------------------- | ------------------------------ |
-| `corner_trap`       | 行き止まり危険が 1                     |
-| `false_distance`    | 接触を減らしたのに反撃が残る                 |
+| 名前                  | 条件                               |
+| ------------------- | -------------------------------- |
+| `corner_trap`       | 行き止まり危険が 1                       |
+| `false_distance`    | 接触を減らしたのに反撃が残る                   |
 | `chase_subsidy`     | 捕獲なしで接触を減らし、追撃費用が 0.5 未満（仮 #395） |
-| `missed_safe_hit`   | SafeHit の候補があるのに選ばない           |
-| `coward_loop`       | 直近4手（仮 #395）が捕獲なしの退避            |
-| `material_bleeding` | 直近3手（仮 #395）の一方的利益が負           |
+| `missed_safe_hit`   | SafeHit の候補があるのに選ばない             |
+| `coward_loop`       | 直近4手（仮 #395）が捕獲なしの退避             |
+| `material_bleeding` | 直近3手（仮 #395）の一方的利益が負             |
 
 特徴量には ImmediateEscapeCount（`immediate_escape_count`）も含めます。
 
