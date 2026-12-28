@@ -1298,4 +1298,15 @@ if(BUILD_TESTING)
   add_executable(kadoka_proof_stats_test tests/proof_stats_test.cpp)
   target_link_libraries(kadoka_proof_stats_test PRIVATE kadoka_shogi_proof_number)
   add_test(NAME kadoka_proof_stats_test COMMAND kadoka_proof_stats_test)
+
+  # { 責務: [kadoka_pn_mcts_test: 勝敗引分の分類を全探索と照合し、UCT・MCTS-Solver・PN-MCTSを同じ反復数で比較する], 依存: [kadoka_shogi_proof_number] }
+  add_executable(kadoka_pn_mcts_test tests/pn_mcts_test.cpp)
+  target_link_libraries(kadoka_pn_mcts_test PRIVATE kadoka_shogi_proof_number)
+  add_test(NAME kadoka_pn_mcts_test COMMAND kadoka_pn_mcts_test)
+
+  # { 責務: [kadoka_proof_shogi_test: 将棋の詰み証明・打ち歩詰め・千日手・教師生成・昇格判定を検証する], 依存: [kadoka_shogi_proof_number,
+  # kadoka_shogi_core] }
+  add_executable(kadoka_proof_shogi_test tests/proof_shogi_test.cpp)
+  target_link_libraries(kadoka_proof_shogi_test PRIVATE kadoka_shogi_proof_number kadoka_shogi_core)
+  add_test(NAME kadoka_proof_shogi_test COMMAND kadoka_proof_shogi_test)
 endif()
