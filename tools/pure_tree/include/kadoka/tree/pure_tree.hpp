@@ -86,6 +86,22 @@ using SourceStatsTable = std::array<SourceStats, kTreeSourceCount>;
 /*
 {
   責務: [
+    TreeOutcome: 1回の訪問の結果（記録先の視点での勝ち・負け・引き分け）を表す
+  ]
+  補足: [
+    ノードは手番側、辺は着手した側の視点とする
+  ]
+}
+*/
+enum class TreeOutcome : std::uint8_t {
+    win,
+    loss,
+    draw,
+};
+
+/*
+{
+  責務: [
     PureTreeNode: 永続木の局面ノードと探索統計を保持する
   ]
   フィールド: [
@@ -289,6 +305,47 @@ class PureTree {
 }
 */
     void add_edge(PureTreeEdge edge);
+
+    /*
+{
+  責務: [
+    PureTree::record_node_result: 既存ノードの統計へ1回分の結果を加える
+  ]
+  処理: [
+    1: 訪問回数・勝敗引分・平均評価値を更新する
+    2: 出所別の訪問回数・勝敗・評価値の合計を更新する
+  ]
+  引数: [
+    index: nodes() 内の位置 outcome: 手番側視点の結果 source: 統計の出所
+  ]
+  戻り値: [
+  ]
+  エラー: [
+    1: 位置が範囲外なら std::out_of_range、訪問回数が上限なら std::overflow_error を送出する
+  ]
+}
+*/
+    void record_node_result(std::size_t index, TreeOutcome outcome, TreeSource source);
+    /*
+{
+  責務: [
+    PureTree::record_edge_result: 既存の辺の統計へ1回分の結果を加える
+  ]
+  処理: [
+    1: 訪問回数・勝敗引分・平均評価値を更新する
+    2: 出所別の訪問回数・勝敗・評価値の合計を更新する
+  ]
+  引数: [
+    index: edges() 内の位置 outcome: 着手した側視点の結果 source: 統計の出所
+  ]
+  戻り値: [
+  ]
+  エラー: [
+    1: 位置が範囲外なら std::out_of_range、訪問回数が上限なら std::overflow_error を送出する
+  ]
+}
+*/
+    void record_edge_result(std::size_t index, TreeOutcome outcome, TreeSource source);
 
     /*
 {

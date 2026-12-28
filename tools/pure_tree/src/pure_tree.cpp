@@ -499,7 +499,86 @@ void write_source_records(std::ostringstream& output, std::string_view record, s
     }
 }
 
+/*
+{
+  責務: [
+    apply_outcome: ノードまたは辺の統計へ1回分の結果を加える
+  ]
+  処理: [
+    1: 訪問回数の上限と出所の範囲を確認する
+    2: 勝敗引分と平均評価値（逐次平均）を更新する
+    3: 出所別の統計を更新する
+  ]
+  引数: [
+    record: 更新するノードまたは辺 outcome: 結果 source: 出所
+  ]
+  戻り値: [
+  ]
+}
+*/
+template <typename Record> void apply_outcome(Record& record, TreeOutcome outcome, TreeSource source) {
+    static_cast<void>(tree_source_name(source));
+    SourceStats& stats = record.source_stats[static_cast<std::size_t>(source)];
+    constexpr auto kMaximum = std::numeric_limits<std::uint64_t>::max();
+    if (record.visits == kMaximum || stats.visits == kMaximum) {
+        throw std::overflow_error("Pure Tree visit count overflow");
+    }
+    const double value = outcome == TreeOutcome::win ? 1.0 : outcome == TreeOutcome::loss ? -1.0 : 0.0;
+    ++record.visits;
+    ++stats.visits;
+    if (outcome == TreeOutcome::win) {
+        ++record.wins;
+        ++stats.wins;
+    } else if (outcome == TreeOutcome::loss) {
+        ++record.losses;
+        ++stats.losses;
+    } else {
+        ++record.draws;
+    }
+    record.mean_value =
+        std::clamp(record.mean_value + (value - record.mean_value) / static_cast<double>(record.visits), -1.0, 1.0);
+    stats.value_sum += value;
+}
+
 } // namespace
+
+/*
+{
+  責務: [
+    PureTree::record_node_result: ノードの統計へ1回分の結果を加える
+  ]
+  処理: [
+    1: 位置を確認して結果を反映する
+  ]
+  引数: [
+    index: ノードの位置 outcome: 結果 source: 出所
+  ]
+  戻り値: [
+  ]
+}
+*/
+void PureTree::record_node_result(std::size_t index, TreeOutcome outcome, TreeSource source) {
+    apply_outcome(nodes_.at(index), outcome, source);
+}
+
+/*
+{
+  責務: [
+    PureTree::record_edge_result: 辺の統計へ1回分の結果を加える
+  ]
+  処理: [
+    1: 位置を確認して結果を反映する
+  ]
+  引数: [
+    index: 辺の位置 outcome: 結果 source: 出所
+  ]
+  戻り値: [
+  ]
+}
+*/
+void PureTree::record_edge_result(std::size_t index, TreeOutcome outcome, TreeSource source) {
+    apply_outcome(edges_.at(index), outcome, source);
+}
 
 /*
 {
