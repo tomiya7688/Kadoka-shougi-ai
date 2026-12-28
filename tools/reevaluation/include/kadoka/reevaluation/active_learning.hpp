@@ -87,7 +87,7 @@ class ScoreMarginConfidenceAdapter final : public ConfidenceAdapter<ScoreMarginS
 /* {
   "責務": "隠れ情報や確率を持つゲーム（Mahjongなど）の信頼度入力を保持する",
   "フィールド": {
-    "sampled_worlds": "隠れ情報を仮定して試した局面の数（1以上）",
+    "sampled_worlds": "隠れ情報を想定して試した局面の数（1以上）",
     "agreeing_worlds": "そのうち選んだ行動が最善だった局面の数"
   }
 } */
@@ -97,7 +97,7 @@ struct DeterminizationSample {
 };
 
 /* {
-  "責務": "仮定した局面のうち選択行動が最善だった割合を信頼度にする",
+  "責務": "想定した局面のうち選択行動が最善だった割合を信頼度にする",
   "処理": ["1: 件数を検証する", "2: 継起の法則で割合を推定して返す"],
   "フィールド": {},
   "補足": "標本が少ないほど0.5へ寄る。調整用の定数はない"
@@ -107,7 +107,7 @@ class DeterminizationConfidenceAdapter final : public ConfidenceAdapter<Determin
     /* {
       "責務": "一致数を共通の信頼度根拠へ変換する",
       "処理": ["1: 件数の範囲を確かめる", "2: (agreeing+1)/(sampled+2)を信頼度にする"],
-      "引数": {"sample": "仮定した局面の集計"},
+      "引数": {"sample": "想定した局面の集計"},
       "戻り値": "根拠数1の共通の信頼度根拠",
       "副作用": "なし",
       "エラー": "sampledが0、またはagreeingがsampledを超える場合はstd::invalid_argument"

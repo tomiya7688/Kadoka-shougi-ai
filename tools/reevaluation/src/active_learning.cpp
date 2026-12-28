@@ -107,9 +107,9 @@ ReevaluationEvidence ScoreMarginConfidenceAdapter::adapt(const ScoreMarginSample
 }
 
 /* {
-  "責務": "仮定局面の一致割合を信頼度にする",
+  "責務": "想定局面の一致割合を信頼度にする",
   "処理": ["1: 件数を確かめる", "2: 継起の法則で推定して返す"],
-  "引数": {"sample": "仮定局面の集計"},
+  "引数": {"sample": "想定局面の集計"},
   "戻り値": "共通の信頼度根拠",
   "エラー": "件数が不正ならstd::invalid_argument"
 } */

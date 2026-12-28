@@ -25,13 +25,13 @@ Kadoka Best で設計している confidence・uncertainty・再評価を、5ゲ
 
 実装: `tools/reevaluation/include/kadoka/reevaluation/reevaluation.hpp`（ライブラリ `kadoka_reevaluation`、ゲーム依存なし）
 
-| 型 | 役割 |
-| --- | --- |
-| `SampleKey` | game・dataset_id・dataset_revision・sample_id で元サンプルを一意に指す |
+| 型                      | 役割                                                            |
+| ---------------------- | ------------------------------------------------------------- |
+| `SampleKey`            | game・dataset_id・dataset_revision・sample_id で元サンプルを一意に指す       |
 | `ReevaluationEvidence` | confidence・uncertainty・engine_disagreement・evidence_count を持つ |
-| `ReevaluationRequest` | 対象の SampleKey、根拠、priority、評価器ID（1件以上、重複不可） |
-| `ReevaluationResult` | 元の SampleKey、状態、成功・失敗した評価器ID、依頼全体の error |
-| `ReevaluationStatus` | completed（全成功）、partial（一部失敗）、failed（全失敗または依頼の無効） |
+| `ReevaluationRequest`  | 対象の SampleKey、根拠、priority、評価器ID（1件以上、重複不可）                    |
+| `ReevaluationResult`   | 元の SampleKey、状態、成功・失敗した評価器ID、依頼全体の error                      |
+| `ReevaluationStatus`   | completed（全成功）、partial（一部失敗）、failed（全失敗または依頼の無効）              |
 
 検証は `validate_sample_key`、`validate_evidence`、`validate_request` が行い、違反は `std::invalid_argument` で拒否します。
 
@@ -64,13 +64,13 @@ Priority Sampler v1 は、低信頼・中信頼・高信頼監査の帯と抽選
 
 `ConfidenceAdapter<Sample>::adapt(sample)` は、ゲーム固有の入力を ReevaluationEvidence へ変換します。
 
-| ゲーム | adapter | 信頼度の意味 | 状態 |
-| --- | --- | --- | --- |
-| 将棋 | `ShogiConfidenceAdapter` | Confidence Scorer v1 の根拠平均 | 実装済み |
-| Chess / Othello / Tetris | `ScoreMarginConfidenceAdapter` | (最善 - 次点) / (最善 - 最悪) | adapterは実装済み。得点の抽出は #208 に依存 |
-| Mahjong | `DeterminizationConfidenceAdapter` | (一致数 + 1) / (仮定局面数 + 2) | adapterは実装済み。隠れ情報の仮定と集計は #208 に依存 |
+| ゲーム                      | adapter                            | 信頼度の意味                     | 状態                                |
+| ------------------------ | ---------------------------------- | -------------------------- | --------------------------------- |
+| 将棋                       | `ShogiConfidenceAdapter`           | Confidence Scorer v1 の根拠平均 | 実装済み                              |
+| Chess / Othello / Tetris | `ScoreMarginConfidenceAdapter`     | (最善 - 次点) / (最善 - 最悪)      | adapterは実装済み。得点の抽出は #208 に依存      |
+| Mahjong                  | `DeterminizationConfidenceAdapter` | (一致数 + 1) / (想定局面数 + 2)    | adapterは実装済み。隠れ情報の想定と集計は #208 に依存 |
 
-得点差の割合は単位に依存しないため、Tetrisの得点や石差にも使えます。全候補が同点（候補が1件の場合を含む）なら信頼度0です。候補が2件だけの場合は、差があれば信頼度1になります。仮定局面の割合は、標本が少ないと0.5へ寄ります。
+得点差の割合は単位に依存しないため、Tetrisの得点や石差にも使えます。全候補が同点（候補が1件の場合を含む）なら信頼度0です。候補が2件だけの場合は、差があれば信頼度1になります。想定局面の割合は、標本が少ないと0.5へ寄ります。
 
 採用しなかった案は次の通りです。
 
@@ -84,12 +84,12 @@ Priority Sampler v1 は、低信頼・中信頼・高信頼監査の帯と抽選
 
 実装: `tools/reevaluation/include/kadoka/reevaluation/active_learning.hpp`
 
-| 対象 | 部品 | 定義 |
-| --- | --- | --- |
-| ensemble disagreement | `action_disagreement` | 行動が異なる評価器の組の割合（2件以上） |
-| source-rating weighting | `source_rating_weight` | `1 / (1 + 10^((基準 - 出典) / 400))`。尺度400はEloの慣例です |
-| hard-example mining | `select_hard_examples` | priorityの降順、同点はSampleKeyの昇順で決定論的に選びます |
-| uncertainty sampling / 高信頼の無作為監査 | 既存の Priority Sampler v1 | 将棋の型を使います。他ゲーム向けの型の一般化は #208 に依存します |
+| 対象                                         | 部品                         | 定義                                                                                        |
+| ------------------------------------------ | -------------------------- | ----------------------------------------------------------------------------------------- |
+| ensemble disagreement                      | `action_disagreement`      | 行動が異なる評価器の組の割合（2件以上）                                                                      |
+| source-rating weighting                    | `source_rating_weight`     | `1 / (1 + 10^((基準 - 出典) / 400))`。尺度400はEloの慣例です                                           |
+| hard-example mining                        | `select_hard_examples`     | priorityの降順、同点はSampleKeyの昇順で決定論的に選びます                                                     |
+| uncertainty sampling / 高信頼の無作為監査           | 既存の Priority Sampler v1    | 将棋の型を使います。他ゲーム向けの型の一般化は #208 に依存します                                                       |
 | multi-engine relabeling / replay + relabel | `shogi_relabel_bridge.hpp` | 保存済みサンプル（`RelabelSource`）を `SampleKey` に、`RelabelRecord` を `ReevaluationResult` と不一致へ写します |
 
 不一致は、多数派の占有率（全員が異なっても1にならない）と評価値の分散（評価器やゲームで単位が異なる）を退け、組の割合にしました。rating重みは、母集団の最小・最大で線形化する案を、母集団の変化で値が変わるため退けました。出典ratingは信頼度へ加算せず、学習時のサンプル重みとしてだけ使います。
