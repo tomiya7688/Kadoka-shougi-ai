@@ -9,8 +9,8 @@
 
 namespace kadoka::shogi::rin {
 
-/* { "補足": "ノード特徴量の次元。種類(3)+手番色(2)+駒種(15)+筋(9)+段(9)の one-hot を連結する。" } */
-inline constexpr std::size_t kNodeFeatureDim = 38;
+/* { "補足": "ノード特徴量の次元。種類(3)+手番色(2)+駒種(15)+筋(9)+段(9)の one-hot と持駒の枚数(1)を連結する。" } */
+inline constexpr std::size_t kNodeFeatureDim = 39;
 
 /* { "補足": "ノード埋め込み。外側は PositionGraph::nodes と同じ順、内側は隠れ次元。" } */
 using NodeEmbeddings = std::vector<std::vector<float>>;
@@ -33,7 +33,7 @@ struct RelationalGnnConfig {
     std::uint32_t seed{1};
     float init_scale{0.1F};
     /* { "補足": "先頭3種（Adjacent / Occupies / HandCanDrop）だけ既定で有効にし、Issue #403 の新しい辺は既定で無効にする。" } */
-    std::array<bool, kEdgeTypeCount> relation_enabled{true, true, true, false, false, false, false};
+    std::array<bool, kEdgeTypeCount> relation_enabled{true, true, true, false, false, false, false, false};
 };
 
 /* {

@@ -58,6 +58,7 @@ GraphPolicyValueHead::GraphPolicyValueHead(std::size_t hidden_dim, std::uint32_t
     /* { "補足": "合法手の特徴量は [始点, 終点, 駒打ちの one-hot, 成り] の連結" } */
     move_weight_ = next_weights(2 * hidden_dim_ + kDropTypeSlots + 1, seed, init_scale);
     value_weight_ = next_weights(3 * hidden_dim_, seed + 1U, init_scale);
+    attention_weight_ = next_weights(hidden_dim_, seed + 2U, init_scale);
 }
 
 /* {
@@ -135,12 +136,79 @@ std::array<float, 3> GraphPolicyValueHead::value_wdl(const NodeEmbeddings& embed
     for (float& value : mean) {
         value /= count;
     }
+    return classify(mean);
+}
+
+/* {
+  "責務": { "value_wdl": "指定した pooling で埋め込みをまとめて勝・分・負の確率を返す" },
+  "処理": ["Mean は平均の版へ委譲する", "Attention は softmax の重み付き和、SideAware は色ごとの平均の差を作る"],
+  "引数": { "graph": "元のグラフ", "embeddings": "埋め込み", "pooling": "まとめ方" },
+  "戻り値": { "wdl": "先手側から見た勝・分・負の確率" },
+  "エラー": { "std::invalid_argument": "埋め込みが空、または行数がノード数と一致しない時" }
+}
+*/
+std::array<float, 3> GraphPolicyValueHead::value_wdl(const PositionGraph& graph, const NodeEmbeddings& embeddings,
+                                                     ValuePooling pooling) const {
+    if (embeddings.empty() || embeddings.size() != graph.nodes.size())
+        throw std::invalid_argument("embedding row count must match the graph node count");
+    if (pooling == ValuePooling::Mean)
+        return value_wdl(embeddings);
+    std::vector<float> pooled(hidden_dim_, 0.0F);
+    if (pooling == ValuePooling::Attention) {
+        std::vector<float> scores;
+        scores.reserve(embeddings.size());
+        for (const std::vector<float>& row : embeddings) {
+            float score = 0.0F;
+            for (std::size_t h = 0; h < hidden_dim_; ++h)
+                score += attention_weight_[h] * row[h];
+            scores.push_back(score);
+        }
+        const float top = *std::max_element(scores.begin(), scores.end());
+        float total = 0.0F;
+        for (float& score : scores) {
+            score = std::exp(score - top);
+            total += score;
+        }
+        for (std::size_t n = 0; n < embeddings.size(); ++n) {
+            for (std::size_t h = 0; h < hidden_dim_; ++h)
+                pooled[h] += scores[n] / total * embeddings[n][h];
+        }
+        return classify(pooled);
+    }
+    /* { "補足": "升ノードは所有者を持たないため、駒と持駒のノードだけを色ごとに平均する" } */
+    std::array<std::size_t, 2> counts{};
+    std::array<std::vector<float>, 2> sums{std::vector<float>(hidden_dim_, 0.0F),
+                                           std::vector<float>(hidden_dim_, 0.0F)};
+    for (std::size_t n = 0; n < embeddings.size(); ++n) {
+        const GraphNode& node = graph.nodes[n];
+        if (node.type == NodeType::Square || (node.type == NodeType::HandBucket && node.count == 0))
+            continue;
+        const std::size_t side = node.color == Color::Black ? 0U : 1U;
+        ++counts[side];
+        for (std::size_t h = 0; h < hidden_dim_; ++h)
+            sums[side][h] += embeddings[n][h];
+    }
+    for (std::size_t h = 0; h < hidden_dim_; ++h) {
+        const float black = counts[0] == 0 ? 0.0F : sums[0][h] / static_cast<float>(counts[0]);
+        const float white = counts[1] == 0 ? 0.0F : sums[1][h] / static_cast<float>(counts[1]);
+        pooled[h] = black - white;
+    }
+    return classify(pooled);
+}
+
+/* {
+  "責務": { "classify": "まとめたベクトルを WDL の確率にする" },
+  "引数": { "pooled": "長さ hidden のベクトル" },
+  "戻り値": { "wdl": "勝・分・負の確率" }
+}
+*/
+std::array<float, 3> GraphPolicyValueHead::classify(const std::vector<float>& pooled) const {
 
     std::array<float, 3> logits{};
     for (std::size_t k = 0; k < 3; ++k) {
         float sum = value_bias_[k];
         for (std::size_t h = 0; h < hidden_dim_; ++h) {
-            sum += value_weight_[k * hidden_dim_ + h] * mean[h];
+            sum += value_weight_[k * hidden_dim_ + h] * pooled[h];
         }
         logits[k] = sum;
     }

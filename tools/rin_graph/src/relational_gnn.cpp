@@ -103,8 +103,8 @@ std::vector<float> matvec(const std::vector<float>& matrix, std::size_t rows, st
 NodeEmbeddings build_node_features(const PositionGraph& graph) {
     /* { "補足": "駒種の one-hot の大きさ（None から Dragon まで 15 種）" } */
     constexpr std::size_t kPieceTypeSlots = 15;
-    /* { "補足": "種類(3) + 色(2) + 駒種(15) + 筋(9) + 段(9) = 38 になることを確認する" } */
-    static_assert(3 + 2 + kPieceTypeSlots + 9 + 9 == kNodeFeatureDim);
+    /* { "補足": "種類(3) + 色(2) + 駒種(15) + 筋(9) + 段(9) + 枚数(1) = 39 になることを確認する" } */
+    static_assert(3 + 2 + kPieceTypeSlots + 9 + 9 + 1 == kNodeFeatureDim);
 
     NodeEmbeddings features(graph.nodes.size(), std::vector<float>(kNodeFeatureDim, 0.0F));
     for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
@@ -116,6 +116,8 @@ NodeEmbeddings build_node_features(const PositionGraph& graph) {
         f[3 + static_cast<std::size_t>(node.color)] = 1.0F;
         /* { "補足": "駒種の one-hot（升ノードは None の位置）" } */
         f[5 + static_cast<std::size_t>(node.piece_type)] = 1.0F;
+        /* { "補足": "持駒の枚数は歩の最大18枚で割って [0,1] にする" } */
+        f[5 + kPieceTypeSlots + 9 + 9] = static_cast<float>(node.count) / 18.0F;
         if (node.square.has_value()) {
             /* { "補足": "筋と段の one-hot（持駒バケットは升を持たないので0のまま）" } */
             f[5 + kPieceTypeSlots + (node.square->file - 1U)] = 1.0F;

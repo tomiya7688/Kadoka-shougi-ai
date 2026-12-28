@@ -1,22 +1,18 @@
 # 熊のリン 関係辺 v0（利き・守り・遠距離線・遮蔽）
 
 - 目的: 熊のリン（Issue #403）の関係グラフのうち、利き・守り・遠距離の滑り・遮蔽の4種の辺を、Core の既存 API だけで作る方式と判断理由を定めます。
-- 状態: v0 実装（辺の導出と固定局面の試験は完了。GNN への接続と既定の構築への組み込みは未着手）
-- 最終確認日: 2026-12-25
+- 状態: v0 実装（辺の導出と固定局面の試験は完了。GNN への接続は[着手器・計測 v0](RIN_ENGINE_V0.md) の `build_full_graph` で行う）
+- 最終確認日: 2026-12-28
 - 関連: [設計書の目次](../README.md)、[設計書ルール](../../.claude/cloud-rules/DESIGN_DOCS_RULES.md)。熊のリンの親の機能設計書は未作成（Issue #403 の本文を正本とする）。
 
 ## 要約
 
-熊のリンの関係グラフは、`build_position_graph` が作る「升・駒・持駒バケットのノード」と「隣接・占有・駒打ち」の辺を正本とします。`build_relation_edges` は、そこに「利き（ATTACKS）・守り（DEFENDS）・遠距離の滑り（SLIDING_RAY）・遮蔽（BLOCKS_RAY）」の辺を足します。辺は Core の `generate_pseudo_legal_moves` と `is_square_attacked` だけで作り、Core には駒単位の利き列挙 API を追加しません。既定の `build_position_graph` の出力には含めず、呼び出し側が明示的に足します。
+熊のリンの関係グラフは、`build_position_graph` が作る「升・駒・持駒バケットのノード」と「隣接・占有・駒打ち」の辺を正本とします。`build_relation_edges` は、そこに「利き（ATTACKS）・守り（DEFENDS）・遠距離の滑り（SLIDING_RAY）・遮蔽（BLOCKS_RAY）」の辺を足します。辺は Core の `generate_pseudo_legal_moves` と `is_square_attacked` だけで作り、Core には駒単位の利き列挙 API を追加しません。既定の `build_position_graph` の出力には含めず、呼び出し側が明示的に足します。玉との関係（KING_RELATION）も `build_relation_edges` が作ります。定義は[着手器・計測 v0](RIN_ENGINE_V0.md) にあります。
 
 ## 範囲と対象外
 
 - 範囲: 関係辺の導出（`tools/rin_graph/src/relation_edges.cpp`）と、固定局面の辺の試験（`tests/rin_graph_test.cpp`）。
-- 対象外（未着手）:
-  - GNN（`RelationalGnn`）への接続。新しい3種の辺は `relation_enabled` の既定で無効にしてある（[関係別メッセージ伝播](#既定値と互換性)）。
-  - `build_position_graph` の既定出力への組み込み。現行の graph の添字と辺の順序は変えていない。
-  - KING_RELATION、GlobalNode、Dashboard の表示。
-  - 学習・対局での寄与の計測（#403 の Diagnostics 節）。
+- 対象外: `build_position_graph` の既定出力への組み込み。着手器と計測は [着手器・計測 v0](RIN_ENGINE_V0.md) が扱います。
 
 ## 辺の定義
 
@@ -73,8 +69,8 @@
 
 ## 既定値と互換性
 
-- `EdgeType` に4種を追加し、`kEdgeTypeCount` を 7 にした。既存の3種の値（`Adjacent`・`Occupies`・`HandCanDrop`）は変えていない。
-- `RelationalGnnConfig::relation_enabled` の既定は、先頭3種だけ `true`、新しい4種は `false`。既存の GNN の結果は変わらない。
+- `EdgeType` に4種を追加し、`kEdgeTypeCount` を 8 にした。既存の3種の値（`Adjacent`・`Occupies`・`HandCanDrop`）は変えていない。
+- `RelationalGnnConfig::relation_enabled` の既定は、先頭3種だけ `true`、新しい5種は `false`。既存の GNN の結果は変わらない。
 - 新しい4種を GNN で使う時は、ablation の実測を経て既定値を決める（数値閾値は実測後に定義する。#428 の採用条件）。
 
 ## 検証
@@ -91,24 +87,21 @@
 
 数値は盤面から手で数えた値を先に書き、試験はそれと比べる形にしています。
 
-## 残りの依存項目
+## 残りの項目
 
-- KING_RELATION（玉との関係の辺）と GlobalNode は未実装。
-- 新しい4種の辺を GNN へ接続し、relation ablation で寄与を測る（#403 の Diagnostics）。
-- 平手以外の実局面（持駒・成駒の多い局面）での辺の数の試験。現在は固定局面の試験のみ。
-- 対局の予算内に収まるかの計測（局面1つあたりの辺の作成時間）。空盤の射線を滑り駒ごとに作り直すため、滑り駒が多い局面で時間がかかる可能性がある。
+- relation ablation の実測による既定値の決定（#403）。
+- 持駒・成駒の多い局面での辺の数の試験（#403）。
+- 対局の予算内に収まるかの計測。空盤の射線を滑り駒ごとに作り直すため、滑り駒が多い局面で時間がかかる可能性があります（#403）。
 
 ## 仕様不足（推測で決めていない点）
 
 Issue #403 の本文から読み取れず、本文では決めていない点を明記します。学習・対局の実行は runner の着手後に行うため、ここでは決めません（#403）。
 
 - 利きの成り・不成の区別: 本文に記載なし。v0 は成り・不成を区別せず、升への利きとして1本にまとめる（#403）。
-- 玉との関係（KING_RELATION）の辺の端点と意味（玉への利き・王手・玉の逃げ道のどれを表すか）: 本文に記載なし。v0 では未実装（#403）。
 - 利き・守りに擬似合法手を使うか合法手を使うか: 本文は「legal move generation を GNN 側で再実装しない」とだけ書く。v0 は擬似合法手を使い、ピンや王手回避は合法手の層に任せる（#403）。
 - 守り（DEFENDS）の定義（王手放置の玉の守り・同じ駒を守る複数の守り手の扱い）: 本文に記載なし。v0 は守り手ごとに1本の辺を作る（#403）。
 - 駒打ちの利きの扱い（HAND_CAN_DROP と ATTACKS の関係）: 本文に記載なし。v0 の ATTACKS は打ちを含まない（#403）。
 - 既定値（`relation_enabled` の新しい4種の既定値 `false`、既定の graph への非組み込み）: 実測の ablation を経て決める値であり、現時点の理由は既存の GNN の結果を変えないため（#403）。
-- GlobalNode の有無と、Dashboard の表示項目: 本文に記載なし。v0 では扱わない（#403）。
 
 ## 関連
 

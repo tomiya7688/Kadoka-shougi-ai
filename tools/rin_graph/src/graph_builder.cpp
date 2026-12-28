@@ -95,6 +95,7 @@ PositionGraph build_position_graph(const Position& position) {
             node.type = NodeType::HandBucket;
             node.color = color;
             node.piece_type = type;
+            node.count = position.hand_count(color, type);
             graph.nodes.push_back(node);
         }
     }

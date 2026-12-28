@@ -166,7 +166,8 @@ add_library(
   kadoka_shogi_rin_graph
   tools/rin_graph/src/graph_builder.cpp tools/rin_graph/src/relational_gnn.cpp
   tools/rin_graph/src/graph_policy_value.cpp tools/rin_graph/src/graph_diagnostics.cpp
-  tools/rin_graph/src/relation_edges.cpp)
+  tools/rin_graph/src/relation_edges.cpp tools/rin_graph/src/rin_engine.cpp
+  tools/rin_graph/src/rin_analysis.cpp)
 
 add_dependencies(kadoka_shogi_rin_graph kadoka_rule_check)
 

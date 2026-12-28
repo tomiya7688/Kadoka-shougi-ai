@@ -14,6 +14,22 @@
 namespace kadoka::shogi::rin {
 
 /* {
+  "責務": { "ValuePooling": "WDL の頭がノード埋め込みを1本にまとめる方式を表す" },
+  "値": {
+    "Mean": "全ノードの平均（全ノードから受ける GlobalNode 1段と同じ集約）",
+    "Attention": "seed から作る注意ベクトルで重み付けした和",
+    "SideAware": "先手の駒・持駒、後手の駒・持駒の平均を引いた差"
+  },
+  "補足": ["どれを採るかは実測後に決める。既定の Mean は暫定値（#403）"]
+}
+*/
+enum class ValuePooling : std::uint8_t {
+    Mean,
+    Attention,
+    SideAware,
+};
+
+/* {
   "責務": { "GraphPolicyValueHead": "ノード埋め込みから合法手ごとの logit と WDL の value を作る" },
   "フィールド": {
     "hidden_dim_": "埋め込みの隠れ次元",
@@ -78,6 +94,22 @@ class GraphPolicyValueHead {
     [[nodiscard]] std::array<float, 3> value_wdl(const NodeEmbeddings& embeddings) const;
 
     /* {
+      "責務": { "value_wdl": "指定した pooling で埋め込みをまとめて勝・分・負の確率を返す" },
+      "処理": ["pooling の方式で1本のベクトルにする", "線形層と softmax で確率にする"],
+      "引数": {
+        "graph": "埋め込みの元になった PositionGraph（SideAware がノードの色を使う）",
+        "embeddings": "RelationalGnn::encode の結果",
+        "pooling": "まとめ方"
+      },
+      "戻り値": { "wdl": "先手側から見た勝・分・負の確率（合計1）" },
+      "エラー": { "std::invalid_argument": "埋め込みが空、または行数がノード数と一致しない時" },
+      "副作用": { "なし": "重みと埋め込みを変更しない" }
+    }
+    */
+    [[nodiscard]] std::array<float, 3> value_wdl(const PositionGraph& graph, const NodeEmbeddings& embeddings,
+                                                 ValuePooling pooling) const;
+
+    /* {
       "責務": { "hidden_dim": "想定する埋め込みの隠れ次元を返す" },
       "戻り値": { "dim": "隠れ次元" }
     }
@@ -87,7 +119,16 @@ class GraphPolicyValueHead {
     }
 
   private:
+    /* {
+      "責務": { "classify": "まとめたベクトルを WDL の確率にする" },
+      "引数": { "pooled": "長さ hidden のベクトル" },
+      "戻り値": { "wdl": "勝・分・負の確率" }
+    }
+    */
+    [[nodiscard]] std::array<float, 3> classify(const std::vector<float>& pooled) const;
+
     std::size_t hidden_dim_;
+    std::vector<float> attention_weight_;
     std::vector<float> move_weight_;
     std::vector<float> value_weight_;
     std::array<float, 3> value_bias_{0.0F, 0.0F, 0.0F};

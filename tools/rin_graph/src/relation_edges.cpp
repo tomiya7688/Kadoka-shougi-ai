@@ -276,6 +276,35 @@ void append_blocks_ray_edges(const Grid& grid, const std::vector<std::uint32_t>&
     }
 }
 
+/* {
+  "責務": { "append_king_relation_edges": "玉の升と8近傍へ利きを持つ駒から、その玉の駒ノードへ KING_RELATION 辺を作る" },
+  "処理": [
+    "玉ごとに、玉の升と8近傍の升を玉の圏内とする",
+    "圏内の升への ATTACKS、または圏内の駒への DEFENDS を持つ駒（玉自身を除く）を始点にする"
+  ],
+  "引数": {
+    "graph": "駒ノードを持つグラフ",
+    "edges": "作成済みの ATTACKS と DEFENDS を含む辺の列（末尾に KING_RELATION を足す）"
+  },
+  "補足": ["利きは作成済みの辺だけから導くので、規則を再実装しない。攻め方と守り方は駒の色で区別できる"]
+}
+*/
+void append_king_relation_edges(const PositionGraph& graph, std::vector<GraphEdge>& edges) {
+    const std::size_t existing = edges.size();
+    for (std::size_t king = kSquareNodeCount; king < graph.nodes.size(); ++king) {
+        const GraphNode& node = graph.nodes[king];
+        if (node.type != NodeType::Piece || node.piece_type != PieceType::King)
+            continue;
+        for (std::size_t i = 0; i < existing; ++i) {
+            const GraphEdge edge = edges[i];
+            if ((edge.type != EdgeType::Attacks && edge.type != EdgeType::Defends) || edge.source == king ||
+                chebyshev_distance(*node.square, *graph.nodes[edge.target].square) > 1)
+                continue;
+            edges.push_back(GraphEdge{EdgeType::KingRelation, edge.source, static_cast<std::uint32_t>(king)});
+        }
+    }
+}
+
 } // namespace
 
 /* {
@@ -285,6 +314,7 @@ void append_blocks_ray_edges(const Grid& grid, const std::vector<std::uint32_t>&
     "遠距離（升の距離2以上）の滑り駒の利きを SLIDING_RAY 辺にする",
     "is_square_attacked で味方駒が守られているかを確かめ、守り手を特定して DEFENDS 辺にする",
     "滑り駒ごとに空盤の射線を調べ、最初に当たる駒が射線の先に続くなら BLOCKS_RAY 辺にする",
+    "玉の升と8近傍へ利きを持つ駒から玉の駒ノードへ KING_RELATION 辺を作る",
     "辺は種類・始点・終点の順に並べ、同じ辺は1本にまとめる"
   ],
   "引数": {
@@ -359,6 +389,8 @@ std::vector<GraphEdge> build_relation_edges(const Position& position, const Posi
             append_blocks_ray_edges(grid, piece_nodes, index, edges);
         }
     }
+
+    append_king_relation_edges(graph, edges);
 
     std::sort(edges.begin(), edges.end(), [](const GraphEdge& lhs, const GraphEdge& rhs) {
         return std::tie(lhs.type, lhs.source, lhs.target) < std::tie(rhs.type, rhs.source, rhs.target);

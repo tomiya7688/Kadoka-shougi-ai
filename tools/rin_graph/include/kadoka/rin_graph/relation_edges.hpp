@@ -8,12 +8,13 @@
 namespace kadoka::shogi::rin {
 
 /* {
-  "責務": { "build_relation_edges": "Core の既存 API だけで ATTACKS・DEFENDS・SLIDING_RAY・BLOCKS_RAY の辺を作る" },
+  "責務": { "build_relation_edges": "Core の既存 API だけで ATTACKS・DEFENDS・SLIDING_RAY・BLOCKS_RAY・KING_RELATION の辺を作る" },
   "処理": [
     "両色について generate_pseudo_legal_moves で利きを列挙し、味方駒以外の升への ATTACKS 辺にする",
     "遠距離（升の距離2以上）の滑り駒の利きを SLIDING_RAY 辺にする",
     "is_square_attacked で味方駒が守られているかを確かめ、守り手を特定して DEFENDS 辺にする",
     "滑り駒ごとに空盤の射線を調べ、最初に当たる駒が射線の先に続くなら BLOCKS_RAY 辺にする",
+    "玉の升と8近傍へ利きを持つ駒から玉の駒ノードへ KING_RELATION 辺を作る",
     "辺は種類・始点・終点の順に並べ、同じ辺は1本にまとめる"
   ],
   "引数": {

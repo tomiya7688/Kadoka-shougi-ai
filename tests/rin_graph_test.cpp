@@ -6,14 +6,20 @@
 #include "kadoka/rin_graph/graph_policy_value.hpp"
 #include "kadoka/rin_graph/relation_edges.hpp"
 #include "kadoka/rin_graph/relational_gnn.hpp"
+#include "kadoka/rin_graph/rin_analysis.hpp"
+#include "kadoka/rin_graph/rin_engine.hpp"
+#include "kadoka/terminal.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -49,7 +55,8 @@ bool same_graph(const PositionGraph& lhs, const PositionGraph& rhs) {
     for (std::size_t i = 0; i < lhs.nodes.size(); ++i) {
         const GraphNode& a = lhs.nodes[i];
         const GraphNode& b = rhs.nodes[i];
-        if (a.type != b.type || a.color != b.color || a.piece_type != b.piece_type || a.square != b.square)
+        if (a.type != b.type || a.color != b.color || a.piece_type != b.piece_type || a.square != b.square ||
+            a.count != b.count)
             return false;
     }
     for (std::size_t i = 0; i < lhs.edges.size(); ++i) {
@@ -69,7 +76,7 @@ bool same_graph(const PositionGraph& lhs, const PositionGraph& rhs) {
 */
 void test_startpos_graph() {
     const PositionGraph graph = build_position_graph(Position::startpos());
-    assert(graph.schema_version == "rin_graph_schema_v0");
+    assert(graph.schema_version == "rin_graph_schema_v1");
     assert(graph.nodes.size() == 81 + 40 + 14);
     assert(graph.side_to_move == Color::Black);
     /* { "補足": "9x9 の8近傍は無向で272組、両向きで544本" } */
@@ -462,6 +469,104 @@ void test_relation_edges_rejects_mismatched_graph() {
     assert(rejected);
 }
 
+/* {
+  "責務": { "test_hand_count_and_pooling": "持駒の枚数が特徴量に反映され、3方式の pooling が確率を返すことを確認する" }
+}
+*/
+void test_hand_count_and_pooling() {
+    const PositionGraph one = build_full_graph(Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b p 1"));
+    const PositionGraph three = build_full_graph(Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b 3p 1"));
+    assert(build_node_features(one) != build_node_features(three));
+
+    const RinConfig config;
+    const NodeEmbeddings embeddings = RelationalGnn(config.gnn).encode(three);
+    const GraphPolicyValueHead head(config.gnn.hidden_dim, config.gnn.seed, config.gnn.init_scale);
+    for (const ValuePooling pooling : {ValuePooling::Mean, ValuePooling::Attention, ValuePooling::SideAware}) {
+        const std::array<float, 3> wdl = head.value_wdl(three, embeddings, pooling);
+        assert(std::abs(wdl[0] + wdl[1] + wdl[2] - 1.0F) < 1.0e-5F);
+    }
+}
+
+/* {
+  "責務": { "test_challenge_suite": "7課題の辺の有無と、関係の寄与が正になることを確認する" }
+}
+*/
+void test_challenge_suite() {
+    const RinConfig config;
+    assert(rin_challenge_suite().size() == 7);
+    for (const ChallengeCase& challenge : rin_challenge_suite()) {
+        const ChallengeResult result = run_challenge(challenge, config.gnn);
+        if (!result.represented || !(result.contribution > 0.0))
+            std::fprintf(stderr, "challenge failed: %.*s\n", static_cast<int>(challenge.name.size()),
+                         challenge.name.data());
+        assert(result.represented);
+        assert(result.contribution > 0.0);
+    }
+}
+
+/* {
+  "責務": { "test_engine_layers": "Pure の4構成が合法手を決定的に返し、終局と制限を扱うことを確認する" }
+}
+*/
+void test_engine_layers() {
+    const Position position = Position::from_sfen("4k4/9/4G4/9/9/9/9/9/4K4 b - 1");
+    const std::vector<Move> legal = generate_legal_moves(position);
+    SearchLimits limits;
+    limits.depth_limit = 1;
+    for (const RinPreset& preset : rin_pure_presets()) {
+        const auto config = rin_config_from_preset(preset.machine_name);
+        assert(config.has_value());
+        RinEngine engine(*config);
+        const SearchResult first = engine.search(position, limits);
+        const SearchResult second = engine.search(position, limits);
+        assert(first.action == EngineAction::Move);
+        const auto same = [&](const Move& move) {
+            return move.from == first.best_move.from && move.to == first.best_move.to &&
+                   move.drop_piece == first.best_move.drop_piece && move.promote == first.best_move.promote;
+        };
+        assert(std::any_of(legal.begin(), legal.end(), same));
+        assert(same(second.best_move));
+    }
+    assert(!rin_config_from_preset("unknown").has_value());
+
+    RinConfig full;
+    full.layer = RinLayer::Full;
+    RinEngine engine(full);
+    SearchLimits narrow;
+    narrow.node_limit = 1;
+    const SearchResult limited = engine.search(position, narrow);
+    assert(limited.nodes <= 1);
+    assert(limited.info == "rin_full stop=node_limit");
+
+    // 頭金の詰み。後手に合法手が無いので投了し、手番側の value は -1 になる。
+    const Position mated = Position::from_sfen("4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1");
+    assert(engine.search(mated, limits).action == EngineAction::Resign);
+    assert(engine.value_for_mover(mated) == -1.0);
+}
+
+/* {
+  "責務": { "test_depth_and_dashboard": "実効ランクの既知の値、層数の掃引、Dashboard の項目を確認する" }
+}
+*/
+void test_depth_and_dashboard() {
+    assert(effective_rank({{1.0F, 0.0F}, {-1.0F, 0.0F}}) == 1.0);
+    assert(std::abs(effective_rank({{1.0F, 0.0F}, {-1.0F, 0.0F}, {0.0F, 1.0F}, {0.0F, -1.0F}}) - 2.0) < 1.0e-9);
+    assert(effective_rank({{1.0F}, {1.0F}}) == 0.0);
+
+    const RinConfig config;
+    const Position position = Position::startpos();
+    const auto samples = depth_sweep(build_full_graph(position), config.gnn);
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        assert(samples[i].layers == 2 * (i + 1));
+        assert(samples[i].effective_rank >= 0.0);
+        assert(samples[i].effective_rank <= static_cast<double>(config.gnn.hidden_dim));
+    }
+    const std::string json = rin_dashboard_json(position, config.gnn);
+    for (const char* key : {"\"nodes\"", "\"KING_RELATION\"", "\"ablation\"", "\"depth\"", "\"latency_us\"",
+                            "\"rating\"", "\"overlays\""})
+        assert(json.find(key) != std::string::npos);
+}
+
 int main() {
     test_startpos_graph();
     test_graph_is_deterministic();
@@ -476,5 +581,9 @@ int main() {
     test_relation_edges_blocker_and_enemy_target();
     test_relation_edges_startpos();
     test_relation_edges_rejects_mismatched_graph();
+    test_hand_count_and_pooling();
+    test_challenge_suite();
+    test_engine_layers();
+    test_depth_and_dashboard();
     return 0;
 }

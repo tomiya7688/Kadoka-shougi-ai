@@ -11,7 +11,7 @@
 namespace kadoka::shogi::rin {
 
 /* { "補足": "グラフ表現の版。学習済みモデルとの対応を確認するため、構築結果ごとに記録する。" } */
-inline constexpr std::string_view kRinGraphSchemaVersion = "rin_graph_schema_v0";
+inline constexpr std::string_view kRinGraphSchemaVersion = "rin_graph_schema_v1";
 
 /* { "補足": "升ノードの数（9x9）。升ノードは常にノード列の先頭81個を占める。" } */
 inline constexpr std::size_t kSquareNodeCount = 81;
@@ -39,8 +39,8 @@ enum class NodeType : std::uint8_t {
   "処理": ["Position から導出できる関係だけを列挙する"],
   "補足": [
     "Adjacent / Occupies / HandCanDrop は build_position_graph が作る",
-    "Attacks / Defends / SlidingRay / BlocksRay は build_relation_edges が作る（Issue #403）",
-    "Attacks / Defends / SlidingRay / BlocksRay の辺は既定の build_position_graph には含めない"
+    "Attacks / Defends / SlidingRay / BlocksRay / KingRelation は build_relation_edges が作る（Issue #403）",
+    "build_relation_edges が作る辺は既定の build_position_graph には含めない"
   ]
 }
 */
@@ -52,10 +52,11 @@ enum class EdgeType : std::uint8_t {
     Defends,
     SlidingRay,
     BlocksRay,
+    KingRelation,
 };
 
 /* { "補足": "関係の種類の数。関係ごとの重み・集約の配列の大きさに使う。" } */
-inline constexpr std::size_t kEdgeTypeCount = 7;
+inline constexpr std::size_t kEdgeTypeCount = 8;
 
 /* {
   "責務": { "GraphNode": "1つのノードの種類と由来の局面情報を保持する" },
@@ -63,7 +64,8 @@ inline constexpr std::size_t kEdgeTypeCount = 7;
     "type": "ノードの種類",
     "color": "駒または持駒の所有者（升ノードでは未使用で Black）",
     "piece_type": "駒種（升ノードでは None、持駒バケットでは持駒の駒種）",
-    "square": "升ノードと駒ノードの升（持駒バケットでは空）"
+    "square": "升ノードと駒ノードの升（持駒バケットでは空）",
+    "count": "持駒バケットの枚数（他のノードでは0）"
   },
   "処理": ["構築時に局面から作り、以後は変更しない"]
 }
@@ -73,6 +75,7 @@ struct GraphNode {
     Color color{Color::Black};
     PieceType piece_type{PieceType::None};
     std::optional<Square> square{};
+    std::uint8_t count{0};
 };
 
 /* {
