@@ -1169,6 +1169,18 @@ if(BUILD_TESTING)
   add_test(NAME match_result_store_test COMMAND match_result_store_test)
 endif()
 
+# { 責務: [kadoka_shogi_rating_rebuild: 対局結果ストアからratingを再構築・照合する], 依存: [kadoka_shogi_rating_store] [kadoka_shogi_match_result_store] }
+add_library(kadoka_shogi_rating_rebuild tools/ai_league/src/rating_rebuild.cpp)
+
+target_link_libraries(kadoka_shogi_rating_rebuild PUBLIC kadoka_shogi_rating_store kadoka_shogi_match_result_store)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_rating_rebuild_test: 再構築と破損の報告を検証する], 依存: [kadoka_shogi_rating_rebuild] }
+  add_executable(kadoka_rating_rebuild_test tests/kadoka_rating_rebuild_test.cpp)
+  target_link_libraries(kadoka_rating_rebuild_test PRIVATE kadoka_shogi_rating_rebuild)
+  add_test(NAME kadoka_rating_rebuild_test COMMAND kadoka_rating_rebuild_test)
+endif()
+
 # { 責務: [kadoka_shogi_bad_move_label: 評価急落・駒損・玉の安全度低下から悪手の教師候補を生成する], 依存: [なし（独立）] }
 add_library(kadoka_shogi_bad_move_label tools/bad_move_label/src/bad_move_label.cpp)
 
