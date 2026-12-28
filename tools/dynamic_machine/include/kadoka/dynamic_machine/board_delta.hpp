@@ -36,7 +36,7 @@ using shogi::Square;
     "LegalMoveSet": "両色の合法手数の差の絶対値の合計",
     "Contact": "攻撃の辺（敵駒を取れる移動元と行先の組）の数の差の絶対値",
     "Structure": "歩の無い筋数の差の絶対値の合計",
-    "Threat": "敵の利きに入る非玉駒数の差の絶対値の合計",
+    "Threat": "敵の利きに入る非玉駒数と王手になる擬似合法手数の、両色の差の絶対値の合計",
     "KingSafety": "玉の周囲の危険度（王手と隣接升の利き）の差の絶対値の合計",
     "Promotion": "成り駒数の差の絶対値の合計"
   }
@@ -86,7 +86,7 @@ inline constexpr std::array<double, kDeltaComponentCount> kComponentScales{
     100.0, // LegalMoveSet: 両色の合法手数の差の絶対値の合計 #359
     40.0,  // Contact: 両色の攻撃の辺の数の差の絶対値 #359
     18.0,  // Structure: 歩の無い筋数の差の絶対値の合計 #359
-    40.0,  // Threat: 敵の利きに入る非玉駒数の差の絶対値の合計 #359
+    40.0,  // Threat: 敵の利きに入る非玉駒数と王手の手数の差の絶対値の合計 #359
     18.0,  // KingSafety: 玉周囲の危険度（最大9×2色）の差の絶対値の合計 #359
     4.0,   // Promotion: 成り駒数の差の絶対値の合計 #359
 };
@@ -104,6 +104,7 @@ inline constexpr std::array<double, kDeltaComponentCount> kComponentScales{
     "king_danger": "色ごとの玉の周囲で敵の利きに入る升数と王手の有無の合計",
     "promoted_pieces": "色ごとの成り駒数",
     "threatened_pieces": "色ごとの敵の利きに入る非玉駒数",
+    "checking_moves": "色ごとの王手になる擬似合法手数（相手玉を取る手は除く。相手玉が既に王手を受けている局面では0）",
     "open_files": "色ごとの自分の歩の無い筋数",
     "attack_edges": "両色の攻撃の辺の数の合計（色ごとに、敵駒を取れる擬似合法手の移動元と行先の組を重複なく数える）"
   },
@@ -120,6 +121,7 @@ struct PositionFeatures {
     std::array<int, 2> king_danger{};
     std::array<int, 2> promoted_pieces{};
     std::array<int, 2> threatened_pieces{};
+    std::array<int, 2> checking_moves{};
     std::array<int, 2> open_files{};
     int attack_edges{0};
 };
@@ -151,7 +153,8 @@ struct PositionFeatures {
     "盤面・持駒から材料・成り駒・開いた筋を数える",
     "色ごとに手番を付け替えた局面で擬似合法手と合法手を数える",
     "81升の利きと玉の周囲の危険度を数える",
-    "敵の利きに入る非玉駒と攻撃の辺を数える"
+    "敵の利きに入る非玉駒と攻撃の辺を数える",
+    "王手になる擬似合法手を数える（相手玉を取る手は除く）"
   ],
   "引数": { "position": "抽出する局面（手番は結果に影響しない）" },
   "戻り値": { "features": "抽出した特徴量" }

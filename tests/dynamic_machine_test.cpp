@@ -138,6 +138,8 @@ bool same_move(const Move& lhs, const Move& rhs) {
 const char* kCaptureSfen = "4k4/9/9/9/4p4/9/4R4/9/4K4 b - 1";
 // 黒の歩が2段目で成れる局面。
 const char* kPromotionSfen = "8k/9/4P4/9/9/9/9/9/4K4 b - 1";
+// 先手の飛車（9五）が白玉（5一）に王手する手は、9一（一段目の横利き）と5五（5筋の縦利き）。9一は成る手と成らない手の2手を数える。
+const char* kCheckSfen = "4k4/9/9/9/R8/9/9/9/8K b - 1";
 // 黒の玉が詰まされている局面（合法手が無い）。
 const char* kMateSfen = "4k4/9/9/9/9/9/9/3grg3/4K4 b - 1";
 
@@ -241,6 +243,43 @@ void test_attack_edges_fixture() {
     const DynamicSignature signature = evaluator.evaluate(position, position.after_move(capture));
     require(signature.raw[static_cast<std::size_t>(DeltaComponent::Contact)] == 0.0,
             "contact component must be the absolute difference of attack edges");
+}
+
+/*
+{
+  "責務": { "test_check_threat": "王手になる手の数が脅威の成分に入ることを検証する" },
+  "処理": [
+    "初期局面では両色とも王手になる手が無いことを確かめる",
+    "飛車の王手局面で先手の王手手数が3（9一の成/不成と5五）であることを確かめる",
+    "飛車を5五へ動かした後は白玉が王手を受けているため王手手数が0になり、差分3が脅威の成分の値になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "想定と異なるとき" }
+}
+*/
+void test_check_threat() {
+    const auto start = kadoka::dynamic_machine::extract_features(Position::startpos());
+    require(start.checking_moves[0] == 0 && start.checking_moves[1] == 0,
+            "the start position must have no checking moves for either side");
+
+    const Position position = Position::from_sfen(kCheckSfen);
+    const auto before = kadoka::dynamic_machine::extract_features(position);
+    require(before.checking_moves[0] == 3,
+            "black must have three checking moves (rook 9五 to 9一 promoted or not, and 5五)");
+    require(before.checking_moves[1] == 0, "white has no pieces other than the king and cannot check");
+
+    const auto moves = kadoka::shogi::generate_legal_moves(position);
+    const Move check = find_move(moves, 9, 5, 5, 5, false);
+    const Position after_position = position.after_move(check);
+    const auto after = kadoka::dynamic_machine::extract_features(after_position);
+    require(after.checking_moves[0] == 0,
+            "after the rook reaches 5五 white is already in check, so black must count no checking moves");
+
+    const BoardDeltaEvaluator evaluator;
+    const DynamicSignature signature = evaluator.evaluate(position, after_position);
+    require(signature.raw[static_cast<std::size_t>(DeltaComponent::Threat)] == 3.0,
+            "threat component must include the absolute difference of checking moves (0 - 3)");
 }
 
 /*
@@ -775,6 +814,7 @@ int run_all() {
         {"side_flip_has_no_delta", test_side_flip_has_no_delta},
         {"capture_components", test_capture_components},
         {"attack_edges_fixture", test_attack_edges_fixture},
+        {"check_threat", test_check_threat},
         {"promotion_component", test_promotion_component},
         {"adapter_matches_feature_path", test_adapter_matches_feature_path},
         {"choice_is_argmax_and_deterministic", test_choice_is_argmax_and_deterministic},

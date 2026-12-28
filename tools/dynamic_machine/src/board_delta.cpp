@@ -218,6 +218,20 @@ PositionFeatures extract_features(const Position& position) {
             }
         }
 
+        // 王手になる擬似合法手を数える。相手玉を取る手は玉取りとして数えない（局面が不正になるため）。
+        // 相手玉が既に王手を受けている局面では、どの手も王手に見えてしまうため0とする。
+        int checks = 0;
+        if (!shogi::is_in_check(side_position, shogi::opposite(color))) {
+            for (const auto& move : pseudo) {
+                const shogi::Piece& target = side_position.at(move.to);
+                if (target.type == PieceType::King && target.color != color)
+                    continue;
+                if (shogi::is_in_check(side_position.after_move(move), shogi::opposite(color)))
+                    checks += 1;
+            }
+        }
+        features.checking_moves[index] = checks;
+
         // 相手玉を取れる局面では、合法手生成が玉取りを例外にするため、玉取りを除いた擬似合法手で近似する。
         if (shogi::is_in_check(position, shogi::opposite(color))) {
             int count = 0;
@@ -373,6 +387,7 @@ DynamicSignature BoardDeltaEvaluator::evaluate(const PositionFeatures& before, c
         legal += abs_diff(before.legal_moves[color], after.legal_moves[color]);
         structure += abs_diff(before.open_files[color], after.open_files[color]);
         threat += abs_diff(before.threatened_pieces[color], after.threatened_pieces[color]);
+        threat += abs_diff(before.checking_moves[color], after.checking_moves[color]);
         king += abs_diff(before.king_danger[color], after.king_danger[color]);
         promotion += abs_diff(before.promoted_pieces[color], after.promoted_pieces[color]);
     }
