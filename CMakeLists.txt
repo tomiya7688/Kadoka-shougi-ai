@@ -1272,3 +1272,23 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_hybrid: 手書き評価と学習評価の融合と time / con / inf の停止制御を提供する（Issue #204）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_score_fusion] [kadoka_shogi_confidence_scorer] }
+add_library(kadoka_shogi_hybrid tools/hybrid_search/src/adaptive_stop.cpp tools/hybrid_search/src/hybrid_evaluator.cpp)
+
+target_include_directories(kadoka_shogi_hybrid PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hybrid_search/include)
+
+target_link_libraries(kadoka_shogi_hybrid PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_score_fusion
+                                                 kadoka_shogi_confidence_scorer)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_hybrid_evaluator_test: 融合・欠損fallback・αβ探索への接続を検証する], 依存: [kadoka_shogi_hybrid] }
+  add_executable(kadoka_hybrid_evaluator_test tests/hybrid_evaluator_test.cpp)
+  target_link_libraries(kadoka_hybrid_evaluator_test PRIVATE kadoka_shogi_hybrid)
+  add_test(NAME kadoka_hybrid_evaluator_test COMMAND kadoka_hybrid_evaluator_test)
+
+  # { 責務: [kadoka_adaptive_stop_test: 停止方針・収束判定・MatchClockとの整合・診断を検証する], 依存: [kadoka_shogi_hybrid] [kadoka_shogi_runtime] }
+  add_executable(kadoka_adaptive_stop_test tests/adaptive_stop_test.cpp)
+  target_link_libraries(kadoka_adaptive_stop_test PRIVATE kadoka_shogi_hybrid kadoka_shogi_runtime)
+  add_test(NAME kadoka_adaptive_stop_test COMMAND kadoka_adaptive_stop_test)
+endif()
