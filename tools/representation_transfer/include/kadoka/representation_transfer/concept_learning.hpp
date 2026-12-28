@@ -26,7 +26,7 @@ namespace kadoka::representation_transfer {
 /*
 {
   "責務": { "kFeatureCount": "全ゲーム共通の入力特徴の長さ", "kLatentCount": "共有latentの長さ" },
-  "補足": ["どちらも仮の値で、実データの特徴を接続するときに見直す"]
+  "補足": ["どちらも仮の値で、実データの特徴を接続するときに見直す（#258）"]
 }
 */
 inline constexpr std::size_t kFeatureCount = 16; // 仮の値 #258
@@ -78,7 +78,7 @@ enum class TransferMethod { SharedLatentHeads, AuxiliaryHead, Contrastive, Disti
 /*
 {
   "責務": { "TrainingConfig": "学習の設定を保持する" },
-  "補足": ["数値はすべて仮の値"]
+  "補足": ["数値はすべて仮の値（#258）"]
 }
 */
 struct TrainingConfig {
