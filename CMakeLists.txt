@@ -650,6 +650,12 @@ if(BUILD_TESTING)
   add_executable(kadoka_teacher_consensus_test tests/teacher_consensus_test.cpp)
   target_link_libraries(kadoka_teacher_consensus_test PRIVATE kadoka_shogi_teacher_consensus)
   add_test(NAME kadoka_teacher_consensus_test COMMAND kadoka_teacher_consensus_test)
+
+  # { 責務: [kadoka_teacher_consensus_relabel_test: 既存の再評価recordと順位合意を固定seedで比較し互換性を検証する（Issue #563）], 依存: [kadoka_shogi_teacher_consensus] [kadoka_shogi_relabeler] }
+  add_executable(kadoka_teacher_consensus_relabel_test tests/teacher_consensus_relabel_test.cpp)
+  target_link_libraries(kadoka_teacher_consensus_relabel_test PRIVATE kadoka_shogi_teacher_consensus
+                                                                      kadoka_shogi_relabeler)
+  add_test(NAME kadoka_teacher_consensus_relabel_test COMMAND kadoka_teacher_consensus_relabel_test)
 endif()
 
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
