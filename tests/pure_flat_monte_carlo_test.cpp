@@ -12,6 +12,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace kadoka::shogi;
@@ -329,6 +330,45 @@ void test_rollout_repetition_history() {
     assert(adjudicate_repetition(history).status == RepetitionStatus::Draw);
 }
 
+// {
+//   責務: [test_cancel_token: request.cancel と親の取消で合法な手を返して止まることを確かめる（#498）]
+// }
+void test_cancel_token() {
+    const Position start = Position::startpos();
+    const std::vector<Move> legal = generate_legal_moves(start);
+    const std::vector<Position> history{start};
+    FlatMonteCarloEngine engine;
+    assert(engine.cancel_aware());
+
+    // 開始前に親が取り消されていれば、試行せず合法な fallback を返す
+    CancelSource parent;
+    const CancelSource child(parent.token());
+    parent.request_cancel();
+    const SearchRequest cancelled{start, SearchLimits{}, SearchHistoryView{history}, child.token()};
+    const SearchResult result = engine.search(cancelled);
+    assert(result.nodes == 0);
+    assert(result.action == EngineAction::Move);
+    assert(contains_move(legal, result.best_move));
+    assert(result.info.find("stop=cancel") != std::string::npos);
+
+    // 取消は呼び出しごと。取り消されていない token の次の探索は通常どおり進む
+    SearchLimits small{};
+    small.node_limit = 2;
+    const SearchRequest fresh{start, small, SearchHistoryView{history}, CancelSource{}.token()};
+    assert(engine.search(fresh).nodes == 2);
+
+    // 別スレッドの取消で、実質終わらない予算の探索が止まる
+    CancelSource source;
+    SearchLimits huge{};
+    huge.node_limit = UINT64_MAX;
+    const SearchRequest running{start, huge, SearchHistoryView{history}, source.token()};
+    std::thread canceller([&source] { source.request_cancel(); });
+    const SearchResult stopped = engine.search(running);
+    canceller.join();
+    assert(contains_move(legal, stopped.best_move));
+    assert(stopped.info.find("stop=cancel") != std::string::npos);
+}
+
 } // namespace
 
 int main() {
@@ -339,6 +379,7 @@ int main() {
     test_mate_in_one_selected();
     test_determinism();
     test_cancel_and_time_fallback();
+    test_cancel_token();
     test_terminal_and_rejections();
     test_rollout_repetition_history();
     return 0;

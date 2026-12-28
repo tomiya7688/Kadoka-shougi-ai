@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kadoka/cancellation.hpp"
 #include "kadoka/position.hpp"
 
 #include <chrono>
@@ -56,11 +57,12 @@ struct SearchHistoryView {
 
 /*
 {
-  "責務": { "SearchRequest": "探索対象の局面、制限、履歴をまとめて Engine::search へ渡す" },
+  "責務": { "SearchRequest": "探索対象の局面、制限、履歴、取消 token をまとめて Engine::search へ渡す" },
   "フィールド": {
     "position": "探索対象の局面。寿命は呼び出し側が保証する",
     "limits": "探索の時間・ノード・深さの制限",
-    "history": "履歴の読み取り専用ビュー"
+    "history": "履歴の読み取り専用ビュー",
+    "cancel": "この探索の取消 token。省略時は取り消されない。cancel_aware() が true の Engine だけが確認する"
   },
   "補足": [
     "参照メンバを持つため、代入はできない。値として渡す場合も寿命に注意する"
@@ -71,6 +73,7 @@ struct SearchRequest {
     const Position& position;
     SearchLimits limits;
     SearchHistoryView history;
+    CancelToken cancel{};
 };
 
 namespace detail {
@@ -134,6 +137,18 @@ class Engine {
 
     /*
     {
+      "責務": { "cancel_aware": "search(const SearchRequest&) の実行中に request.cancel を確認するかを返す" },
+      "処理": ["既定では false を返す"],
+      "戻り値": { "aware": "取消に応じる実装なら true。false の実装は limits で止めること" },
+      "補足": ["true を返す実装の契約は doc/specifications/CANCEL_CONTRACT_V1.md（#498）に従う"]
+    }
+    */
+    [[nodiscard]] virtual bool cancel_aware() const {
+        return false;
+    }
+
+    /*
+    {
       "責務": { "search": "履歴つきの探索要求を処理する。既定では履歴を検証してレガシー search へ委譲する（互換アダプタ）" },
       "処理": [
         "履歴が空なら std::invalid_argument を投げる",
@@ -149,6 +164,7 @@ class Engine {
       },
       "補足": [
         "履歴を使う派生クラスは override し、history_aware() を true にする",
+        "既定のアダプタは request.cancel を確認しない（cancel_aware() は false）",
         "千日手判定と探索統合は後続の段階で扱う"
       ]
     }

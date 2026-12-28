@@ -781,6 +781,11 @@ if(BUILD_TESTING)
   target_link_libraries(search_request_test PRIVATE kadoka_shogi_core)
   add_test(NAME search_request_test COMMAND search_request_test)
 
+  # { 責務: [cancellation_test: 取消 token の伝播と既定アダプタの契約を検証する（#498）], 依存: [kadoka_shogi_core] }
+  add_executable(cancellation_test tests/cancellation_test.cpp)
+  target_link_libraries(cancellation_test PRIVATE kadoka_shogi_core)
+  add_test(NAME cancellation_test COMMAND cancellation_test)
+
   add_executable(terminal_test tests/terminal_test.cpp)
   target_link_libraries(terminal_test PRIVATE kadoka_shogi_core)
   add_test(NAME terminal_test COMMAND terminal_test)

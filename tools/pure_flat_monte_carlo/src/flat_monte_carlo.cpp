@@ -104,7 +104,8 @@ bool elapsed_over(std::chrono::steady_clock::time_point start, const std::option
     "scale_cp": "静的評価値を [-1,1] へ写す除数",
     "started": "探索を始めた時刻",
     "time_limit": "時間上限。空なら上限なし",
-    "cancel": "中断旗"
+    "cancel": "中断旗",
+    "token": "呼び出しごとの取消 token"
   },
   "戻り値": { "reward": "根の手番から見た報酬。[-1,1]。中断または時間切れなら空" },
   "副作用": { "状態": "rng の乱数列を進め、history を伸ばす" },
@@ -115,9 +116,9 @@ std::optional<double> run_rollout(std::vector<Position>& history, Color root, Ro
                                   std::uint32_t rollout_cap, std::int32_t scale_cp,
                                   std::chrono::steady_clock::time_point started,
                                   const std::optional<std::chrono::milliseconds>& time_limit,
-                                  const std::atomic<bool>& cancel) {
+                                  const std::atomic<bool>& cancel, const CancelToken& token) {
     for (std::uint32_t ply = 0;; ++ply) {
-        if (cancel.load(std::memory_order_relaxed) || elapsed_over(started, time_limit)) {
+        if (cancel.load(std::memory_order_relaxed) || token.cancel_requested() || elapsed_over(started, time_limit)) {
             return std::nullopt;
         }
         const Position& current = history.back();
@@ -246,7 +247,8 @@ double static_root_value(const Position& position, Color root, std::int32_t scal
     "history": "実対局の局面履歴。末尾は position と一致すること",
     "limits": "time_limit は時間上限、node_limit は rollout 総数の上限（無ければ config.trials）。depth_limit は使わない",
     "config": "個体の予算と乱数の設定",
-    "cancel": "中断旗"
+    "cancel": "中断旗",
+    "token": "呼び出しごとの取消 token（#498）。省略時は取り消されない"
   },
   "戻り値": { "outcome": "探索結果、根手ごとの内訳、停止理由" },
   "副作用": { "なし": "局面・履歴は変更しない。乱数は呼び出しごとに seed から作り直す" },
@@ -256,7 +258,7 @@ double static_root_value(const Position& position, Color root, std::int32_t scal
 */
 FlatMonteCarloOutcome run_flat_monte_carlo(const Position& position, std::span<const Position> history,
                                            const SearchLimits& limits, const FlatMonteCarloConfig& config,
-                                           const std::atomic<bool>& cancel) {
+                                           const std::atomic<bool>& cancel, const CancelToken& token) {
     if (history.empty() || !detail::same_position(history.back(), position)) {
         throw std::invalid_argument("search request history must end at the searched position");
     }
@@ -305,7 +307,7 @@ FlatMonteCarloOutcome run_flat_monte_carlo(const Position& position, std::span<c
     std::string stop = "node_limit";
     while (trials < budget) {
         // 各試行の前に中断旗と時間上限を確かめる
-        if (cancel.load(std::memory_order_relaxed)) {
+        if (cancel.load(std::memory_order_relaxed) || token.cancel_requested()) {
             stop = "cancel";
             break;
         }
@@ -318,11 +320,12 @@ FlatMonteCarloOutcome run_flat_monte_carlo(const Position& position, std::span<c
         std::vector<Position> rollout_history(history.begin(), history.end());
         rollout_history.reserve(history.size() + config.rollout_cap + 1);
         rollout_history.push_back(position.after_move(moves[index]));
-        const std::optional<double> reward = run_rollout(rollout_history, root, rng, config.rollout_cap,
-                                                         config.score_scale_cp, started, limits.time_limit, cancel);
+        const std::optional<double> reward =
+            run_rollout(rollout_history, root, rng, config.rollout_cap, config.score_scale_cp, started,
+                        limits.time_limit, cancel, token);
         if (!reward) {
             // 中断か時間切れ。途中の rollout の結果は捨てる
-            stop = cancel.load(std::memory_order_relaxed) ? "cancel" : "time_limit";
+            stop = cancel.load(std::memory_order_relaxed) || token.cancel_requested() ? "cancel" : "time_limit";
             break;
         }
         outcome.arms[index].visits += 1;
@@ -412,7 +415,7 @@ bool FlatMonteCarloEngine::history_aware() const {
 {
   "責務": { "search": "履歴つきの探索要求を処理し、rollout の千日手判定へ実対局の履歴を渡す" },
   "処理": [
-    "探索本体（run_flat_monte_carlo）へ局面・上限・履歴・中断旗を渡す",
+    "探索本体（run_flat_monte_carlo）へ局面・上限・履歴・中断旗・取消 token を渡す",
     "内訳は捨て、Engine の結果だけを返す"
   ],
   "引数": { "request": "局面・上限・履歴をまとめた要求" },
@@ -421,7 +424,19 @@ bool FlatMonteCarloEngine::history_aware() const {
 }
 */
 SearchResult FlatMonteCarloEngine::search(const SearchRequest& request) {
-    return run_flat_monte_carlo(request.position, request.history.positions, request.limits, config_, cancel_).result;
+    return run_flat_monte_carlo(request.position, request.history.positions, request.limits, config_, cancel_,
+                                request.cancel)
+        .result;
+}
+
+/*
+{
+  "責務": { "cancel_aware": "request.cancel を確認して中断するため true を返す" },
+  "戻り値": { "aware": "true" }
+}
+*/
+bool FlatMonteCarloEngine::cancel_aware() const {
+    return true;
 }
 
 /*

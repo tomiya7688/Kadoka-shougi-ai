@@ -136,7 +136,8 @@ struct FlatMonteCarloOutcome {
     "history": "実対局の局面履歴。末尾は position と一致すること",
     "limits": "time_limit は時間上限、node_limit は rollout 総数の上限（無ければ config.trials）。depth_limit は使わない",
     "config": "個体の予算と乱数の設定",
-    "cancel": "中断旗"
+    "cancel": "中断旗",
+    "token": "呼び出しごとの取消 token（#498）。省略時は取り消されない"
   },
   "戻り値": { "outcome": "探索結果と根手ごとの内訳と停止理由" },
   "副作用": { "なし": "局面・履歴は変更しない。乱数は呼び出しごとに seed から作り直す" },
@@ -145,7 +146,8 @@ struct FlatMonteCarloOutcome {
 */
 [[nodiscard]] FlatMonteCarloOutcome run_flat_monte_carlo(const Position& position, std::span<const Position> history,
                                                          const SearchLimits& limits, const FlatMonteCarloConfig& config,
-                                                         const std::atomic<bool>& cancel);
+                                                         const std::atomic<bool>& cancel,
+                                                         const CancelToken& token = {});
 
 /*
 {
@@ -159,7 +161,7 @@ struct FlatMonteCarloOutcome {
   "補足": [
     "探索中の状態は呼び出しごとに作り直すため、同じ入力なら同じ結果になる（#475）",
     "depth_limit は使わない。千日手は履歴つき探索で rollout 内も Core の adjudicate_repetition で判定する",
-    "中断は request_cancel で立てた旗を各試行の前と rollout の各手の前に確かめる"
+    "中断は request_cancel で立てた旗と request.cancel を各試行の前と rollout の各手の前に確かめる"
   ]
 }
 */
@@ -210,6 +212,14 @@ class FlatMonteCarloEngine final : public Engine {
     }
     */
     [[nodiscard]] SearchResult search(const SearchRequest& request) override;
+
+    /*
+    {
+      "責務": { "cancel_aware": "request.cancel を確認して中断するため true を返す" },
+      "戻り値": { "aware": "true" }
+    }
+    */
+    [[nodiscard]] bool cancel_aware() const override;
 
     /*
     {
