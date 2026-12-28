@@ -159,7 +159,7 @@ enum class NearBestWeighting {
 
 // {
 //   責務: [kNearBestDefaultThreshold: 近似候補とみなす既定の差],
-//   補足: [スコアは勝率相当（0から1）を仮定する] [合成データの推定値（estimate_near_best_threshold.py）で、実対局の測定値ではない]
+//   補足: [スコアは勝率相当（0から1）を仮定する] [合成データの推定値（estimate_near_best_threshold.py）で、実対局の測定値ではない（#55）]
 // }
 inline constexpr double kNearBestDefaultThreshold = 0.007;
 
