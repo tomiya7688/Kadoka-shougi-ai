@@ -398,13 +398,13 @@ function previousVersionMap(bundle) {
 /*
 {
   "責務": { "bestAndLatest": "ある AI の latest と best を別々に返す（最新を最強扱いしない）" },
-  "引数": { "bundle": "LeagueBundle", "aiId": "AI 識別子" },
+  "引数": { "bundle": "LeagueBundle", "aiId": "AI 識別子", "method": "Rating 方式（省略時は glicko1。順位表で選んだ方式を渡す）" },
   "戻り値": { "result": "latest（最大世代）と best（promoted のうち Rating 最大。無ければ null）" }
 }
 */
-function bestAndLatest(bundle, aiId) {
+function bestAndLatest(bundle, aiId, method) {
   const list = bundle.participants.filter((p) => p.ai_id === aiId);
-  const ratings = computeRatings(bundle.participants, bundle.matches);
+  const ratings = computeRatings(bundle.participants, bundle.matches, method);
   const latest = list.slice().sort((a, b) => (b.generation || 0) - (a.generation || 0))[0] || null;
   const promoted = list.filter((p) => p.promoted).sort((a, b) => ratings[b.id].rating - ratings[a.id].rating);
   return { latest: latest, best: promoted[0] || null };
@@ -413,14 +413,14 @@ function bestAndLatest(bundle, aiId) {
 /*
 {
   "責務": { "versionTable": "同一 AI の世代表（Rating・勝率・対局数・vs Prev・vs Best・promoted）を作る" },
-  "引数": { "bundle": "LeagueBundle", "aiId": "AI 識別子" },
-  "戻り値": { "rows": "世代順の行配列" }
+  "引数": { "bundle": "LeagueBundle", "aiId": "AI 識別子", "method": "Rating 方式（省略時は glicko1）" },
+  "戻り値": { "rows": "世代順の行配列。elo では rd が null" }
 }
 */
-function versionTable(bundle, aiId) {
-  const ratings = computeRatings(bundle.participants, bundle.matches);
+function versionTable(bundle, aiId, method) {
+  const ratings = computeRatings(bundle.participants, bundle.matches, method);
   const prevOf = previousVersionMap(bundle);
-  const bl = bestAndLatest(bundle, aiId);
+  const bl = bestAndLatest(bundle, aiId, method);
   return bundle.participants.filter((p) => p.ai_id === aiId).sort((a, b) => (a.generation || 0) - (b.generation || 0)).map((p) => {
     const rec = recordOf(bundle.matches, p.id);
     return {
@@ -489,11 +489,11 @@ function versionMatrix(bundle, aiId) {
 /*
 {
   "責務": { "aiDetail": "participant の詳細（成績・先後・持ち時間別・相手別・失敗・履歴・来歴）をまとめる" },
-  "引数": { "bundle": "LeagueBundle", "id": "participant id" },
+  "引数": { "bundle": "LeagueBundle", "id": "participant id", "method": "Rating 方式（省略時は glicko1。versions の Rating に使う）" },
   "戻り値": { "detail": "total・opponents・bySide・byTimeControl・failures・avgMoveMs・history・versions・checkpoint・config・generation・dataset_provenance" }
 }
 */
-function aiDetail(bundle, id) {
+function aiDetail(bundle, id, method) {
   const p = bundle.participants.find((x) => x.id === id);
   if (!p) throw new Error("participant が見つかりません: " + id);
   const mine = bundle.matches.filter((m) => m.sente === id || m.gote === id);
@@ -514,7 +514,7 @@ function aiDetail(bundle, id) {
     bySide: { sente: total.asSente, gote: total.asGote }, failures: failures,
     failRates: { timeout: mine.length ? failures.timeout / mine.length : 0, illegal: mine.length ? failures.illegal / mine.length : 0, error: mine.length ? failures.error / mine.length : 0 },
     avgMoveMs: times.length ? times.reduce((a, b) => a + b, 0) / times.length : null,
-    history: p.rating_history || [], versions: versionTable(bundle, p.ai_id),
+    history: p.rating_history || [], versions: versionTable(bundle, p.ai_id, method),
     checkpoint: p.checkpoint_meta || { checkpoint_id: p.checkpoint_id }, config: { config_hash: p.config_hash, search: p.search },
     generation: p.generation, dataset_provenance: p.dataset_provenance || null,
   };
@@ -523,19 +523,20 @@ function aiDetail(bundle, id) {
 /*
 {
   "責務": { "ratingGraph": "世代と Rating の系列を、信頼区間・損失・昇格/ロールバック印付きで作る" },
-  "引数": { "bundle": "LeagueBundle", "aiId": "AI 識別子" },
-  "戻り値": { "points": "generation・rating・low・high・winRate・step・loss・marker（promoted/rollback/null）の配列" }
+  "引数": { "bundle": "LeagueBundle", "aiId": "AI 識別子", "method": "Rating 方式（省略時は glicko1）" },
+  "戻り値": { "points": "generation・rating・low・high・winRate・step・loss・marker（promoted/rollback/null）の配列。elo は RD を持たないため low・high は null" }
 }
 */
-function ratingGraph(bundle, aiId) {
-  const ratings = computeRatings(bundle.participants, bundle.matches);
+function ratingGraph(bundle, aiId, method) {
+  const ratings = computeRatings(bundle.participants, bundle.matches, method);
   const events = bundle.promotions || [];
   return bundle.participants.filter((p) => p.ai_id === aiId).sort((a, b) => (a.generation || 0) - (b.generation || 0)).map((p) => {
     const r = ratings[p.id];
     const ev = events.filter((e) => e.checkpoint === p.id).pop();
     const rec = recordOf(bundle.matches, p.id);
     return {
-      id: p.id, generation: p.generation, rating: r.rating, low: r.rating - 1.96 * r.rd, high: r.rating + 1.96 * r.rd,
+      id: p.id, generation: p.generation, rating: r.rating,
+      low: r.rd === null ? null : r.rating - 1.96 * r.rd, high: r.rd === null ? null : r.rating + 1.96 * r.rd,
       winRate: rec.games ? rec.score / rec.games : null, step: p.training_step === undefined ? null : p.training_step,
       loss: p.training_loss === undefined ? null : p.training_loss,
       marker: ev ? (ev.decision === "promoted" ? "promoted" : ev.decision === "rollback" ? "rollback" : null) : null,
@@ -845,12 +846,12 @@ function matchProvenance(bundle, m) {
 /*
 {
   "責務": { "compareParticipants / paretoFrontier": "複数 participant を横比較し、強さとコストの Pareto 最適集合を求める" },
-  "引数": { "bundle": "LeagueBundle", "ids": "比較対象 id", "rows": "paretoFrontier の入力（rating・cost を持つ行）" },
+  "引数": { "bundle": "LeagueBundle", "ids": "比較対象 id", "rows": "paretoFrontier の入力（rating・cost を持つ行）", "method": "Rating 方式（省略時は glicko1）" },
   "戻り値": { "rows": "Rating・勝率・latency・nodes・memory・power・calibration の行", "frontier": "他に支配されない行" }
 }
 */
-function compareParticipants(bundle, ids) {
-  const ratings = computeRatings(bundle.participants, bundle.matches);
+function compareParticipants(bundle, ids, method) {
+  const ratings = computeRatings(bundle.participants, bundle.matches, method);
   return ids.map((id) => {
     const p = bundle.participants.find((x) => x.id === id);
     const rec = recordOf(bundle.matches, id);

@@ -156,6 +156,25 @@ test("直接対戦（2 participant の版比較）の設定", () => {
   assert.throws(() => M.buildDirectMatchConfig(bundle, "nn-v18", "nn-v18"), /異なる 2 つ/);
 });
 
+test("Rating 方式は版表・Rating グラフ・AI 詳細・比較に伝わる（既定は glicko1）", () => {
+  const nn = bundle.participants.filter((p) => p.ai_id === "nn");
+  const eloR = M.computeRatings(bundle.participants, bundle.matches, "elo");
+  const glR = M.computeRatings(bundle.participants, bundle.matches);
+  // 省略時は glicko1 と同じ値になる（既存の挙動を変えない）
+  assert.deepStrictEqual(M.versionTable(bundle, "nn").map((r) => r.rating), M.versionTable(bundle, "nn", "glicko1").map((r) => r.rating));
+  assert.strictEqual(M.versionTable(bundle, "nn", "elo")[0].rating, eloR[nn[0].id].rating);
+  assert.strictEqual(M.versionTable(bundle, "nn", "elo")[0].rd, null);
+  assert.strictEqual(M.versionTable(bundle, "nn")[0].rating, glR[nn[0].id].rating);
+  // Elo は RD を持たないので、グラフの 95% 区間は null（NaN にしない）
+  const pts = M.ratingGraph(bundle, "nn", "elo");
+  assert.ok(pts.every((p) => p.low === null && p.high === null && typeof p.rating === "number"));
+  assert.ok(M.ratingGraph(bundle, "nn").every((p) => typeof p.low === "number" && p.low < p.high));
+  assert.strictEqual(M.bestAndLatest(bundle, "nn", "elo").latest.id, nn.slice().sort((a, b) => (b.generation || 0) - (a.generation || 0))[0].id);
+  assert.strictEqual(M.aiDetail(bundle, nn[0].id, "elo").versions[0].rd, null);
+  assert.strictEqual(M.compareParticipants(bundle, [nn[0].id], "elo")[0].rating, eloR[nn[0].id].rating);
+  assert.throws(() => M.versionTable(bundle, "nn", "trueskill"), /#323/);
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n" + e.stack); }

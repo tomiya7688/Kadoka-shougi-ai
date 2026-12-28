@@ -100,7 +100,7 @@ function renderTab(b) {
       rows.map((r) => [r.rank, '<a href="#" class="pl" data-id="' + esc(r.id) + '">' + esc(r.ai_id) + "</a>", esc(r.version), num(r.rating), num(r.rd), r.w, r.l, r.d, pct(r.winPct), r.games, esc(r.form), r.vsPrev ? r.vsPrev.w + "-" + r.vsPrev.l + "-" + r.vsPrev.d : "-", num(r.avgMoveMs), pct(r.failRate), esc(r.hardware), esc(r.config_hash), esc(r.last_updated), esc(r.warning)]));
   }
   if (state.tab === "detail") {
-    const d = M.aiDetail(b, state.selectedId || b.participants[0].id);
+    const d = M.aiDetail(b, state.selectedId || b.participants[0].id, state.method);
     const opp = Object.entries(d.opponents).map(([k, r]) => [esc(k), r.w + "-" + r.l + "-" + r.d]);
     const tcs = Object.entries(d.byTimeControl).map(([k, r]) => [esc(k), r.w + "-" + r.l + "-" + r.d]);
     return "<h2>AI Detail: " + esc(d.participant.id) + "</h2><p>通算 " + d.total.w + "-" + d.total.l + "-" + d.total.d + " / 先手 " + d.bySide.sente.w + "-" + d.bySide.sente.l + "-" + d.bySide.sente.d + " / 後手 " + d.bySide.gote.w + "-" + d.bySide.gote.l + "-" + d.bySide.gote.d + " / 平均手時間 " + num(d.avgMoveMs) + "ms / 世代 " + esc(d.generation) + "</p><p>失敗: timeout " + d.failures.timeout + " illegal " + d.failures.illegal + " error " + d.failures.error + "</p>" +
@@ -108,14 +108,14 @@ function renderTab(b) {
       "<h3>checkpoint / config / 来歴</h3><pre>" + esc(JSON.stringify({ checkpoint: d.checkpoint, config: d.config, dataset_provenance: d.dataset_provenance, rating_history: d.history }, null, 1)) + "</pre>";
   }
   if (state.tab === "versions") {
-    const rows = M.versionTable(b, ai);
+    const rows = M.versionTable(b, ai, state.method);
     const vm = M.versionMatrix(b, ai);
     const rec = (r) => (r ? r.w + "-" + r.l + "-" + r.d : "-");
     return "<h2>Versions: " + esc(ai) + "</h2>" + aiSelect(b, ai) + table(["Version", "Rating", "Win%", "Games", "vs Prev", "vs Best", "promoted?", "latest/best"], rows.map((r) => [esc(r.version), num(r.rating), pct(r.winPct), r.games, rec(r.vsPrev), rec(r.vsBest), r.promoted ? "yes" : "no", (r.isLatest ? "latest " : "") + (r.isBest ? "best" : "")])) +
       "<h3>Version matrix</h3>" + matrixHtml(vm) + "<p class='warn'>" + esc(vm.regressions.map((x) => x.newer + " は " + x.older + " に負け越し").concat(vm.cycles.map((c) => "循環: " + c.join(">"))).join(" / ")) + "</p>";
   }
   if (state.tab === "graph") {
-    const pts = M.ratingGraph(b, ai);
+    const pts = M.ratingGraph(b, ai, state.method);
     return "<h2>Rating Graph: " + esc(ai) + "</h2>" + aiSelect(b, ai) + graphSvg(pts) + table(["gen", "Rating", "95%下", "95%上", "勝率", "step", "loss", "印"], pts.map((p) => [p.generation, num(p.rating), num(p.low), num(p.high), pct(p.winRate), num(p.step), num(p.loss, 2), esc(p.marker || "")]));
   }
   if (state.tab === "h2h") {
@@ -141,7 +141,7 @@ function renderTab(b) {
     const g = M.hallOfFame(b);
     return "<h2>Hall of Fame</h2>" + Object.entries(g).map(([k, v]) => "<h3>" + esc(k) + "</h3><p>" + (v.map((p) => esc(p.id)).join(", ") || "なし") + "</p>").join("");
   }
-  const rows = M.compareParticipants(b, b.participants.map((p) => p.id));
+  const rows = M.compareParticipants(b, b.participants.map((p) => p.id), state.method);
   const front = new Set(M.paretoFrontier(rows).map((r) => r.id));
   return "<h2>Comparison</h2>" + table(["id", "Rating", "Win%", "latency ms", "nodes", "memory MB", "VRAM MB", "power W", "Pareto"], rows.map((r) => [esc(r.id), num(r.rating), pct(r.winPct), num(r.latency_ms), num(r.nodes), num(r.memory_mb), num(r.vram_mb), num(r.power_w), front.has(r.id) ? "frontier" : ""]));
 }
@@ -170,17 +170,18 @@ function matrixHtml(m) {
 /*
 {
   "責務": { "graphSvg": "Rating グラフの点列を SVG 文字列にする" },
-  "引数": { "pts": "low・high（信頼区間）を持つ点の配列" },
+  "引数": { "pts": "low・high（信頼区間）を持つ点の配列。low・high が null の点（elo）は区間を描かず、点だけを描く" },
   "戻り値": { "svg": "SVG の HTML 文字列。点が無い時は空文字列" }
 }
 */
 function graphSvg(pts) {
   if (!pts.length) return "";
-  const lo = Math.min.apply(null, pts.map((p) => p.low)), hi = Math.max.apply(null, pts.map((p) => p.high));
+  const lo = Math.min.apply(null, pts.map((p) => (p.low === null ? p.rating : p.low)));
+  const hi = Math.max.apply(null, pts.map((p) => (p.high === null ? p.rating : p.high)));
   const x = (i) => 40 + (pts.length === 1 ? 0 : (i * 500) / (pts.length - 1));
   const y = (v) => 10 + (180 * (hi - v)) / Math.max(1, hi - lo);
   const line = pts.map((p, i) => x(i) + "," + y(p.rating)).join(" ");
-  const bars = pts.map((p, i) => '<line x1="' + x(i) + '" x2="' + x(i) + '" y1="' + y(p.high) + '" y2="' + y(p.low) + '" stroke="#57606a"/><circle cx="' + x(i) + '" cy="' + y(p.rating) + '" r="4" fill="' + (p.marker === "rollback" ? "#b3261e" : p.marker === "promoted" ? "#1a7f37" : "#0b5cad") + '"/>').join("");
+  const bars = pts.map((p, i) => (p.low === null ? "" : '<line x1="' + x(i) + '" x2="' + x(i) + '" y1="' + y(p.high) + '" y2="' + y(p.low) + '" stroke="#57606a"/>') + '<circle cx="' + x(i) + '" cy="' + y(p.rating) + '" r="4" fill="' + (p.marker === "rollback" ? "#b3261e" : p.marker === "promoted" ? "#1a7f37" : "#0b5cad") + '"/>').join("");
   return '<svg width="600" height="200" role="img" aria-label="世代ごとの Rating と 95% 区間"><polyline points="' + line + '" fill="none" stroke="#0b5cad"/>' + bars + "</svg>";
 }
 
