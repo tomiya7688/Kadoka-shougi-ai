@@ -1,8 +1,8 @@
 # RandomAvoid（悪手回避付きランダム）v1
 
 - 目的: 明らかな悪手を除いてから一様に抽選する RandomAvoid（R1）と、全合法手から一様に抽選する Uniform（R0）を、対戦データを生成する参加者の方式として定めます。
-- 状態: 一部実装（R0・R1・seed 再現性・悪手評価器の差し替えを実装。評価軸の variant・Random Family の残りの方式・ベンチマークは未実装）
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（R0〜R12・評価軸 variant・provenance・比較を実装。MINOR・ダッシュボード・学習器への接続は未接続）
+- 最終確認日: 2026-12-28
 - 親ページ: [悪手ラベル生成器 v1](BAD_MOVE_LABEL_GENERATOR_V1.md)、[着手選択器（Move Selector）の共通I/Fと2方式（v1）](MOVE_SELECTOR_V1.md)
 - 関連 Issue: #207（本体）、#206（手作りの評価器。評価軸 variant の特徴量に依存）
 
@@ -29,11 +29,11 @@ RandomAvoid は、局面の合法手ごとの悪さ（`badness`）を悪手評�
 
 ## preset（悪手回避の強度）
 
-| preset     | unsafe_threshold | 意味                                                                 |
-| ---------- | ---------------- | -------------------------------------------------------------------- |
-| `loose`    | 0.8              | 重大な悪手（悪さ 0.8 以上）だけ除く。回避は弱い                      |
-| `standard` | 0.5              | `SafetySelectionConfig` の既定値と同じ。回避は中くらい               |
-| `strict`   | 0.2              | 小さな悪さでも除く。回避は強い                                       |
+| preset     | unsafe_threshold | 意味                                                   |
+| ---------- | ---------------- | ------------------------------------------------------ |
+| `loose`    | 0.8              | 重大な悪手（悪さ 0.8 以上）だけ除く。回避は弱い        |
+| `standard` | 0.5              | `SafetySelectionConfig` の既定値と同じ。回避は中くらい |
+| `strict`   | 0.2              | 小さな悪さでも除く。回避は強い                         |
 
 - `min_confidence` の既定値は 0 です。
 - standard の 0.5 は既存の既定値に合わせました。loose と strict は、そこから対称に 0.3 ずつ離しています。
@@ -58,21 +58,70 @@ RandomAvoid は、局面の合法手ごとの悪さ（`badness`）を悪手評�
   - `seed`、`evaluator_name`、`rng_version`
 - 評価器が契約に反する結果を返したら、`validate_evaluation` の `std::invalid_argument` をそのまま返します。
 
+## Random Family（R0〜R12）
+
+設定は `RandomFamilyConfig`（schema は `kadoka.random_family.v1`）です。全項目を文字列の表へ保存し、表から復元できます。未知のキーと版違いは拒否します。
+
+| 方式                   | 分布の作り方                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| uniform（R0）          | 全合法手に一様                                                                     |
+| filtered_uniform（R1） | 悪さが threshold 未満の手に一様。全部が以上なら least-bad 集合                     |
+| softmax（R2）          | `exp(eval / T)`。T が 0 なら最善手                                                 |
+| top_k（R3）            | 評価上位 k 手に一様。adaptive な k は未実装（#207）                                |
+| epsilon_greedy（R4）   | 確率 epsilon で一様、残りは最善手。対局数で指数減衰できる                          |
+| rank（R5）             | `exp(-lambda * 順位)`                                                              |
+| confidence（R6）       | epsilon を `max(1 - confidence, 1 - 上位2手の差 / gap_scale, disagreement)` にする |
+| phase（R7）            | 序盤・中盤・終盤で別の epsilon。逆の preset も設定で作れる                         |
+| search_budget（R8）    | 着手は最善手。思考量だけを下限と上限の間で抽選し、探索側が使う                     |
+| evaluator_mix（R9）    | 手ごとに Dirichlet(alpha) で評価軸の重みを抽選して softmax                         |
+| persona（R10）         | 対局ごとに9つの棋風から1つを選んで softmax                                         |
+| opening（R11）         | 抽選した手数未満は softmax、以後は最善手                                           |
+| branch（R12）          | 抽選した1手数だけ softmax、他は最善手                                              |
+
+- 強い方策の評価値は呼び出し側が `Candidate.eval` で与えます。無い場合は `default_candidates`（悪さの符号反転）を使います。filtered_uniform は、この規約（評価値は悪さの符号反転）を前提にします。
+- 珍しさ（`rarity`）は棋譜の履歴を持つ呼び出し側が与えます。与えなければ rare_move は差が出ません。
+- 数値の既定値と persona の重みは仮の値です（#207）。
+
+## 評価軸 variant
+
+| variant     | 悪さの定義                                        |
+| ----------- | ------------------------------------------------- |
+| material    | 相手の1回の取りで失う駒の最大価値 / 10            |
+| king_safety | 相手に1手詰めがあれば1、王手があれば0.5           |
+| tactical    | 同じマスの取り返しと自分の取りを差し引いた損 / 10 |
+| mobility    | 自分の擬似合法手が減った割合                      |
+| balanced    | 上の順に重み 0.35・0.35・0.2・0.1（仮の値 #207）  |
+
+- balanced は重み付き平均を使います。案として「最大値」も比べましたが、Issue が固定重みの混合を求めるため平均にしました。ただし平均では詰まされる手が薄まるため、king の重みがある場合は1手詰めを許す手を1にします。
+- 任意の重みは `WeightedVariantEvaluator` で作れます（RandomAvoid-Mix の拡張口）。重みそのものを保存し、hash だけにはしません。
+- 特徴量の版は `random_avoid_features_v1` です。
+
+## RandomnessBudget と provenance
+
+- `RandomnessBudget` は、着手数、確率が割れた回数、最善手以外の回数、評価値の損の累積、エントロピー、greedy 方策からの KL（`-log p(最善手)`）を集計します。KL の向きを逆にすると無限大になるため、この向きにしました。
+- `provenance_json` は1手を1行にします。設定、重みと hash、seed、候補と確率、抽選した付随値、指した手を保存します。指した手は教師ラベルではないため、`teacher_label` は null にして後の再解析に分けます。
+- データ側は `source_family=random_exploration` で family の上限や重みを掛けます。生の棋譜は削除しません。
+
+## 参加者と比較
+
+- `register_variant_population` は、material・king_safety・tactical・balanced と3つの preset の12個体を `ParticipantRegistry` に登録します。family は `random_exploration` で、設定の hash が個体を区別します。
+- `run_comparison` は、同じ相手・seed group・先手後手の条件で対局します。局面・手・序盤の多様性、相手の応手の多様性、早期崩壊、破局の手、所要時間を返します。
+- `pareto_front` は、得点率と平均エントロピーの両方で他に劣らない個体を返します。Rating との接続はありません。
+- `run_ablation` は、1個体を除いた棋譜との指標の差を返します。学習と評価は呼び出し側の関数が行います。
+- コマンドは `kadoka_random_family_bench <seed数> <手数上限> [provenance の出力先]` です。
+
+## 未接続（依存先）
+
+- MINOR との比較: #351 の方策を `Policy` に渡す接続が未了です。
+- ダッシュボード: #323 が `reports_json` を表示する接続が未了です。
+- 学習 ablation: `run_ablation` に渡す学習器と、教師ラベルの再解析の接続が未了です。
+- 対局基盤の実行系と Rating への組み込みは未接続です。
+
 ## 実装の場所
 
-- `tools/random_avoid/include/kadoka/random_avoid/random_avoid.hpp`
-- `tools/random_avoid/src/random_avoid.cpp`
-- `tests/random_avoid_test.cpp`（CMake の `random_avoid_test`）
-
-## 未実施（依存先）
-
-- Material・KingSafety・Tactical・Balanced・Mobility の評価軸 variant: 現状は駒損の参照評価器（`rule_based_material_loss`）だけがあります。他の評価軸は、手作りの評価器の特徴量が必要なため未実施です（依存: #206）。
-- RandomAvoid-Mix（重みのサンプリング）: 将来拡張です。重みの保存と再現の方式を決めてから扱います（依存: 上記の variant）。
-- Softmax（R2）・Epsilon-Greedy（R4）・Rank（R5）・Confidence（R6）・Phase（R7）・Search-Budget（R8）・Evaluator Mix（R9）・Persona（R10）・Opening（R11）・Branch（R12）: 未実施です。
-- Top-K（R3）: 既存の `TopKSelector`（`tools/move_selector`）があります。本文書の参加者とは未接続です（依存: 参加者登録）。
-- ParticipantRegistry への登録、provenance の保存先、対局への組み込み: 未実施です（依存: リーグの参加者登録）。
-- Strength × Diversity のベンチマーク、同一相手・同一 seed group での variant 比較、ダッシュボード: 未実施です（依存: #323 と対局データ）。
-- RandomnessBudget（確率的な判断の回数や累積の悪さ）: 未実施です。
+- `tools/random_avoid/include/kadoka/random_avoid/`（`random_avoid.hpp`・`variants.hpp`・`family.hpp`・`benchmark.hpp`）
+- `tools/random_avoid/src/`、`tools/random_avoid/bench_main.cpp`
+- `tests/random_avoid_test.cpp`、`tests/random_family_test.cpp`
 
 ## テスト
 
@@ -86,3 +135,4 @@ RandomAvoid は、局面の合法手ごとの悪さ（`badness`）を悪手評�
   - 合法手が空のとき `nullopt` になること
   - 不正な設定と空の評価器が拒否されること
   - 駒損の参照評価器で平手の初形は悪手が無いこと
+- `random_family_test` は、全方式の分布の合計と再現性、schema の往復と拒否、詰みの検出、12個体の登録、比較の再現性、provenance の項目、ablation を確かめます。

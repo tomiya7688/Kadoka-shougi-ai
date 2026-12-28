@@ -363,6 +363,16 @@ target_include_directories(kadoka_shogi_random_avoid PUBLIC ${CMAKE_CURRENT_SOUR
 
 target_link_libraries(kadoka_shogi_random_avoid PUBLIC kadoka_shogi_bad_move_evaluator)
 
+# { 責務: [kadoka_shogi_random_family: 評価軸variant・Random Familyの抽選・provenance・比較を提供する], 依存: [kadoka_shogi_random_avoid] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_random_family tools/random_avoid/src/variants.cpp tools/random_avoid/src/family.cpp
+                                       tools/random_avoid/src/benchmark.cpp)
+add_dependencies(kadoka_shogi_random_family kadoka_rule_check)
+target_link_libraries(kadoka_shogi_random_family PUBLIC kadoka_shogi_random_avoid kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_random_family_bench: 変異個体の比較を実行するコマンド], 依存: [kadoka_shogi_random_family] }
+add_executable(kadoka_random_family_bench tools/random_avoid/bench_main.cpp)
+target_link_libraries(kadoka_random_family_bench PRIVATE kadoka_shogi_random_family)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -476,6 +486,11 @@ if(BUILD_TESTING)
   add_executable(random_avoid_test tests/random_avoid_test.cpp)
   target_link_libraries(random_avoid_test PRIVATE kadoka_shogi_random_avoid)
   add_test(NAME random_avoid_test COMMAND random_avoid_test)
+
+  # { 責務: [random_family_test: Random Familyの分布・variant・登録・比較を検証する], 依存: [kadoka_shogi_random_family] }
+  add_executable(random_family_test tests/random_family_test.cpp)
+  target_link_libraries(random_family_test PRIVATE kadoka_shogi_random_family)
+  add_test(NAME random_family_test COMMAND random_family_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
