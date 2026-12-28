@@ -1275,7 +1275,8 @@ endif()
 
 # { 責務: [kadoka_shogi_sage_meta: 賢者メリースライムの Meta-AI（expert・router・証拠統合・registry・bundle）を提供する（#443）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_tree_strategy] [kadoka_shogi_score_fusion] [kadoka_shogi_opening_provider] [kadoka_shogi_ai_package] [kadoka_shogi_best_manifest] [kadoka_shogi_preset_catalog] [kadoka_shogi_training_sample] [kadoka_shogi_champion_gate] }
 add_library(kadoka_shogi_sage_meta tools/sage_meta/src/experts.cpp tools/sage_meta/src/router.cpp
-                                   tools/sage_meta/src/engine.cpp tools/sage_meta/src/lifecycle.cpp)
+                                   tools/sage_meta/src/engine.cpp tools/sage_meta/src/lifecycle.cpp
+                                   tools/sage_meta/src/adoption.cpp)
 
 target_include_directories(kadoka_shogi_sage_meta PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sage_meta/include)
 

@@ -62,7 +62,8 @@ struct TraceEvent {
 
 /*
 {"責務": {"Report": "1手の意思決定の全記録"},
- "フィールド": {"move": "確定手（合法手が無ければ空）", "evidence": "全証拠", "candidates": "統合候補", "trace": "固有 trace", "stop_reason": "停止理由", "refutation": "反論の PV"}}
+ "フィールド": {"move": "確定手（合法手が無ければ空）", "evidence": "全証拠", "candidates": "統合候補", "trace": "固有 trace", "stop_reason": "停止理由", "refutation": "反論の PV",
+   "shadow_evidence": "shadow expert の証拠（着手には使わない）", "rejected_proofs": "checker が再現できなかった証明の数"}}
 */
 struct Report {
     std::optional<shogi::Move> move{};
@@ -71,6 +72,8 @@ struct Report {
     std::vector<TraceEvent> trace{};
     std::string stop_reason;
     std::vector<shogi::Move> refutation{};
+    std::vector<RootEvidence> shadow_evidence{};
+    std::uint64_t rejected_proofs = 0;
 };
 
 /*
@@ -94,7 +97,7 @@ struct Config {
 
 /*
 {"責務": {"MerrySlimeEngine": "診断→予算→expert実行→証拠統合→反論・検証→着手確定を行う Meta-AI。既存 Engine に接続する"},
- "フィールド": {"primary_": "主探索（AB baseline）", "experts_": "追加 expert", "router_": "選択", "opening_": "定跡（任意）", "calibration_": "校正", "config_": "設定", "clock_": "時計", "cancel_": "外部中断"}}
+ "フィールド": {"primary_": "主探索（AB baseline）", "experts_": "追加 expert", "router_": "選択", "opening_": "定跡（任意）", "calibration_": "校正", "config_": "設定", "clock_": "時計", "shadows_": "記録だけ取る expert", "rejected_proofs_": "棄却した証明の累計"}}
 */
 /* {"責務": {"TeacherPosition": "router の教師にする局面"}, "フィールド": {"id": "局面の識別子（重複不可）", "history": "末尾が根局面の履歴", "limits": "探索の制限"}} */
 struct TeacherPosition {
@@ -132,6 +135,10 @@ class MerrySlimeEngine final : public shogi::Engine {
                      Clock clock = {});
     /* {"責務": {"add_expert": "追加 expert を登録する"}, "引数": {"expert": "expert"}, "エラー": {"std::invalid_argument": "manifest 不正か ID 重複"}} */
     void add_expert(std::unique_ptr<Expert> expert);
+    /* {"責務": {"add_shadow_expert": "shadow 評価の expert を登録する。着手確定後に実行し、証拠は記録だけする"}, "引数": {"expert": "expert"}, "エラー": {"std::invalid_argument": "manifest 不正か ID 重複"}} */
+    void add_shadow_expert(std::unique_ptr<Expert> expert);
+    /* {"責務": {"rejected_proofs": "checker が棄却した証明の累計を返す"}, "戻り値": ["件数"]} */
+    [[nodiscard]] std::uint64_t rejected_proofs() const noexcept;
     /* {"責務": {"set_opening": "定跡の供給元を接続する (#74)"}, "引数": {"opening": "供給元（共有）"}} */
     void set_opening(std::shared_ptr<const opening::OpeningProvider> opening);
     /* {"責務": {"calibration": "校正を更新する口"}, "戻り値": ["校正"]} */
@@ -156,6 +163,8 @@ class MerrySlimeEngine final : public shogi::Engine {
     WdlCalibration calibration_;
     Config config_;
     Clock clock_;
+    std::vector<std::unique_ptr<Expert>> shadows_;
+    std::uint64_t rejected_proofs_ = 0;
 };
 
 } // namespace kadoka::sage_meta

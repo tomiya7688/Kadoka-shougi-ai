@@ -1,5 +1,5 @@
 #include "kadoka/movegen.hpp"
-#include "kadoka/sage_meta/lifecycle.hpp"
+#include "kadoka/sage_meta/adoption.hpp"
 #include "kadoka/usi.hpp"
 
 #include <algorithm>
@@ -382,6 +382,78 @@ void test_counterfactuals() {
     check(rejects(positions, [](const shogi::Position&, const shogi::Move&) { return 2.0; }), "teacher range");
 }
 
+/* {"責務": {"test_adoption": "段階受入・依存・再評価の無効化・shadow・誤証明・条件別比較を検証する（#443）"}} */
+void test_adoption() {
+    const auto manifest = [](const std::string& id, std::vector<std::string> needs) {
+        return TechniqueManifest{id, "1", "#443", "root evidence", "all", "negative", std::move(needs), 1.0};
+    };
+    TechniqueLedger ledger;
+    ledger.add(manifest("base", {}));
+    ledger.add(manifest("child", {"base"}));
+    ledger.add(manifest("bad", {}));
+    const auto evaluate = [&](const std::string& id) {
+        for (const auto stage :
+             {AdoptionStage::shadow, AdoptionStage::single, AdoptionStage::interaction, AdoptionStage::independent})
+            ledger.pass(id, {stage, id + std::to_string(static_cast<int>(stage)), "m1", 10, 0.1});
+    };
+    bool skipped = false;
+    try {
+        ledger.pass("base", {AdoptionStage::independent, "x", "m1", 10, 0.1});
+    } catch (const std::invalid_argument&) {
+        skipped = true;
+    }
+    check(skipped, "stage cannot be skipped");
+    ledger.pass("bad", {AdoptionStage::shadow, "s", "m1", 1, 0.0});
+    check(!ledger.pass("bad", {AdoptionStage::single, "t", "m1", 1, -0.1}) &&
+              ledger.find("bad").stage == AdoptionStage::disabled,
+          "negative contribution disables");
+    evaluate("base");
+    evaluate("child");
+
+    Bundle bundle;
+    for (const char* part : {"policy", "value", "nnue", "handcrafted", "calibration", "router", "search", "opening"})
+        bundle.versions[part] = "1";
+    const std::filesystem::path directory = "sage_meta_test_ledger";
+    std::filesystem::remove_all(directory);
+    BundleStore store(directory);
+    best::GateDecision decision;
+    decision.candidate.model = {"merry_slime", bundle_id(bundle)};
+    check(!ledger.promote({"base", "child"}, bundle, store, decision) &&
+              ledger.find("base").stage == AdoptionStage::ready,
+          "gate rejection changes nothing");
+    decision.decision = best::GateDecisionKind::promote;
+    check(!ledger.promote({"child"}, bundle, store, decision), "dependency must be promoted");
+    check(ledger.promote({"base", "child"}, bundle, store, decision) && store.champion() == bundle_id(bundle),
+          "atomic promotion");
+    std::filesystem::remove_all(directory);
+    check(ledger.reevaluate("m2", {{"base", -0.1, false}}) == std::vector<std::string>{"base", "child"},
+          "reevaluation disables dependents");
+
+    const alpha_beta::MaterialEvaluator evaluator;
+    Config config;
+    config.primary = {500, 1, {}};
+    config.extra = {10, 1, {}};
+    config.strict_deterministic = true;
+    const auto start = shogi::Position::startpos();
+    const std::vector<shogi::Position> history{start};
+    const shogi::SearchRequest request{start, {}, {history}};
+    auto plain = make_engine(evaluator, config);
+    auto shadowed = make_engine(evaluator, config);
+    const auto moves = shogi::generate_legal_moves(start);
+    shadowed->add_shadow_expert(std::make_unique<PreferExpert>(moves.back()));
+    const auto base = plain->analyze(request);
+    const auto recorded = shadowed->analyze(request);
+    check(recorded.shadow_evidence.size() == 1 && recorded.evidence.size() == base.evidence.size() &&
+              same_move(*recorded.move, *base.move),
+          "shadow does not change the move");
+
+    const std::vector<EvaluationProfile> profiles{{"short", false, {}, 2, 2}, {"max", true, {}, 2, 2}};
+    const auto results = compare_profiles(*shadowed, {{"single", plain.get()}}, profiles);
+    check(results.size() == 2 && results[0].score_rate == 0.5 && worst_matchup(results) == &results[0] &&
+              side_metrics(results[0].stats.candidate).at("false_proofs") == 0.0,
+          "profile comparison");
+}
+
 } // namespace
 
 /* {"責務": {"main": "全試験を実行する"}, "引数": {"argv[1]": "registry TSV"}, "戻り値": ["失敗があれば1"]} */
@@ -392,6 +464,7 @@ int main(int argc, char** argv) {
     test_router();
     test_contracts();
     test_counterfactuals();
+    test_adoption();
     test_lifecycle(argv[1]);
     return failures == 0 ? 0 : 1;
 }

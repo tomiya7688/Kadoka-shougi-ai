@@ -199,6 +199,22 @@ CounterfactualSet collect_counterfactuals(const std::vector<TeacherPosition>& po
     return set;
 }
 
+namespace {
+
+/* {"責務": {"require_new_expert": "登録する expert の manifest と ID の重複を検査する"}, "引数": {"expert": "登録対象", "primary": "主探索", "active": "追加 expert", "shadows": "shadow expert"}, "エラー": {"std::invalid_argument": "null・manifest 不正・ID 重複"}} */
+void require_new_expert(const Expert* expert, const Expert& primary, const std::vector<std::unique_ptr<Expert>>& active,
+                        const std::vector<std::unique_ptr<Expert>>& shadows) {
+    if (expert == nullptr || !validate_manifest(expert->manifest()).empty())
+        throw std::invalid_argument("invalid expert manifest");
+    const auto& id = expert->manifest().id;
+    const auto same = [&](const auto& other) { return other->manifest().id == id; };
+    if (id == primary.manifest().id || std::any_of(active.begin(), active.end(), same) ||
+        std::any_of(shadows.begin(), shadows.end(), same))
+        throw std::invalid_argument("duplicate expert id");
+}
+
+} // namespace
+
 MerrySlimeEngine::MerrySlimeEngine(std::unique_ptr<Expert> primary, std::unique_ptr<Router> router, Config config,
                                    Clock clock)
     : primary_(std::move(primary)), router_(std::move(router)), config_(std::move(config)),
@@ -208,13 +224,17 @@ MerrySlimeEngine::MerrySlimeEngine(std::unique_ptr<Expert> primary, std::unique_
 }
 
 void MerrySlimeEngine::add_expert(std::unique_ptr<Expert> expert) {
-    if (!expert || !validate_manifest(expert->manifest()).empty())
-        throw std::invalid_argument("invalid expert manifest");
-    const auto& id = expert->manifest().id;
-    if (id == primary_->manifest().id ||
-        std::any_of(experts_.begin(), experts_.end(), [&](const auto& e) { return e->manifest().id == id; }))
-        throw std::invalid_argument("duplicate expert id");
+    require_new_expert(expert.get(), *primary_, experts_, shadows_);
     experts_.push_back(std::move(expert));
+}
+
+void MerrySlimeEngine::add_shadow_expert(std::unique_ptr<Expert> expert) {
+    require_new_expert(expert.get(), *primary_, experts_, shadows_);
+    shadows_.push_back(std::move(expert));
+}
+
+std::uint64_t MerrySlimeEngine::rejected_proofs() const noexcept {
+    return rejected_proofs_;
 }
 
 void MerrySlimeEngine::set_opening(std::shared_ptr<const opening::OpeningProvider> opening) {
@@ -341,8 +361,32 @@ Report MerrySlimeEngine::analyze(const shogi::SearchRequest& request, const std:
         }
     }
 
+    // shadow は着手を確定した後に実行し、統合・停止理由・ノード残量へ影響させない
+    const auto finish = [&] {
+        for (const auto& item : report.evidence)
+            if (item.kind == EvidenceKind::proof &&
+                !check_mate_proof(position, item.proof_certificate,
+                                  static_cast<unsigned>(item.proof_certificate.size())))
+                ++report.rejected_proofs;
+        rejected_proofs_ += report.rejected_proofs;
+        for (const auto& expert : shadows_) {
+            if (cancel.expired())
+                break;
+            Budget limit = config_.extra;
+            limit.root_moves = legal;
+            try {
+                const auto found = expert->analyze(request, limit, cancel);
+                report.shadow_evidence.insert(report.shadow_evidence.end(), found.begin(), found.end());
+                report.trace.push_back({"shadow", expert->manifest().id, 0, 0});
+            } catch (const std::exception& error) {
+                report.trace.push_back({"error", expert->manifest().id + ": " + error.what(), 0, 0});
+            }
+        }
+    };
+
     if (report.candidates.empty()) {
         report.stop_reason = "fallback";
+        finish();
         return report;
     }
     if (opening_ && !report.candidates.front().proven) {
@@ -370,6 +414,7 @@ Report MerrySlimeEngine::analyze(const shogi::SearchRequest& request, const std:
     report.trace.push_back(
         {"select", report.stop_reason, 0,
          static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(clock_() - start).count())});
+    finish();
     return report;
 }
 

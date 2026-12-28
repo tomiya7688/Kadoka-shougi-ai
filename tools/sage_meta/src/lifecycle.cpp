@@ -157,6 +157,7 @@ std::map<std::string, double> side_metrics(const SideStats& stats) {
     std::sort(sorted.begin(), sorted.end());
     const std::size_t count = sorted.size();
     return {{"illegal_moves", static_cast<double>(stats.illegal_moves)},
+            {"false_proofs", static_cast<double>(stats.false_proofs)},
             {"time_overrun_rate", count ? static_cast<double>(stats.time_overruns) / static_cast<double>(count) : 0.0},
             {"p95_latency_ms", count ? static_cast<double>(sorted[(count * 95 + 99) / 100 - 1]) : 0.0}};
 }
@@ -263,10 +264,13 @@ std::vector<best::MatchOutcome> play_comparison(shogi::Engine& candidate, shogi:
             }
             auto& engine = black == candidate_black ? candidate : baseline;
             SideStats* side = !stats ? nullptr : black == candidate_black ? &stats->candidate : &stats->baseline;
+            const auto* meta = dynamic_cast<const MerrySlimeEngine*>(&engine);
+            const std::uint64_t rejected = meta ? meta->rejected_proofs() : 0;
             const auto before = now();
             const auto found = engine.search(shogi::SearchRequest{position, limits, {history}});
             if (side) {
                 const auto spent = std::chrono::duration_cast<std::chrono::milliseconds>(now() - before);
+                side->false_proofs += meta ? meta->rejected_proofs() - rejected : 0;
                 side->latencies_ms.push_back(static_cast<std::uint64_t>(spent.count()));
                 if (limits.time_limit && spent > *limits.time_limit)
                     ++side->time_overruns;

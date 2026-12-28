@@ -131,11 +131,12 @@ class BundleStore {
     std::filesystem::path directory_;
 };
 
-/* {"責務": {"SideStats": "比較対局の片側の安全と費用の計測"}, "フィールド": {"latencies_ms": "1手ごとの所要", "time_overruns": "持ち時間を超えた手数", "illegal_moves": "違法手の数"}} */
+/* {"責務": {"SideStats": "比較対局の片側の安全と費用の計測"}, "フィールド": {"latencies_ms": "1手ごとの所要", "time_overruns": "持ち時間を超えた手数", "illegal_moves": "違法手の数", "false_proofs": "checker が棄却した証明の数（MerrySlimeEngine のみ計測）"}} */
 struct SideStats {
     std::vector<std::uint64_t> latencies_ms;
     std::uint64_t time_overruns = 0;
     std::uint64_t illegal_moves = 0;
+    std::uint64_t false_proofs = 0;
 };
 
 /* {"責務": {"ComparisonStats": "候補と比較相手の計測"}, "フィールド": {"candidate": "候補", "baseline": "比較相手"}} */
@@ -146,7 +147,7 @@ struct ComparisonStats {
 
 /*
 {"責務": {"side_metrics": "計測を昇格ゲートの安全指標にする"}, "引数": {"stats": "片側の計測"},
- "戻り値": ["illegal_moves・time_overrun_rate・p95_latency_ms（nearest-rank）。手が無ければ 0"]}
+ "戻り値": ["illegal_moves・false_proofs・time_overrun_rate・p95_latency_ms（nearest-rank）。手が無ければ 0"]}
 */
 [[nodiscard]] std::map<std::string, double> side_metrics(const SideStats& stats);
 
