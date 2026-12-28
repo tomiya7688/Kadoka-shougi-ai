@@ -346,6 +346,8 @@ std::string_view to_string(StopKind kind) noexcept {
         return "confidence";
     case StopKind::Cancelled:
         return "cancelled";
+    case StopKind::Convergence:
+        return "convergence";
     }
     return "unknown";
 }
@@ -465,16 +467,17 @@ constexpr std::int64_t kMaxStopMilliseconds = 1'000'000'000'000LL;
   "責務": "停止方針の設定を検査する",
   "処理": "有効な停止条件が無い設定、時間の値が範囲外の設定を拒否する",
   "引数": {
-    "config": "検査する停止方針の設定"
+    "config": "検査する停止方針の設定",
+    "has_convergence_criterion": "収束条件のフックがあるか"
   },
   "戻り値": "なし",
   "エラー": "不正な設定は InferenceStopPolicyError を投げる",
   "補足": "有効な停止条件が1つも無い設定は、決して止まらないので拒否する"
 }
 */
-void validate_stop_policy_config(const StopPolicyConfig& config) {
+void validate_stop_policy_config(const StopPolicyConfig& config, bool has_convergence_criterion) {
     // 有効な停止条件が1つも無い設定は、決して止まらないので拒否する。
-    if (!config.time && !config.inference && !config.confidence) {
+    if (!config.time && !config.inference && !config.confidence && !has_convergence_criterion) {
         throw make_error(InferenceStopPolicyErrorCode::NoStopKindEnabled, "",
                          "時間・推論回数・確信度のいずれかを有効にしてください");
     }
@@ -771,13 +774,16 @@ StopDecision combine_stop_decisions(const StopDecision& time, const StopDecision
   "処理": "設定を検査し、有効な各評価器を作る",
   "引数": {
     "config": "停止方針の設定",
-    "clock": "ミリ秒を返す時計"
+    "clock": "ミリ秒を返す時計",
+    "criterion": "収束条件のフック（空なら使わない）"
   },
   "エラー": "設定が不正な場合は InferenceStopPolicyError を投げる"
 }
 */
-InferenceStopPolicy::InferenceStopPolicy(StopPolicyConfig config, MillisecondClock clock) {
-    validate_stop_policy_config(config);
+InferenceStopPolicy::InferenceStopPolicy(StopPolicyConfig config, MillisecondClock clock,
+                                         ConvergenceCriterion criterion)
+    : criterion_(std::move(criterion)) {
+    validate_stop_policy_config(config, static_cast<bool>(criterion_));
     if (config.time) {
         time_.emplace(*config.time, std::move(clock));
     }
@@ -797,21 +803,27 @@ InferenceStopPolicy::InferenceStopPolicy(StopPolicyConfig config, MillisecondClo
     "observation": "推論の観測値（取消要求を含む）"
   },
   "戻り値": "停止するか否かの判定",
-  "副作用": "確信度の連続回数を更新する"
+  "副作用": "確信度の連続回数を更新し、収束条件のフックを呼ぶ"
 }
 */
 StopDecision InferenceStopPolicy::evaluate(const StopObservation& observation) {
-    // 3種類すべてを評価してから結合する。確信度の連続回数を止めないため、早期returnはしない。
+    // 3種類と収束条件のフックをすべて評価してから結合する。確信度の連続回数を止めないため、早期returnはしない。
     const StopDecision time_decision = time_ ? time_->evaluate() : StopDecision::continue_decision();
     const StopDecision inference_decision =
         inference_ ? inference_->evaluate(observation.inference_count) : StopDecision::continue_decision();
     const StopDecision confidence_decision =
         confidence_ ? confidence_->evaluate(observation.confidence) : StopDecision::continue_decision();
+    // 確信度の検査の後に呼ぶ。不正な確信度で例外になる観測は、フックに渡さない。
+    const bool converged = criterion_ && criterion_(observation);
     // 取消要求は全種別より優先する。状態の更新はすでに済ませてあるため、取消でも連続回数は進む。
     if (observation.cancelled) {
         return StopDecision::stop_decision(StopKind::Cancelled, "外部から取消要求があった");
     }
-    return combine_stop_decisions(time_decision, inference_decision, confidence_decision);
+    StopDecision decision = combine_stop_decisions(time_decision, inference_decision, confidence_decision);
+    if (!decision.stop && converged) {
+        return StopDecision::stop_decision(StopKind::Convergence, "収束停止: 収束条件が成立した");
+    }
+    return decision;
 }
 
 /*

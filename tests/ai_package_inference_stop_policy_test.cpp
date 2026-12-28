@@ -647,6 +647,7 @@ void check_misc() {
     EXPECT(to_string(StopKind::InferenceCount) == "inference_count");
     EXPECT(to_string(StopKind::Confidence) == "confidence");
     EXPECT(to_string(StopKind::Cancelled) == "cancelled");
+    EXPECT(to_string(StopKind::Convergence) == "convergence");
     EXPECT(to_string(InferenceStopPolicyErrorCode::NaNConfidence) == "NaNConfidence");
     EXPECT(to_string(InferenceStopPolicyErrorCode::UnsupportedVersion) == "UnsupportedVersion");
     {
@@ -800,6 +801,68 @@ void check_policy_interface() {
     EXPECT(policy.evaluate(observation).kind == StopKind::Cancelled);
 }
 
+/*
+{
+  "責務": {
+    "check_convergence_criterion": "差し込んだ収束条件だけで停止でき、毎回呼ばれ、優先順位が最後であることを確認する"
+  },
+  "処理": [
+    "1: 設定の条件が無くてもフックがあれば構築でき、成立で停止することを確かめる",
+    "2: 空のフックと条件なしは拒否することを確かめる",
+    "3: 推論回数と取消がフックより優先され、その間もフックが呼ばれることを確かめる",
+    "4: 不正な確信度ではフックが呼ばれないことを確かめる"
+  ]
+}
+*/
+void check_convergence_criterion() {
+    {
+        InferenceStopPolicy policy(StopPolicyConfig{}, {},
+                                   [](const StopObservation& observation) { return observation.inference_count >= 2; });
+        StopObservation observation;
+        observation.inference_count = 1;
+        EXPECT(!policy.evaluate(observation).stop);
+        observation.inference_count = 2;
+        const StopDecision decision = policy.evaluate(observation);
+        EXPECT(decision.stop);
+        EXPECT(decision.kind == StopKind::Convergence);
+        EXPECT(!decision.reason.empty());
+    }
+    {
+        bool rejected = false;
+        try {
+            InferenceStopPolicy policy(StopPolicyConfig{}, {}, ConvergenceCriterion{});
+        } catch (const InferenceStopPolicyError& error) {
+            rejected = error.code() == InferenceStopPolicyErrorCode::NoStopKindEnabled;
+        }
+        EXPECT(rejected);
+    }
+    {
+        int calls = 0;
+        StopPolicyConfig config;
+        config.inference = InferenceCountStopConfig{1};
+        config.confidence = ConfidenceStopConfig{0.5, 5};
+        InferenceStopPolicy policy(config, {}, [&calls](const StopObservation&) {
+            ++calls;
+            return true;
+        });
+        StopObservation observation;
+        observation.inference_count = 1;
+        EXPECT(policy.evaluate(observation).kind == StopKind::InferenceCount);
+        observation.cancelled = true;
+        EXPECT(policy.evaluate(observation).kind == StopKind::Cancelled);
+        EXPECT(calls == 2);
+        observation.confidence = 2.0;
+        bool thrown = false;
+        try {
+            static_cast<void>(policy.evaluate(observation));
+        } catch (const InferenceStopPolicyError&) {
+            thrown = true;
+        }
+        EXPECT(thrown);
+        EXPECT(calls == 2);
+    }
+}
+
 } // namespace
 
 /*
@@ -834,6 +897,7 @@ int main() {
     check_cancellation();
     check_three_modes();
     check_policy_interface();
+    check_convergence_criterion();
 
     if (g_failures != 0) {
         std::cerr << "FAILED: " << g_failures << " of " << g_assertions << " checks\n";

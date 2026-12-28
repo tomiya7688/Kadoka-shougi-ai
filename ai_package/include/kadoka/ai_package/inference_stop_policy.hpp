@@ -19,12 +19,13 @@ inline constexpr int kInferenceStopPolicyVersion = 1;
 /*
 {
   "責務": {
-    "StopKind": "停止理由の種別（停止しない・時間・推論回数・確信度・取消）を表す"
+    "StopKind": "停止理由の種別（停止しない・時間・推論回数・確信度・取消・独自の収束条件）を表す"
   },
   "補足": [
     "to_stringの文字列は安定させる",
     "Noneは続行を表す",
     "Cancelledは外部の取消要求による停止で、他の全種別より優先する",
+    "Convergenceは差し込まれた収束条件による停止で、時間・推論回数・確信度より後に選ぶ",
     "コードの追加は末尾に限る"
   ]
 }
@@ -35,6 +36,7 @@ enum class StopKind : std::uint8_t {
     InferenceCount,
     Confidence,
     Cancelled,
+    Convergence,
 };
 
 /*
@@ -226,7 +228,7 @@ struct InferenceCountStopConfig {
 }
 */
 struct ConfidenceStopConfig {
-    double threshold{1.0};         // 仮の値。閾値の実測後に定義する #56
+    double threshold{1.0};               // 仮の値。閾値の実測後に定義する #56
     std::uint32_t consecutive_checks{1}; // 仮の値。閾値の実測後に定義する #56
 };
 
@@ -268,6 +270,25 @@ struct StopObservation {
     std::optional<double> confidence{};
     bool cancelled{false};
 };
+
+/*
+{
+  "責務": {
+    "ConvergenceCriterion": "確信度の閾値以外の収束条件を、呼び出し側が差し込むためのフック"
+  },
+  "引数": {
+    "observation": "今回の観測値"
+  },
+  "戻り値": {
+    "converged": "収束して停止すべきならtrue"
+  },
+  "補足": [
+    "InferenceStopPolicyは判定のたびに1回呼ぶため、内部に状態を持てる",
+    "関数は直列化できないため、設定のJSONには含めない"
+  ]
+}
+*/
+using ConvergenceCriterion = std::function<bool(const StopObservation&)>;
 
 /*
 {
@@ -379,13 +400,14 @@ using MillisecondClock = std::function<std::chrono::milliseconds()>;
     "4: 確信度の閾値と連続回数を検査する"
   ],
   "引数": {
-    "config": "検査する設定"
+    "config": "検査する設定",
+    "has_convergence_criterion": "収束条件のフックを別に渡すならtrue（停止条件1つとして数える）"
   },
   "副作用": {
     "なし": "設定は変更しない"
   },
   "エラー": {
-    "NoStopKindEnabled": "3種類すべて無効",
+    "NoStopKindEnabled": "3種類すべて無効で、収束条件のフックも無い",
     "NegativeBudget": "予算が負",
     "NegativeMargin": "余裕が負",
     "MarginExceedsBudget": "余裕が予算超過",
@@ -397,7 +419,7 @@ using MillisecondClock = std::function<std::chrono::milliseconds()>;
   }
 }
 */
-void validate_stop_policy_config(const StopPolicyConfig& config);
+void validate_stop_policy_config(const StopPolicyConfig& config, bool has_convergence_criterion = false);
 
 /*
 {
@@ -591,11 +613,12 @@ class ConfidenceStopEvaluator {
   "フィールド": {
     "time": "有効な時間判定器",
     "inference": "有効な推論回数判定器",
-    "confidence": "有効な確信度判定器"
+    "confidence": "有効な確信度判定器",
+    "criterion": "差し込まれた収束条件（無ければ空）"
   },
   "処理": [
     "1: 設定を検査してから有効な判定器だけ作る",
-    "2: 判定のたびに有効な3種類すべてを評価する",
+    "2: 判定のたびに有効な3種類と収束条件のフックをすべて評価する",
     "3: 優先順位で結論を返す"
   ],
   "補足": [
@@ -606,9 +629,10 @@ class ConfidenceStopEvaluator {
 class InferenceStopPolicy final : public StopPolicy {
   public:
     /* {"責務": {"InferenceStopPolicy()": "設定を検査し、有効な停止条件の判定器を作る"}, "引数": {"config":
-     "停止方針の設定", "clock": "時計（時間停止が有効なとき必要）"}, "エラー": {"（検査と同じ）":
+     "停止方針の設定", "clock": "時計（時間停止が有効なとき必要）", "criterion":
+     "収束条件のフック（省略可。指定すれば設定の条件がすべて無効でもよい）"}, "エラー": {"（検査と同じ）":
      "設定が不正、または時計が無い"}} */
-    InferenceStopPolicy(StopPolicyConfig config, MillisecondClock clock);
+    InferenceStopPolicy(StopPolicyConfig config, MillisecondClock clock, ConvergenceCriterion criterion = {});
 
     /*
         {
@@ -616,11 +640,11 @@ class InferenceStopPolicy final : public StopPolicy {
             "evaluate": "観測値で3種類を評価し、優先順位に従って結論を返す"
           },
           "処理": [
-            "1: 時間・推論回数・確信度の判定器をそれぞれ評価する",
-            "2: combine_stop_decisionsで結合する"
+            "1: 時間・推論回数・確信度の判定器と収束条件のフックをそれぞれ評価する",
+            "2: 取消、時間、推論回数、確信度、収束条件の順で結論を選ぶ"
           ],
           "引数": {
-            "observation": "推論回数と確信度"
+            "observation": "推論回数・確信度・取消要求"
           },
           "戻り値": {
             "decision": "最終的な判定"
@@ -640,6 +664,7 @@ class InferenceStopPolicy final : public StopPolicy {
     std::optional<TimeStopEvaluator> time_{};
     std::optional<InferenceCountStopEvaluator> inference_{};
     std::optional<ConfidenceStopEvaluator> confidence_{};
+    ConvergenceCriterion criterion_{};
 };
 
 /*
