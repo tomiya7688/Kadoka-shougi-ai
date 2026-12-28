@@ -158,8 +158,55 @@ rule R015_draw_repeat prio=15 truth=hypothesis : opposes(M) :- repeats_draw(M).
     return text;
 }
 
+const std::string& default_type_env_text() {
+    static const std::string text = R"(# 同梱の型宣言(#445)。列挙できない領域は * で開く。
+type move = *
+type square = *
+type count = *
+type piece = pawn, lance, knight, silver, gold, bishop, rook, king, pro_pawn, pro_lance, pro_knight, pro_silver, horse, dragon
+pred legal_move(move)
+pred piece_moved(move, piece)
+pred dest_square(move, square)
+pred is_drop(move)
+pred is_capture(move)
+pred captured_piece(move, piece)
+pred is_promotion(move)
+pred king_move(move)
+pred gives_check(move)
+pred mate_in_one(move)
+pred opp_reply_count(move, count)
+pred dest_attacked(move)
+pred dest_defended(move)
+pred recapture_possible(move)
+pred captured_ge_mover(move)
+pred repeats_draw(move)
+pred perpetual_check_loss(move)
+pred repetition_win(move)
+pred in_check_now(move)
+pred hangs_piece(move)
+pred supports(move)
+pred opposes(move)
+)";
+    return text;
+}
+
 RuleBundle default_bundle() {
-    return parse_rules(default_rules_text(), "kotodama-rules-v1");
+    RuleBundle bundle = parse_rules(default_rules_text(), "kotodama-rules-v1");
+    check_bundle_types(bundle, parse_type_env(default_type_env_text()));
+    return bundle;
+}
+
+const char* conflict_policy_name(ConflictPolicy policy) {
+    return policy == ConflictPolicy::LexicographicSides ? "lexicographic_sides" : "grounded";
+}
+
+ConflictPolicy conflict_policy_from_name(const std::string& name) {
+    for (const ConflictPolicy policy : {ConflictPolicy::Grounded, ConflictPolicy::LexicographicSides}) {
+        if (name == conflict_policy_name(policy)) {
+            return policy;
+        }
+    }
+    throw std::invalid_argument("unknown conflict policy: " + name);
 }
 
 std::uint64_t tiebreak_hash(std::uint64_t seed, const std::string& usi) {
@@ -177,7 +224,7 @@ std::uint64_t tiebreak_hash(std::uint64_t seed, const std::string& usi) {
 
 std::vector<ArgumentRecord> build_arguments(const std::vector<Fact>& facts,
                                             const std::vector<std::vector<Derivation>>& derivations,
-                                            const RuleBundle& bundle) {
+                                            const RuleBundle& bundle, ConflictPolicy policy) {
     std::map<std::string, const Rule*> rules;
     for (const Rule& rule : bundle.rules) {
         rules[rule.id] = &rule;
@@ -207,13 +254,25 @@ std::vector<ArgumentRecord> build_arguments(const std::vector<Fact>& facts,
             arguments.push_back(std::move(argument));
         }
     }
+    // 着手と陣営ごとの優先度の降順列(辞書式の方式だけが使う)
+    std::map<std::pair<std::string, bool>, std::vector<int>> sides;
+    for (const ArgumentRecord& argument : arguments) {
+        if (argument.label != "unverified") {
+            sides[{argument.move, argument.support}].push_back(argument.priority);
+        }
+    }
+    for (auto& [side, priorities] : sides) {
+        std::sort(priorities.begin(), priorities.end(), std::greater<int>());
+    }
     for (ArgumentRecord& target : arguments) {
         if (target.label == "unverified") {
             continue;
         }
         for (const ArgumentRecord& other : arguments) {
             if (other.label != "unverified" && other.move == target.move && other.support != target.support &&
-                other.priority >= target.priority) {
+                (policy == ConflictPolicy::Grounded
+                     ? other.priority >= target.priority
+                     : sides[{other.move, other.support}] >= sides[{target.move, target.support}])) {
                 target.attackers.push_back(other.id);
             }
         }
@@ -400,7 +459,8 @@ DecisionTrace decide(const Position& position, std::span<const Position> history
     trace.inference_stop = report.stop;
     trace.extraction_stop = extraction.stop;
     trace.nodes = extraction.nodes;
-    trace.arguments = build_arguments(trace.facts, trace.derivations, bundle);
+    trace.conflict_policy = conflict_policy_name(options.conflict);
+    trace.arguments = build_arguments(trace.facts, trace.derivations, bundle, options.conflict);
     for (std::size_t index = 0; index < extraction.usi.size(); ++index) {
         CandidateRecord candidate;
         candidate.usi = extraction.usi[index];
@@ -477,7 +537,8 @@ std::string trace_to_json(const DecisionTrace& trace) {
         << ",\"tiebreak_applied\":" << (trace.tiebreak_applied ? "true" : "false")
         << ",\"stop_reason\":" << escape_json(trace.stop_reason) << ",\"selected\":" << escape_json(trace.selected)
         << ",\"selection_reason\":" << escape_json(trace.selection_reason)
-        << ",\"unexplored\":" << json_strings(trace.unexplored) << ",\"nodes\":" << trace.nodes << "}";
+        << ",\"unexplored\":" << json_strings(trace.unexplored) << ",\"nodes\":" << trace.nodes
+        << ",\"conflict_policy\":" << escape_json(trace.conflict_policy) << "}";
     return out.str();
 }
 
@@ -564,6 +625,10 @@ DecisionTrace trace_from_json(const std::string& text) {
     trace.selection_reason = member(root, "selection_reason").text;
     trace.unexplored = string_list(member(root, "unexplored"));
     trace.nodes = std::stoull(member(root, "nodes").text);
+    // 方式の記録が無い旧 trace は grounded で作られている
+    if (const json::Node* policy = root.find("conflict_policy"); policy != nullptr) {
+        trace.conflict_policy = policy->text;
+    }
     return trace;
 }
 
@@ -588,8 +653,9 @@ std::string explain_short(const DecisionTrace& trace) {
 std::string explain_full(const DecisionTrace& trace) {
     std::ostringstream out;
     out << "規則版 " << trace.bundle_version << "(" << trace.bundle_hash << ") seed=" << trace.seed
-        << " 停止理由=" << trace.stop_reason << "\n選択: " << (trace.selected.empty() ? "なし" : trace.selected)
-        << " 理由: " << trace.selection_reason << "\n";
+        << " 対立方式=" << trace.conflict_policy << " 停止理由=" << trace.stop_reason
+        << "\n選択: " << (trace.selected.empty() ? "なし" : trace.selected) << " 理由: " << trace.selection_reason
+        << "\n";
     for (const CandidateRecord& candidate : trace.candidates) {
         out << "- " << candidate.usi << " [" << candidate.verdict << "] " << candidate.reason << "\n";
     }

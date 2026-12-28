@@ -140,19 +140,31 @@ void check_derivation(const DecisionTrace& trace, const TraceView& view, const R
 /*
 {
   "責務": "independent_labels: grounded ラベルを特性関数の最小不動点として独立に計算する",
-  "引数": { "arguments": "論証(attackers は使わず、この関数が優先度から再計算する)" },
+  "引数": { "arguments": "論証(attackers は使わず、この関数が優先度から再計算する)", "lexicographic": "両陣営の優先度列を比べる方式なら true" },
   "戻り値": "論証ごとの in / out / undec / unverified"
 }
 */
-std::vector<std::string> independent_labels(const std::vector<ArgumentRecord>& arguments) {
+std::vector<std::string> independent_labels(const std::vector<ArgumentRecord>& arguments, bool lexicographic) {
     const std::size_t count = arguments.size();
     std::vector<std::vector<std::size_t>> attackers(count);
+    const auto side = [&](std::size_t index) {
+        std::vector<int> priorities;
+        for (const ArgumentRecord& item : arguments) {
+            if (item.truth != Truth::Unknown && item.move == arguments[index].move &&
+                item.support == arguments[index].support) {
+                priorities.push_back(item.priority);
+            }
+        }
+        std::sort(priorities.rbegin(), priorities.rend());
+        return priorities;
+    };
     for (std::size_t target = 0; target < count; ++target) {
         for (std::size_t other = 0; other < count; ++other) {
             if (arguments[other].truth != Truth::Unknown && arguments[target].truth != Truth::Unknown &&
                 arguments[other].move == arguments[target].move &&
                 arguments[other].support != arguments[target].support &&
-                arguments[other].priority >= arguments[target].priority) {
+                (lexicographic ? side(other) >= side(target)
+                               : arguments[other].priority >= arguments[target].priority)) {
                 attackers[target].push_back(other);
             }
         }
@@ -224,7 +236,8 @@ DecisionTrace recompute_trace(const DecisionTrace& trace, const RuleBundle& bund
     again.derivations = base.derivations;
     again.inference_complete = report.complete;
     again.inference_stop = report.stop;
-    again.arguments = build_arguments(again.facts, again.derivations, bundle);
+    again.arguments =
+        build_arguments(again.facts, again.derivations, bundle, conflict_policy_from_name(trace.conflict_policy));
     for (CandidateRecord& candidate : again.candidates) {
         candidate.reason.clear();
         candidate.verdict.clear();
@@ -240,6 +253,11 @@ ReplayReport replay_trace(const DecisionTrace& trace, bool verify_core) {
     const auto fail = [&](const std::string& text) { report.mismatches.push_back(text); };
     if (trace.schema != "kotodama_trace_v1") {
         fail("unknown trace schema: " + trace.schema);
+    }
+    if (trace.conflict_policy != "grounded" && trace.conflict_policy != "lexicographic_sides") {
+        fail("unknown conflict policy: " + trace.conflict_policy);
+        report.ok = false;
+        return report;
     }
     if (trace.facts.size() != trace.derivations.size()) {
         fail("facts and derivations differ in size");
@@ -284,7 +302,8 @@ ReplayReport replay_trace(const DecisionTrace& trace, bool verify_core) {
     }
     // 論証とラベルの独立再計算
     std::vector<ArgumentRecord> arguments = trace.arguments;
-    const std::vector<std::string> labels = independent_labels(arguments);
+    const std::vector<std::string> labels =
+        independent_labels(arguments, trace.conflict_policy == "lexicographic_sides");
     for (std::size_t i = 0; i < arguments.size(); ++i) {
         if (arguments[i].label != labels[i]) {
             fail("argument #" + std::to_string(i) + " label differs: trace=" + arguments[i].label +

@@ -8,6 +8,8 @@
 
 #include <cassert>
 #include <chrono>
+#include <cstdio>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -762,9 +764,161 @@ void test_rule_record_json() {
     assert(rejected);
 }
 
+/*
+{ "責務": "test_default_types: 同梱規則と Core 事実が型宣言に合い、違反は拒否されることを確かめる(#445)" }
+*/
+void test_default_types() {
+    const TypeEnv env = parse_type_env(default_type_env_text());
+    check_bundle_types(default_bundle(), env);
+    for (const std::string& name : core_predicate_names()) {
+        assert(env.predicates.count(name) == 1);
+    }
+    for (const Fact& fact : run(kCaptureSfen, default_bundle()).facts) {
+        check_atom_types(fact.atom, env);
+    }
+    expect_throws([&] { check_atom_types(Atom{"piece_moved", {"7g7f", "queen"}}, env); });
+}
+
+/*
+{ "責務": "test_bounded_universal: 全称量化を「列挙済み」と層化否定で表し、未列挙を成立と断定しないことを確かめる(#445)" }
+*/
+void test_bounded_universal() {
+    const RuleBundle bundle =
+        parse_rules("rule U1 prio=1 truth=exact : unanswered(M) :- reply(M, R), not answered(M, R).\n"
+                    "rule U2 prio=1 truth=exact : all_answered(M) :- replies_enumerated(M), not unanswered(M).\n",
+                    "universal");
+    FactBase base;
+    for (const Atom& atom :
+         {Atom{"replies_enumerated", {"a"}}, Atom{"replies_enumerated", {"b"}}, Atom{"reply", {"a", "r1"}},
+          Atom{"reply", {"b", "r1"}}, Atom{"reply", {"b", "r2"}}, Atom{"reply", {"c", "r1"}},
+          Atom{"answered", {"a", "r1"}}, Atom{"answered", {"b", "r1"}}, Atom{"answered", {"c", "r1"}}}) {
+        fact_add(base, atom, "core:test", Truth::Exact);
+    }
+    base.closed_predicates = {"reply", "answered", "replies_enumerated"};
+    assert(infer(base, bundle).complete);
+    assert(base.index.count(atom_key(Atom{"all_answered", {"a"}})) == 1);
+    assert(base.index.count(atom_key(Atom{"all_answered", {"b"}})) == 0);
+    assert(base.index.count(atom_key(Atom{"all_answered", {"c"}})) == 0);
+}
+
+/*
+{ "責務": "test_conflict_policies: 2つの対立方式の差・trace への記録・replay・改ざん検出を確かめる(#445)" }
+*/
+void test_conflict_policies() {
+    const RuleBundle bundle = parse_rules("rule S1 prio=50 truth=exact : supports(M) :- is_capture(M).\n"
+                                          "rule S2 prio=10 truth=exact : supports(M) :- is_capture(M).\n"
+                                          "rule O1 prio=50 truth=exact : opposes(M) :- is_capture(M).\n",
+                                          "conflict");
+    const Position position = Position::from_sfen(kCaptureSfen);
+    const Position history[1] = {position};
+    DecisionOptions options;
+    const DecisionTrace grounded = decide(position, history, bundle, options);
+    options.conflict = ConflictPolicy::LexicographicSides;
+    const DecisionTrace lexicographic = decide(position, history, bundle, options);
+    const auto has = [](const DecisionTrace& trace, const char* verdict) {
+        for (const CandidateRecord& candidate : trace.candidates) {
+            if (candidate.verdict == verdict) {
+                return true;
+            }
+        }
+        return false;
+    };
+    assert(has(grounded, "contested") && !has(grounded, "accepted"));
+    assert(has(lexicographic, "accepted") && !has(lexicographic, "contested"));
+    assert(replay_trace(grounded).ok && replay_trace(lexicographic).ok);
+    const DecisionTrace loaded = trace_from_json(trace_to_json(lexicographic));
+    assert(loaded.conflict_policy == "lexicographic_sides" && replay_trace(loaded).ok);
+    DecisionTrace forged = lexicographic;
+    forged.conflict_policy = "grounded";
+    assert(!replay_trace(forged).ok);
+    forged.conflict_policy = "weighted_sum";
+    assert(!replay_trace(forged).ok);
+}
+
+/*
+{ "責務": "test_comparison_and_league_ids: 5方式の同予算比較と、方式ごとの Registry 登録を確かめる(#445)" }
+*/
+void test_comparison_and_league_ids() {
+    const std::vector<std::string> sfens{kMateSfen, kMateWhiteSfen, kCaptureSfen, kNoMoveSfen,
+                                         "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"};
+    std::vector<PreparedExample> examples;
+    const RuleBundle base = default_bundle();
+    for (const char* id : {"e1", "e2"}) {
+        examples.push_back(prepare_example(
+            Example{id, std::string("g") + id, kCaptureSfen, "5h8e", true, "independent_search"}, base));
+    }
+    const std::vector<RuleRecord> learned = learn_rules(examples, LearnConfig{});
+    const std::vector<ComparisonVariant> variants = make_comparison_variants(base, learned);
+    assert(variants.size() == 5 && variants[2].bundle.rules.size() > base.rules.size());
+    const std::vector<BundleMetrics> results = compare_variants(variants, sfens, 4000, 1, true);
+    for (const BundleMetrics& metrics : results) {
+        assert(metrics.positions == sfens.size() && metrics.replay_mismatch == 0 && metrics.trace_missing == 0);
+        assert(metrics.legal_selected + metrics.no_move == metrics.positions);
+        assert(metrics.total_nodes == results.front().total_nodes);
+    }
+    std::cout << comparison_to_text(results);
+    kadoka::best::ParticipantRegistry registry;
+    for (const ComparisonVariant& variant : variants) {
+        KotodamaConfig config;
+        config.conflict = variant.conflict;
+        register_kotodama_participant(registry, variant.bundle, config);
+    }
+    KotodamaConfig lexicographic;
+    lexicographic.conflict = ConflictPolicy::LexicographicSides;
+    assert(make_kotodama_participant(base).id != make_kotodama_participant(base, lexicographic).id);
+}
+
+/*
+{ "責務": "test_rule_store_files: 版と規則記録の保存・読込、改ざんと不整合の拒否を確かめる(#445)" }
+*/
+void test_rule_store_files() {
+    const std::string path = "kotodama_rule_store_test.json";
+    RuleStore store;
+    RuleRecord record;
+    record.rule = default_bundle().rules.front();
+    record.meaning = "試験";
+    record.adopted = true;
+    store.publish(default_bundle(), {record});
+    RuleBundle next = default_bundle();
+    next.version = "kotodama-rules-v2";
+    next.rules[4].priority = 10;
+    store.publish(next);
+    const DecisionTrace old_trace = run(kCaptureSfen, *store.get("kotodama-rules-v1"));
+    store.save(path);
+    RuleStore loaded;
+    loaded.load(path);
+    assert(loaded.versions() == store.versions() && loaded.current()->version == "kotodama-rules-v2");
+    assert(bundle_hash(*loaded.get("kotodama-rules-v1")) == old_trace.bundle_hash && replay_trace(old_trace).ok);
+    assert(loaded.records("kotodama-rules-v1").size() == 1 && loaded.records("kotodama-rules-v2").empty());
+    expect_throws([&] { loaded.load(path); });
+    std::string text;
+    {
+        std::ifstream file(path);
+        std::getline(file, text);
+    }
+    text.replace(text.find("prio=100"), 8, "prio=101");
+    {
+        std::ofstream file(path, std::ios::trunc);
+        file << text;
+    }
+    RuleStore tampered;
+    expect_throws([&] { tampered.load(path); });
+    assert(tampered.current() == nullptr);
+    RuleRecord absent = record;
+    absent.rule.priority = 7;
+    RuleStore strict;
+    expect_throws([&] { strict.publish(default_bundle(), {absent}); });
+    std::remove(path.c_str());
+}
+
 } // namespace
 
 int main() {
+    test_default_types();
+    test_bounded_universal();
+    test_conflict_policies();
+    test_comparison_and_league_ids();
+    test_rule_store_files();
     test_dsl_and_validation();
     test_typed_signatures();
     test_inference_three_valued();

@@ -2,7 +2,7 @@
 
 - 目的: 評価関数を足し合わせず、論理と推論規則だけで着手を決め、すべての決定を実行された論理から再現できる公式AIの v1 設計を定めます。
 - 状態: v1 実装（Issue #445）。実装順の5項目はいずれも最小の形で実装済みです。実戦の棋力と昇格は未計測です（後述の状態表）。
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 - 関連: [ノットマイナス v1](tree/NOT_MINUS_V1.md)、[Participant Registry v1](PARTICIPANT_REGISTRY_V1.md)、[Kadoka Best 構成 manifest v1](KADOKA_BEST_MANIFEST_V1.md)
 
 ## 要約
@@ -36,6 +36,7 @@
 - 事実 `Fact` は述語・引数・出典・確かさ（`exact` / `heuristic` / `hypothesis` / `unknown`）を持ちます。Core 由来の事実は `exact` です。
 - 規則 `Rule` は `head :- body unless 例外` の形です。本体の正リテラルが変数を束縛し、否定と例外は束縛済みの変数だけを使います（範囲制限）。例外は連言で、成立すると規則を無効にします。
 - 否定や例外が循環の中にある束は、層化できないため読み込み時に拒否します。正の再帰は許可し、固定点で止まります。事実数・反復数・代替導出数に上限があり、上限に達した場合は不完全として記録し、不在を偽にしません。
+- 対立の解き方は `ConflictPolicy` で選びます。既定は `grounded` です。trace の `conflict_policy` に記録し、replay checker は同じ方式で再計算します（#445）。
 - 3値の扱い: 閉世界の述語で、検討済みの対象の不在だけが偽です。未検討の対象、閉世界でない述語、確かさが `unknown` の事実、上限で途中終了した推論の不在は「未確認」です。未確認を前提にした結論は `unknown` の事実になり、成立した論証になりません。
 - 導出の確かさは、規則の妥当性と全前提の確かさの最小値です。規則の運用状態（`active` / `quarantine` / `retired`）は妥当性と直交し、`active` だけが推論に使われます。
 
@@ -90,15 +91,15 @@ rule R055_hangs prio=55 truth=heuristic : opposes(M) :- hangs_piece(M) unless is
 | 項目 | 状態 | 根拠・理由 |
 | --- | --- | --- |
 | 述語・規則DSLとCore事実抽出 | 達成 | `logic.cpp`、`core_facts.cpp`。DSL の往復、検証、3値推論の試験あり |
-| 引数の型宣言（型付き述語） | 達成 | `parse_type_env` の型宣言（`type` / `pred` 行）と `check_bundle_types` / `check_atom_types` で、引数の個数・定数の領域・変数の型の一貫性を検査。宣言の無い述語は拒否（#445）。規則 DSL 本文への埋め込みは未対応 |
-| 有限量化 | 部分 | 本体の結合（存在）と否定・例外で表します。全称量化の専用構文は未実装（#445） |
+| 引数の型宣言（型付き述語） | 達成 | `parse_type_env` / `check_bundle_types` に加え、同梱の型宣言 `default_type_env_text` で `default_bundle` を検査します（#445） |
+| 有限量化 | 達成 | 存在は本体の結合、全称は「列挙済み」の事実と層化否定で表します（試験 `test_bounded_universal`、#445） |
 | 推論器・論証比較・合法fallback | 達成 | `decision.cpp`。対立の未確定、時間切れ、全棄却、空候補の試験あり |
-| grounded と辞書式優先の比較 | 部分 | 両者を組み合わせて実装済みですが、代替方式との比較実験は未実施（#445） |
+| grounded と辞書式優先の比較 | 達成 | `ConflictPolicy` の2方式を同予算で比較します（#445） |
 | DecisionTraceと独立replay checker | 達成 | `replay_checker.cpp`。改ざん・欠落・未確認の断定の検出を試験。推論の完全性確認だけは `infer` を共有 |
 | 反事実による説明の忠実性 | 達成 | `check_explanation_fidelity` と `counterfactual_without_rule` |
-| ILP・反例修正・規則版管理 | 達成 | `learning.cpp`。規則記録は `rule_record_to_json` / `rule_record_from_json` で JSON 文字列に往復できます（試験 `test_rule_record_json`）。ファイルへの保存と `RuleStore` への格納は未実装（#445） |
+| ILP・反例修正・規則版管理 | 達成 | `learning.cpp`。`RuleStore` が版と規則記録を保持し、`save` / `load` でファイルに往復します（試験 `test_rule_store_files`、#445） |
 | 毒の伝播（影響範囲の逆引き・SCC） | 部分 | 導出 DAG の最小不動点で循環に対応。否定を介した影響の逆引きは再推論に任せる（#445） |
-| 同予算比較・リーグ登録 | 部分 | 指標の集計と Registry 登録・対局の試験は実装済み。固定規則・ILP・例外推論・論証対立の実測比較は未実施（#445） |
+| 同予算比較・リーグ登録 | 達成 | `make_comparison_variants` の5方式を同予算で測り、方式ごとに別の Registry ID で登録できます。棋力の比較は次の行です（#445） |
 | Elo・勝率・独立holdoutでのChampion昇格 | 未実装 | 昇格条件の関数だけを実装。実測の対局と昇格は未実施（#445） |
 | 外部モデルによる研究用の候補生成 | 対象外 | 使っていません。使う場合は由来を `RuleRecord.origin` に明記します（#445） |
 | #443 賢者メリースライムへの規則提供 | 未実装 | 任意連携。独立検証後に別作業で扱います（#445） |
@@ -108,18 +109,52 @@ rule R055_hangs prio=55 truth=heuristic : opposes(M) :- hangs_piece(M) unless is
 - 型宣言は規則 DSL と別のテキストで与えます。`type 名前 = c1, c2` は有限領域（定数は英大文字と下線で始めず、英数字と下線だけ）、`pred 述語名(型1,型2)` は引数の型です。引数0は `pred 述語名` と書けます。`#` 以降は注釈です。
 - `check_bundle_types` は頭部・本体・例外の全リテラルを検査します。引数の個数の違い、定数が位置の型の領域に無いこと、同じ変数が異なる型の位置に現れること、未宣言の述語を拒否します（#445）。
 - `check_atom_types` は基底の事実に同じ検査をします（#445）。
-- 既定の規則束には型宣言がまだ無いため、既定の経路（`default_bundle` と `decide`）は型検査を通しません。型宣言を付けるかどうかは呼び出し側が決めます（#445）。型宣言の既定の付け方は未決定です（仕様不足。#445 で決める）。
+- 同梱の型宣言は `default_type_env_text` です。`default_bundle` は読み込み時に検査します。着手・升・件数は列挙できないため、開いた領域 `type 名前 = *` にします。任意の束と `decide` には強制しません。独自の述語を持つ学習規則を型宣言の不足で拒否しないためです（#445）。
 - 型検査は規則の論理的な妥当性を証明しません。範囲制限・層化・型の整合の確認だけです（#445）。
 
-## 本増分の範囲（Issue #445 の続き）
+## 有限量化（#445）
 
-- 対象: 型付き述語の検査（`logic.cpp`）と試験（`tests/kotodama_swamp_test.cpp` の `test_typed_signatures`）。
-- 依存先: 本増分の依存先は main に無いものはありません。型検査は既存の `Literal` / `Atom` だけを使います。
-- 未実行: 学習・対局の実行は runner が未着のため行っていません（#445）。`Rule{typed_head}`・`Argument{...}` の名前の統一は未対応です（#445）。
-- #498 の固有 fixture（例外・矛盾・欠損・循環・全応手未検証の強制主張拒否・trace replay）は、既存の試験を流用し、新規の追加は未対応です（#498）。
+全称量化の専用構文は作らず、次の形で表します。
+
+```text
+rule U1 prio=1 truth=exact : unanswered(M) :- reply(M, R), not answered(M, R).
+rule U2 prio=1 truth=exact : all_answered(M) :- replies_enumerated(M), not unanswered(M).
+```
+
+`replies_enumerated(M)` は、対象の全要素を列挙し終えた時だけ与える事実です。列挙していない対象を空の全称として成立させないために必須です。専用構文は、推論器と独立 replay checker の両方に新しい意味論が必要になるため退けました。
+
+## 対立方式の比較（#445）
+
+- `grounded`: 逆極性で優先度が同じか高い論証が攻撃します。最大の優先度だけで勝敗が決まります。
+- `lexicographic_sides`: 着手ごとの支持と反対の優先度の降順列を辞書式に比べ、大きい側だけが攻撃します。最大が同じでも2番目以降で決まります。同じ列なら未確定です。
+- 既定は `grounded` です。最大の優先度が同じ対立を、下位の規則の数で解かず未確定と表示するためです。
+- 「各論証の優先度だけで勝敗を決める」辞書式は、この攻撃関係の `grounded` と結果が一致し比較にならないため、陣営の列を比べる方式にしました。
+
+## 同予算比較（#445）
+
+`make_comparison_variants` は、固定規則、合成規則（安全な王手と安全な成りの連言）、ILP（採用された学習規則を追加）、例外なし（例外推論の対照）、辞書式の対立解決の5方式を作ります。`compare_variants` は同じ局面・節点予算・seed で測り、`comparison_to_text` が表にします。
+
+2026-12-28 の実測です（5局面、節点予算4000、seed 1、反事実の検査あり。`test_comparison_and_league_ids` が同じ表を出力します）。
+
+| 方式 | 規則数 | 節点 | 未確定 | replay不一致 | 忠実性違反 | 説明文字数 | 固定規則と違う手 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fixed | 10 | 1567 | 0 | 0 | 0 | 1133 | 0 |
+| composed | 11 | 1567 | 0 | 0 | 0 | 1133 | 0 |
+| ilp | 11 | 1567 | 0 | 0 | 0 | 1157 | 0 |
+| no_exception | 10 | 1567 | 0 | 0 | 0 | 1133 | 0 |
+| lexicographic | 10 | 1567 | 0 | 0 | 0 | 1133 | 0 |
+
+この局面集では着手の差は出ませんでした。方式の優劣はこの結果から判断できません。対立方式の差が出ることは、専用の規則を使う `test_conflict_policies` で確かめます。
+
+この比較は少数の固定局面での説明契約と費用の確認です。棋力、Elo、独立 holdout は測っていません（#445）。
+
+## 版の保存（#445）
+
+`RuleStore::save` は全版の規則全文、ハッシュ、規則記録を JSON にし、一時ファイルから rename で置き換えます。`load` は空の Store にだけ読み込み、全版のハッシュと検証が通った時だけ反映します。採用した記録の規則が束に無い公開は拒否します。
 
 ## 検証
 
+- 未対応: #498 の固有 fixture の新規追加と、内部型の名前（`Rule{typed_head}`・`Argument`）の統一は本作業に含みません（#498）。
 - `kotodama_swamp_test`（`tests/kotodama_swamp_test.cpp`）: DSL と検証、3値推論、詰み・駒取り・棄却、対立・未確認・全棄却、予算とfallback、千日手、replay の改ざん検出、反事実、学習、版管理、Engine と Registry、比較と昇格。先後反転・取消・空候補・同点・終局を含みます。
 - `kotodama_swamp_match_test`（`tests/kotodama_swamp_match_test.cpp`）: Registry 登録、リーグ対局、不正手0、全着手の replay、固定条件の再現、αβ 基準との対局。
 

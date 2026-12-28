@@ -1,13 +1,17 @@
 #include "kadoka/kotodama_swamp/learning.hpp"
 
-#include "kadoka/kotodama_swamp/core_facts.hpp"
 #include "kadoka/json/json_document.hpp"
+#include "kadoka/kotodama_swamp/core_facts.hpp"
 #include "kadoka/position.hpp"
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 
 namespace kadoka::shogi::kotodama {
 
@@ -433,10 +437,18 @@ std::size_t repair_size(const Rule& before, const Rule& after) {
     return size;
 }
 
-void RuleStore::publish(RuleBundle bundle) {
+void RuleStore::publish(RuleBundle bundle, std::vector<RuleRecord> records) {
     (void)validate_bundle(bundle);
     if (bundle.version.empty()) {
         throw std::invalid_argument("bundle version must not be empty");
+    }
+    for (const RuleRecord& record : records) {
+        const bool present = std::any_of(bundle.rules.begin(), bundle.rules.end(), [&](const Rule& rule) {
+            return rule_to_text(rule) == rule_to_text(record.rule);
+        });
+        if (record.adopted && !present) {
+            throw std::invalid_argument("adopted record is not in the bundle: " + record.rule.id);
+        }
     }
     auto shared = std::make_shared<const RuleBundle>(std::move(bundle));
     const std::lock_guard<std::mutex> lock(mutex_);
@@ -445,6 +457,13 @@ void RuleStore::publish(RuleBundle bundle) {
     }
     bundles_[shared->version] = shared;
     order_.push_back(shared->version);
+    records_[shared->version] = std::move(records);
+}
+
+std::vector<RuleRecord> RuleStore::records(const std::string& version) const {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    const auto found = records_.find(version);
+    return found == records_.end() ? std::vector<RuleRecord>{} : found->second;
 }
 
 std::shared_ptr<const RuleBundle> RuleStore::current() const {
@@ -647,8 +666,7 @@ RuleRecord rule_record_from_json(const std::string& text) {
     record.parents = record_strings(record_member(root, "parents"));
     record.support_examples = record_strings(record_member(root, "support_examples"));
     record.counterexamples = record_strings(record_member(root, "counterexamples"));
-    record.empirical_precision_percent =
-        std::stoi(record_number(root, "empirical_precision_percent"));
+    record.empirical_precision_percent = std::stoi(record_number(root, "empirical_precision_percent"));
     record.logical_status = record_text(root, "logical_status");
     const json::Node& adopted = record_member(root, "adopted");
     if (adopted.kind != json::Kind::Boolean) {
@@ -658,6 +676,76 @@ RuleRecord rule_record_from_json(const std::string& text) {
     record.decision_reason = record_member(root, "decision_reason").text;
     record.version = static_cast<std::uint32_t>(std::stoul(record_number(root, "version")));
     return record;
+}
+
+void RuleStore::save(const std::string& path) const {
+    std::string out = "{\"schema\":\"kotodama_rule_store_v1\",\"versions\":[";
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        for (std::size_t i = 0; i < order_.size(); ++i) {
+            const RuleBundle& bundle = *bundles_.at(order_[i]);
+            out += std::string(i == 0 ? "" : ",") + "{\"version\":" + record_quote(bundle.version) +
+                   ",\"bundle_hash\":" + record_quote(bundle_hash(bundle)) +
+                   ",\"rules_text\":" + record_quote(bundle_to_text(bundle)) + ",\"records\":[";
+            const std::vector<RuleRecord>& records = records_.at(order_[i]);
+            for (std::size_t r = 0; r < records.size(); ++r) {
+                out += (r == 0 ? "" : ",") + record_quote(rule_record_to_json(records[r]));
+            }
+            out += "]}";
+        }
+    }
+    out += "]}\n";
+    const std::string temporary = path + ".tmp";
+    {
+        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+        file << out;
+        file.flush();
+        if (!file) {
+            throw std::runtime_error("cannot write rule store: " + temporary);
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(temporary, path, error);
+    if (error) {
+        throw std::runtime_error("cannot replace rule store: " + path);
+    }
+}
+
+void RuleStore::load(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        throw std::runtime_error("cannot read rule store: " + path);
+    }
+    std::ostringstream text;
+    text << file.rdbuf();
+    json::Node root;
+    try {
+        root = json::parse(text.str());
+    } catch (const std::exception& error) {
+        throw std::invalid_argument(std::string("rule store json is invalid: ") + error.what());
+    }
+    if (record_text(root, "schema") != "kotodama_rule_store_v1") {
+        throw std::invalid_argument("unknown rule store schema");
+    }
+    RuleStore staged;
+    for (const json::Node& item : record_member(root, "versions").values) {
+        RuleBundle bundle = parse_rules(record_text(item, "rules_text"), record_text(item, "version"));
+        if (bundle_hash(bundle) != record_text(item, "bundle_hash")) {
+            throw std::invalid_argument("rule store hash mismatch: " + bundle.version);
+        }
+        std::vector<RuleRecord> records;
+        for (const std::string& record : record_strings(record_member(item, "records"))) {
+            records.push_back(rule_record_from_json(record));
+        }
+        staged.publish(std::move(bundle), std::move(records));
+    }
+    const std::lock_guard<std::mutex> lock(mutex_);
+    if (!order_.empty()) {
+        throw std::runtime_error("rule store must be empty before load");
+    }
+    bundles_ = std::move(staged.bundles_);
+    order_ = std::move(staged.order_);
+    records_ = std::move(staged.records_);
 }
 
 } // namespace kadoka::shogi::kotodama

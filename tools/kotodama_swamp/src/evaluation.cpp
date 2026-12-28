@@ -4,11 +4,13 @@
 #include "kadoka/position.hpp"
 
 #include <algorithm>
+#include <stdexcept>
 
 namespace kadoka::shogi::kotodama {
 
 BundleMetrics evaluate_bundle(const std::string& name, const RuleBundle& bundle, const std::vector<std::string>& sfens,
-                              std::uint64_t node_limit, std::uint64_t seed, bool check_fidelity) {
+                              std::uint64_t node_limit, std::uint64_t seed, bool check_fidelity,
+                              ConflictPolicy conflict) {
     BundleMetrics metrics;
     metrics.name = name;
     for (const Rule& rule : bundle.rules) {
@@ -17,11 +19,13 @@ BundleMetrics evaluate_bundle(const std::string& name, const RuleBundle& bundle,
     DecisionOptions options;
     options.seed = seed;
     options.extraction.node_limit = node_limit;
+    options.conflict = conflict;
     for (const std::string& sfen : sfens) {
         const Position position = Position::from_sfen(sfen);
         const Position history[1] = {position};
         const DecisionTrace trace = decide(position, history, bundle, options);
         ++metrics.positions;
+        metrics.selected.push_back(trace.selected);
         metrics.total_nodes += trace.nodes;
         metrics.full_trace_chars += trace_to_json(trace).size();
         metrics.explanation_chars += explain_short(trace).size();
@@ -57,6 +61,74 @@ BundleMetrics evaluate_bundle(const std::string& name, const RuleBundle& bundle,
         }
     }
     return metrics;
+}
+
+std::vector<ComparisonVariant> make_comparison_variants(const RuleBundle& base,
+                                                        const std::vector<RuleRecord>& learned) {
+    const auto variant = [&](const std::string& name, ConflictPolicy conflict) {
+        ComparisonVariant made{name, base, conflict};
+        made.bundle.version = base.version + "." + name;
+        return made;
+    };
+    const auto rule_of = [&](const std::string& id) -> const Rule& {
+        const auto found =
+            std::find_if(base.rules.begin(), base.rules.end(), [&](const Rule& r) { return r.id == id; });
+        if (found == base.rules.end()) {
+            throw std::invalid_argument("comparison needs rule: " + id);
+        }
+        return *found;
+    };
+    std::vector<ComparisonVariant> variants{variant("fixed", ConflictPolicy::Grounded)};
+    ComparisonVariant composed = variant("composed", ConflictPolicy::Grounded);
+    composed.bundle.rules.push_back(compose(rule_of("R040_safe_check"), rule_of("R030_safe_promotion"), "C001"));
+    variants.push_back(std::move(composed));
+    ComparisonVariant ilp = variant("ilp", ConflictPolicy::Grounded);
+    for (const RuleRecord& record : learned) {
+        if (record.adopted) {
+            ilp.bundle.rules.push_back(record.rule);
+        }
+    }
+    variants.push_back(std::move(ilp));
+    ComparisonVariant no_exception = variant("no_exception", ConflictPolicy::Grounded);
+    for (Rule& rule : no_exception.bundle.rules) {
+        rule.exceptions.clear();
+    }
+    variants.push_back(std::move(no_exception));
+    variants.push_back(variant("lexicographic", ConflictPolicy::LexicographicSides));
+    for (const ComparisonVariant& made : variants) {
+        (void)validate_bundle(made.bundle);
+    }
+    return variants;
+}
+
+std::vector<BundleMetrics> compare_variants(const std::vector<ComparisonVariant>& variants,
+                                            const std::vector<std::string>& sfens, std::uint64_t node_limit,
+                                            std::uint64_t seed, bool check_fidelity) {
+    std::vector<BundleMetrics> results;
+    for (const ComparisonVariant& variant : variants) {
+        results.push_back(
+            evaluate_bundle(variant.name, variant.bundle, sfens, node_limit, seed, check_fidelity, variant.conflict));
+    }
+    return results;
+}
+
+std::string comparison_to_text(const std::vector<BundleMetrics>& results) {
+    std::string out = "name rules nodes unresolved replay_mismatch fidelity_violations chars differs\n";
+    for (const BundleMetrics& m : results) {
+        std::size_t differs = 0;
+        const std::vector<std::string>& base = results.front().selected;
+        for (std::size_t i = 0; i < m.selected.size() && i < base.size(); ++i) {
+            differs += m.selected[i] != base[i] ? 1 : 0;
+        }
+        out += m.name;
+        for (const std::uint64_t value :
+             {std::uint64_t{m.rule_count}, m.total_nodes, std::uint64_t{m.unresolved}, std::uint64_t{m.replay_mismatch},
+              std::uint64_t{m.fidelity_violations}, std::uint64_t{m.explanation_chars}, std::uint64_t{differs}}) {
+            out += " " + std::to_string(value);
+        }
+        out += "\n";
+    }
+    return out;
 }
 
 PromotionDecision decide_promotion(const BundleMetrics& metrics, const HoldoutResult& holdout) {

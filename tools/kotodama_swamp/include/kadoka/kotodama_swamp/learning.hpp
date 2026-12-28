@@ -246,7 +246,7 @@ split_by_game(const std::vector<Example>& examples, int holdout_percent, std::ui
 /*
 {
   "責務": "RuleStore: 規則束の版を保持し、atomic に公開し、旧版を再現用に残す",
-  "フィールド": { "bundles_": "版名から束への対応", "current_": "現在の版" },
+  "フィールド": { "bundles_": "版名から束への対応", "order_": "公開順(末尾が現行版)", "records_": "版名から規則記録への対応" },
   "補足": "公開は検証後に shared_ptr を差し替える。対局は取得した shared_ptr を固定して使うので、公開の途中状態は見えない"
 }
 */
@@ -255,11 +255,40 @@ class RuleStore {
     /*
     {
       "責務": "publish: 検証済みの規則束を新しい現行版として公開する",
-      "引数": { "bundle": "規則束(版名が既存と重複しない)" },
-      "エラー": "検証失敗か版名の重複は std::invalid_argument。失敗時は現行版を変えない"
+      "引数": { "bundle": "規則束(版名が既存と重複しない)", "records": "この版の規則記録(不採用も可)" },
+      "エラー": "検証失敗、版名の重複、採用記録の規則が束に無い場合は std::invalid_argument。失敗時は現行版を変えない"
     }
     */
-    void publish(RuleBundle bundle);
+    void publish(RuleBundle bundle, std::vector<RuleRecord> records = {});
+
+    /*
+    {
+      "責務": "records: 版の規則記録を返す",
+      "引数": { "version": "版名" },
+      "戻り値": "記録の列。版が無ければ空"
+    }
+    */
+    [[nodiscard]] std::vector<RuleRecord> records(const std::string& version) const;
+
+    /*
+    {
+      "責務": "save: 全版を公開順にファイルへ保存する(#445)",
+      "処理": "一時ファイル(path + .tmp)へ書いてから rename で置き換える。同じ path への同時保存は呼び出し側が直列化する",
+      "引数": { "path": "保存先" },
+      "エラー": "書けない場合は std::runtime_error"
+    }
+    */
+    void save(const std::string& path) const;
+
+    /*
+    {
+      "責務": "load: save の出力を空の RuleStore へ読み込む",
+      "処理": "全版を検証して bundle_hash を照合してから反映する。途中で失敗したら何も反映しない",
+      "引数": { "path": "保存先" },
+      "エラー": "読めない・空でない Store は std::runtime_error、内容が不正・改ざんは std::invalid_argument"
+    }
+    */
+    void load(const std::string& path);
 
     /*
     {
@@ -290,6 +319,7 @@ class RuleStore {
     mutable std::mutex mutex_;
     std::map<std::string, std::shared_ptr<const RuleBundle>> bundles_;
     std::vector<std::string> order_;
+    std::map<std::string, std::vector<RuleRecord>> records_;
 };
 
 /*

@@ -485,7 +485,7 @@ std::vector<std::string> split_comma(const std::string& text) {
 /*
 {
   "責務": "check_literal_types: 1つのリテラルの引数の個数・定数の領域・変数の型の一貫性を検査する",
-  "処理": "述語の宣言を引き、個数を比べる。定数は位置の型の領域に入るか確かめる。変数は初出の型を var_types に記録し、以後の出現が同じ型か照合する",
+  "処理": "述語の宣言を引き、個数を比べる。定数は位置の型の領域(* の開いた領域は任意)に入るか確かめる。変数は初出の型を var_types に記録し、以後の出現が同じ型か照合する",
   "引数": { "literal": "リテラル", "env": "型環境", "var_types": "変数名から型名への対応(追加と照合に使う)", "where": "エラー文に入れる場所" },
   "エラー": "違反は std::invalid_argument"
 }
@@ -514,7 +514,7 @@ void check_literal_types(const Literal& literal, const TypeEnv& env, std::map<st
                 throw std::invalid_argument("variable " + term.text + " has types " + seen->second + " and " +
                                             types[i] + " in " + where);
             }
-        } else if (domain->second.count(term.text) == 0) {
+        } else if (domain->second.count("*") == 0 && domain->second.count(term.text) == 0) {
             throw std::invalid_argument("constant " + term.text + " is not in type " + types[i] + " in " + where);
         }
     }
@@ -543,7 +543,11 @@ TypeEnv parse_type_env(std::string_view text) {
                 throw std::invalid_argument("duplicate type: " + name);
             }
             std::set<std::string> values;
-            for (const std::string& value : split_comma(line.substr(eq + 1))) {
+            const bool open = trim(line.substr(eq + 1)) == "*";
+            if (open) {
+                values.insert("*");
+            }
+            for (const std::string& value : open ? std::vector<std::string>{} : split_comma(line.substr(eq + 1))) {
                 check_name(value, "constant");
                 if (is_variable_name(value)) {
                     throw std::invalid_argument("constant must not start with an uppercase letter or '_': " + value);

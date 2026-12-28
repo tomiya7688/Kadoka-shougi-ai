@@ -32,6 +32,7 @@ bool KotodamaEngine::history_aware() const {
 SearchResult KotodamaEngine::search(const SearchRequest& request) {
     DecisionOptions options;
     options.seed = config_.seed;
+    options.conflict = config_.conflict;
     options.extraction.node_limit = request.limits.node_limit ? request.limits.node_limit : config_.default_node_limit;
     options.extraction.time_limit = request.limits.time_limit;
     DecisionTrace trace = decide(request.position, request.history.positions, *bundle_, options, &cancel_);
@@ -94,7 +95,8 @@ best::Participant make_kotodama_participant(const RuleBundle& bundle, const Koto
         {"seed", std::to_string(config.seed)},
         {"default_node_limit", std::to_string(config.default_node_limit)},
         {"bundle_hash", bundle_hash(bundle)},
-        {"decision", "grounded_argumentation_lexicographic"},
+        {"decision",
+         config.conflict == ConflictPolicy::Grounded ? "grounded_argumentation_lexicographic" : "lexicographic_sides"},
         {"tiebreak", "seeded_fnv1a"},
         {"numeric_evaluation", "none"},
     });

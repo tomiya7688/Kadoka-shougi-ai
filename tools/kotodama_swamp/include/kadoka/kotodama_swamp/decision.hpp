@@ -14,14 +14,33 @@ namespace kadoka::shogi::kotodama {
 
 /*
 {
+  "責務": "ConflictPolicy: 支持と反対の対立の解き方",
+  "フィールド": { "Grounded": "逆極性で優先度が同じか高い論証が攻撃する(既定)", "LexicographicSides": "着手ごとに両陣営の優先度の降順列を辞書式に比べ、大きい側だけが攻撃する(同じ列なら相互攻撃、#445 の比較対象)" }
+}
+*/
+enum class ConflictPolicy : std::uint8_t { Grounded, LexicographicSides };
+
+/*
+{ "責務": "conflict_policy_name: trace と個体設定に書く方式名を返す", "引数": { "policy": "方式" }, "戻り値": "grounded または lexicographic_sides" }
+*/
+[[nodiscard]] const char* conflict_policy_name(ConflictPolicy policy);
+
+/*
+{ "責務": "conflict_policy_from_name: 方式名を列挙へ戻す", "引数": { "name": "方式名" }, "戻り値": "方式", "エラー": "未知の名前は std::invalid_argument" }
+*/
+[[nodiscard]] ConflictPolicy conflict_policy_from_name(const std::string& name);
+
+/*
+{
   "責務": "DecisionOptions: 1手の決定に与える入力(seed・資源上限)",
-  "フィールド": { "seed": "同順位の決定規則に使う種(省略時の既定1)", "extraction": "Core事実抽出の上限", "inference": "推論の上限" }
+  "フィールド": { "seed": "同順位の決定規則に使う種(省略時の既定1)", "extraction": "Core事実抽出の上限", "inference": "推論の上限", "conflict": "対立の解き方" }
 }
 */
 struct DecisionOptions {
     std::uint64_t seed{1};
     ExtractionLimits extraction{};
     InferenceLimits inference{};
+    ConflictPolicy conflict{ConflictPolicy::Grounded};
 };
 
 /*
@@ -76,7 +95,7 @@ struct CandidateRecord {
     "closed_predicates": "閉世界の述語", "unexamined": "未検討の候補", "inference_complete / inference_stop / extraction_stop": "打切り記録",
     "arguments / candidates": "論証と候補", "tied / tiebreak_applied": "同順位の候補と決定規則の適用有無",
     "stop_reason": "停止理由", "selected": "最終着手(無ければ空)", "selection_reason": "選択の理由", "unexplored": "未探索範囲の記録",
-    "nodes": "数えた節点数"
+    "nodes": "数えた節点数", "conflict_policy": "対立の解き方の名前"
   }
 }
 */
@@ -106,6 +125,7 @@ struct DecisionTrace {
     std::string selection_reason;
     std::vector<std::string> unexplored;
     std::uint64_t nodes{0};
+    std::string conflict_policy{"grounded"};
 };
 
 /*
@@ -118,8 +138,17 @@ struct DecisionTrace {
 
 /*
 {
+  "責務": "default_type_env_text: Core事実と同梱規則の述語の型宣言を返す(#445)",
+  "戻り値": "parse_type_env で読める型宣言。着手・升・件数は開いた領域"
+}
+*/
+[[nodiscard]] const std::string& default_type_env_text();
+
+/*
+{
   "責務": "default_bundle: 同梱の初期規則束を返す",
-  "戻り値": "版名 kotodama-rules-v1 の規則束"
+  "戻り値": "版名 kotodama-rules-v1 の規則束",
+  "エラー": "同梱の型宣言に反する規則があれば std::invalid_argument"
 }
 */
 [[nodiscard]] RuleBundle default_bundle();
@@ -137,13 +166,14 @@ struct DecisionTrace {
 {
   "責務": "build_arguments: 事実と導出から論証を作り、攻撃関係と grounded ラベルを付ける",
   "処理": "supports/opposes の導出ごとに論証を作る。同じ着手で逆極性かつ優先度が同じか高い論証が攻撃する。確かさが Unknown の論証は参加させず unverified にする",
-  "引数": { "facts": "事実", "derivations": "導出", "bundle_rules": "規則(優先度の参照に使う)" },
+  "引数": { "facts": "事実", "derivations": "導出", "bundle_rules": "規則(優先度の参照に使う)", "policy": "対立の解き方" },
   "戻り値": "ラベル付きの論証の列"
 }
 */
 [[nodiscard]] std::vector<ArgumentRecord> build_arguments(const std::vector<Fact>& facts,
                                                           const std::vector<std::vector<Derivation>>& derivations,
-                                                          const RuleBundle& bundle);
+                                                          const RuleBundle& bundle,
+                                                          ConflictPolicy policy = ConflictPolicy::Grounded);
 
 /*
 {

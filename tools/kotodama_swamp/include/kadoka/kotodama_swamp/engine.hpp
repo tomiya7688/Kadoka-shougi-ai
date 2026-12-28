@@ -23,7 +23,8 @@ inline constexpr std::string_view kKotodamaRegistryId = "kotodama_poison_swamp";
   "フィールド": {
     "seed": "同順位の決定に使う種(初期値、#445)",
     "default_node_limit": "SearchLimits に node_limit が無い時の抽出節点の上限(初期値、#445)",
-    "verify_replay": "指すたびに独立 replay checker で trace を検査するか"
+    "verify_replay": "指すたびに独立 replay checker で trace を検査するか",
+    "conflict": "対立の解き方"
   }
 }
 */
@@ -31,6 +32,7 @@ struct KotodamaConfig {
     std::uint64_t seed{1};
     std::uint64_t default_node_limit{4000};
     bool verify_replay{true};
+    ConflictPolicy conflict{ConflictPolicy::Grounded};
 };
 
 /*
