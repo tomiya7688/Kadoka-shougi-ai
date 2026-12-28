@@ -48,37 +48,4 @@ inline constexpr std::size_t kTrainerPeriodicKeep = 3;
 [[nodiscard]] std::function<std::string(const GenerationContext&, const std::string&)>
 make_trainer_v1_train_hook(const std::filesystem::path& checkpoint_dir);
 
-/*
-{
-  "責務": {
-    "make_unconnected_selfplay_hook": "実対局の selfplay 本体が未接続であることを明示する selfplay フックを作る（Issue #69）"
-  },
-  "処理": [
-    "呼び出されると、未接続である旨の例外を送出する（失敗として状態に残る）"
-  ],
-  "戻り値": {
-    "hook": "RunnerHooks::selfplay に渡せる関数"
-  },
-  "補足": "既存の対局実行部品（runtime の headless match）と公式モデルの Engine 生成口の対応付けが無いため、模擬の結果は返さない。"
-}
-*/
-[[nodiscard]] std::function<std::string(const GenerationContext&)> make_unconnected_selfplay_hook();
-
-/*
-{
-  "責務": {
-    "make_unconnected_evaluate_hook": "候補と公式の実対局評価が未接続であることを明示する evaluate フックを作る（Issue #69）"
-  },
-  "処理": [
-    "呼び出されると、未接続である旨の例外を送出する（失敗として状態に残る）"
-  ],
-  "戻り値": {
-    "hook": "RunnerHooks::evaluate に渡せる関数"
-  },
-  "補足": "モデルIDから Engine を生成する既存の口が無いため、評価集計を作らない。"
-}
-*/
-[[nodiscard]] std::function<EvaluationPair(const GenerationContext&, const best::ArtifactReference&)>
-make_unconnected_evaluate_hook();
-
 } // namespace kadoka::official

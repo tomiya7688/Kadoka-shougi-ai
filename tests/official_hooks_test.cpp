@@ -197,22 +197,7 @@ void test_train_hook_rejects_bad_input() {
 }
 
 // {
-//   責務: [test_unconnected_hooks_fail: 未接続の selfplay・evaluate が例外で失敗として扱われることを確かめる],
-//   処理: [両フックを呼び、runtime_error になることを確かめる],
-//   引数: [],
-//   戻り値: []
-// }
-void test_unconnected_hooks_fail() {
-    const auto selfplay = kadoka::official::make_unconnected_selfplay_hook();
-    const auto evaluate = kadoka::official::make_unconnected_evaluate_hook();
-    expect_throw<std::runtime_error>([&] { selfplay(GenerationContext{}); }, "selfplay: 未接続は失敗する");
-    expect_throw<std::runtime_error>(
-        [&] { evaluate(GenerationContext{}, kadoka::best::ArtifactReference{"official-gen-1", "1"}); },
-        "evaluate: 未接続は失敗する");
-}
-
-// {
-//   責務: [test_runner_records_failure_at_selfplay: 未接続の selfplay で1世代が失敗として状態に残ることを確かめる],
+//   責務: [test_runner_records_failure_at_selfplay: selfplay が例外を出した1世代が失敗として状態に残ることを確かめる],
 //   処理: [フックを注入して run する] [failed と error_stage が selfplay であることを確かめる] [学習が呼ばれていないことを確かめる],
 //   引数: [],
 //   戻り値: []
@@ -229,16 +214,18 @@ void test_runner_records_failure_at_selfplay() {
 
     bool train_called = false;
     RunnerHooks hooks;
-    hooks.selfplay = kadoka::official::make_unconnected_selfplay_hook();
+    hooks.selfplay = [](const GenerationContext&) -> std::string { throw std::runtime_error("selfplay failed"); };
     hooks.train = [&](const GenerationContext&, const std::string&) {
         train_called = true;
         return std::string("unused");
     };
-    hooks.evaluate = kadoka::official::make_unconnected_evaluate_hook();
+    hooks.evaluate = [](const GenerationContext&, const kadoka::best::ArtifactReference&) {
+        return kadoka::official::EvaluationPair{};
+    };
 
     OneGenerationRunner runner(config, hooks);
     const auto state = runner.run();
-    check(state.status == GenerationStatus::failed, "runner: 未接続の selfplay は failed になる");
+    check(state.status == GenerationStatus::failed, "runner: 失敗した selfplay は failed になる");
     check(state.error_stage == "selfplay", "runner: 失敗段階は selfplay として保存される");
     check(!train_called, "runner: selfplay が失敗したら train は呼ばれない");
     check(std::filesystem::exists(config.state_path), "runner: 失敗時も状態ファイルが残る");
@@ -254,7 +241,6 @@ void test_runner_records_failure_at_selfplay() {
 int main() {
     test_train_hook_saves_checkpoint();
     test_train_hook_rejects_bad_input();
-    test_unconnected_hooks_fail();
     test_runner_records_failure_at_selfplay();
 
     if (g_failures != 0) {

@@ -45,43 +45,4 @@ make_trainer_v1_train_hook(const std::filesystem::path& checkpoint_dir) {
     };
 }
 
-/*
-{
-  "責務": {
-    "make_unconnected_selfplay_hook": "実対局の selfplay 本体が未接続であることを明示する selfplay フックを作る（Issue #69）"
-  },
-  "処理": [
-    "呼び出されると、未接続である旨の例外を送出する"
-  ],
-  "戻り値": {
-    "hook": "RunnerHooks::selfplay に渡せる関数"
-  }
-}
-*/
-std::function<std::string(const GenerationContext&)> make_unconnected_selfplay_hook() {
-    return [](const GenerationContext&) -> std::string {
-        throw std::runtime_error("selfplay hook is not connected to a real match runner (Issue #69)");
-    };
-}
-
-/*
-{
-  "責務": {
-    "make_unconnected_evaluate_hook": "候補と公式の実対局評価が未接続であることを明示する evaluate フックを作る（Issue #69）"
-  },
-  "処理": [
-    "呼び出されると、未接続である旨の例外を送出する"
-  ],
-  "戻り値": {
-    "hook": "RunnerHooks::evaluate に渡せる関数"
-  }
-}
-*/
-std::function<EvaluationPair(const GenerationContext&, const best::ArtifactReference&)>
-make_unconnected_evaluate_hook() {
-    return [](const GenerationContext&, const best::ArtifactReference&) -> EvaluationPair {
-        throw std::runtime_error("evaluate hook is not connected to a real match evaluation (Issue #69)");
-    };
-}
-
 } // namespace kadoka::official

@@ -110,7 +110,7 @@
   - [x] one-generation runner（実装場所: tools/official_runner/include/kadoka/official/generation_runner.hpp:OneGenerationRunner / テスト: tests/official_generation_runner_test.cpp）
   - [x] failure/resume（実装場所: tools/official_runner/src/generation_runner.cpp:OneGenerationRunner::run / テスト: tests/official_generation_runner_test.cpp）
   - [x] integration test（テスト: tests/official_generation_runner_test.cpp）
-  - [ ] 実学習・実対局のフック接続（未実装 / テスト: なし。Issue #69）
+  - [x] 実学習・実対局のフック接続（実装場所: tools/official_runner/src/match_hooks.cpp / テスト: tests/official_match_hooks_test.cpp。Issue #69）
 - 仕様（要約）:
   - 実装範囲は「selfplay hook、train hook、candidate生成、evaluate hook、promotion gate、resume state」。
   - 非対象は「各アルゴリズム内部」。

@@ -1,10 +1,12 @@
 #include "kadoka/official/hooks.hpp"
+#include "kadoka/official/match_hooks.hpp"
 
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -59,7 +61,9 @@ void usage() {
     std::cerr << "usage: kadoka_official_generation --state PATH --decision PATH --checkpoint-dir DIR\n"
                  "       --champion-id ID --champion-version VERSION [--generation N]\n"
                  "       [--min-games-champion N] [--min-games-candidate N] [--min-score-rate R]\n"
-                 "       [--min-rating-margin X]\n"
+                 "       [--min-rating-margin X] [--games N] [--max-plies N] [--dataset-dir DIR]\n"
+                 "       [--previous-champion-id ID --previous-champion-version VERSION]\n"
+                 "champion version: checkpoint path, or 'untrained'\n"
                  "exit: 0 = completed, 1 = failed (stage recorded in state), 2 = usage or config error\n";
 }
 
@@ -141,7 +145,8 @@ std::map<std::string, std::string> parse_options(int argc, char** argv) {
   },
   "処理": [
     "引数から保存先・公式モデル・閾値を組み立てる",
-    "学習はtrainer_v1のhookを接続し、selfplay・evaluateは未接続のhookを置く",
+    "selfplay・train・evaluate に trainer_v1 と headless match のhookを接続する",
+    "対局数の下限を省略した時は対局数と同じにする",
     "Runner を1回実行し、完了なら0、失敗なら1を返す"
   ],
   "引数": {
@@ -151,9 +156,8 @@ std::map<std::string, std::string> parse_options(int argc, char** argv) {
     "exit_code": "0 は完了、1 は段階の失敗、2 は引数や設定の誤り"
   },
   "副作用": [
-    "state・decision・checkpoint-dir へ保存する"
-  ],
-  "補足": "selfplay・evaluate は Issue #69 で未接続のため、現状は selfplay 段階で失敗として状態に残る。"
+    "state・decision・checkpoint-dir・dataset-dir（省略時は checkpoint-dir/selfplay）へ保存する"
+  ]
 }
 */
 int main(int argc, char** argv) {
@@ -184,6 +188,26 @@ int main(int argc, char** argv) {
             options.contains("--generation") ? parse_count_option("--generation", options.at("--generation")) : 1;
         config.initial_champion.id = options.at("--champion-id");
         config.initial_champion.version = options.at("--champion-version");
+        if (options.contains("--previous-champion-id") != options.contains("--previous-champion-version")) {
+            throw std::invalid_argument("--previous-champion-id and --previous-champion-version must be paired");
+        }
+        if (options.contains("--previous-champion-id")) {
+            config.initial_previous_champion.id = options.at("--previous-champion-id");
+            config.initial_previous_champion.version = options.at("--previous-champion-version");
+        }
+        kadoka::official::MatchSettings match;
+        if (options.contains("--games")) {
+            match.games = parse_count_option("--games", options.at("--games"));
+        }
+        if (options.contains("--max-plies")) {
+            const std::uint64_t plies = parse_count_option("--max-plies", options.at("--max-plies"));
+            if (plies > std::numeric_limits<std::uint32_t>::max()) {
+                throw std::invalid_argument("--max-plies is too large");
+            }
+            match.max_plies = static_cast<std::uint32_t>(plies);
+        }
+        config.thresholds.min_games_champion = match.games;
+        config.thresholds.min_games_candidate = match.games;
         if (options.contains("--min-games-champion")) {
             config.thresholds.min_games_champion =
                 parse_count_option("--min-games-champion", options.at("--min-games-champion"));
@@ -199,11 +223,16 @@ int main(int argc, char** argv) {
             config.thresholds.min_rating_margin = std::stod(options.at("--min-rating-margin"));
         }
 
+        // checkpoint のパスはモデルの版になるため、作業directoryに依らない絶対パスにする。
+        const std::filesystem::path checkpoint_dir = std::filesystem::absolute(options.at("--checkpoint-dir"));
+        const std::filesystem::path dataset_dir = options.contains("--dataset-dir")
+                                                      ? std::filesystem::absolute(options.at("--dataset-dir"))
+                                                      : checkpoint_dir / "selfplay";
+        const kadoka::official::EngineFactory factory = kadoka::official::make_trainer_v1_engine_factory();
         kadoka::official::RunnerHooks hooks;
-        // selfplay・evaluate は Issue #69 で未接続。呼ばれると失敗として状態に残る。
-        hooks.selfplay = kadoka::official::make_unconnected_selfplay_hook();
-        hooks.train = kadoka::official::make_trainer_v1_train_hook(options.at("--checkpoint-dir"));
-        hooks.evaluate = kadoka::official::make_unconnected_evaluate_hook();
+        hooks.selfplay = kadoka::official::make_match_selfplay_hook(factory, dataset_dir, match);
+        hooks.train = kadoka::official::make_trainer_v1_train_hook(checkpoint_dir);
+        hooks.evaluate = kadoka::official::make_match_evaluate_hook(factory, match);
 
         kadoka::official::OneGenerationRunner runner(config, hooks);
         const kadoka::official::GenerationState state = runner.run();

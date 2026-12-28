@@ -62,13 +62,14 @@ enum class GenerationOutcome {
     "GenerationContext": "各段階のフックへ渡す1世代の文脈を保持する"
   },
   "フィールド": {
-    "generation": "世代番号（1始まり） / champion: 世代開始時点の公式モデル"
+    "generation": "世代番号（1始まり） / champion: 世代開始時点の公式モデル / previous_champion: 直前の公式モデル（初回は空の参照）"
   }
 }
 */
 struct GenerationContext {
     std::uint64_t generation = 1;
     best::ArtifactReference champion;
+    best::ArtifactReference previous_champion;
 };
 
 /*
@@ -109,7 +110,7 @@ struct RunnerHooks {
     "RunnerConfig": "1世代の実行に必要な保存先・昇格条件・初期公式モデルを保持する"
   },
   "フィールド": {
-    "state_path": "再開用の状態JSONの保存先 / decision_path: 昇格ゲートの決定JSONの保存先 / generation: 実行する世代番号 / initial_champion: 状態が無い時の公式モデル / thresholds・policy: 昇格ゲートの条件"
+    "state_path": "再開用の状態JSONの保存先 / decision_path: 昇格ゲートの決定JSONの保存先 / generation: 実行する世代番号 / initial_champion: 状態が無い時の公式モデル / initial_previous_champion: 状態が無い時の直前の公式モデル（無ければ空の参照） / thresholds・policy: 昇格ゲートの条件"
   }
 }
 */
@@ -118,6 +119,7 @@ struct RunnerConfig {
     std::filesystem::path decision_path;
     std::uint64_t generation = 1;
     best::ArtifactReference initial_champion;
+    best::ArtifactReference initial_previous_champion;
     best::GateThresholds thresholds;
     best::GatePolicy policy;
 };
@@ -128,7 +130,7 @@ struct RunnerConfig {
     "GenerationState": "1世代の進行状況と途中結果を保持し、再開に使う"
   },
   "フィールド": {
-    "generation・status・next_stage・outcome": "世代番号、実行状態、次に実行する段階、昇格結果 / champion: 現在の公式モデル / dataset_ref・checkpoint_id・candidate: 各段階の出力 / champion_evaluation・candidate_evaluation: 評価段階の出力 / failure_count・error_stage・error_message: 失敗の記録"
+    "generation・status・next_stage・outcome": "世代番号、実行状態、次に実行する段階、昇格結果 / champion: 現在の公式モデル / previous_champion: 直前の公式モデル（昇格のたびに champion から移す） / dataset_ref・checkpoint_id・candidate: 各段階の出力 / champion_evaluation・candidate_evaluation: 評価段階の出力 / failure_count・error_stage・error_message: 失敗の記録"
   }
 }
 */
@@ -138,6 +140,7 @@ struct GenerationState {
     GenerationStage next_stage = GenerationStage::selfplay;
     GenerationOutcome outcome = GenerationOutcome::none;
     best::ArtifactReference champion;
+    best::ArtifactReference previous_champion;
     std::string dataset_ref;
     std::string checkpoint_id;
     std::optional<best::ArtifactReference> candidate;

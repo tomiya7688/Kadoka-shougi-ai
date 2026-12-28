@@ -15,8 +15,11 @@
 namespace kadoka::user_model_e2e {
 
 using shogi::Engine;
+using shogi::kDefaultRootCandidateCount;
 using shogi::Move;
 using shogi::Position;
+using shogi::RootCandidate;
+using shogi::RootSearchResult;
 using shogi::SearchLimits;
 using shogi::SearchResult;
 
@@ -64,6 +67,17 @@ class LinearModelEngine final : public Engine {
     //   副作用: [なし]
     // }
     [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+    // {
+    //   責務: [search_root_candidates: 合法手を採点の高い順に並べ、上位 top_n 件を候補として返す],
+    //   処理: [1: search と同じ採点で全合法手を採点する] [2: 採点の高い順に安定ソートする（同点は列挙順）] [3: 先頭 top_n 件を候補にする],
+    //   引数: [position: 現在の局面] [limits: 探索上限（使わない）] [top_n: 候補の上限],
+    //   戻り値: [root: search と同じ最善手と、採点順の候補],
+    //   副作用: [なし],
+    //   補足: [先頭の候補は search の best_move と一致する]
+    // }
+    [[nodiscard]] RootSearchResult search_root_candidates(const Position& position, const SearchLimits& limits,
+                                                          std::size_t top_n = kDefaultRootCandidateCount) override;
 
   private:
     // {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 
 #include <chrono>
@@ -9,6 +10,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace kadoka::shogi {
 
@@ -38,6 +40,42 @@ struct SearchResult {
     std::string info{};
     // Defaults to Move so existing engines remain source-compatible.
     EngineAction action{EngineAction::Move};
+};
+
+/*
+{
+  "責務": { "kDefaultRootCandidateCount": "根の候補手の既定の上限（上位8件）" },
+  "補足": [ "出力に候補の上限を残すため、既定は8件とする（Issue #69）" ]
+}
+*/
+inline constexpr std::size_t kDefaultRootCandidateCount = 8;
+
+/*
+{
+  "責務": { "RootCandidate": "探索の根にある1つの候補手と、その評価値を保持する" },
+  "フィールド": {
+    "move": "候補手",
+    "score_cp": "評価値（センチポーン。手番側から見た値）"
+  }
+}
+*/
+struct RootCandidate {
+    Move move{};
+    std::int32_t score_cp{0};
+};
+
+/*
+{
+  "責務": { "RootSearchResult": "従来の探索結果と、根の候補手の一覧をまとめて保持する" },
+  "フィールド": {
+    "result": "従来の探索結果（best_move・score_cp を含む。search と同じ値）",
+    "candidates": "根の候補手。評価の高い順に、上位 top_n 件まで。合法手が無い時は空"
+  }
+}
+*/
+struct RootSearchResult {
+    SearchResult result{};
+    std::vector<RootCandidate> candidates{};
 };
 
 /*
@@ -119,6 +157,38 @@ class Engine {
 
     [[nodiscard]] virtual std::string name() const = 0;
     [[nodiscard]] virtual SearchResult search(const Position& position, const SearchLimits& limits) = 0;
+
+    /*
+    {
+      "責務": { "search_root_candidates": "探索を1回行い、従来の結果と根の候補手の一覧を返す。既定は最善手1件だけの一覧を返す" },
+      "処理": [
+        "search(position, limits) を1回呼び、従来の結果を得る",
+        "合法手が無ければ候補は空にする",
+        "候補の既定は最善手1件（top_n が 0 なら空）"
+      ],
+      "引数": {
+        "position": "探索する局面",
+        "limits": "探索の制限",
+        "top_n": "返す候補の上限（既定は kDefaultRootCandidateCount）"
+      },
+      "戻り値": { "root": "従来の結果と候補手の一覧" },
+      "副作用": { "探索器": "search と同じ（既定では状態を変えない）" },
+      "補足": [
+        "既存のエンジンは変更なしで動く（候補は最善手1件になる）",
+        "候補を複数返すエンジンは override する"
+      ]
+    }
+    */
+    [[nodiscard]] virtual RootSearchResult search_root_candidates(const Position& position, const SearchLimits& limits,
+                                                                  std::size_t top_n = kDefaultRootCandidateCount) {
+        RootSearchResult root;
+        root.result = search(position, limits);
+        if (top_n == 0 || generate_legal_moves(position).empty()) {
+            return root;
+        }
+        root.candidates.push_back(RootCandidate{root.result.best_move, root.result.score_cp});
+        return root;
+    }
 
     /*
     {
