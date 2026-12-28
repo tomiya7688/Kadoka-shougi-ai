@@ -19,8 +19,9 @@ namespace kadoka::tabu {
 
 namespace {
 
-// 時間上限を確認する間隔（ノード数）。時刻の取得を毎ノードでは行わない
-constexpr std::uint64_t kClockCheckInterval = 256;
+// 時間上限を確認する間隔（ノード数）。1 は毎ノード確認する。時刻取得は数十ナノ秒で、1ノードの着手生成（数十〜数百マイクロ秒）より十分小さい（#542）
+// 測定: 1ms の時間上限・深さ8で、256 では約110ms、1 では約1.03ms で止まった（試験 test_time_check_and_depth の 6）
+constexpr std::uint64_t kClockCheckInterval = 1;
 
 // 深さの上限（暫定値 #542）。深さ制限がこれを超える時は上限に丸める
 constexpr unsigned kMaxTabuDepth = 8;

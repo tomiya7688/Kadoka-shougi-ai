@@ -327,6 +327,18 @@ void test_time_check_and_depth() {
     expect(is_legal_move(legal, timed.best_move), "expired time limit must return a legal fallback move");
     expect(timed.info.find("stop=fallback") != std::string::npos, "expired time limit must report fallback");
 
+    // 6: 短い時間上限（1ms）と最大の深さでも、毎ノードの時間確認のため予算を大きく超えない（#542）。
+    //    測定: 1 では約1.03ms で止まった（256 では約110ms）。上限50msは測定値の約50倍で、256 の超過を検出できる値
+    SearchLimits short_budget;
+    short_budget.node_limit = 1000000000;
+    short_budget.depth_limit = 8U;
+    short_budget.time_limit = std::chrono::milliseconds(1);
+    const auto short_begin = std::chrono::steady_clock::now();
+    const SearchResult shortened = engine.search(start, short_budget);
+    const auto short_elapsed = std::chrono::steady_clock::now() - short_begin;
+    expect(short_elapsed < std::chrono::milliseconds(50), "a 1ms time limit must not be overrun by more than 50ms");
+    expect(is_legal_move(legal, shortened.best_move), "a short time limit must return a legal move");
+
     // 4: 履歴つき要求は末尾が局面と一致する時だけ受け付け、同じ結果を返す
     SearchLimits limits;
     limits.node_limit = 5000;

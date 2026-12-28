@@ -442,13 +442,14 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 - 対象: tools/pure_tabu_search/src/tabu_search.cpp と pure_tabu_engine.cpp（監査対象の基点は origin/main）。
 - 千日手と連続王手: 根手評価の探索（negamax）が、子ごとに履歴へ局面を積み、Core の adjudicate_repetition で判定する。引き分けは0、反則側の敗けは詰み点の負値、相手の反則勝ちは詰み点の正値にし、いずれも手番側の視点で返す。履歴は SearchRequest の history を使い、Engine::search(position, limits) だけの呼び出しでは局面1つの履歴として扱う。history_aware() は true を返す。履歴の末尾が局面と一致しない、または空の時は std::invalid_argument にする。
 - 時間確認: 評価済みの候補だけで進む反復は評価関数を呼ばないため、反復の先頭で TabuConfig::time_up を呼んで時間上限を確かめる。期限切れなら評価せず合法fallbackを返す。
+- 時間上限の超過（#542）: 時刻の確認は以前 256 ノードごとだったため、1ms の時間上限・深さ8で約110ms まで超過した（測定）。毎ノード確認（kClockCheckInterval = 1）に改めると約1.03ms で止まった。時刻取得は数十ナノ秒で、1ノードの着手生成より十分小さいため、確認の費用は無視できる。
 - 深さ制限: depth_limit が無い時と0の時は既定の深さ（minimax_depth、既定2）を使う。上限（kMaxTabuDepth = 8、暫定値 #542）を超える値は上限へ丸める。報告する深さ（SearchResult.depth と説明の depth=）は実際に使った深さである。
 - 合法fallback: 評価が1つも終わらない時は合法手の先頭を返す（既存の動作）。未評価の候補は評価済みとして扱わない（評価値のキャッシュは評価が得られた時だけ書く）。
 - 停止理由（info の stop=）: 評価が1つも終わらなければ fallback。終わっていれば、反復上限は iteration_limit、時間上限（反復の先頭の確認または評価中の確認）は time_limit、ノード上限は node_limit と書く。時間上限とノード上限を区別するのは #542 の改訂による（info の文字列だけの変更で、探索の結果と設定 hash は変えていない）。
 - 解表現（現行版の明文化、静的な読み取り）: 1つの解は根の合法手1手（Core の generate_legal_moves の列の番号）。近傍は tabu でない根手の部分集合（既定4手）で、現在解の手の種類や位置には依存しない。近傍の選び方は tabu・評価キャッシュ・seed の並べ順で決まる。合法性は Core の生成に任せ、独自の合法手生成はしない。tabu 属性は選んだ根手の番号、tenure は既定5反復の FIFO、aspiration は最良更新時の全解除、diversification は無し（seed の並べ順だけ）。各根手の値は相手の協力を前提にせず、手番側の固定深さminimax（千日手は履歴で判定）で求める。
 - 設定の hash: 振る舞いが変わったため、Registry の model_version を v1 から v2 にした。個体 ID は変わる。
 - 既定値の暫定値: kMaxTabuDepth = 8（#542）。ほかの既定値（neighborhood 4、tenure 5、反復上限64、ノード上限20000）は変えていない。
-- 検証: tests/pure_tabu_search_test.cpp の test_time_check_and_depth で、time_up による停止、深さ0と巨大値の変換、期限切れ時の fallback、履歴つき要求の受理と拒否、ノード上限での stop=node_limit（fallback にならない）を確かめる。test_repetition_history で、玉の往復で同一局面が4回そろう履歴を作り、千日手になる根手（玉を5iから4iへ動かす手）を選ばないこと、選んだ根手の評価値が正であることを確かめる（Core の adjudicate_repetition で千日手になることも先に確かめる）。連続王手の反則側の敗けは個別には未検証。
+- 検証: tests/pure_tabu_search_test.cpp の test_time_check_and_depth で、time_up による停止、深さ0と巨大値の変換、期限切れ時の fallback、履歴つき要求の受理と拒否、ノード上限での stop=node_limit（fallback にならない）を確かめる。 1ms の時間上限・深さ8で、超過が 50ms 以内であることを確かめる（測定値の約50倍、#542）。test_repetition_history で、玉の往復で同一局面が4回そろう履歴を作り、千日手になる根手（玉を5iから4iへ動かす手）を選ばないこと、選んだ根手の評価値が正であることを確かめる（Core の adjudicate_repetition で千日手になることも先に確かめる）。連続王手の反則側の敗けは個別には未検証。
 
 ### 仕様不足（#542）
 
