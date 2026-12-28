@@ -36,7 +36,7 @@ participant の同一性は `participantKey` が、ai_id・checkpoint・config h
 | 順位表・Rating 不確実性 | Ranking タブ。`buildRanking`（Rating・RD・W/L/D・直近・vs Prev・平均手時間・失敗率・並べ替え・絞り込み） |
 | AI 詳細・checkpoint 履歴・来歴 | AI Detail タブ。`aiDetail` |
 | latest と best の分離 | `bestAndLatest`。best は promoted のうち Rating 最大で、最新を自動で最強扱いしません |
-| 版比較・直接対戦 | Versions タブ。`versionTable` と、Builder の latest+previous |
+| 版比較・直接対戦 | Versions タブ。`versionTable` と、Builder の latest+previous。2 版だけの直接対戦は `buildDirectMatchConfig`（対局の実行は #302 待ち） |
 | Rating グラフ | `ratingGraph`（95% 区間・損失・昇格/ロールバック印） |
 | 対戦表・版行列 | `headToHead`（checkpoint 単位と AI 名単位）、`versionMatrix`（退行と 3 すくみ） |
 | Match Explorer・来歴 | `listMatches`・`matchDetail`・`matchProvenance` |

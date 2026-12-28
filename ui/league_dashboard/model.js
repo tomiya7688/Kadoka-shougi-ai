@@ -13,7 +13,7 @@ const INITIAL_RATING = 1500;
 const INITIAL_RD = 350;
 const MIN_RD = 30;
 /* Elo の K 値（1 局あたりの最大変動）。1500 同士の対局で勝敗ごとに ±16 となる一般的な既定値。repo に既存の Elo K は無いため、League での確定は #323 で行う。 */
-const ELO_K = 32;
+const ELO_K = 32; /* K=32 は一般的な既定値。League での確定は #323 で行う。 */
 /* Glicko-2 の尺度変換係数 173.7178・初期ボラティリティ 0.06・τ 0.5 は Glickman（2013）の例と標準値。League での τ の確定は #323 で行う。 */
 const GLICKO2_SCALE = 173.7178;
 const GLICKO2_INITIAL_SIGMA = 0.06;
@@ -723,6 +723,22 @@ function buildLeagueConfig(bundle, form) {
 
 /*
 {
+  "責務": { "buildDirectMatchConfig": "2 つの participant だけを対局させる直接対戦（例: v12 対 v18）の League 設定を作る" },
+  "処理": ["両 id が bundle にあり、相違することを検査する", "buildLeagueConfig に selected の 2 件だけを渡し、絞り込みを外す", "pairing は round_robin に固定する"],
+  "引数": { "bundle": "LeagueBundle", "idA": "participant id", "idB": "participant id", "form": "rounds・seed・timeControl など（buildLeagueConfig と同じ。任意）" },
+  "戻り値": { "config": "kadoka.league_config.v1 の設定（participants は 2 件）" },
+  "エラー": { "不正": "id が bundle に無い、または同じ id の時は Error" }
+}
+*/
+function buildDirectMatchConfig(bundle, idA, idB, form) {
+  const ids = bundle.participants.map((p) => p.id);
+  if (!ids.includes(idA) || !ids.includes(idB)) throw new Error("直接対戦の participant が bundle にありません: " + idA + ", " + idB);
+  if (idA === idB) throw new Error("直接対戦には異なる 2 つの participant が必要です。");
+  return buildLeagueConfig(bundle, Object.assign({}, form || {}, { versionSelect: "selected", selectedIds: [idA, idB], filter: {}, pairing: "round_robin" }));
+}
+
+/*
+{
   "責務": { "savePreset / loadPreset": "League 設定をプリセット JSON として保存・復元する" },
   "引数": { "name": "プリセット名", "config": "League 設定", "text": "保存済み JSON" },
   "戻り値": { "preset": "保存用の文字列、または復元した設定" },
@@ -877,7 +893,7 @@ const api = {
   wilsonInterval, bootstrapInterval, sampleWarning, recordOf, buildRanking, previousVersionMap, bestAndLatest, versionTable, headToHead,
   versionMatrix, aiDetail, ratingGraph, detectRegressions, promotionWorkflow, hallOfFame, generatePairings, checkFairness,
   validateLeagueConfig, buildLeagueConfig, savePreset, loadPreset, liveStatus, applyControl, listMatches, matchDetail, matchProvenance,
-  compareParticipants, paretoFrontier, importHeadlessResult,
+  compareParticipants, paretoFrontier, importHeadlessResult, buildDirectMatchConfig,
 };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 if (typeof window !== "undefined") window.LeagueModel = api;

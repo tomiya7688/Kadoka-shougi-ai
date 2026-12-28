@@ -147,6 +147,15 @@ test("TrueSkill 風と Bayesian paired は依存先が無いため拒否する�
   assert.ok(!M.validateLeagueConfig(Object.assign({}, M.buildLeagueConfig(bundle, { versionSelect: "latest" }), { rating_method: "bayes_paired" })).ok);
 });
 
+test("直接対戦（2 participant の版比較）の設定", () => {
+  const d = M.buildDirectMatchConfig(bundle, "nn-v18", "nn-v24", { rounds: 4, filter: { kinds: ["pure"] } });
+  assert.deepStrictEqual(d.participants, ["nn-v18", "nn-v24"]);
+  assert.strictEqual(d.rounds, 4);
+  assert.ok(M.validateLeagueConfig(d).ok);
+  assert.throws(() => M.buildDirectMatchConfig(bundle, "nn-v18", "no-such"), /bundle にありません/);
+  assert.throws(() => M.buildDirectMatchConfig(bundle, "nn-v18", "nn-v18"), /異なる 2 つ/);
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n" + e.stack); }
