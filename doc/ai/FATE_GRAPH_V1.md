@@ -101,7 +101,7 @@ FateBreakScore(a) = Σ_P ( Criticality_before(P) − Criticality_after_a(P) )
 | FateBreakObjective               | 得点関数 `fate_break_score` と選択 `select_fate_break_move` まで実装。SpecialtyObjective への接続は未実装（依存: 対局評価・#378） |
 | top-N/K budget                   | `FateBudget` と `validate_fate_budget` で `top_n`・`top_k`・`max_fate_nodes` の範囲（#387 の提案上限）を検査する。`top_k` で PV を取る処理は未実装（依存: 探索） |
 | TurnContext shared graph         | 未実装（依存: #378 の TurnContext）                                                                          |
-| deterministic fixtures           | 固定グラフの検査を実装。局面からの固定局面は未実装（依存: Core）                                                                  |
+| deterministic fixtures           | 固定グラフの検査（`fate_graph_test`）と、Core の固定局面による検査（`fate_core_test`）を実装。探索を使う固定局面は未実装（依存: 探索の PV の抽出、#387 の後続単位）                                                                  |
 | telemetry                        | 数値の要約（`FateTrace`、`summarize_fate_trace`）まで実装。探索時間と Core の値の記録は未実装（依存: 探索と Core）                    |
 | Pure/Reference                   | 未実装（依存: 対局評価）                                                                                        |
 | GUI design                       | 未実装（依存: #323）                                                                                        |
