@@ -1,7 +1,7 @@
 # 一人ぼっちのキツネ コン v1
 
 - 状態: v1 仕様（Issue #504）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-28
 
 ## 目的
 
@@ -70,14 +70,45 @@ ExperienceStore は局面ごとに V(s) を、着手ごとに Q(s,a) を、出�
 
 `run_training_via_runner` は、学習を runner 経由で依頼する受け口です。`TrainingRunnerRequest::cores` は 1 だけを受け付け、2 以上は `std::invalid_argument` で拒否します（#504。並列化は未対応のため、学習は 1 コアに限ります）。受理した依頼は `run_self_play` で学習し、学習後の store を checkpoint テキストにして `TrainingRunnerResult` で返します。学習の長時間実行や、runner の起動・資源管理はこの受け口の外側です。
 
+## AI Package と Player API の接続
+
+`answer_player_observation` は `kadoka.player_observation` の JSON を受け、`kadoka.player_action` の JSON を返します。合法手があれば `move`、終局または合法手が無ければ `resign` です。実行ファイル `kadoka_mine_fox play --observation FILE [--checkpoint FILE] [--seed N]` は、行動 JSON を標準出力へ、固有 trace を標準エラーへ出し、失敗は終了コード 2 です。探索戦略は Greedy に固定します。権限と資源は `make_fox_package_manifest` が宣言します（観測と checkpoint の読み取り、1 コアだけです）。
+
+接続方式は次の案を比べて選びました。
+
+| 案 | 判断 |
+| --- | --- |
+| 観測をファイルで渡し、1手ごとに起動する | 採用。`PosixProcessLauncher` は標準入力を `/dev/null` にするため、この形だけが SandboxedRunner で動きます。経路を持たない設計なので、手の間に状態を保つ必要もありません |
+| 標準入力で常駐して指す | 不採用。現行の launcher では入力を渡せず、launcher の変更が必要です |
+| 対局側のプロセス内で `Engine` を呼ぶだけにする | 不採用。AI Package としての起動と権限宣言を確認できません |
+
+## 世代評価
+
+`run_generation_experiment` は、学習前と各世代の学習後に、Greedy のコンを同じ相手と先後交互に対局させ、局面数・経験数・集約率・再利用率・概算バイト数・勝敗を記録します。学習は 1 コアの `run_training_via_runner` を使います。`kadoka_mine_fox experiment` は、相手を一様ランダム（未学習・探索率 1）にして TSV を出します。`kadoka_mine_fox train --out FILE` は学習した checkpoint を書きます。相手は `Engine` なら何でもよいため、湯のみコウモリは実装後に相手として渡します（#57、#58）。
+
+## 基準相手との測定結果
+
+2026-12-28 に `kadoka_mine_fox experiment --generations 4 --games 100 --eval-games 40 --max-plies 256 --seed 1` を 1 コアで実行しました。相手は一様ランダムです。
+
+| 世代 | 局面数 | 経験数 | 集約率 | 再利用率 | 概算バイト | 勝 | 敗 | 引分 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | 0 | 0 | 0.000 | 0.000 | 0 | 0 | 5 | 35 |
+| 1 | 9373 | 10256 | 1.094 | 0.086 | 1651744 | 0 | 9 | 31 |
+| 2 | 16671 | 18582 | 1.115 | 0.103 | 2948888 | 0 | 6 | 34 |
+| 3 | 28935 | 31914 | 1.103 | 0.093 | 5104485 | 0 | 7 | 33 |
+| 4 | 38109 | 42281 | 1.109 | 0.099 | 6733320 | 0 | 5 | 35 |
+
+この規模（累計 400 局）では、棋力の向上は確認できませんでした。勝ちは全世代で 0 です。集約率は約 1.1 で、ほとんどの局面を一度しか経験していません。Greedy の評価は、未知局面で同点の先頭の手を選ぶため、表が薄い間は一様ランダムにも負けます。これは湯のみコウモリとの比較ではありません。
+
 ## 未実装と暫定値
 
 - 湯のみコウモリ本体が未実装のため、履歴あり/なしの ablation と実機比較は未達です（#57、#58）。比較口の `run_comparison` と、同じ条件で動く `Engine` I/F までを用意しています（#504）。
-- AI Package のサンドボックス経由の実行（manifest・外部プロセス）への対応は未達です。`Engine` I/F と、1 コア指定の学習 runner 受け口（`run_training_via_runner`）までを行いました（#504）。
-- 棋力の世代推移・汎化性能の長時間評価は未実施です（#504）。
+- 隔離を実際に強制する sandbox backend はこの基本系の外です。試験では `NullSandboxBackend` と未隔離の明示許可で起動経路を確認しています（#504）。
+- 世代評価の既定の世代数・対局数は暫定 preset です（#504）。
+- 世代推移は上の小規模な測定だけです。大規模な学習と汎化性能の長時間評価は未実施です（#504）。
 - 外部棋譜を取り込む入口（`ExperienceSource::External` で `PositionExperience` を作る変換）は、型だけを用意し、棋譜の読み込みは未実装です（#504）。
 - 割引率・探索率・重み・確信度の半飽和回数・打ち切り手数などの既定値は暫定 preset です（#504）。
 
 ## 確認
 
-`mine_fox_test` は、同一局面・異経路の統合、持ち駒・手番・成りの区別、出自の分離、3つの還元方式、各探索戦略、未知局面の探索、合法手のみの選択、固有 trace、checkpoint の往復と破損拒否、seed 固定の再現性、自己対局からの学習、Registry 登録と ID の変化、同条件の対局比較、1 コア指定の学習 runner 受け口（複数コア指定の拒否と checkpoint 出力）を確認します。
+`mine_fox_test` は、同一局面・異経路の統合、持ち駒・手番・成りの区別、出自の分離、3つの還元方式、各探索戦略、未知局面の探索、合法手のみの選択、固有 trace、checkpoint の往復と破損拒否、seed 固定の再現性、自己対局からの学習、Registry 登録と ID の変化、同条件の対局比較、1 コア指定の学習 runner 受け口（複数コア指定の拒否と checkpoint 出力）を確認します。`mine_fox_package_test` は、Player API の合法手と投了、世代評価の行と経験の蓄積、権限宣言の検査、SandboxedRunner 経由の実行ファイル起動を確認します。
