@@ -487,9 +487,28 @@ target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 # { 責務: [kadoka_shogi_search_confidence: 反復深化の観測から根の最善手の安定度を信頼度（0から1）にする（Issue #206）], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_search_confidence tools/search_confidence/src/search_confidence.cpp)
 
-target_include_directories(kadoka_shogi_search_confidence PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_confidence/include)
+target_include_directories(kadoka_shogi_search_confidence
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_confidence/include)
 
 target_link_libraries(kadoka_shogi_search_confidence PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_handcrafted_evaluator: 手作りの加算型評価関数と内訳・ゲーム段階を提供する（Issue #206）], 依存: [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_handcrafted_evaluator tools/handcrafted_evaluator/src/handcrafted_evaluator.cpp)
+target_include_directories(kadoka_shogi_handcrafted_evaluator
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/handcrafted_evaluator/include)
+target_link_libraries(kadoka_shogi_handcrafted_evaluator PUBLIC kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_search_time_manager: 信頼度つき時間管理と評価関数型AIの Engine・Registry 登録を提供する（Issue #206）], 依存: [kadoka_shogi_handcrafted_evaluator] [kadoka_shogi_search_confidence] [kadoka_shogi_best_manifest] [kadoka_shogi_model_registry] }
+add_library(kadoka_shogi_search_time_manager tools/search_time_manager/src/time_manager.cpp)
+target_include_directories(kadoka_shogi_search_time_manager
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_time_manager/include)
+target_link_libraries(
+  kadoka_shogi_search_time_manager PUBLIC kadoka_shogi_handcrafted_evaluator kadoka_shogi_search_confidence
+                                          kadoka_shogi_best_manifest kadoka_shogi_model_registry)
+
+# { 責務: [kadoka_evaluation_function_bench: 基準との棋力比較と時間管理の比較を対局で測る], 依存: [kadoka_shogi_search_time_manager] }
+add_executable(kadoka_evaluation_function_bench tools/evaluation_function_bench/main.cpp)
+target_link_libraries(kadoka_evaluation_function_bench PRIVATE kadoka_shogi_search_time_manager)
 
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
@@ -557,6 +576,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_search_confidence_test tests/search_confidence_test.cpp)
   target_link_libraries(kadoka_search_confidence_test PRIVATE kadoka_shogi_search_confidence)
   add_test(NAME kadoka_search_confidence_test COMMAND kadoka_search_confidence_test)
+
+  # { 責務: [kadoka_evaluation_function_ai_test: 強化探索の停止・置換表・静止探索・千日手、手作り評価、時間管理、Registry 登録を検証する], 依存: [kadoka_shogi_search_time_manager] }
+  add_executable(kadoka_evaluation_function_ai_test tests/evaluation_function_ai_test.cpp)
+  target_link_libraries(kadoka_evaluation_function_ai_test PRIVATE kadoka_shogi_search_time_manager)
+  add_test(NAME kadoka_evaluation_function_ai_test COMMAND kadoka_evaluation_function_ai_test)
 
   # { 責務: [kadoka_usi_go_time_test: go の時間指定（movetime・wtime/btime・byoyomi）の解析を検証する], 依存: [kadoka_shogi_core] }
   add_executable(kadoka_usi_go_time_test tests/usi_go_time_test.cpp)

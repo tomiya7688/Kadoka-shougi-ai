@@ -1,8 +1,8 @@
 # Search Confidence v1
 
 - 目的: 評価関数型AIが、反復深化の各 iteration の結果から「選んだ手が深さを跨いで安定したか」を 0 から 1 の信頼度として測る仕様を定めます。
-- 状態: v1 仕様（部分実装）。信頼度の計算は実装済み。探索器からの観測の取得は未実装（依存: 根の候補の評価値と iteration ごとの telemetry。Issue #206 の実装順 2）。
-- 最終確認日: 2026-12-23
+- 状態: v1 仕様（実装済み）。観測は `AlphaBetaSearch` の iteration telemetry から渡します。重みと閾値は仮の値です（Issue #206）。
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -11,31 +11,31 @@ Search Confidence v1 は、反復深化の観測列（深さ・根の最善手�
 ## 対象と境界
 
 - 実装は `tools/search_confidence`（ライブラリ `kadoka_shogi_search_confidence`）にあります。関数は `kadoka::search_confidence::score_search_confidence` です。
-- 入力は `IterationObservation` の列です。利用側（探索器）が各深さの結果から作ります。この版では `AlphaBetaSearch` は根の候補の評価値や iteration ごとの結果を返さないため、実際の探索と結線していません（未実装。依存: `SearchResult` への根の候補と PV の追加）。
+- 入力は `IterationObservation` の列です。[時間管理](ADAPTIVE_TIME_MANAGER_V1.md)が `SearchOptions::on_iteration` の telemetry から作ります。次点の値を正確にするため、`track_second_best` を有効にします。
 - 既存の `tools/confidence_scorer`（学習サンプルの信頼度）とは別物です。こちらは探索結果だけを入力にし、学習の入力は扱いません。
 - 評価値の絶対値は信頼度の根拠にしません。差・変動・一致だけを使います。
 
 ## 入力
 
-| 項目 | 型 | 意味 |
-| --- | --- | --- |
-| `depth` | int（1以上） | 完了した深さ。観測の列は昇順 |
-| `best_move` | 指し手（空可） | 根の最善手。最後の観測では必須 |
-| `best_score` | int | 最善手の評価値（手番側の視点、cp） |
-| `second_score` | int（空可） | 次点候補の評価値。候補が1つだけなら空 |
-| `pv` | 指し手の列（空可） | 最善手から始まる読み筋 |
+| 項目             | 型         | 意味                  |
+| -------------- | --------- | ------------------- |
+| `depth`        | int（1以上）  | 完了した深さ。観測の列は昇順      |
+| `best_move`    | 指し手（空可）   | 根の最善手。最後の観測では必須     |
+| `best_score`   | int       | 最善手の評価値（手番側の視点、cp）  |
+| `second_score` | int（空可）   | 次点候補の評価値。候補が1つだけなら空 |
+| `pv`           | 指し手の列（空可） | 最善手から始まる読み筋         |
 
 次の場合は `std::invalid_argument` で拒否します。観測が空、深さが1未満か昇順でない、次点が最善手より高い、最後の観測に最善手が無い。
 
 ## 成分
 
-| 成分 | 計算 | 観測数 |
-| --- | --- | --- |
-| `root_margin` | 最後の観測の `best_score - second_score` を `m / (m + margin_scale_cp)` | 1件から。次点が無ければ 1 |
-| `completed_depth` | 最後の深さを `d / (d + depth_scale)` | 1件から |
-| `best_move_stability` | 直近 `window` 件の隣接する組のうち、最善手が変わらなかった割合 | 2件以上 |
-| `score_stability` | 直近 `window` 件の隣接する組の評価値の平均変動 `v` を `score_scale_cp / (score_scale_cp + v)` | 2件以上 |
-| `pv_stability` | 直近2件の PV の先頭 `min(pv_prefix_length, 最後の PV の長さ)` 手の一致率。最後の PV が空なら空 | 2件以上 |
+| 成分                    | 計算                                                                         | 観測数            |
+| --------------------- | -------------------------------------------------------------------------- | -------------- |
+| `root_margin`         | 最後の観測の `best_score - second_score` を `m / (m + margin_scale_cp)`           | 1件から。次点が無ければ 1 |
+| `completed_depth`     | 最後の深さを `d / (d + depth_scale)`                                             | 1件から           |
+| `best_move_stability` | 直近 `window` 件の隣接する組のうち、最善手が変わらなかった割合                                       | 2件以上           |
+| `score_stability`     | 直近 `window` 件の隣接する組の評価値の平均変動 `v` を `score_scale_cp / (score_scale_cp + v)` | 2件以上           |
+| `pv_stability`        | 直近2件の PV の先頭 `min(pv_prefix_length, 最後の PV の長さ)` 手の一致率。最後の PV が空なら空        | 2件以上           |
 
 - 次点が無い時を根の差 1 とするのは、候補が1つなら迷う余地が無いと考えるからです。
 - 成分が空の時は計算に入れません。信頼度は、寄与した成分の重み付き平均で、成分数で割る前に重みで割ります。
@@ -47,14 +47,14 @@ Search Confidence v1 は、反復深化の観測列（深さ・根の最善手�
 
 ## 設定の既定値
 
-| 項目 | 既定値 | 補足 |
-| --- | --- | --- |
-| `window` | 3 | 2 以上 |
-| `pv_prefix_length` | 3 | 1 以上 |
-| `margin_scale_cp` | 100 | 正の有限値 |
-| `score_scale_cp` | 100 | 正の有限値 |
-| `depth_scale` | 8 | 正の有限値 |
-| 各成分の重み | 1 | 0 以上の有限値。全て 0 は不可 |
+| 項目                 | 既定値 | 補足                |
+| ------------------ | --- | ----------------- |
+| `window`           | 3   | 2 以上              |
+| `pv_prefix_length` | 3   | 1 以上              |
+| `margin_scale_cp`  | 100 | 正の有限値             |
+| `score_scale_cp`   | 100 | 正の有限値             |
+| `depth_scale`      | 8   | 正の有限値             |
+| 各成分の重み             | 1   | 0 以上の有限値。全て 0 は不可 |
 
 既定値は v1 の出発点です。学習や対局による調整はまだ行っていません。値を変える時は、この仕様と検査を同時に更新します。
 
@@ -71,8 +71,6 @@ Search Confidence v1 は、反復深化の観測列（深さ・根の最善手�
 - 同じ入力から同じ結果が出ること。
 - 空の観測、昇順でない深さ、次点が最善手より高い、最善手が無い、`window` が 1 未満、基準が 0 以下、重みの合計が 0 の時に `std::invalid_argument` で拒否すること。
 
-## 未実装
+## 残る確認
 
-- `AlphaBetaSearch` の反復ごとの telemetry（根の候補の評価値と PV を `IterationObservation` へ渡す）。依存: 根の候補の評価値の追加（Issue #206 の実装順 2）。
-- 信頼度を使う Adaptive Time Manager（soft / hard deadline）。依存: この信頼度と、時計を持つ Runtime 側の接続。
-- 置換表・静止探索を入れた後の観測の再計測。依存: Issue #206 の実装順 5 と 7。
+- 信頼度の帯ごとに、追加で読むと最善手が変わる割合を測る校正は行っていません（Issue #206 の Benchmark の指標）。
