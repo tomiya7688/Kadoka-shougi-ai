@@ -147,6 +147,26 @@ int main() {
 
     /*
     {
+      責務: [手順前後の検証: 合法な着手順の入替で同じ局面に着いても経路を区別する]
+      処理: [1: 2つの着手順を実局面で照合する 2: 現在局面の一致と識別子の相違を確認する]
+    }
+    */
+    constexpr const char* kTransposedSfen = "lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P4P1/PP1PPPP1P/1B5R1/LNSGKGSNL w - 4";
+    FullMovePathHistory bishop_first{kStartSfen};
+    bishop_first.record("7g7f", kAfterFirstMove);
+    bishop_first.record("3c3d", kAfterSecondMove);
+    bishop_first.record("2g2f", kTransposedSfen);
+    FullMovePathHistory rook_first{kStartSfen};
+    rook_first.record("2g2f", "lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w - 2");
+    rook_first.record("3c3d", "lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 3");
+    rook_first.record("7g7f", kTransposedSfen);
+    check(path_history_matches_start(bishop_first, kStartSfen));
+    check(path_history_matches_start(rook_first, kStartSfen));
+    check(bishop_first.current_position_sfen() == rook_first.current_position_sfen());
+    check(bishop_first.identity() != rook_first.identity());
+
+    /*
+    {
       責務: [破損データ検証: version・形式・保持数・切り詰め・余剰byteを拒否する]
       処理: [正規の保存bytesの各header項目を個別に改変して復元する]
     }
