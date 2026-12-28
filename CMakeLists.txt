@@ -1272,3 +1272,25 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_tsumeru_yatsu: 寄せ・必至・詰み特化の独立AI（Issue #190）の Engine と固定seed対局を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_tsumeru_yatsu tools/tsumeru_yatsu/src/tsumeru_engine.cpp
+                                       tools/tsumeru_yatsu/src/evaluation.cpp)
+
+add_dependencies(kadoka_shogi_tsumeru_yatsu kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_tsumeru_yatsu PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsumeru_yatsu/include)
+
+target_link_libraries(kadoka_shogi_tsumeru_yatsu PUBLIC kadoka_shogi_core kadoka_shogi_runtime
+                                                        kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_tsumeru_match: つめるやつの固定seed対局を再現する外部コマンド], 依存: [kadoka_shogi_tsumeru_yatsu] }
+add_executable(kadoka_tsumeru_match tools/tsumeru_yatsu/match/main.cpp)
+target_link_libraries(kadoka_tsumeru_match PRIVATE kadoka_shogi_tsumeru_yatsu)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_tsumeru_engine_test: 即詰み・打ち切り・接続口・固定seed対局の再現を検証する], 依存: [kadoka_shogi_tsumeru_yatsu] }
+  add_executable(kadoka_tsumeru_engine_test tests/tsumeru_engine_test.cpp)
+  target_link_libraries(kadoka_tsumeru_engine_test PRIVATE kadoka_shogi_tsumeru_yatsu)
+  add_test(NAME kadoka_tsumeru_engine_test COMMAND kadoka_tsumeru_engine_test)
+endif()
