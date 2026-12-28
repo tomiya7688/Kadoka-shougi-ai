@@ -3,6 +3,7 @@
 #include "kadoka/runtime/player_api.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -231,6 +232,175 @@ void validate_history_fixtures(const std::filesystem::path& root) {
     require(recorder.events().size() == events.size(), "fixture replay event count changed");
 }
 
+/*
+{
+  "責務": {
+    "PinnedFixture": "v1 fixtureのファイル名と内容ハッシュの固定値を持つ"
+  },
+  "フィールド": {
+    "name": "fixtureのファイル名",
+    "hash": "ファイル全体のバイト列のFNV-1a 64bit値"
+  }
+}
+*/
+struct PinnedFixture {
+    std::string_view name;
+    std::uint64_t hash;
+};
+
+// v1 の互換性契約。内容を変える時は新しい schema version とディレクトリを追加し、既存の値は書き換えない。
+constexpr std::array<PinnedFixture, 19> kPinnedFixtures{{
+    {"action_result_accepted.json", 0x4c20f46bd805657dULL},
+    {"action_result_illegal.json", 0x9ea458b8ecf4824aULL},
+    {"action_result_unknown_optional.json", 0x3a6b4488f31091e8ULL},
+    {"action_result_unsupported_version.json", 0x490a44d55ff16e11ULL},
+    {"board_state.jsonl", 0x9ddbd5a78587bf84ULL},
+    {"board_state_per_move_limit.json", 0x8b9ddd35569ddafdULL},
+    {"board_state_unknown_optional.json", 0xb3cd62adefde24acULL},
+    {"board_state_unsupported_version.json", 0xe4eea8330fbbe9a2ULL},
+    {"game_aux.jsonl", 0xd555b772d14f23b1ULL},
+    {"game_aux_unknown_optional.json", 0x999962deab706098ULL},
+    {"game_aux_unsupported_version.json", 0x356ee9068aadbf3bULL},
+    {"player_action_move.json", 0x4375b100bbbaab37ULL},
+    {"player_action_resign.json", 0xdb3753845a95ed7eULL},
+    {"player_action_unknown_optional.json", 0x3f8a990ed7243fe9ULL},
+    {"player_action_unsupported_version.json", 0x7a98a15c6ee2235aULL},
+    {"player_observation.json", 0xd1285b7146f58732ULL},
+    {"player_observation_per_move_limit.json", 0x3f5c49db813532d2ULL},
+    {"player_observation_unknown_optional.json", 0x0ba4b4e6ba2d9c2eULL},
+    {"player_observation_unsupported_version.json", 0x3a4ce614ffc8c8a1ULL},
+}};
+
+/*
+{
+  "責務": {
+    "fnv1a64": "改変の検出に使うFNV-1a 64bitハッシュを計算する（暗号用途ではない）"
+  },
+  "引数": {
+    "bytes": "対象のバイト列"
+  },
+  "戻り値": {
+    "hash": "64bitのハッシュ値"
+  }
+}
+*/
+std::uint64_t fnv1a64(std::string_view bytes) {
+    std::uint64_t hash = 0xcbf29ce484222325ULL;
+    for (const char byte : bytes) {
+        hash ^= static_cast<unsigned char>(byte);
+        hash *= 0x100000001b3ULL;
+    }
+    return hash;
+}
+
+/*
+{
+  "責務": {
+    "validate_pinned_fixtures": "fixtureの集合と内容が固定値から変わっていないことを検査する"
+  },
+  "処理": {
+    "内容": "固定した各ファイルのハッシュを照合する",
+    "集合": "固定値に無いファイルがあれば拒否する"
+  },
+  "引数": {
+    "root": "fixtureのあるディレクトリ"
+  },
+  "エラー": {
+    "require 失敗": "欠落、改変、未登録のファイルがあれば例外で終了する"
+  }
+}
+*/
+void validate_pinned_fixtures(const std::filesystem::path& root) {
+    for (const PinnedFixture& fixture : kPinnedFixtures) {
+        require(fnv1a64(read_text(root / fixture.name)) == fixture.hash,
+                "pinned v1 fixture content changed: " + std::string(fixture.name));
+    }
+    for (const auto& entry : std::filesystem::directory_iterator(root)) {
+        const std::string name = entry.path().filename().string();
+        require(std::any_of(kPinnedFixtures.begin(), kPinnedFixtures.end(),
+                            [&](const PinnedFixture& fixture) { return fixture.name == name; }),
+                "unpinned fixture found: " + name);
+    }
+}
+
+/*
+{
+  "責務": {
+    "with_wrong_schema": "正しいfixtureのschema名だけを別名に置き換えた入力を作る"
+  },
+  "引数": {
+    "text": "schemaが kadoka. で始まる正しいペイロード"
+  },
+  "戻り値": {
+    "payload": "schema名を壊したペイロード"
+  }
+}
+*/
+std::string with_wrong_schema(std::string text) {
+    const std::size_t found = text.find("kadoka.");
+    require(found != std::string::npos, "fixture has no kadoka schema");
+    text.replace(found, 6, "foreign");
+    return text;
+}
+
+/*
+{
+  "責務": {
+    "validate_compatibility_fixtures": "未知の任意フィールド、未対応version、別schema、秒読み上限の互換性を検査する"
+  },
+  "引数": {
+    "root": "fixtureのあるディレクトリ"
+  },
+  "エラー": {
+    "require 失敗": "検査が1つでも外れた時に例外で終了する"
+  }
+}
+*/
+void validate_compatibility_fixtures(const std::filesystem::path& root) {
+    const auto load = [&](const char* name) { return one_line(read_text(root / name)); };
+    const std::string move = load("player_action_move.json");
+    const std::string illegal = load("action_result_illegal.json");
+    const std::string observation = load("player_observation.json");
+    const std::string board_jsonl = read_text(root / "board_state.jsonl");
+    const std::string aux_jsonl = read_text(root / "game_aux.jsonl");
+    const std::string board = board_jsonl.substr(0, board_jsonl.find('\n'));
+    const std::string aux = aux_jsonl.substr(0, aux_jsonl.find('\n'));
+
+    require(serialize_player_action(deserialize_player_action(load("player_action_unknown_optional.json"))) == move,
+            "unknown optional fields changed PlayerAction");
+    require(serialize_action_result(deserialize_action_result(load("action_result_unknown_optional.json"))) == illegal,
+            "unknown optional fields changed ActionResult");
+    require(serialize_board_state_record(deserialize_board_state_record(load("board_state_unknown_optional.json"))) ==
+                board,
+            "unknown optional fields changed BoardState");
+    require(serialize_game_aux_record(deserialize_game_aux_record(load("game_aux_unknown_optional.json"))) == aux,
+            "unknown optional fields changed GameAux");
+
+    require_rejected([&] { (void)deserialize_action_result(load("action_result_unsupported_version.json")); },
+                     "ActionResult unsupported version was accepted");
+
+    require_rejected([&] { (void)deserialize_player_observation(with_wrong_schema(observation)); },
+                     "PlayerObservation foreign schema was accepted");
+    require_rejected([&] { (void)deserialize_player_action(with_wrong_schema(move)); },
+                     "PlayerAction foreign schema was accepted");
+    require_rejected([&] { (void)deserialize_action_result(with_wrong_schema(illegal)); },
+                     "ActionResult foreign schema was accepted");
+    require_rejected([&] { (void)deserialize_board_state_record(with_wrong_schema(board)); },
+                     "BoardState foreign schema was accepted");
+    require_rejected([&] { (void)deserialize_game_aux_record(with_wrong_schema(aux)); },
+                     "GameAux foreign schema was accepted");
+
+    const std::string limited_text = load("player_observation_per_move_limit.json");
+    const PlayerObservation limited = deserialize_player_observation(limited_text);
+    require(limited.clock.per_move_limit_ms == 10000 && serialize_player_observation(limited) == limited_text,
+            "PlayerObservation per_move_limit round-trip changed");
+    const std::string limited_board_text = load("board_state_per_move_limit.json");
+    const BoardStateRecord limited_board = deserialize_board_state_record(limited_board_text);
+    require(limited_board.clock.per_move_limit_ms == 10000 &&
+                serialize_board_state_record(limited_board) == limited_board_text,
+            "BoardState per_move_limit round-trip changed");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -245,6 +415,9 @@ int main(int argc, char** argv) {
 
         validate_player_fixtures(root);
         validate_history_fixtures(root);
+        validate_compatibility_fixtures(root);
+        // 意味の検査で原因を示せるように、固定値の照合は最後に行う。
+        validate_pinned_fixtures(root);
 
         std::cout << "Kadoka wire compatibility fixtures: OK\n";
         return 0;

@@ -41,6 +41,13 @@ CIはsource treeのfixtureパスをverifierへ直接渡さない。
 - `board_state_unsupported_version.json`
 - `game_aux.jsonl`
 - `game_aux_unsupported_version.json`
+- `player_action_unknown_optional.json`
+- `action_result_unknown_optional.json`
+- `action_result_unsupported_version.json`
+- `board_state_unknown_optional.json`
+- `game_aux_unknown_optional.json`
+- `player_observation_per_move_limit.json`
+- `board_state_per_move_limit.json`
 
 CMake installではこれらを:
 
@@ -96,6 +103,23 @@ kadoka_wire_compat <fixture-directory>
 fixtureのaction prefixは `GameHistoryRecorder` でも再実行し、
 違法手でcanonical履歴が変化しないことと、合法手後のSFENが
 fixtureの次BoardStateと一致することを確認する。
+
+### 未知フィールド・schema・持ち時間の上限
+
+- PlayerAction / ActionResult / BoardState / GameAux も未知の任意フィールドを無視し、正規形が変わらないこと
+- ActionResult の未対応 version を拒否すること
+- 全 5 種の schema 名が異なる入力を拒否すること（正しい fixture の schema 名を検査内で置き換えます）
+- `per_move_limit_ms` が `null` 以外でも往復できること
+
+### fixture の固定
+
+verifier は各 fixture のバイト列の FNV-1a 64bit 値を `tools/wire_compat/main.cpp` に持ち、欠落・改変・未登録のファイルを拒否します。比べた案は次のとおりです。
+
+- 採用: 固定値を verifier に持つ。install 済みの配布候補でも検査でき、fixture と実装を同時に書き換えても固定値の変更が差分に現れます。
+- 退けた案: fixture ディレクトリ内の manifest は、fixture と一緒に install・差し替えされるため、配布物の改変を検出できません。
+- 退けた案: Git の base との比較は、install 済みの配布候補を検査できません。
+
+改ざん対策の暗号学的ハッシュではなく、意図しない変更の検出が目的です。改行は `.gitattributes` で LF に固定します。
 
 ## compatibility policy
 
