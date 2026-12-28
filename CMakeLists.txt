@@ -726,12 +726,14 @@ if(BUILD_TESTING)
 
   # { 責務: [kadoka_ai_technique_contract_test: Strategy / Trainer 共通契約と検査関数をCTestで検証する], 依存: [ヘッダのみ（tools/ai_technique/include）] }
   add_executable(kadoka_ai_technique_contract_test tests/kadoka_ai_technique_contract_test.cpp)
-  target_include_directories(kadoka_ai_technique_contract_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+  target_include_directories(kadoka_ai_technique_contract_test
+                             PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
   add_test(NAME kadoka_ai_technique_contract_test COMMAND kadoka_ai_technique_contract_test)
 
   # { 責務: [kadoka_ai_technique_learning_family_test: 学習ファミリの系統名・教師の付加情報・教師値の平均 Trainer・checkpoint・拒否をCTestで検証する], 依存: [ヘッダのみ（tools/ai_technique/include）] }
   add_executable(kadoka_ai_technique_learning_family_test tests/kadoka_ai_technique_learning_family_test.cpp)
-  target_include_directories(kadoka_ai_technique_learning_family_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+  target_include_directories(kadoka_ai_technique_learning_family_test
+                             PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
   add_test(NAME kadoka_ai_technique_learning_family_test COMMAND kadoka_ai_technique_learning_family_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
@@ -1086,9 +1088,10 @@ endif()
 
 # { 責務: [kadoka_shogi_reference_trainer: Trainer共通I/Fと線形モデルのreference trainerを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_checkpoint_store] }
-add_library(kadoka_shogi_reference_trainer tools/reference_trainer/src/reference_trainer.cpp
-                                           tools/reference_trainer/src/trainer_contract.cpp
-                                           tools/reference_trainer/src/trainer_manifest.cpp)
+add_library(
+  kadoka_shogi_reference_trainer
+  tools/reference_trainer/src/reference_trainer.cpp tools/reference_trainer/src/trainer_contract.cpp
+  tools/reference_trainer/src/trainer_manifest.cpp)
 add_dependencies(kadoka_shogi_reference_trainer kadoka_rule_check)
 target_include_directories(kadoka_shogi_reference_trainer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/reference_trainer/include)
