@@ -9,10 +9,12 @@
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace kadoka::alpha_beta {
 
@@ -76,11 +78,14 @@ class KingSafetyEvaluator final : public Evaluator {
 };
 
 // {
-//   責務: [SearchOptions: 探索の深さ・ノード数・時間の上限を保持する],
-//   フィールド: [max_depth: 反復深化の最大の深さ（1以上、既定3）] [node_limit: 探索ノード数の上限（1以上、既定1000000）]
+//   責務: [SearchOptions: 探索の深さ・ノード数・時間の上限と、探索手法の切り替え（feature flag）を保持する],
+//   フィールド: [max_depth: 反復深化の最大の深さ（1以上、既定3）] [node_limit: 探索ノード数の上限（1以上、既定1000000。静止探索のノードも数える）]
 //   [time_limit_ms: 探索の時間の上限（ミリ秒、1以上。空なら時間制限なし。既定は空）]
 //   [root_extension: 根の各合法手に与える追加の延長手数を返す関数。空なら延長0（従来動作）。負値は0として扱う。
-//   延長量は呼び出し側が計算し、探索は評価関数や specialty に依存しない。例外を投げないこと],
+//   延長量は呼び出し側が計算し、探索は評価関数や specialty に依存しない。例外を投げないこと]
+//   [cancel: 中断旗（nullptr なら無し。寿命は呼び出し側が保証する）] [pvs: true なら2手目以降を null window で探索し、必要な時だけ再探索する（既定 false）]
+//   [quiescence: true なら深さ0で静止探索を行う（既定 false）] [quiescence_depth: 静止探索で延ばす最大の手数（1以上、既定4）]
+//   [multi_pv: 正確な値と読み筋を返す根の候補の数（1以上、既定1）],
 //   補足: [時刻は一定のノード数ごとに確認するので、上限を少し超えることがある。延長しても ply・ノード上限・時間上限の扱いは変わらない]
 // }
 struct SearchOptions {
@@ -88,18 +93,49 @@ struct SearchOptions {
     std::int64_t node_limit = 1000000;
     std::optional<std::int64_t> time_limit_ms{};
     std::function<int(const shogi::Move&)> root_extension{};
+    const std::atomic<bool>* cancel = nullptr;
+    bool pvs = false;
+    bool quiescence = false;
+    int quiescence_depth = 4;
+    int multi_pv = 1;
 };
 
 // {
-//   責務: [SearchResult: 探索の結果（最善手・評価値・完了した深さ・ノード数）を保持する],
+//   責務: [SearchStop: 探索が終わった理由を区別する],
+//   フィールド: [Completed: 指定の深さまで完了した（合法手が無い場合を含む）] [NodeLimit: ノード上限] [TimeLimit: 時間上限] [Cancelled: 中断旗]
+// }
+enum class SearchStop : std::uint8_t { Completed, NodeLimit, TimeLimit, Cancelled };
+
+// {
+//   責務: [RootLine: 根の候補1つの正確な評価値と読み筋を保持する],
+//   フィールド: [move: 根の合法手] [score: 手番側の視点の正確な評価値] [depth: この値を求めた反復の深さ]
+//   [nodes: その反復でこの手に使ったノード数] [pv: 先頭が move の読み筋]
+// }
+struct RootLine {
+    shogi::Move move;
+    int score = 0;
+    int depth = 0;
+    std::uint64_t nodes = 0;
+    std::vector<shogi::Move> pv;
+};
+
+// {
+//   責務: [SearchResult: 探索の結果（最善手・評価値・完了した深さ・ノード数・読み筋）を保持する],
 //   フィールド: [best_move: 最善手（合法手が無い局面では空）] [score: 最善手の評価値（手番側の視点）]
 //   [depth_reached: 完了した最大の深さ（上限で深さ1が完了しなければ0）] [nodes: 探索したノード数の合計]
+//   [pv: 最善手から始まる読み筋（深さ1が完了しなければ空）]
+//   [lines: 最後に完了した反復の上位 multi_pv 件（評価値の降順、同点は探索順。全て同じ深さ）]
+//   [stop: 終了の理由] [pvs_researches: PVS で窓を広げて探索し直した回数]
 // }
 struct SearchResult {
     std::optional<shogi::Move> best_move{};
     int score = 0;
     int depth_reached = 0;
     std::uint64_t nodes = 0;
+    std::vector<shogi::Move> pv{};
+    std::vector<RootLine> lines{};
+    SearchStop stop = SearchStop::Completed;
+    std::uint64_t pvs_researches = 0;
 };
 
 // {
@@ -125,7 +161,7 @@ class AlphaBetaSearch {
     //   引数: [position: 探索する局面（変更しない）] [options: 探索の設定],
     //   戻り値: [result: 最善手・評価値・完了した深さ・ノード数],
     //   副作用: [なし（局面は変更しない）],
-    //   エラー: [max_depth・node_limit・time_limit_ms（指定時）が0以下ならinvalid_argument]
+    //   エラー: [max_depth・node_limit・time_limit_ms（指定時）・quiescence_depth・multi_pv が0以下ならinvalid_argument]
     // }
     [[nodiscard]] SearchResult search(const shogi::Position& position, const SearchOptions& options) const;
 

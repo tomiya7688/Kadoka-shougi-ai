@@ -155,8 +155,11 @@ std::optional<double> rule_value_for_candidate(const shogi::Position& root, std:
 
 } // namespace
 
-AlphaBetaScorer::AlphaBetaScorer(const alpha_beta::Evaluator& evaluator, const double scale, const double weight)
-    : evaluator_(evaluator), scale_(scale), weight_(weight) {
+AlphaBetaScorer::AlphaBetaScorer(const alpha_beta::Evaluator& evaluator, const double scale, const double weight,
+                                 alpha_beta::SearchOptions search_options)
+    : evaluator_(evaluator), scale_(scale), weight_(weight), search_options_(std::move(search_options)) {
+    if (search_options_.quiescence_depth <= 0)
+        throw std::invalid_argument("quiescence_depth must be 1 or more");
     if (!std::isfinite(scale) || scale <= 0.0)
         throw std::invalid_argument("scale must be finite and positive");
     if (!std::isfinite(weight) || weight < 0.0)
@@ -164,7 +167,12 @@ AlphaBetaScorer::AlphaBetaScorer(const alpha_beta::Evaluator& evaluator, const d
 }
 
 std::string AlphaBetaScorer::name() const {
-    return "alpha_beta_scorer";
+    std::string name = "alpha_beta_scorer";
+    if (search_options_.pvs)
+        name += "+pvs";
+    if (search_options_.quiescence)
+        name += "+qs" + std::to_string(search_options_.quiescence_depth);
+    return name;
 }
 
 score_fusion::FusionInput AlphaBetaScorer::score(const shogi::Position& position, const shogi::Move& move,
@@ -180,6 +188,9 @@ score_fusion::FusionInput AlphaBetaScorer::score(const shogi::Position& position
     }
     const alpha_beta::AlphaBetaSearch searcher(evaluator_);
     alpha_beta::SearchOptions options;
+    options.pvs = search_options_.pvs;
+    options.quiescence = search_options_.quiescence;
+    options.quiescence_depth = search_options_.quiescence_depth;
     options.max_depth = depth;
     options.node_limit = node_limit;
     const alpha_beta::SearchResult found = searcher.search(child, options);

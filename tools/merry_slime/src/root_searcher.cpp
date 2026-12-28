@@ -1,9 +1,12 @@
 #include "kadoka/merry_slime/root_searcher.hpp"
 
 #include "kadoka/merry_slime/stop_gate.hpp"
+#include "kadoka/movegen.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace kadoka::merry_slime {
@@ -76,6 +79,61 @@ RootSearchResult ScorerRootSearcher::search(const RootSearchRequest& request) {
                 combined.weight += input.weight * input.confidence;
         }
         result.candidates.push_back({move, combined, RootBound::Estimate, depth, std::nullopt, {move}});
+    }
+    return result;
+}
+
+AlphaBetaRootSearcher::AlphaBetaRootSearcher(const alpha_beta::Evaluator& evaluator, alpha_beta::SearchOptions options,
+                                             const double scale, const double weight)
+    : evaluator_(evaluator), options_(std::move(options)), scale_(scale), weight_(weight) {
+    if (!std::isfinite(scale) || scale <= 0.0)
+        throw std::invalid_argument("scale must be finite and positive");
+    if (!std::isfinite(weight) || weight < 0.0)
+        throw std::invalid_argument("weight must be finite and non-negative");
+}
+
+std::string AlphaBetaRootSearcher::name() const {
+    return std::string("alpha_beta_root_v2(pvs=") + (options_.pvs ? "1" : "0") +
+           ",qs=" + std::to_string(options_.quiescence ? options_.quiescence_depth : 0) + ")";
+}
+
+RootSearchResult AlphaBetaRootSearcher::search(const RootSearchRequest& request) {
+    RootSearchResult result;
+    if (request.moves.empty())
+        return result;
+
+    alpha_beta::SearchOptions options = options_;
+    options.cancel = request.cancel;
+    // 全候補の正確な値が必要なので、候補数は合法手の数（Coreの生成数）にする。
+    options.multi_pv = static_cast<int>(shogi::generate_legal_moves(request.position).size());
+    if (options.multi_pv == 0)
+        return result;
+
+    const alpha_beta::AlphaBetaSearch searcher(evaluator_);
+    alpha_beta::SearchResult found;
+    // 要求の上限は、履歴の有無によらず v2 の入口で設定と小さい方にする。
+    const std::vector<shogi::Position> own{request.position};
+    const std::span<const shogi::Position> history =
+        request.history.empty() ? std::span<const shogi::Position>(own) : request.history;
+    found = searcher.search(shogi::SearchRequest{request.position, request.limits, shogi::SearchHistoryView{history}},
+                            options);
+
+    result.nodes = found.nodes;
+    if (found.stop != alpha_beta::SearchStop::Completed)
+        result.status = RootSearchStatus::Aborted;
+    for (const auto& line : found.lines) {
+        const bool requested =
+            std::any_of(request.moves.begin(), request.moves.end(), [&line](const shogi::Move& move) {
+                return move.from == line.move.from && move.to == line.move.to &&
+                       move.drop_piece == line.move.drop_piece && move.promote == line.move.promote;
+            });
+        if (!requested)
+            continue;
+        score_fusion::FusionInput input;
+        input.value = static_cast<double>(line.score);
+        input.scale = scale_;
+        input.weight = weight_;
+        result.candidates.push_back({line.move, input, RootBound::Exact, line.depth, line.nodes, line.pv});
     }
     return result;
 }

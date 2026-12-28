@@ -2,7 +2,7 @@
 
 - 目的: 評価・事前確率などの部品を交換可能に統合する最小Engine骨格と、randomizer=0の決定論経路の仕様を定めます。
 - 状態: v1 骨格（Issue #16）。時間・推論回数・確信度による停止と、履歴つき探索（#217）による根の千日手の規則裁定まで接続しました。残りは後続段階です（後述）。
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -92,6 +92,21 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 `tools/merry_slime/.../nnue_value_prior.hpp`: 小さい単層NNUE風value（CPU・float）。特徴量は手番側視点の盤（相対色2×駒種14×81マス）と持ち駒（2×7）で、clipped ReLU の後に出力重みで内積します。`NnueWeights::load`（テキスト形式 `KMNNUE1 <hidden>`）で重みを読み込みます。学習は行いません。`NnueValuePrior` は着手後の局面の評価を符号反転して根視点の `FusionInput` にします。加算順が固定のため、同一build・同一入力で同じ値です。テストは `tests/merry_slime_nnue_prior_test.cpp`（往復・不正入力・再現性）です。Expert・Novelty・Scout の実体は main に無く、Issue #16 の後続段階です。
 
+## 評価の合成（2026-12-28、Issue #16）
+
+`CompositeEvaluator`（`composite_evaluator.hpp`）は、`ScoreFusion` と同じ scale・weight・confidence を構築時に係数へ解決し、αβの葉で使う `Evaluator` にします。`WeightedFusion` の結果×100との差が 0.5 以下であることを `tests/merry_slime_composite_evaluator_test.cpp` で確かめます。値は ±`kMateScore`/2 に収めます。
+
+| 案 | 判定 | 理由 |
+| --- | --- | --- |
+| 葉で `WeightedFusion` を呼ぶ | 退けます | ノードごとに入力列の確保が必要です |
+| 整数重みの `WeightedEvaluator` を使う | 退けます | scale と confidence を表せず、正規化が一致しません |
+| 係数へ解決した合成評価 | 採用 | 同じ設定を使え、ノードごとの確保がありません |
+
+## 根の探索器と手法の切り替え（2026-12-28、Issue #16）
+
+- `AlphaBetaRootSearcher`: αβ探索 v2 の MultiPV で、根の全候補を正確な値と PV つきで返す `RootSearcher` です。履歴があれば木の内部の千日手も裁定します。全候補の正確な値を求めるため、根の枝刈りは効きません。
+- `AlphaBetaScorer` は `SearchOptions` の `pvs`・`quiescence` を受け取れます。部品名に `+pvs`・`+qs4` が付き、設定hashで区別します。
+
 ## 停止判定の検査
 
 `tests/merry_slime_stop_gate_test.cpp`: 上限なしで常に継続すること、時間上限が時間停止として働くこと（9msで継続・10msで停止）、負の上限が即時停止になることを、偽の時計で確かめます。
@@ -104,8 +119,8 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 - 確信度の根拠は現状「深さ」と「最善・次点差」だけです。政策エントロピー・engine disagreement・結果整合度などの根拠は、利用側の算出器が揃った後段で追加します（#16）。
 - NNUE重みの学習と配布（#16）。
-- TT・静止探索（#16）。
-- 探索木内部（alpha-beta の子ノード）の千日手の扱い。履歴つき探索は根の候補だけを裁定しています。αβ探索 v2（[ALPHA_BETA_SEARCH_V2.md](ALPHA_BETA_SEARCH_V2.md)）は木の内部も裁定しますが、メリースライムの `RootSearcher` はまだ v2 を使いません（#16）。
+- TT・aspiration window（#16）。静止探索と PVS は αβ探索 v2 に実装済みです（既定は無効）。
+- `MerrySlimeEngine` の探索経路の千日手は、根の候補だけを裁定します。木の内部も裁定する `AlphaBetaRootSearcher` は、Engine へ組み込んでいません（#16）。
 - MLモデル接続・定跡実体（PriorProvider の実体）・Expert/Novelty/Scout の差替え部品（#16）。
 - Dataset Registry 連携・ベンチ昇格ゲート（#16）。
 
@@ -216,4 +231,4 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 残りは次のとおりです（#16）。
 
 - `MerrySlimeEngine` は、まだ `RootSearcher` を呼びません。組み込みでは、推論回数と確信度の停止（候補ごとに Engine 側で判定）、千日手で規則値が決まる手を部品に渡さない処理、中断時の fallback（現在は途中まで評価した候補を使います）の扱いを決める必要があります。
-- 反復深化の MultiPV や木探索のように、`RootSearcher` を直接実装する探索器はありません。
+- 反復深化の MultiPV は `AlphaBetaRootSearcher` が直接実装します。木探索（UCT・PUCT）の `RootSearcher` はありません。

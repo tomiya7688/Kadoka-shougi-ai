@@ -107,20 +107,23 @@ class PriorProvider {
 // {
 //   責務: [AlphaBetaScorer: 既存のEvaluatorとAlphaBetaSearchで候補を評価するRootScorer（HandcraftedEvaluator相当）],
 //   フィールド: [evaluator_: 葉の評価関数（参照）] [scale_: cp相当へ正規化する除数] [weight_: 統合の重み]
+//   [search_options_: 探索手法の切り替え（pvs・quiescence・quiescence_depth）の元]
 // }
 class AlphaBetaScorer final : public RootScorer {
   public:
     // {
-    //   責務: [AlphaBetaScorer: 評価関数・scale・重みを指定して作る],
-    //   引数: [evaluator: 評価関数（寿命は呼び出し側が保証）] [scale: 正の有限値] [weight: 0以上の有限値],
+    //   責務: [AlphaBetaScorer: 評価関数・scale・重み・探索手法の切り替えを指定して作る],
+    //   引数: [evaluator: 評価関数（寿命は呼び出し側が保証）] [scale: 正の有限値] [weight: 0以上の有限値]
+    //   [search_options: pvs・quiescence・quiescence_depth だけを使う（深さとノード上限は score の引数）],
     //   戻り値: [scorer: 作った部品],
-    //   エラー: [std::invalid_argument: scale・weightが範囲外の場合]
+    //   エラー: [std::invalid_argument: scale・weight・quiescence_depthが範囲外の場合]
     // }
-    AlphaBetaScorer(const alpha_beta::Evaluator& evaluator, double scale, double weight);
+    AlphaBetaScorer(const alpha_beta::Evaluator& evaluator, double scale, double weight,
+                    alpha_beta::SearchOptions search_options = {});
 
     // {
     //   責務: [name: 部品名を返す],
-    //   戻り値: [name: "alpha_beta_scorer"]
+    //   戻り値: [name: "alpha_beta_scorer"。有効な手法は "+pvs"・"+qs手数" を足す（設定hashで区別する）]
     // }
     [[nodiscard]] std::string name() const override;
 
@@ -138,6 +141,7 @@ class AlphaBetaScorer final : public RootScorer {
     const alpha_beta::Evaluator& evaluator_;
     double scale_;
     double weight_;
+    alpha_beta::SearchOptions search_options_;
 };
 
 /*

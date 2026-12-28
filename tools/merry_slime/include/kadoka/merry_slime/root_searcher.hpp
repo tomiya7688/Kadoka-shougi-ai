@@ -20,7 +20,7 @@ namespace kadoka::merry_slime {
 
 // {
 //   責務: [RootSearchStatus: 根の探索が最後まで終わったかを区別する],
-//   フィールド: [Complete: 反復が完了した] [Aborted: 中断旗または時間上限で止まった]
+//   フィールド: [Complete: 反復が完了した] [Aborted: 中断旗・時間上限・ノード上限で止まった]
 // }
 enum class RootSearchStatus : std::uint8_t { Complete, Aborted };
 
@@ -141,6 +141,48 @@ class ScorerRootSearcher final : public RootSearcher {
     int depth_;
     std::int64_t node_limit_;
     shogi::ai_package::MillisecondClock clock_;
+};
+
+// {
+//   責務: [AlphaBetaRootSearcher: αβ探索 v2 の MultiPV で根の全候補を読み筋つきで返す RootSearcher],
+//   フィールド: [evaluator_: 葉の評価関数（参照）] [options_: 深さ・ノード上限（全候補の合計）・手法の切り替え]
+//   [scale_: cp相当へ正規化する除数] [weight_: 統合の重み],
+//   補足: [履歴があれば探索木の内部も千日手・連続王手を裁定する。全候補の正確な値を求めるので根の枝刈りは効かない]
+// }
+class AlphaBetaRootSearcher final : public RootSearcher {
+  public:
+    // {
+    //   責務: [AlphaBetaRootSearcher: 評価関数と探索の設定を受けて作る],
+    //   引数: [evaluator: 評価関数（寿命は呼び出し側が保証）] [options: 探索の設定（multi_pv と cancel は search で上書きする）]
+    //   [scale: 正の有限値] [weight: 0以上の有限値],
+    //   戻り値: [searcher: 作った探索器],
+    //   エラー: [std::invalid_argument: scale・weightが範囲外の場合]
+    // }
+    AlphaBetaRootSearcher(const alpha_beta::Evaluator& evaluator, alpha_beta::SearchOptions options,
+                          double scale = 100.0, double weight = 1.0);
+
+    // {
+    //   責務: [name: 版と有効な手法を返す],
+    //   戻り値: [name: "alpha_beta_root_v2(pvs=0or1,qs=手数)"]
+    // }
+    [[nodiscard]] std::string name() const override;
+
+    // {
+    //   責務: [search: 入力の合法手を1回の反復深化でまとめて評価する],
+    //   処理: [1: 深さ・ノード・時間の上限を設定と要求の小さい方にする] [2: 履歴があれば履歴つきで探索する]
+    //   [3: 最後に完了した反復の候補のうち、入力の合法手にあるものを返す] [4: 打ち切りなら Aborted にする],
+    //   引数: [request: 入力（中断旗は探索中も確かめる）],
+    //   戻り値: [result: 境界はExact、評価値の降順、PVは読み筋、ノード数は全体],
+    //   副作用: [時計を読む],
+    //   エラー: [std::invalid_argument: 上限が0以下、または履歴の末尾が局面と一致しない場合]
+    // }
+    [[nodiscard]] RootSearchResult search(const RootSearchRequest& request) override;
+
+  private:
+    const alpha_beta::Evaluator& evaluator_;
+    alpha_beta::SearchOptions options_;
+    double scale_;
+    double weight_;
 };
 
 } // namespace kadoka::merry_slime
