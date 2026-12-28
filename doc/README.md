@@ -50,6 +50,7 @@
 | [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                     | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件       |
 | [賢者メリースライムの根評価の統合](specifications/MERRY_SLIME_FUSION_V1.md)                  | 専門AIの根評価を検証・視点統一・区分で統合する純粋関数 v1             |
 | [賢者メリースライムの探索予算の配分](specifications/MERRY_SLIME_BUDGET_V1.md)                 | 残り時間・ノードを最終確定分を除いて専門AIへ重み比で配分する純粋関数 v1      |
+| [賢者メリースライムの固定ルール router](specifications/MERRY_SLIME_FIXED_ROUTER_V1.md)      | 局面診断から追加計算の要否を閾値付きの固定ルールで決める純粋関数 v1 |
 | [賢者メリースライムの局面診断・専門AI実行・着手確定](specifications/MERRY_SLIME_EXPERT_RUN_V1.md)    | 局面の観測値、専門AIの宣言順の実行と超過の記録、期限切れ時の着手の復帰 v1     |
 | [賢者メリースライムの公式AI成果の登録簿](specifications/MERRY_SLIME_CONTRIBUTION_REGISTRY_V1.md) | 公式AIの成果の採用・保留・棄却を理由付きで記録し、採用の条件を検査する v1 |
 | [ユーザー登録 AI とユーザーのリーグ](specifications/USER_REGISTERED_LEAGUE_V1.md)           | ユーザーが AI を登録し、リーグを作って対局と Rating を見る流れ       |
