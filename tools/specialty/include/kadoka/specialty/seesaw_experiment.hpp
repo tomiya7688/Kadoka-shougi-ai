@@ -13,6 +13,7 @@
 }
 */
 
+#include "kadoka/engine.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/specialty/seesaw_exploiter.hpp"
 #include "kadoka/specialty/seesaw_policy.hpp"
@@ -20,6 +21,7 @@
 #include "kadoka/types.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -111,7 +113,8 @@ enum class ExploitTactic : std::uint8_t {
     "exploit_tactics": "各手の分類名（シーソーの手は seesaw、相手の手は ExploitTactic の名前）",
     "seesaw_moves": "シーソーが指した手数",
     "center_file_moves": "シーソーの手のうち5筋へ動かした数",
-    "stop_reason": "終了理由（max_plies・terminal・no_legal_moves）"
+    "stop_reason": "終了理由（max_plies・terminal・no_legal_moves・opponent_resigned）",
+    "winner": "終局か相手の投了で決まった勝者（未決着は nullopt）"
   },
   "副作用": [
     "なし"
@@ -132,6 +135,7 @@ struct MatchTrace {
     int seesaw_moves{0};
     int center_file_moves{0};
     std::string stop_reason{};
+    std::optional<shogi::Color> winner{};
 };
 
 /*
@@ -198,6 +202,81 @@ struct MatchTrace {
                                               const SeesawPolicyConfig& seesaw, shogi::Color seesaw_color,
                                               const SymmetryWeights& exploiter_weights,
                                               const ExploiterConfig& exploiter = {});
+
+/*
+{
+  "責務": { "OpponentSelector": "特別対局の相手を表す接続口。局面から相手の手を返す" },
+  "引数": { "position": "相手の手番の局面" },
+  "戻り値": { "move": "合法手。nullopt は投了" },
+  "補足": ["スタティックマシン（Issue #360）などは shogi::Engine を実装して engine_opponent で接続する"]
+}
+*/
+using OpponentSelector = std::function<std::optional<shogi::Move>(const shogi::Position&)>;
+
+/*
+{
+  "責務": { "engine_opponent": "shogi::Engine を特別対局の相手にする" },
+  "処理": ["1: Engine::search を呼ぶ", "2: 投了は nullopt、着手は best_move を返す"],
+  "引数": { "engine": "相手のEngine（戻り値より長く生存すること）", "limits": "探索制限" },
+  "戻り値": { "opponent": "相手の接続口" },
+  "エラー": { "std::runtime_error": "着手と投了以外の行動（入玉宣言・持将棋の提案。#217 の担当）" }
+}
+*/
+[[nodiscard]] OpponentSelector engine_opponent(shogi::Engine& engine, shogi::SearchLimits limits = {});
+
+/*
+{
+  "責務": { "exploiter_opponent": "anti-symmetry exploiter を特別対局の相手にする" },
+  "処理": ["1: 設定を検査する", "2: 局面ごとに select_exploit_move を呼ぶ"],
+  "引数": { "weights": "崩す側が使う対称度の重み", "config": "戦術の設定" },
+  "戻り値": { "opponent": "相手の接続口" },
+  "エラー": { "std::invalid_argument": "重みか戦術の設定が不正" }
+}
+*/
+[[nodiscard]] OpponentSelector exploiter_opponent(const SymmetryWeights& weights, const ExploiterConfig& config = {});
+
+/*
+{
+  "責務": { "SpecialSeries": "特別対局の先後を入れ替えた系列の成績を表す" },
+  "フィールド": {
+    "games": "各局の軌跡（開始局面ごとにシーソー先手・後手の順）",
+    "wins": "シーソーの勝ち数",
+    "losses": "シーソーの負け数",
+    "unfinished": "手数上限などで未決着の数（rating に含めない）",
+    "average_symmetry": "全局の全手の合成値の平均",
+    "rating_difference": "相手に対する相対 rating 差。勝ちか負けが0なら有限値が定まらず nullopt"
+  }
+}
+*/
+struct SpecialSeries {
+    std::vector<MatchTrace> games{};
+    int wins{0};
+    int losses{0};
+    int unfinished{0};
+    double average_symmetry{0.0};
+    std::optional<double> rating_difference{};
+};
+
+/*
+{
+  "責務": { "run_special_series": "シーソーと任意の相手を、各開始局面で先後を入れ替えて対局させ集計する" },
+  "処理": [
+    "1: 開始局面ごとにシーソー先手と後手の2局を指す",
+    "2: 勝敗・未決着と合成値の平均を数える",
+    "3: 決着局から rating 差 400*log10(勝ち/負け) を求める"
+  ],
+  "引数": {
+    "starts": "開始局面",
+    "max_plies": "1局の手数上限（0以上）",
+    "seesaw": "シーソーの設定",
+    "opponent": "相手の接続口（空は不可）"
+  },
+  "戻り値": { "series": "系列の成績" },
+  "エラー": { "std::invalid_argument": "設定が不正、相手が空、または相手が非合法手を返した" }
+}
+*/
+[[nodiscard]] SpecialSeries run_special_series(const std::vector<shogi::Position>& starts, int max_plies,
+                                               const SeesawPolicyConfig& seesaw, const OpponentSelector& opponent);
 
 /*
 {

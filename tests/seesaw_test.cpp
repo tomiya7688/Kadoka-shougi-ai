@@ -1,4 +1,5 @@
 #include "kadoka/best/participant_registry.hpp"
+#include "kadoka/dynamic_machine/dynamic_machine.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/specialty/objective.hpp"
@@ -809,6 +810,67 @@ void test_exploit_strategies() {
             "strategy benchmark must report imbalance");
 }
 
+/*
+{
+  "責務": {
+    "test_special_series": "特別対局の先後入れ替え・勝敗・rating差・相手の接続口と overlay の候補比較を検証する"
+  },
+  "処理": [
+    "1: 詰み局面の系列で1勝1敗・rating差0を検査する",
+    "2: 投了する相手は全勝で rating差なし、非合法手を返す相手は例外を検査する",
+    "3: ダイナミックマシンと exploiter を相手に対局できることを検査する",
+    "4: overlay の候補比較と利きの左右を検査する"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "エラー": [
+    "検査失敗で std::runtime_error"
+  ]
+}
+*/
+void test_special_series() {
+    using namespace kadoka::specialty::seesaw;
+    const SeesawPolicyConfig config{};
+    const auto resign = [](const Position&) -> std::optional<Move> { return std::nullopt; };
+
+    // 後手玉が詰んでいる局面は、先後を入れ替えると1勝1敗になる
+    const Position mated = Position::from_sfen("4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1");
+    const SpecialSeries decided = run_special_series({mated}, 4, config, resign);
+    require(decided.wins == 1 && decided.losses == 1 && decided.unfinished == 0, "mate must be scored by color");
+    require(decided.rating_difference.has_value() && near(*decided.rating_difference, 0.0), "even score is 0");
+
+    const SpecialSeries resigned = run_special_series({symmetric_base()}, 4, config, resign);
+    require(resigned.wins == 2 && !resigned.rating_difference.has_value(), "all wins has no finite rating");
+    require(resigned.games.front().stop_reason == "opponent_resigned", "resignation must be recorded");
+
+    bool rejected = false;
+    try {
+        const auto illegal = [](const Position&) -> std::optional<Move> { return Move{}; };
+        static_cast<void>(run_special_series({symmetric_base()}, 2, config, illegal));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "illegal opponent move must be rejected");
+
+    kadoka::dynamic_machine::DynamicMachine machine;
+    const SpecialSeries dynamic = run_special_series({symmetric_base()}, 4, config, engine_opponent(machine));
+    require(dynamic.games.size() == 2 && dynamic.unfinished == 2, "dynamic machine series must play both colors");
+    require(dynamic.games.front().totals.size() == 4 && dynamic.average_symmetry > 0.0, "plies must be recorded");
+
+    ExploiterConfig one_wing;
+    one_wing.strategy = ExploitStrategy::OneWing;
+    const SpecialSeries wing =
+        run_special_series({symmetric_base()}, 4, config, exploiter_opponent(SymmetryWeights{}, one_wing));
+    require(wing.games.size() == 2 && wing.unfinished == 2, "one-wing series must play both colors");
+
+    const Position base = symmetric_base();
+    const std::string json =
+        build_symmetry_overlay_json(base, select_seesaw_move(base, config), Move{}, SymmetryWeights{});
+    require(json.find("\"most_symmetric\":{\"move\":") != std::string::npos, "overlay needs candidates");
+    require(json.find("\"general_best\":null") != std::string::npos, "illegal general best must be null");
+    require(json.find("\"black_control\":[") != std::string::npos, "overlay needs control asymmetry");
+}
+
 } // namespace
 
 int main() {
@@ -840,6 +902,8 @@ int main() {
         test_balance();
         current = "strategies";
         test_exploit_strategies();
+        current = "special";
+        test_special_series();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_seesaw_test failed in " << current << ": " << error.what() << "\n";
         return 1;

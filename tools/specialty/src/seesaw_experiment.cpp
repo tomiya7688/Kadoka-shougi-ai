@@ -6,6 +6,7 @@
 #include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -131,7 +132,8 @@ struct TurnChoice {
     "1: 開始局面の合成値を記録する",
     "2: 終局判定・合法手の有無で止める",
     "3: 選ばれた手を指し、合成値と RepairGain を記録する",
-    "4: max_plies に達したら止める"
+    "4: max_plies に達したら止める",
+    "5: 最終局面の終局判定か投了から勝者を記録する"
   ],
   "引数": {
     "start": "開始局面",
@@ -189,6 +191,14 @@ MatchTrace run_match(const shogi::Position& start, int max_plies, const Symmetry
         trace.exploiter_plies.push_back(turn.exploiter);
         trace.usi_moves.push_back(shogi::move_to_usi(move));
         previous = total;
+    }
+    // 手数上限の最後の手で詰んだ場合も含め、最終局面から勝者を決める
+    const shogi::TerminalPositionResult result = shogi::adjudicate_terminal_position(position);
+    if (result.status != shogi::TerminalPositionStatus::Ongoing) {
+        trace.stop_reason = "terminal";
+        trace.winner = result.winner;
+    } else if (trace.stop_reason == "opponent_resigned") {
+        trace.winner = shogi::opposite(position.side_to_move());
     }
     return trace;
 }
@@ -420,6 +430,100 @@ MatchTrace play_exploiter_match(const shogi::Position& start, int max_plies, con
 
 /*
 {
+  "責務": { "engine_opponent": "Engine の探索結果を特別対局の手へ変換する" },
+  "引数": { "engine": "相手のEngine", "limits": "探索制限" },
+  "戻り値": ["相手の接続口"]
+}
+*/
+OpponentSelector engine_opponent(shogi::Engine& engine, shogi::SearchLimits limits) {
+    return [&engine, limits](const shogi::Position& position) -> std::optional<shogi::Move> {
+        const shogi::SearchResult result = engine.search(position, limits);
+        if (result.action == shogi::EngineAction::Resign)
+            return std::nullopt;
+        if (result.action != shogi::EngineAction::Move)
+            throw std::runtime_error("seesaw: unsupported engine action in special match");
+        return result.best_move;
+    };
+}
+
+/*
+{
+  "責務": { "exploiter_opponent": "設定を検査して exploiter を相手の接続口にする" },
+  "引数": { "weights": "対称度の重み", "config": "戦術の設定" },
+  "戻り値": ["相手の接続口"]
+}
+*/
+OpponentSelector exploiter_opponent(const SymmetryWeights& weights, const ExploiterConfig& config) {
+    validate_symmetry_weights(weights);
+    validate_exploiter_config(config);
+    return [weights, config](const shogi::Position& position) {
+        return select_exploit_move(position, weights, config).move;
+    };
+}
+
+/*
+{
+  "責務": { "run_special_series": "先後を入れ替えた特別対局を指し、勝敗と rating 差を集計する" },
+  "引数": { "starts": "開始局面", "max_plies": "手数上限", "seesaw": "シーソーの設定", "opponent": "相手の接続口" },
+  "戻り値": ["系列の成績"]
+}
+*/
+SpecialSeries run_special_series(const std::vector<shogi::Position>& starts, int max_plies,
+                                 const SeesawPolicyConfig& seesaw, const OpponentSelector& opponent) {
+    validate_seesaw_config(seesaw);
+    if (!opponent)
+        throw std::invalid_argument("seesaw: opponent must not be empty");
+
+    SpecialSeries series;
+    double total_sum = 0.0;
+    std::size_t total_plies = 0;
+    for (const shogi::Position& start : starts) {
+        for (const shogi::Color seesaw_color : {shogi::Color::Black, shogi::Color::White}) {
+            MatchTrace trace = run_match(start, max_plies, seesaw.weights, [&](const shogi::Position& position) {
+                TurnChoice turn;
+                if (position.side_to_move() == seesaw_color) {
+                    const SeesawChoice choice = select_seesaw_move(position, seesaw);
+                    turn.move = choice.move;
+                    turn.seesaw = true;
+                    turn.stop_reason = choice.stop_reason;
+                    return turn;
+                }
+                turn.exploiter = true;
+                turn.move = opponent(position);
+                if (!turn.move.has_value()) {
+                    turn.stop_reason = "opponent_resigned";
+                    return turn;
+                }
+                // 相手は外部実装なので、適用前に合法手であることを確かめる
+                const auto legal = shogi::generate_legal_moves(position);
+                const std::string usi = shogi::move_to_usi(*turn.move);
+                if (std::none_of(legal.begin(), legal.end(),
+                                 [&](const shogi::Move& move) { return shogi::move_to_usi(move) == usi; }))
+                    throw std::invalid_argument("seesaw: opponent returned an illegal move: " + usi);
+                return turn;
+            });
+            if (!trace.winner.has_value())
+                ++series.unfinished;
+            else if (*trace.winner == seesaw_color)
+                ++series.wins;
+            else
+                ++series.losses;
+            for (const double total : trace.totals)
+                total_sum += total;
+            total_plies += trace.totals.size();
+            series.games.push_back(std::move(trace));
+        }
+    }
+    if (total_plies > 0)
+        series.average_symmetry = total_sum / static_cast<double>(total_plies);
+    // 全勝・全敗・決着なしは有限の差が定まらないため、値を作らない
+    if (series.wins > 0 && series.losses > 0)
+        series.rating_difference = 400.0 * std::log10(static_cast<double>(series.wins) / series.losses);
+    return series;
+}
+
+/*
+{
   "責務": {
     "run_seesaw_benchmark": "複数局面でシーソー対 exploiter の対局を行い、ベンチマーク指標を集計する"
   },
@@ -534,7 +638,8 @@ SeesawBenchmark run_seesaw_benchmark(const std::vector<shogi::Position>& starts,
   "処理": [
     "1: 81マスの左右対応（駒・一致フラグ）を並べる",
     "2: 成分・RepairGain・残存非対称度を書く",
-    "3: 選んだ手・一般最善手・最も非対称にする手（手番側視点）を書く"
+    "3: 選んだ手・一般最善手・最も非対称にする手（手番側視点）を書く",
+    "4: 3候補の手後の値（合法でなければ null）と升ごとの利きの左右を書く"
   ],
   "引数": {
     "position": "手番側の局面",
@@ -576,6 +681,28 @@ std::string build_symmetry_overlay_json(const shogi::Position& position, const S
     out << "\"selected_move\":" << json_move(choice.move) << ",";
     out << "\"general_best_move\":" << json_move(general_best) << ",";
     out << "\"most_asymmetric_move\":" << json_move(most_asymmetric) << ",";
+    // 候補比較（対称・一般AI最善・非対称）。手後の合成値を出し、合法手でない手は null
+    const auto legal = shogi::generate_legal_moves(position);
+    const auto candidate = [&](const std::optional<shogi::Move>& move) -> std::string {
+        if (!move.has_value())
+            return "null";
+        const std::string usi = shogi::move_to_usi(*move);
+        if (std::none_of(legal.begin(), legal.end(),
+                         [&](const shogi::Move& other) { return shogi::move_to_usi(other) == usi; }))
+            return "null";
+        const SymmetryComponents after = measure_symmetry(position.after_move(*move), weights);
+        return "{\"move\":\"" + usi + "\",\"total\":" + json_number(after.total) +
+               ",\"repair_gain\":" + json_number(after.total - components.total) +
+               ",\"control\":" + json_number(after.control) + "}";
+    };
+    out << "\"candidates\":{\"most_symmetric\":" << candidate(choice.move)
+        << ",\"general_best\":" << candidate(general_best) << ",\"most_asymmetric\":" << candidate(most_asymmetric)
+        << "},";
+    // 利きの左右差を [左の升, 右の升] の有無で表す
+    const auto control = [&](const shogi::Square left, const shogi::Square right, const shogi::Color color) {
+        return std::string("[") + (shogi::is_square_attacked(position, left, color) ? "true" : "false") + "," +
+               (shogi::is_square_attacked(position, right, color) ? "true" : "false") + "]";
+    };
     out << "\"pairs\":[";
     bool first = true;
     for (int rank = 1; rank <= 9; ++rank) {
@@ -590,7 +717,9 @@ std::string build_symmetry_overlay_json(const shogi::Position& position, const S
             first = false;
             out << "{\"file\":" << file << ",\"rank\":" << rank << ",\"mirror_file\":" << right.file << ",\"left\":\""
                 << piece_label(left_piece) << "\",\"right\":\"" << piece_label(right_piece)
-                << "\",\"match\":" << (match ? "true" : "false") << "}";
+                << "\",\"match\":" << (match ? "true" : "false")
+                << ",\"black_control\":" << control(left, right, shogi::Color::Black)
+                << ",\"white_control\":" << control(left, right, shogi::Color::White) << "}";
         }
     }
     out << "]}";
