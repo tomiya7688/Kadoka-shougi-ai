@@ -2,7 +2,7 @@
 
 - 目的: 学習サイクルの段階の順序、学習の契機の判定、学習前後の採用判定、学習コマンドの時間上限と枠（排他・コア固定）の仕様を定義します。
 - 状態: 作成中（v1 の一部。学習本体と実測は未実施）
-- 最終確認日: 2026-12-28
+- 最終確認日: 2026-12-28（#428 の安全指標の判定を追加）
 - 関連: [League Learning Trigger v1](LEAGUE_LEARNING_TRIGGER_V1.md)、[League Learning Adoption Gate v1](LEAGUE_LEARNING_ADOPTION_V1.md)、[Learning Cycle Record v1](LEARNING_CYCLE_RECORD_V1.md)、[Learning Profile v1](LEARNING_PROFILE_V1.md)
 
 ## 要約
@@ -66,7 +66,8 @@
 2. **採用判定の規則**: 決定: 採用の正本は [League Learning Adoption Gate v1](LEAGUE_LEARNING_ADOPTION_V1.md) の CLI（`adoption_gate.py`）とします。
    - 案 A: `learn_cycle.decide_adoption` を正本にする。案 B: Adoption Gate を正本にする。案 C: 両方を統合する。
    - 根拠: Adoption Gate は対局数が `min-games` に満たないとき `undetermined` を返し、少ない対局の雑音で採用しません。`decide_adoption` には対局数の下限が無く、雑音で採用しうるため、正本にしません。統合（案 C）は変更が大きく、学習本体の無い今は行いません。
-   - 未解決: Adoption Gate は安全指標の悪化を理由欄に書くだけで、判定には使いません。安全指標を判定に入れるには、`decide_adoption` の許容量の規則を Adoption Gate に取り込む変更が要り、別の作業として残します（#428 の完了条件 3 の未達の理由）。
+   - 追加（#428、完了条件 3）: Adoption Gate に任意の `--guard <指標>=<許容量>` を加え、悪化量が許容量を超えた更新を `reject` にします。許容量は呼び出し側が決めて渡し、既定値は置きません。`decide_adoption` の許容量の規則（雑音からの推定）は、呼び出し側が `guards_from_noise` で作って渡す形で使います。案として、Gate の中で雑音から許容量を推定する案も比べましたが、測定の繰り返しを Gate が持つと入力の形が増えるため退けました。
+   - 未解決: 許容量の値そのもの（`k = 2` を含む）は、学習本体の実測で妥当性を確かめるまで未確認です。
    - `learn_cycle.decide_adoption` は、この決定の後も正本の判定には使いません。
 3. **時間上限の既定値**: 決定: 既定値は `DEFAULT_TIME_LIMIT_SEC`（3600 秒）のまま暫定とし、Issue #428 で実測して決めます。
    - 根拠: 学習の時間は学習本体が無いと測れません。測らずに値を変えると根拠の無い値になるため、既定値は変えません。学習の種類ごとの上限を学習プロファイルのどこに書くかは、学習プロファイルの設計（[Learning Profile v1](LEARNING_PROFILE_V1.md)）で決めます。
@@ -86,7 +87,7 @@ main の既存部品（`tools/league_dataset`、`tools/league_learning`）と、
 |---|---|---|---|
 | 1. 対局結果を学習データとして保存する | 一部 | `tools/league_dataset/export_games.py`（games.jsonl から学習データと manifest を作る） | Dataset Registry への接続が未実施（単位 A） |
 | 2. 終局ごと・N 局ごとの契機が動く | 一部 | `tools/league_learning/learning_trigger.py`（per_game、every_n）、`learn_cycle.should_trigger` | 契機で学習サイクルを起動する部分が無い。N の既定値は仕様不足 1 |
-| 3. 学習前後を同じ条件で比べ、悪化した更新を採用しない | 一部 | `tools/league_learning/adoption_gate.py`（1 指標の改善判定）、`learn_cycle.decide_adoption`（安全指標の許容量） | 同一条件の対局の自動生成が未実施（usi_match との接続）。判定規則の統合は仕様不足 2 |
+| 3. 学習前後を同じ条件で比べ、悪化した更新を採用しない | 一部 | `tools/league_learning/adoption_gate.py`（1 指標の改善判定、任意の `--guard` で安全指標の許容量を判定に使う。試験 `tests/league_learning/adoption_gate_test.py` の GuardJudgeTest）、`learn_cycle.decide_adoption`（許容量の推定の部品） | 同一条件の対局の自動生成が未実施（usi_match との接続。LeagueMatchPlayer の実体は main に無い）。学習の実測は依存 #43 |
 | 4. 使ったデータセットとチェックポイントを記録する | 達成（部品） | `tools/league_learning/learning_cycle_record.py`、`learn_cycle.build_cycle_record` | 実サイクルの記録は完了条件 5 の後 |
 | 5. 1 つの AI で 3 回以上の学習サイクルを回す | 未実施（依存で停止） | 学習本体が main に無い（`reference_trainer` は煙試験のみ） | 依存先: [#43](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/43)（Trainer 共通 I/F と reference trainer、open）。CI の煙試験は [#100](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/100)（open） |
 | 6. 学習の時間・計算資源の上限を設定で指定できる | 達成 | `time_limit.py`（`KADOKA_LEARN_TIME_LIMIT_SEC`）、`learn_slot.py`（flock、taskset、nice 19、`KADOKA_LEARN_CORE`） | 既定値 3600 秒と 600 秒は暫定（#428、未測定） |
@@ -96,6 +97,6 @@ main の既存部品（`tools/league_dataset`、`tools/league_learning`）と、
 ## 未対応
 
 - 学習本体（学習器の起動、GPU の使用）: 学習器（[Reference Trainer v1](REFERENCE_TRAINER_V1.md) など）と、学習基盤の runner が main に無いため、未実装です。
-- 対局の実行と、学習前後の対局の生成: usi_match の runner と接続する後続の作業です。
+- 対局の実行と、学習前後の対局の生成: usi_match の runner と接続する後続の作業です。LeagueMatchPlayer という名前の実体は、main にもこのブランチにも無いことを確認しました。
 - リアルタイムの契機: 後続の単位 C です。
 - 3 サイクルの実測と Issue への結果記録（完了条件 5）: 学習本体が無いため未実施です。

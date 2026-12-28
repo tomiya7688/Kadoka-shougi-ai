@@ -67,6 +67,28 @@ def parse_min_games(text: str) -> int:
 
 
 # {
+#   "責務": {"parse_guard": "--guard の値 METRIC=TOLERANCE を、指標名と許容量（誤差の無い有理数）に分けて読む"},
+#   "処理": ["'=' で指標名と許容量に分ける", "指標名が METRICS のいずれかか検査する", "許容量を有理数として読み、0 以上か検査する"],
+#   "引数": {"text": "コマンドラインで渡された文字列（例: time_forfeit_rate=0.02）"},
+#   "戻り値": {"guard": "(指標名, 許容量の Fraction) の組"},
+#   "エラー": {"ArgumentTypeError": "形式が違う、指標名が未知、許容量が数でない・負のとき"}
+# }
+def parse_guard(text: str) -> tuple[str, Fraction]:
+    name, sep, tolerance_text = text.partition("=")
+    if not sep or not name or not tolerance_text:
+        raise argparse.ArgumentTypeError("--guard は METRIC=TOLERANCE の形で指定してください")
+    if name not in METRICS:
+        raise argparse.ArgumentTypeError(f"--guard の指標は {', '.join(METRICS)} のいずれかです: {name}")
+    try:
+        tolerance = Fraction(tolerance_text)
+    except (ValueError, ZeroDivisionError) as error:
+        raise argparse.ArgumentTypeError("--guard の許容量は数で指定してください") from error
+    if tolerance < 0:
+        raise argparse.ArgumentTypeError("--guard の許容量は 0 以上で指定してください")
+    return name, tolerance
+
+
+# {
 #   "責務": {"load_summary": "summary.json を読み、必要な項目を検査する"},
 #   "処理": ["ファイルを JSON として読む", "オブジェクトか検査する", "games と a_win が整数か検査する"],
 #   "引数": {"path": "summary.json のパス"},
@@ -278,13 +300,20 @@ def describe_others(metric: str, before: dict, after: dict) -> list[str]:
 
 
 # {
-#   "責務": {"judge": "目的指標だけを使い、採用か戻すかを決めて判定結果の辞書を作る"},
-#   "処理": ["局数が min-games 未満なら判定不能にする", "目的指標の値と改善量を求める", "改善量が正かつ min-gain 以上なら adopt、それ以外は reject にする", "別の指標の悪化を理由欄に加える"],
-#   "引数": {"metric": "目的指標名", "min_gain": "改善量の下限（Fraction）", "min_games": "必要な最少局数", "before": "学習前の統計", "after": "学習後の統計"},
-#   "戻り値": {"result": "decision・metric・before_value・after_value・gain・games_before・games_after・reason を持つ辞書", "exit_code": "終了コード（adopt=0、reject=1、判定不能=2）"},
-#   "エラー": {}
+#   "責務": {"judge": "目的指標と、指定された安全指標（guards）で、採用か戻すかを決めて判定結果の辞書を作る"},
+#   "処理": ["局数が min-games 未満なら判定不能にする", "目的指標の値と改善量を求める", "改善量が正かつ min-gain 以上なら adopt、それ以外は reject にする", "guards の各指標について悪化量を求め、許容量を超えたものがあれば reject にする", "guards が無いときは従来どおり、別の指標の悪化を理由欄に加える"],
+#   "引数": {"metric": "目的指標名", "min_gain": "改善量の下限（Fraction）", "min_games": "必要な最少局数", "before": "学習前の統計", "after": "学習後の統計", "guards": "安全指標名から許容量（Fraction）への辞書。None なら安全指標を判定に使わない"},
+#   "戻り値": {"result": "decision・metric・before_value・after_value・gain・games_before・games_after・reason を持つ辞書（guards 指定時は guards の配列も持つ）", "exit_code": "終了コード（adopt=0、reject=1、判定不能=2）"},
+#   "エラー": {"GateError": "安全指標の分母が 0 などで値を求められないとき（呼び出し元で終了コード2にする）"}
 # }
-def judge(metric: str, min_gain: Fraction, min_games: int, before: dict, after: dict) -> tuple[dict, int]:
+def judge(
+    metric: str,
+    min_gain: Fraction,
+    min_games: int,
+    before: dict,
+    after: dict,
+    guards: dict | None = None,
+) -> tuple[dict, int]:
     base = {
         "metric": metric,
         "games_before": before["games"],
@@ -336,9 +365,37 @@ def judge(metric: str, min_gain: Fraction, min_games: int, before: dict, after: 
         else:
             reason = f"{metric} の改善量 {float(gain):.4f} が min-gain {float(min_gain):.4f} 未満です"
 
-    notes = describe_others(metric, before, after)
-    if notes:
-        reason = reason + "。" + "。".join(notes)
+    guard_rows = []
+    if guards:
+        # 安全指標の悪化が許容量を超えたら、目的指標が改善していても採用しない。
+        for name, tolerance in guards.items():
+            b = metric_value(name, before)
+            a = metric_value(name, after)
+            drop = -improvement(name, b, a)
+            ok = drop <= tolerance
+            guard_rows.append(
+                {
+                    "metric": name,
+                    "tolerance": float(tolerance),
+                    "before_value": float(b),
+                    "after_value": float(a),
+                    "drop": float(drop),
+                    "ok": ok,
+                }
+            )
+        violated = [row["metric"] for row in guard_rows if not row["ok"]]
+        if violated and decision == "adopt":
+            decision = "reject"
+            exit_code = EXIT_REJECT
+            reason = "安全指標が許容量を超えて悪化したため採用しません（" + "、".join(violated) + "）"
+        elif violated:
+            reason = reason + "。安全指標が許容量を超えて悪化しています（" + "、".join(violated) + "）"
+        else:
+            reason = reason + "。安全指標はすべて許容量の内です"
+    else:
+        notes = describe_others(metric, before, after)
+        if notes:
+            reason = reason + "。" + "。".join(notes)
     result = {
         "decision": decision,
         **base,
@@ -347,12 +404,14 @@ def judge(metric: str, min_gain: Fraction, min_games: int, before: dict, after: 
         "gain": float(gain),
         "reason": reason,
     }
+    if guards:
+        result["guards"] = guard_rows
     return result, exit_code
 
 
 # {
 #   "責務": {"build_parser": "adoption_gate の CLI 引数を定義する"},
-#   "処理": ["必須の引数を定義する", "指標は既定値なしで METRICS に限定する", "min-gain と min-games は値を検査する", "危険判定ファイルの引数を定義する（指標の組み合わせは main で検査する）"],
+#   "処理": ["必須の引数を定義する", "指標は既定値なしで METRICS に限定する", "min-gain と min-games は値を検査する", "危険判定ファイルの引数を定義する（指標の組み合わせは main で検査する）", "安全指標 --guard を任意で定義する（既定値なし、指定したときだけ判定に使う）"],
 #   "引数": {},
 #   "戻り値": {"parser": "argparse.ArgumentParser"},
 #   "エラー": {}
@@ -368,12 +427,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-games", required=True, type=parse_min_games, help="before と after の両方に必要な最少局数（1 以上）")
     parser.add_argument("--danger-flags-before", type=Path, metavar="JSON", default=None, help="学習前の危険判定ファイル（dangerous_move_rate のときだけ必須）")
     parser.add_argument("--danger-flags-after", type=Path, metavar="JSON", default=None, help="学習後の危険判定ファイル（dangerous_move_rate のときだけ必須）")
+    parser.add_argument("--guard", action="append", type=parse_guard, metavar="METRIC=TOLERANCE", default=None, help="採用の条件に加える安全指標と許容量（悪化量が許容量を超えたら採用しない。任意、複数指定可）")
     return parser
 
 
 # {
 #   "責務": {"main": "CLI を実行し、判定結果の JSON を標準出力へ出して終了コードを返す"},
-#   "処理": ["引数を解析する", "危険判定ファイルは dangerous_move_rate のときだけ必須、他の指標では禁止として検査する", "学習前後の統計を読む", "危険手率のときは危険判定ファイルを読む", "判定する", "判定結果を JSON で出す", "入力の不備や判定不能は標準エラーへ出し終了コード2を返す"],
+#   "処理": ["引数を解析する", "--guard の指標を目的指標と重複なしで集める", "危険判定ファイルは dangerous_move_rate を使うときだけ必須、他では禁止として検査する", "学習前後の統計を読む", "危険手率を使うときは危険判定ファイルを読む", "判定する（guards は任意で、指定時だけ判定に使う）", "判定結果を JSON で出す", "入力の不備や判定不能は標準エラーへ出し終了コード2を返す"],
 #   "引数": {"argv": "コマンドライン引数（None なら sys.argv）"},
 #   "戻り値": {"code": "終了コード（adopt=0、reject=1、判定不能=2）"},
 #   "エラー": {"GateError": "入力の読み込み・検査に失敗したとき（終了コード2）"}
@@ -381,19 +441,31 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    guard_items = args.guard or []
+    guards: dict | None = None
+    if guard_items:
+        guards = {}
+        for name, tolerance in guard_items:
+            if name == args.metric:
+                parser.error("--guard に目的指標と同じ指標は指定できません")
+            if name in guards:
+                parser.error(f"--guard の指標 {name} が重複しています")
+            guards[name] = tolerance
+    # 危険手率が目的指標か安全指標のとき、危険判定ファイルが必要になる。
+    needs_danger = args.metric == DANGER_METRIC or (guards is not None and DANGER_METRIC in guards)
     has_danger_flags = args.danger_flags_before is not None or args.danger_flags_after is not None
-    if args.metric == DANGER_METRIC:
+    if needs_danger:
         if args.danger_flags_before is None or args.danger_flags_after is None:
-            parser.error("dangerous_move_rate のときは --danger-flags-before と --danger-flags-after の両方が必要です")
+            parser.error("dangerous_move_rate を使うときは --danger-flags-before と --danger-flags-after の両方が必要です")
     elif has_danger_flags:
         parser.error("--danger-flags-before と --danger-flags-after は dangerous_move_rate のときだけ指定できます")
     try:
         before = load_side(args.before)
         after = load_side(args.after)
-        if args.metric == DANGER_METRIC:
+        if needs_danger:
             before.update(load_danger_stats(args.before.parent, args.danger_flags_before))
             after.update(load_danger_stats(args.after.parent, args.danger_flags_after))
-        result, code = judge(args.metric, args.min_gain, args.min_games, before, after)
+        result, code = judge(args.metric, args.min_gain, args.min_games, before, after, guards)
     except GateError as error:
         print(f"エラー: {error}", file=sys.stderr)
         return EXIT_UNDETERMINED
