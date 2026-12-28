@@ -357,7 +357,9 @@ int main() {
         const std::string default_text = describe_match_limits(defaults);
         assert(default_text == "{\"schema\":\"match_limits.v1\",\"max_engine_attempts_per_turn\":3,"
                                "\"max_plies\":512,\"automatic_impasse_rule\":\"jsa_500_moves\","
-                               "\"mutual_impasse_policy\":\"jsa_24_point\"}");
+                               "\"mutual_impasse_policy\":\"jsa_24_point\",\"mutual_impasse_enabled\":true,"
+                               "\"max_match_duration_ms\":\"unlimited\",\"black_time_control\":\"none\","
+                               "\"white_time_control\":\"none\"}");
 
         MatchLimits zero;
         zero.max_plies = 0;

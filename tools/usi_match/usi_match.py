@@ -6,6 +6,7 @@
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import math
 import os
@@ -172,7 +173,7 @@ def _validate_go(go):
 
 # {
 #   "責務": {"validate_config": "設定辞書を検証し、既定値を補って返す"},
-#   "処理": ["engines の a/b を検証する", "match の各項目を検証する", "go の時間制は _validate_go で検証する", "opening_plies は max_plies より小さいか確かめる"],
+#   "処理": ["engines の a/b を検証する", "match の各項目を検証する", "go の時間制は _validate_go で検証する", "max_plies は整数か unlimited（無制限）を受ける", "有限なら opening_plies は max_plies より小さいか確かめる"],
 #   "引数": {"cfg": "JSON から読んだ設定辞書"},
 #   "戻り値": {"cfg": "検証・補完済みの設定辞書"},
 #   "エラー": {"ConfigError": "仕様に合わない設定"},
@@ -207,10 +208,13 @@ def validate_config(cfg):
     match.setdefault("seed", 1)
     _require_int(match, "seed", -(2**63), "match.seed")
     match.setdefault("max_plies", 320)
-    _require_int(match, "max_plies", 1, "match.max_plies")
+    # 無制限は文字列 unlimited で明示する（0 は無制限にしない）
+    unlimited = match["max_plies"] == "unlimited"
+    if not unlimited:
+        _require_int(match, "max_plies", 1, "match.max_plies")
     match.setdefault("opening_plies", 8)
     _require_int(match, "opening_plies", 0, "match.opening_plies")
-    if match["opening_plies"] >= match["max_plies"]:
+    if not unlimited and match["opening_plies"] >= match["max_plies"]:
         raise ConfigError("match.opening_plies は match.max_plies より小さくしてください")
     match.setdefault("jobs", 1)
     _require_int(match, "jobs", 1, "match.jobs")
@@ -225,6 +229,18 @@ def validate_config(cfg):
         raise ConfigError("match.go がありません")
     _validate_go(go)
     return cfg
+
+
+# {
+#   "責務": {"_match_rules": "対局行に保存する規則の版・実効値・hash を作る"},
+#   "処理": ["max_plies と go をキー順固定の JSON にする", "SHA-256 を求める"],
+#   "引数": {"match": "検証済みの match 設定"},
+#   "戻り値": {"fields": "match_rules と match_rules_hash の辞書"}
+# }
+def _match_rules(match):
+    rules = {"schema": "usi_match_rules.v1", "max_plies": match["max_plies"], "go": match["go"]}
+    text = json.dumps(rules, sort_keys=True, separators=(",", ":"))
+    return {"match_rules": rules, "match_rules_hash": "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()}
 
 
 # {
@@ -500,7 +516,7 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
         result, reason = "draw", "max_plies"
         # 手ごとの消費時間の記録（ply・color・elapsed_ms・budget_ms・remaining_after_ms・stopped）
         move_times = []
-        while len(moves) < match["max_plies"]:
+        while match["max_plies"] == "unlimited" or len(moves) < match["max_plies"]:
             if abort.is_set():
                 raise EngineStartError("他の対局の失敗により中断しました")
             mover = sides["black"] if len(moves) % 2 == 0 else sides["white"]
@@ -562,6 +578,7 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
             # 開始局面の手から対局中に指した全手（終局手は含めない。len は plies と一致する）
             "moves": list(moves),
             "move_times": move_times,
+            **_match_rules(match),
         }
         return record, list(opening)
     finally:

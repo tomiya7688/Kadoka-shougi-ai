@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-28
 
 > 補助翻訳: この英語版は補助翻訳です。正本は [日本語版（HEADLESS_MATCH_RUNTIME.ja.md）](HEADLESS_MATCH_RUNTIME.ja.md) で、内容が異なる場合は日本語版が優先します。
 
@@ -131,9 +131,11 @@ reason = PlyLimit
 
 `MatchLimits::cancel_requested` is an optional administrative stop request, checked after each engine output and before it is accepted or retried. When it returns true, the result is `Unresolved` with `reason = Cancelled`. It is not a draw or a loss. Official terminal results (checkmate, resignation, time forfeit, repetition, impasse, and so on) are decided before the request is checked. Illegal outputs saturate their counter and do not overflow.
 
+`max_match_duration` is an optional administrative wall-clock limit, independent of official time controls, checked at the same point as cancellation (`Unresolved` / `MatchDurationLimit`). `mutual_impasse_enabled` turns mutual impasse offers on or off.
+
 ## Effective limits record（実効上限の記録）
 
-`describe_match_limits()` は、対局に使った実効上限を `{"schema":"match_limits.v1",...}` の正規化文字列にします。無制限は文字列 `"unlimited"`、`0` は数値 `0` として書きます。500 手規則と合意持将棋の方針は固定の英字名で書きます。停止要求と探索・時計の設定は含めません。`match_limits_hash()` は、その文字列の FNV-1a 64bit を `fnv1a64:` と 16 桁の 16 進数で返します。識別のための値であり、改ざん検出ではありません。対局ログ、棋譜、データセット、rating pool には、この文字列と hash の両方を保存します。既定値（3 回・512 手・500 手規則有効）は従来の値のまま、明示して記録します。
+`describe_match_limits()` は、対局に使った実効上限を `{"schema":"match_limits.v1",...}` の正規化文字列にします。無制限は文字列 `"unlimited"`、`0` は数値 `0` として書きます。500 手規則と合意持将棋の方針は固定の英字名で書きます。合意持将棋の有無、実行時間の上限、先後の公式持ち時間も書きます。停止要求と探索の設定は含めません。`match_limits_hash()` は、その文字列の FNV-1a 64bit を `fnv1a64:` と 16 桁の 16 進数で返します。識別のための値であり、改ざん検出ではありません。対局ログ、棋譜、データセット、rating pool には、この文字列と hash の両方を保存します。既定値（3 回・512 手・500 手規則有効）は従来の値のまま、明示して記録します。
 
 ## MatchResult fields（MatchResult のフィールド）
 

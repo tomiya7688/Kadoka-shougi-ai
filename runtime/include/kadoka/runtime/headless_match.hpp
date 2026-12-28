@@ -5,10 +5,12 @@
 #include "kadoka/runtime/match_clock.hpp"
 #include "kadoka/runtime/turn_runner.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace kadoka::shogi::runtime {
@@ -25,7 +27,9 @@ enum class AutomaticImpasseRule : std::uint8_t {
     "max_plies": "管理上の手数上限。std::nullopt は無制限、0 は対局を開始せず PlyLimit",
     "automatic_impasse_rule": "JSA 500手規則の有効・無効。手数上限の有無とは独立",
     "mutual_impasse_policy": "合意持将棋が受理された時に使う点数方針",
-    "cancel_requested": "管理上の停止要求。true を返すと Unresolved（Cancelled）で止まる。空なら要求なし"
+    "cancel_requested": "管理上の停止要求。true を返すと Unresolved（Cancelled）で止まる。空なら要求なし",
+    "max_match_duration": "管理上の対局実行時間の上限。std::nullopt は無制限、0 は最初の出力の後に停止。公式持ち時間とは独立",
+    "mutual_impasse_enabled": "合意持将棋の受け付けの有無。false なら申し出を相手に確かめない"
   },
   "補足": [
     "既定値の 3 回と 512 手は従来の安全上限で、既定の挙動を変えない",
@@ -53,6 +57,8 @@ struct MatchLimits {
     // Used only after an explicit offer is accepted by the opponent.
     MutualImpassePolicy mutual_impasse_policy{MutualImpassePolicy::Jsa24Point};
     std::function<bool()> cancel_requested{};
+    std::optional<std::chrono::milliseconds> max_match_duration{};
+    bool mutual_impasse_enabled{true};
 };
 
 struct MatchResult {
@@ -77,7 +83,8 @@ struct MatchResult {
   "処理": [
     "1: 手数上限と再試行上限は、無制限を文字列 unlimited、有限を整数で書く",
     "2: 500手規則と合意持将棋の点数方針を、固定の英字名で書く",
-    "3: 停止要求（cancel_requested）と探索・時計の設定は含めない"
+    "3: 実行時間の上限、合意持将棋の有無、先後の公式持ち時間を書く",
+    "4: 停止要求（cancel_requested）と探索の設定は含めない"
   ],
   "引数": {"limits": "記録する対局上限"},
   "戻り値": {"text": "schema match_limits.v1 を含む JSON 風の正規化文字列"},
@@ -97,5 +104,16 @@ struct MatchResult {
   "補足": ["識別のための値であり、暗号学的な改ざん検出ではない", "正規化文字列も併せて保存する"]
 } */
 [[nodiscard]] std::string match_limits_hash(const MatchLimits& limits);
+
+/* {
+  "責務": {"hash_match_rules_record": "保存済みの規則の正規化文字列から識別子を作る"},
+  "処理": ["1: 各バイトを FNV-1a 64bit で畳み込む", "2: fnv1a64: 接頭辞と16桁の16進数で返す"],
+  "引数": {"record": "describe_match_limits が返した文字列"},
+  "戻り値": {"hash": "fnv1a64:<16桁の16進数>"},
+  "副作用": [],
+  "エラー": {},
+  "補足": ["保存先が記録と識別子の組を照合する時に使う"]
+} */
+[[nodiscard]] std::string hash_match_rules_record(std::string_view record);
 
 } // namespace kadoka::shogi::runtime

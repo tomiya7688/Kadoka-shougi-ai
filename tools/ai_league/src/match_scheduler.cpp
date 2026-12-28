@@ -96,8 +96,25 @@ std::vector<MatchConfig> create_schedule(const best::ParticipantRegistry& regist
     for (std::size_t index = 0; index < matches.size(); ++index) {
         matches[index].match_id = format_match_id(index + 1);
         matches[index].seed = generator();
+        matches[index].league = options.league;
     }
     return matches;
+}
+
+LeagueMatchLog run_league_match(const MatchConfig& match, shogi::Engine& black, shogi::Engine& white,
+                                const shogi::Position& position, const shogi::SearchLimits& black_search,
+                                const shogi::SearchLimits& white_search, std::function<bool()> cancel_requested) {
+    if (!match.league)
+        throw std::invalid_argument("match has no league config");
+    shogi::runtime::MatchLimits limits = make_match_limits(*match.league);
+    LeagueMatchLog log;
+    log.match_rules = shogi::runtime::describe_match_limits(limits);
+    log.match_rules_hash = shogi::runtime::match_limits_hash(limits);
+    limits.black_search = black_search;
+    limits.white_search = white_search;
+    limits.cancel_requested = std::move(cancel_requested);
+    log.result = shogi::runtime::run_headless_match(black, white, position, limits);
+    return log;
 }
 
 } // namespace kadoka::league

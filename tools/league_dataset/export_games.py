@@ -114,12 +114,12 @@ def to_game_record(row: dict) -> dict:
 # {
 #   "責務": {"load_games": "games.jsonl を読み、書き出す対局と除外数を集める"},
 #   "処理": ["各ファイルを行ごとに読む", "空行は無視する", "JSON として読めない行はエラーにする", "書き出し対象は収集し、対象外は数える"],
-#   "引数": {"paths": "games.jsonl のパスの列"},
+#   "引数": {"paths": "games.jsonl のパスの列", "rules": "規則の記録を集める辞書（省略可）"},
 #   "戻り値": {"games": "書き出す対局データの配列", "skipped_count": "対象外の行数"},
 #   "エラー": {"ExportError": "ファイルが読めない、または JSON として不正な行があるとき"},
-#   "補足": ["不正な行を黙って飛ばすと、データを失ったことに気づけないためエラーにする"]
+#   "補足": ["規則の記録を持つ行は、hash ごとに rules へ集める", "不正な行を黙って飛ばすと、データを失ったことに気づけないためエラーにする"]
 # }
-def load_games(paths: list[Path]) -> tuple[list[dict], int]:
+def load_games(paths: list[Path], rules: dict | None = None) -> tuple[list[dict], int]:
     games: list[dict] = []
     skipped_count = 0
     for path in paths:
@@ -138,6 +138,8 @@ def load_games(paths: list[Path]) -> tuple[list[dict], int]:
                 raise ExportError(f"オブジェクトではない行です: {path}:{line_no}")
             if is_exportable(row):
                 games.append(to_game_record(row))
+                if rules is not None and isinstance(row.get("match_rules_hash"), str):
+                    rules[row["match_rules_hash"]] = row.get("match_rules")
             else:
                 skipped_count += 1
     return games, skipped_count
@@ -197,7 +199,8 @@ def build_manifest(
 #   "エラー": {"ExportError": "全行が対象外のとき、出力が既に存在するとき、読み込みに失敗したとき"}
 # }
 def export(args: argparse.Namespace) -> dict:
-    games, skipped_count = load_games([Path(p) for p in args.games_files])
+    rules: dict = {}
+    games, skipped_count = load_games([Path(p) for p in args.games_files], rules)
     if not games:
         raise ExportError("書き出せる対局が1件もありません（全行がスキップされました）")
 
@@ -213,6 +216,9 @@ def export(args: argparse.Namespace) -> dict:
     games_sha256 = hashlib.sha256(data).hexdigest()
     created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest = build_manifest(args, games_sha256, len(games), skipped_count, created_at)
+    # 使った対局規則は hash ごとに実効値を残す。記録のない入力では項目を足さない。
+    if rules:
+        manifest["match_rules"] = [{"hash": key, "rules": rules[key]} for key in sorted(rules)]
 
     out_dir.mkdir(parents=True, exist_ok=True)
     games_path.write_bytes(data)

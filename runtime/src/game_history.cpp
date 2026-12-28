@@ -211,6 +211,8 @@ const char* reason_name(GameEndReason reason) {
         return "ply_limit";
     case GameEndReason::Cancelled:
         return "cancelled";
+    case GameEndReason::MatchDurationLimit:
+        return "match_duration_limit";
     }
     throw std::invalid_argument("unknown GameEndReason");
 }
@@ -238,6 +240,8 @@ GameEndReason parse_reason(std::string_view value) {
         return GameEndReason::PlyLimit;
     if (value == "cancelled")
         return GameEndReason::Cancelled;
+    if (value == "match_duration_limit")
+        return GameEndReason::MatchDurationLimit;
     throw std::invalid_argument("unknown terminal reason");
 }
 

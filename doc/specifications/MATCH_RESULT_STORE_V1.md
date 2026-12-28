@@ -2,7 +2,7 @@
 
 - 目的: AIリーグの対局結果を保存し、共通の GameRecord へ参照をつなぐ形式を定めます。
 - 状態: 現行（v1、draft-1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-28
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
 
@@ -27,6 +27,8 @@ GameRecord は [GAME_HISTORY_RECORD.md](GAME_HISTORY_RECORD.md) の形式で、�
 | time_config      | オブジェクト | `main_ms`（持ち時間、0以上）と `byoyomi_ms` または `per_move_ms`（0以上）のいずれか                |
 | result           | 文字列    | `win_sente`、`win_gote`、`draw`、`incomplete`                                   |
 | record_reference | 文字列    | GameRecord の game_id（canonical ULID）。GAME_HISTORY_RECORD.md の game_id と一致させる |
+| match_rules      | 文字列    | 任意。対局規則の版と実効値（`match_limits.v1` の正規化文字列） |
+| match_rules_hash | 文字列    | match_rules と対で指定する識別子。不一致や片方だけは拒否する。両方無い旧レコードは読める |
 
 ## 検証
 

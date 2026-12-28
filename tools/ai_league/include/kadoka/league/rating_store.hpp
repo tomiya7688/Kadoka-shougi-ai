@@ -81,7 +81,26 @@ class RatingStore {
     // }
     void record_result(const best::ParticipantId& black, const best::ParticipantId& white, GameResult result);
 
+    // {
+    //   "責務": {"set_match_rules": "この rating pool が使う対局規則を固定する"},
+    //   "処理": ["1: 記録と識別子の整合を確かめる", "2: 別の規則が固定済み、または規則なしで対局済みなら拒否する", "3: 保持する"],
+    //   "引数": {"record": "実効値の正規化文字列", "hash": "その識別子"},
+    //   "戻り値": [],
+    //   "副作用": {"RatingStore": "規則の記録を保持する"},
+    //   "エラー": {"std::invalid_argument": "不整合か、異なる規則を混ぜようとした時"}
+    // }
+    void set_match_rules(const std::string& record, const std::string& hash);
+
+    // {
+    //   "責務": {"match_rules": "固定した対局規則の記録を返す"},
+    //   "戻り値": {"record": "未設定なら空文字列"}
+    // }
+    [[nodiscard]] const std::string& match_rules() const noexcept {
+        return match_rules_;
+    }
+
   private:
+    std::string match_rules_;
     std::map<std::string, RatingSnapshot> participants_;
     std::vector<RatingHistoryEntry> history_;
 };

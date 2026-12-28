@@ -94,6 +94,23 @@ class ExportGamesTest(unittest.TestCase):
     #   "責務": {"test_records_generator_and_opponent_pairs": "生成モデルと相手を対で指定した時だけ記録されることを確かめる"},
     #   "処理": ["両方の対を付けて実行する", "マニフェストに4項目が入ることを確かめる"]
     # }
+    # {
+    #   "責務": {"test_records_match_rules": "対局規則の版・実効値・hash がマニフェストに残ることを確かめる"},
+    #   "処理": ["規則を持つ行を書き出す", "マニフェストの match_rules を比べる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_records_match_rules(self) -> None:
+        rules = {"schema": "usi_match_rules.v1", "max_plies": "unlimited"}
+        row = {"moves": ["7g7f"], "plies": 1, "result": "draw", "reason": "max_plies",
+               "match_rules": rules, "match_rules_hash": "sha256:x"}
+        path = self.out_dir.parent / "rules.jsonl"
+        path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        code, err = run_cli([str(path), "--out-dir", str(self.out_dir), *BASE_ARGS])
+        self.assertEqual(code, 0, err)
+        manifest = json.loads(next(self.out_dir.glob("*.manifest.json")).read_text(encoding="utf-8"))
+        self.assertEqual(manifest["match_rules"], [{"hash": "sha256:x", "rules": rules}])
+
     def test_records_generator_and_opponent_pairs(self) -> None:
         extra = [
             "--generator-id", "gen_a", "--generator-version", "v1",

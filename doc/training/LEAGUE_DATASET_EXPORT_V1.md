@@ -2,7 +2,7 @@
 
 - 目的: usi_match が出した games.jsonl から、学習に使う対局データのファイルと、その出自を記録するマニフェストを作る CLI の仕様を定義します。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-28
 - 関連: [Dataset Registry v1](DATASET_REGISTRY_V1.md)、[Dataset Splitter v1](DATASET_SPLITTER_V1.md)
 
 ## 要約
@@ -76,6 +76,7 @@ python3 tools/league_dataset/export_games.py <games.jsonl>... \
 | `games_file_sha256`                              | 出力した games.jsonl の SHA-256（小文字64桁）   |
 | `game_count`                                     | 書き出した局数                              |
 | `skipped_count`                                  | 対象外の行数                               |
+| `match_rules`                                    | 入力行に規則の記録がある時だけ、hash ごとの実効値の配列（#548） |
 
 ## エラー条件
 

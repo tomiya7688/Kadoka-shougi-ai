@@ -2,6 +2,7 @@
 
 #include "kadoka/json/json_document.hpp"
 #include "kadoka/runtime/game_history.hpp"
+#include "kadoka/runtime/headless_match.hpp"
 
 #include <charconv>
 #include <cstdio>
@@ -26,6 +27,8 @@ constexpr std::string_view kGoteKey = "gote";
 constexpr std::string_view kTimeConfigKey = "time_config";
 constexpr std::string_view kResultKey = "result";
 constexpr std::string_view kRecordReferenceKey = "record_reference";
+constexpr std::string_view kMatchRulesKey = "match_rules";
+constexpr std::string_view kMatchRulesHashKey = "match_rules_hash";
 constexpr std::string_view kMainMsKey = "main_ms";
 constexpr std::string_view kByoyomiMsKey = "byoyomi_ms";
 constexpr std::string_view kPerMoveMsKey = "per_move_ms";
@@ -282,7 +285,7 @@ bool needs_leading_newline(const std::filesystem::path& path) {
 
 // {
 //   責務: [validate_match_record: 対局レコードの必須項目と整合性を検査する]
-//   処理: [1: 必須項目の空を検査する] [2: 先手と後手が異なることを検査する] [3: 持ち時間の種類が一つだけであることを検査する] [4: record_referenceがGameRecordのgame_id（canonical ULID）であることを検査する]
+//   処理: [1: 必須項目の空を検査する] [2: 先手と後手が異なることを検査する] [3: 持ち時間の種類が一つだけであることを検査する] [4: record_referenceがGameRecordのgame_id（canonical ULID）であることを検査する] [5: 規則の記録と識別子が整合することを検査する]
 //   引数: [record: 検査する対局レコード]
 //   戻り値: [なし: 違反がなければ何もしない]
 //   副作用: [なし]
@@ -300,6 +303,10 @@ void validate_match_record(const MatchRecord& record) {
     // 秒読みと一手時間は、どちらか一方だけを指定する
     if (record.time_config.byoyomi_ms.has_value() == record.time_config.per_move_ms.has_value())
         throw std::invalid_argument("exactly one of byoyomi_ms or per_move_ms must be set");
+    if (record.match_rules.empty() != record.match_rules_hash.empty() ||
+        (!record.match_rules.empty() &&
+         kadoka::shogi::runtime::hash_match_rules_record(record.match_rules) != record.match_rules_hash))
+        throw std::invalid_argument("match_rules and match_rules_hash must match");
 }
 
 // {
@@ -324,6 +331,12 @@ std::string serialize_match_record(const MatchRecord& record) {
     out += result_name(record.result);
     out += "\",\"record_reference\":";
     append_json_string(out, record.record_reference, kRecordReferenceKey);
+    if (!record.match_rules.empty()) {
+        out += ",\"match_rules\":";
+        append_json_string(out, record.match_rules, kMatchRulesKey);
+        out += ",\"match_rules_hash\":";
+        append_json_string(out, record.match_rules_hash, kMatchRulesHashKey);
+    }
     out += "}";
     return out;
 }
@@ -345,7 +358,8 @@ MatchRecord parse_match_record(const std::string& line) {
     }
     if (root.kind != Kind::Object)
         throw std::invalid_argument("match record must be a JSON object");
-    require_only_keys(root, {kMatchIdKey, kSenteKey, kGoteKey, kTimeConfigKey, kResultKey, kRecordReferenceKey});
+    require_only_keys(root, {kMatchIdKey, kSenteKey, kGoteKey, kTimeConfigKey, kResultKey, kRecordReferenceKey,
+                             kMatchRulesKey, kMatchRulesHashKey});
 
     MatchRecord record;
     record.match_id = get_string(root, kMatchIdKey);
@@ -354,6 +368,10 @@ MatchRecord parse_match_record(const std::string& line) {
     record.time_config = parse_time_config(get_object(root, kTimeConfigKey));
     record.result = parse_result_name(get_string(root, kResultKey));
     record.record_reference = get_string(root, kRecordReferenceKey);
+    if (root.find(kMatchRulesKey) != nullptr || root.find(kMatchRulesHashKey) != nullptr) {
+        record.match_rules = get_string(root, kMatchRulesKey);
+        record.match_rules_hash = get_string(root, kMatchRulesHashKey);
+    }
     validate_match_record(record);
     return record;
 }

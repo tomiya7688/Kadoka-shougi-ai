@@ -1,5 +1,7 @@
 #include "kadoka/league/rating_store.hpp"
 
+#include "kadoka/runtime/headless_match.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -280,6 +282,17 @@ void RatingStore::record_result(const best::ParticipantId& black, const best::Pa
     ++white_entry->second.games;
 }
 
+void RatingStore::set_match_rules(const std::string& record, const std::string& hash) {
+    if (record.empty() || record.find_first_of("\t\r\n") != std::string::npos ||
+        shogi::runtime::hash_match_rules_record(record) != hash)
+        throw std::invalid_argument("match rules record and hash must match");
+    if (match_rules_ == record)
+        return;
+    if (!match_rules_.empty() || !history_.empty())
+        throw std::invalid_argument("rating pool must not mix match rules");
+    match_rules_ = record;
+}
+
 // {
 //   責務: [serialize_rating_store: snapshotと再生可能な対局履歴をversion付き形式へ変換する]
 //   引数: [store: 保存するRatingStore]
@@ -287,6 +300,9 @@ void RatingStore::record_result(const best::ParticipantId& black, const best::Pa
 // }
 std::string serialize_rating_store(const RatingStore& store) {
     std::string output = "kadoka.rating_store.v1\n";
+    if (!store.match_rules().empty())
+        output +=
+            "R\t" + shogi::runtime::hash_match_rules_record(store.match_rules()) + "\t" + store.match_rules() + "\n";
     for (const auto& [id, snapshot] : store.participants()) {
         (void)snapshot;
         output += "P\t" + id + "\n";
@@ -316,6 +332,8 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
     if (!serialized.starts_with(header))
         throw std::runtime_error("unsupported rating store format");
     std::vector<best::ParticipantId> ids;
+    std::string rules_record;
+    std::string rules_hash;
     bool reading_games = false;
     std::size_t games_offset = serialized.size();
     std::string_view remaining = serialized.substr(header.size());
@@ -330,7 +348,12 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
         if (line.empty())
             throw std::runtime_error("rating record must not be empty");
         const auto fields = split_fields(line);
-        if (fields[0] == "P") {
+        if (fields[0] == "R") {
+            if (!ids.empty() || reading_games || !rules_record.empty() || fields.size() != 3 || fields[2].empty())
+                throw std::runtime_error("invalid match rules rating record");
+            rules_hash = std::string(fields[1]);
+            rules_record = std::string(fields[2]);
+        } else if (fields[0] == "P") {
             if (reading_games || fields.size() != 2 || !is_participant_id(fields[1]))
                 throw std::runtime_error("invalid participant rating record");
             ids.push_back({std::string(fields[1])});
@@ -352,6 +375,13 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
             throw std::runtime_error(std::string("invalid rating participants: ") + error.what());
         }
     }();
+    if (!rules_record.empty()) {
+        try {
+            result.set_match_rules(rules_record, rules_hash);
+        } catch (const std::invalid_argument& error) {
+            throw std::runtime_error(error.what());
+        }
+    }
     remaining = serialized.substr(games_offset);
     while (!remaining.empty()) {
         const std::size_t newline = remaining.find('\n');

@@ -329,6 +329,8 @@ const char* reason_name(shogi::runtime::GameEndReason reason) {
         return "ply_limit";
     case shogi::runtime::GameEndReason::Cancelled:
         return "cancelled";
+    case shogi::runtime::GameEndReason::MatchDurationLimit:
+        return "match_duration_limit";
     }
     return "unknown";
 }

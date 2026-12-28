@@ -105,6 +105,20 @@ class MatchTest(unittest.TestCase):
         for x in g:
             self.assertEqual((x["result"], x["reason"], x["plies"]), ("draw", "max_plies", 12))
 
+    # {
+    #   "責務": {"test_unlimited_and_rules_record": "無制限の手数と規則の記録を確かめる"},
+    #   "処理": ["unlimited を受理して投了まで指す", "0 は拒否する", "行に hash を持つことを確かめる"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    def test_unlimited_and_rules_record(self):
+        _, g = self.run_cfg(make_cfg(engine("a", "resign", 20), engine("b"), max_plies="unlimited"))
+        self.assertTrue(all(x["reason"] == "resign" and x["plies"] > 12 for x in g))
+        self.assertEqual(g[0]["match_rules"]["max_plies"], "unlimited")
+        self.assertTrue(g[0]["match_rules_hash"].startswith("sha256:"))
+        with self.assertRaises(usi_match.ConfigError):
+            usi_match.validate_config(make_cfg(engine("a"), engine("b"), max_plies=0))
+
     def test_resign(self):
         # a が at_ply 手目以降 resign する: a の負け
         s, g = self.run_cfg(make_cfg(engine("a", "resign", 2), engine("b")))

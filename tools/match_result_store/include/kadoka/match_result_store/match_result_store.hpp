@@ -30,6 +30,7 @@ enum class MatchResult { win_sente, win_gote, draw, incomplete };
 //   フィールド: [match_id: 対局の一意なID] [sente: 先手の参加者ID] [gote: 後手の参加者ID]
 //   [time_config: 持ち時間の設定] [result: 対局結果] [record_reference: GameRecordのgame_id（26文字のcanonical ULID）]
 //   補足: [record_referenceはis_valid_ulidを満たす必要がある]
+//   [match_rulesとmatch_rules_hashは対局規則の実効値と識別子。両方空（旧形式）か、両方が整合する値]
 // }
 struct MatchRecord {
     std::string match_id;
@@ -38,6 +39,8 @@ struct MatchRecord {
     TimeConfig time_config;
     MatchResult result = MatchResult::incomplete;
     std::string record_reference;
+    std::string match_rules{};
+    std::string match_rules_hash{};
 };
 
 // {

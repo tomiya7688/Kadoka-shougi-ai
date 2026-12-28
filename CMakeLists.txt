@@ -289,13 +289,14 @@ target_include_directories(kadoka_shogi_model_registry PUBLIC ${CMAKE_CURRENT_SO
 target_link_libraries(kadoka_shogi_model_registry PUBLIC kadoka_shogi_ai_package)
 
 # { 責務: [kadoka_shogi_league_scheduler: 競技個体を組み合わせて再現可能な対局計画を作成する], 依存: [kadoka_rule_check] }
-add_library(kadoka_shogi_league_scheduler tools/ai_league/src/match_scheduler.cpp)
+add_library(kadoka_shogi_league_scheduler tools/ai_league/src/match_scheduler.cpp
+                                          tools/ai_league/src/league_config.cpp)
 
 add_dependencies(kadoka_shogi_league_scheduler kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_league_scheduler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
 
-target_link_libraries(kadoka_shogi_league_scheduler PUBLIC kadoka_shogi_best_manifest)
+target_link_libraries(kadoka_shogi_league_scheduler PUBLIC kadoka_shogi_best_manifest kadoka_shogi_runtime)
 
 # { 責務: [kadoka_shogi_rating_store: 対局結果からratingを更新し履歴を保存する], 依存: [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_rating_store tools/ai_league/src/rating_store.cpp)
@@ -304,7 +305,7 @@ add_dependencies(kadoka_shogi_rating_store kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_rating_store PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
 
-target_link_libraries(kadoka_shogi_rating_store PUBLIC kadoka_shogi_best_manifest)
+target_link_libraries(kadoka_shogi_rating_store PUBLIC kadoka_shogi_best_manifest kadoka_shogi_runtime)
 
 # { 責務: [kadoka_shogi_confidence_scorer: 探索根拠から信頼度を計算する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_confidence_scorer tools/confidence_scorer/src/confidence_scorer.cpp)
@@ -1142,6 +1143,11 @@ if(BUILD_TESTING)
   add_executable(headless_match_limits_test tests/headless_match_limits_test.cpp)
   target_link_libraries(headless_match_limits_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME headless_match_limits_test COMMAND headless_match_limits_test)
+
+  add_executable(league_match_rules_test tests/league_match_rules_test.cpp)
+  target_link_libraries(league_match_rules_test PRIVATE kadoka_shogi_league_scheduler kadoka_shogi_rating_store
+                                                        kadoka_shogi_match_result_store)
+  add_test(NAME league_match_rules_test COMMAND league_match_rules_test)
 
   add_executable(process_ai_backend_helper tests/process_ai_backend_helper.cpp)
 
