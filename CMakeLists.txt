@@ -398,6 +398,15 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
+  # { 責務: [heavy_slot_test: 学習ジョブ実行器の成功・失敗・ロック競合を合成データで検査する（学習ジョブの実行器）], 依存: [tools/heavy_job/run_heavy_slot.sh] [tests/heavy_slot_test.py] }
+  add_test(
+    NAME heavy_slot_test
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/heavy_slot_test.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/heavy_job/run_heavy_slot.sh)
+  set_tests_properties(heavy_slot_test PROPERTIES TIMEOUT 300)
+endif()
+
+if(BUILD_TESTING)
   add_executable(kadoka_relabel_batch_test tests/kadoka_relabel_batch_test.cpp)
   target_link_libraries(kadoka_relabel_batch_test PRIVATE kadoka_shogi_relabeler)
   add_test(NAME kadoka_relabel_batch_test COMMAND kadoka_relabel_batch_test)

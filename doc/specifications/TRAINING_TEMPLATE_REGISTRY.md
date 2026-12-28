@@ -2,7 +2,7 @@
 
 - 目的: 学習方式（教師あり・Policy-Value・TD）を宣言的な学習テンプレートとして登録、参照、列挙するRegistryの仕様を示します。
 - 状態: 実装済みの最小版です。メモリ内のコアと、JSONによる往復保存を含みます。学習処理本体は対象外です。
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -212,6 +212,68 @@ Registryは次の性質を持ちます。
 - 全ての個体同士の対局を指す: 候補の得点率に影響しない対局まで指すため、対局の計算量を無駄にします。退けました（#428）。
 - Glicko の rating を評価値にする: rating は対局の順序に依るため、同じ対局結果でも順序で値が変わります。得点率を使い、rating は別に記録します（#428）。
 
+## 学習ジョブの実行器（run_heavy_slot）
+
+学習ジョブを同時に1件だけ、1コアに固定して実行し、学習率の探索結果を残す実行器です。入口は `tools/heavy_job/run_heavy_slot.sh <job.json>` で、本体は `tools/heavy_job/heavy_slot.py` です。
+
+### job.json
+
+```json
+{"command": ["python3", "train.py", "--lr", "{lr}", "--seed", "{seed}"], "results_dir": "out/run1", "seed": 7}
+```
+
+- command の引数の `{lr}` は学習率、`{seed}` は seed に置き換えます。`{lr}` が無い command は設定不備（終了コード 2）です。
+- 環境変数 `KADOKA_LEARNING_RATE` と `KADOKA_SEED` も子プロセスへ渡します。
+- 学習コマンドは、標準出力の最終行に `{"val_loss": 数値}` の JSON を出す必要があります。読めない時は失敗（終了コード 3）です。
+
+### 同時実行と1コア固定
+
+- flock のロックファイルを非待機で取ります。既定の場所は `${TMPDIR:-/tmp}/kadoka_heavy_slot.lock` で、`KADOKA_HEAVY_SLOT_LOCK` で変更できます。
+- 取れない時は何も実行せず、終了コード 75 で終わります。`result.json` は書きません。
+- 学習コマンドは `taskset -c 0` で core 0 に固定します。
+
+### 学習率の探索
+
+- 学習率の既定値は持ちません。
+- 対数スケールの範囲 [1e-5, 1e-1]（log10 で -5 から -1）を、等間隔の 9 点（0.5 刻み）で測ります。
+- 検証損失が最小の点の両隣を区間にし、黄金分割で 12 回縮めます。
+- 試行は合計 23 回です（格子 9 + 黄金分割の初期 2 + 反復 12）。同じ値の時は先に実行した点を選びます。
+- 試行が1件でも非0で終了した時点で探索を打ち切ります。
+
+### result.json
+
+| キー                  | 内容                                                                   |
+| ------------------- | -------------------------------------------------------------------- |
+| exit_code           | 0 は成功。失敗時は失敗した試行の終了コード                                               |
+| started_utc / finished_utc | 開始と終了の時刻（UTC、ISO 8601）                                                |
+| stdout_tail         | 成功時は選んだ試行、失敗時は失敗した試行の標準出力の末尾 200 行                                   |
+| command             | job.json の command（テンプレートのまま）                                        |
+| seed                | job.json の seed                                                      |
+| learning_rate       | 選んだ学習率（失敗時は null）                                                    |
+| validation_loss     | 選んだ検証損失（失敗時は null）                                                   |
+| search_history      | 試行の列。各要素は log10_lr、learning_rate、exit_code、validation_loss を持つ          |
+| error               | 失敗の理由（成功時は null）                                                     |
+
+### 終了コード
+
+| 値      | 意味                                                                 |
+| ------ | ------------------------------------------------------------------ |
+| 0      | 成功                                                                 |
+| 2      | 設定不備（job.json が不正、`{lr}` が無い、result.json を書けない、引数が不正）                |
+| 3      | 学習出力の最終行が読めない                                                      |
+| 75     | ロックを取れない（別の学習ジョブが実行中）。何も実行せず、result.json も書かない                    |
+| 127    | 学習コマンドを起動できない                                                      |
+| その他  | 学習コマンドの終了コード（シグナルで終わった時は 128 + シグナル番号）                              |
+
+### 試験
+
+- `tests/heavy_slot_test.py` を CTest の `heavy_slot_test` として登録します。成功・失敗・ロック競合の 3 件を、`python3 -c` の数行の合成データで検査します。大きな学習は実行しません。
+
+### 非対象
+
+- 学習の中身（モデル、損失、データ）は対象外です。学習コマンドが検証損失を出すことだけを前提にします。
+- 複数ジョブの並列実行は対象外です（1件ずつ実行します）。
+
 ## 関連ファイル
 
 | 種類      | パス                                                                             |
@@ -229,6 +291,9 @@ Registryは次の性質を持ちます。
 | ヘッダー    | `tools/training_recipe/include/kadoka/training/training_league_evaluator.hpp`（リーグ評価の評価関数） |
 | テスト     | `tests/training_league_evaluator_test.cpp`（得点率・候補の対局のみ・先後・値の受け渡し・不正入力）       |
 | 既存の類似仕様 | `tools/training_recipe`（学習recipeの検証と正規化）                                       |
+| 実行器    | `tools/heavy_job/run_heavy_slot.sh`（ロックと入口）                                    |
+| 実行器    | `tools/heavy_job/heavy_slot.py`（学習率の探索と result.json）                          |
+| 試験      | `tests/heavy_slot_test.py`（CTest `heavy_slot_test`）                                |
 
 既存の学習recipeは `architecture_id` と有効設定JSONを扱います。本Registryのテンプレートは、その前段として「どの学習方式を、どの範囲で行えるか」を宣言します。
 
