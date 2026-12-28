@@ -28,7 +28,7 @@
 | 履歴         | 開始局面と終局局面を `kadoka.board_state` の JSONL で書き出し、読み直す                               | 2件が往復し、局面（sfen）が一致する                         |
 | 不正手の継続     | 作成モデルの初回の手を盤上にない不正手に差し替え、`tests/user_model_e2e_smoke_test.cpp` で確かめる             | 不正手は `IllegalMove` で拒否され、局面が変わらず、以後4手を交互に指せる |
 
-`user_model_e2e_smoke_test` は CTest に `user_model_e2e_smoke_test` として登録し、`kadoka_user_model_e2e` と同じ固定データを使います。作成・登録・読込を含み、CI の時間内（数十ミリ秒）に終わります。
+`user_model_e2e_smoke_test` は CTest に `user_model_e2e_smoke_test` として登録し、`kadoka_user_model_e2e` と同じ固定データを使います。作成・登録・読込を含み、CI の時間内に終わります。計測値は taskset -c 0 の ctest で 0.04 秒（直接実行の実時間 0.105 秒、ビルド種別 Release、4コア機の1コア指定）です。
 
 ## 失敗時の扱い
 
