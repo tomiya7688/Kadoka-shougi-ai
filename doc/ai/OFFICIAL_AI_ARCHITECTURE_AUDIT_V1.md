@@ -9,39 +9,39 @@
 
 全ての公式AIを SpecialtyObjective へ統一しません。AI の identity（何が本体か）で次の5分類に分け、1体が複数分類に当たる場合は主 identity を primary class として実装します。
 
-| Class | identity | 実装境界 |
-| --- | --- | --- |
-| A Objective | 候補手の特殊な採点・選択 | SpecialtyObjective（#378）、または Selector family |
-| B Stateful | 棋譜・一局内の状態 | Objective + EpisodeState |
-| C Search | 探索アルゴリズム自体 | Engine / SearchStrategy |
-| D Learning | 学習ループ・Trainer・Data | Trainer / Recipe / Dataset |
-| E System | 複数 component の統合・外部 simulation | 独立 Engine / Orchestrator |
+| Class       | identity                       | 実装境界                                         |
+| ----------- | ------------------------------ | -------------------------------------------- |
+| A Objective | 候補手の特殊な採点・選択                   | SpecialtyObjective（#378）、または Selector family |
+| B Stateful  | 棋譜・一局内の状態                      | Objective + EpisodeState                     |
+| C Search    | 探索アルゴリズム自体                     | Engine / SearchStrategy                      |
+| D Learning  | 学習ループ・Trainer・Data             | Trainer / Recipe / Dataset                   |
+| E System    | 複数 component の統合・外部 simulation | 独立 Engine / Orchestrator                     |
 
 既存の基盤（合法手生成、局面遷移、Runtime・時計、match runner、Participant の identity とハッシュ、BoardState / GameAux、Score Fusion、Risk Search、Move Selector、checkpoint・model・dataset registry）は再実装せず、公式AIがこれを組み合わせます。
 
 ## 対象と対象外（#378）
 
-| 区分 | 内容 |
-| --- | --- |
-| 対象 | 候補手1手に対する特殊な採点（Class A）、EpisodeState を使う一局内の評価（Class B）、探索結果を構造化して渡す SearchEvidence |
+| 区分  | 内容                                                                                               |
+| --- | ------------------------------------------------------------------------------------------------ |
+| 対象  | 候補手1手に対する特殊な採点（Class A）、EpisodeState を使う一局内の評価（Class B）、探索結果を構造化して渡す SearchEvidence              |
 | 対象外 | 探索アルゴリズムそのもの（Class C）、学習ループ（Class D）、複数 component の統合（Class E）、かどか・まる のような不完全情報 Player（専用の境界を維持） |
 
 ## 完了条件の判定
 
 判定は次の3種類です。「完了」は実装とテストがある状態、「文書で完了」は本書が判断を記録した状態、「未完了」は依存先の Issue が必要な状態を指します。
 
-| # | 完了条件 | 判定 | 根拠・依存先 |
-| --- | --- | --- | --- |
-| 1 | AI catalog へ primary architecture class を付与 | 未完了 | 本書の分類表は主要 AI のみ。catalog 全件への付与は後続作業 |
-| 2 | #378 の対象・対象外を明記 | 文書で完了 | 上の「対象と対象外」 |
-| 3 | CandidateSelector 共通 I/F | 未完了 | CandidateProvider と EvaluationProvider の定義が無い。依存: #378（CandidateContext）、#213（Meta-selector） |
-| 4 | Turn / Episode / Persistent lifecycle | 未完了 | TurnContext は `tools/rom`、EpisodeState は `tools/specialty` に既存。PersistentProfile / Memory の契約が無い。依存: #378（EpisodeState lifecycle）、#307（OpponentProfile）、#314（Memory） |
-| 5 | SearchEvidence | 完了（v0） | `tools/search_evidence`。Objective 側での採用は #378 の対象 |
-| 6 | LeagueDBSnapshot 共通 reader | 未完了 | 3 体（GO / INDEX / MINOR）の共通 reader。依存: #345、#346、#351 |
-| 7 | BoardDelta 共通 calculator | 一部完了 | `tools/dynamic_machine` の BoardDeltaEvaluator が既存。Static 側（#360）の接続は未実施 |
-| 8 | representative AI を各 class から1体ずつ実装 | 未完了 | 依存: Class A は #325 など、Class B は #378 の流砂の番人（FlowState）、Class C/D/E は各 Issue |
-| 9 | 同一 rule / runtime / search 基盤を再利用 | 文書で完了（方針） | 上の既存基盤の一覧。個別 AI で再実装が無いかは各 Issue の審査で確認 |
-| 10 | AI 固有ロジックが Core へ侵入しない | 未完了 | 依存境界を検査する仕組みが無い。後続で依存検査を追加する |
+| #   | 完了条件                                        | 判定        | 根拠・依存先                                                                                                                                                               |
+| --- | ------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | AI catalog へ primary architecture class を付与 | 未完了       | 本書の分類表は主要 AI のみ。catalog 全件への付与は後続作業                                                                                                                                  |
+| 2   | #378 の対象・対象外を明記                             | 文書で完了     | 上の「対象と対象外」                                                                                                                                                           |
+| 3   | CandidateSelector 共通 I/F                    | 未完了       | CandidateProvider と EvaluationProvider の定義が無い。依存: #378（CandidateContext）、#213（Meta-selector）                                                                         |
+| 4   | Turn / Episode / Persistent lifecycle       | 未完了       | TurnContext は `tools/rom`、EpisodeState は `tools/specialty` に既存。PersistentProfile / Memory の契約が無い。依存: #378（EpisodeState lifecycle）、#307（OpponentProfile）、#314（Memory） |
+| 5   | SearchEvidence                              | 完了（v0）    | `tools/search_evidence`。Objective 側での採用は #378 の対象                                                                                                                    |
+| 6   | LeagueDBSnapshot 共通 reader                  | 未完了       | 3 体（GO / INDEX / MINOR）の共通 reader。依存: #345、#346、#351                                                                                                                 |
+| 7   | BoardDelta 共通 calculator                    | 一部完了      | `tools/dynamic_machine` の BoardDeltaEvaluator が既存。Static 側（#360）の接続は未実施                                                                                              |
+| 8   | representative AI を各 class から1体ずつ実装         | 未完了       | 依存: Class A は #325 など、Class B は #378 の流砂の番人（FlowState）、Class C/D/E は各 Issue                                                                                          |
+| 9   | 同一 rule / runtime / search 基盤を再利用           | 文書で完了（方針） | 上の既存基盤の一覧。個別 AI で再実装が無いかは各 Issue の審査で確認                                                                                                                              |
+| 10  | AI 固有ロジックが Core へ侵入しない                      | 未完了       | 依存境界を検査する仕組みが無い。後続で依存検査を追加する                                                                                                                                         |
 
 ## 判定の要点
 
@@ -65,11 +65,11 @@
 
 ### 寿命の区別
 
-| 寿命 | 内容 | 例 |
-| --- | --- | --- |
-| TurnContext | 1手の中だけ共有 | rom の TurnContext |
-| EpisodeState | 1局の中だけ保持 | specialty の EpisodeState、流砂の番人 |
-| PersistentProfile / Memory | 複数局をまたぐ | トラップネズミの OpponentProfile、ピピの Memory |
+| 寿命                         | 内容       | 例                                   |
+| -------------------------- | -------- | ----------------------------------- |
+| TurnContext                | 1手の中だけ共有 | rom の TurnContext                   |
+| EpisodeState               | 1局の中だけ保持 | specialty の EpisodeState、流砂の番人      |
+| PersistentProfile / Memory | 複数局をまたぐ  | トラップネズミの OpponentProfile、ピピの Memory |
 
 PersistentProfile を EpisodeState へ入れません。confidence が 0 のとき、base engine と完全に一致する試験を必須にします。
 
