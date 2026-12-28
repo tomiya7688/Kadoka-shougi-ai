@@ -203,6 +203,7 @@ void append_field(std::string& output, double value) {
 // }
 std::pair<double, double> glicko_update(const RatingSnapshot& current, const RatingSnapshot& opponent, double score) {
     constexpr double scale = 173.7178;
+    // 根拠未測定の既定値（試験で決める作業は #546 で未実施）
     constexpr double minimum_uncertainty = 30.0;
     constexpr double pi = 3.14159265358979323846;
 
