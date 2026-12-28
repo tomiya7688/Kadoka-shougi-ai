@@ -251,15 +251,16 @@ The CI-equivalent quality gate on Ubuntu uses these commands from the repository
 
 ```bash
 python -m pip install --no-deps -r tools/requirements-format.txt
-sudo apt-get update && sudo apt-get install --yes clang-tidy
+sudo apt-get update && sudo apt-get install --yes clang-tidy-18
 BASE_SHA="$(git merge-base origin/main HEAD)"
 git diff --diff-filter=ACMR --name-only -z "$BASE_SHA...HEAD" -- '*.cpp' '*.hpp' '*.h' | xargs -0 --no-run-if-empty clang-format --dry-run --Werror
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_CXX_CLANG_TIDY=clang-tidy
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build build --config Release --parallel 2
+python3 tools/clang_tidy_gate.py --build-dir build --clang-tidy clang-tidy-18
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The format check covers C++ source and header files changed since the branch point. CMake runs clang-tidy as each target is compiled; the normal CTest suite remains the test gate.
+The format check covers C++ source and header files changed since the branch point. The clang-tidy gate compares findings with the recorded baseline ([C++品質CI](../architecture/CPP_QUALITY_CI.md)); the normal CTest suite remains the test gate.
 
 ## 14. Hot-path review rule
 
