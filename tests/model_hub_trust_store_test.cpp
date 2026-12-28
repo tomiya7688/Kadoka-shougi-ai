@@ -716,10 +716,42 @@ void test_blocked_persistence() {
     std::filesystem::remove_all(directory);
 }
 
+/*
+{
+  "責務": {
+    "test_failed_save_keeps_original": "保存が途中で失敗した場合に、保存先の元の内容が残ることを確認する"
+  },
+  "処理": [
+    "一時ファイルの場所を空でないディレクトリにして保存を失敗させ、保存先を比較して後始末する"
+  ],
+  "副作用": {
+    "ファイル": "trust_store_failed_save_test ディレクトリを作り、終了時に削除する"
+  }
+}
+*/
+void test_failed_save_keeps_original() {
+    const std::filesystem::path directory = std::filesystem::current_path() / "trust_store_failed_save_test";
+    std::filesystem::remove_all(directory);
+    const std::filesystem::path path = directory / "trust_store.json";
+
+    ModelHubTrustStore store;
+    store.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::verified));
+    save_model_hub_trust_store(store, path);
+    const std::string saved = read_file(path);
+
+    std::filesystem::create_directories(path.string() + ".tmp/occupied");
+    store.revoke("candidate-a", "1.0.0", "脆弱性が見つかったため", "2026-12-06T10:00:00Z");
+    EXPECT(throws_code([&] { save_model_hub_trust_store(store, path); }, TrustStoreErrorCode::io_error));
+    EXPECT(read_file(path) == saved);
+
+    std::filesystem::remove_all(directory);
+}
+
 } // namespace
 
 int main() {
     test_file_persistence();
+    test_failed_save_keeps_original();
     test_blocked_persistence();
     test_set_get_list();
     test_audit_and_validation();
