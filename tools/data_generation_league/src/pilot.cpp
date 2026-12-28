@@ -14,7 +14,16 @@
 namespace kadoka::datagen {
 namespace {
 
-constexpr double kBlunderLoss = 3.0;      // 仮値 #500
+/* {
+  "責務": "kBlunderLoss: 独立検査で悪手とする駒差の低下（歩の単位）を保持する",
+  "補足": "仮値 #500"
+} */
+constexpr double kBlunderLoss = 3.0; // 仮値 #500
+
+/* {
+  "責務": "kEndgamePlies: 終盤に到達したとみなす手数を保持する",
+  "補足": "仮値 #500"
+} */
 constexpr std::size_t kEndgamePlies = 80; // 仮値 #500
 
 /* {
