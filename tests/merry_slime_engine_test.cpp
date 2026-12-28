@@ -16,51 +16,78 @@ using merry_slime::DeterminismLevel;
 using merry_slime::MerrySlimeConfig;
 using merry_slime::MerrySlimeEngine;
 
-// {
-//   責務: [require: 条件が偽なら例外で失敗を報告する],
-//   引数: [condition: 期待条件] [message: 失敗理由],
-//   エラー: [条件が偽ならruntime_error]
-// }
+/*
+{
+  "責務": { "require": "条件が偽なら例外で失敗を報告する" },
+  "引数": { "condition": "期待条件", "message": "失敗理由" },
+  "副作用": { "なし": "" },
+  "エラー": { "runtime_error": "条件が偽の場合" }
+}
+*/
 void require(const bool condition, const std::string& message) {
     if (!condition)
         throw std::runtime_error(message);
 }
 
-// {
-//   責務: [same_move: 2つの指し手が同じかを判定する],
-//   引数: [a: 比較する手] [b: 比較する手],
-//   戻り値: [same: 同じ手ならtrue]
-// }
+/*
+{
+  "責務": { "same_move": "2つの指し手が同じかを判定する" },
+  "引数": { "a": "比較する手", "b": "比較する手" },
+  "戻り値": { "same": "同じ手ならtrue" },
+  "副作用": { "なし": "" }
+}
+*/
 bool same_move(const shogi::Move& a, const shogi::Move& b) {
     return a.from == b.from && a.to == b.to && a.drop_piece == b.drop_piece && a.promote == b.promote;
 }
 
-// {
-//   責務: [FuncScorer: 手の添字から値を決める差替え確認用のRootScorer],
-//   フィールド: [fn_: 合法手の列挙順の添字から値を返す関数] [label_: 部品名]
-// }
+/*
+{
+  "責務": { "FuncScorer": "手の添字から値を決める差替え確認用のRootScorer" },
+  "フィールド": {
+    "fn_": "合法手の列挙順の添字から値を返す関数",
+    "label_": "部品名"
+  }
+}
+*/
 class FuncScorer final : public merry_slime::RootScorer {
   public:
-    // {
-    //   責務: [FuncScorer: 関数と名前を受けて作る],
-    //   引数: [label: 部品名] [fn: 添字から値を返す関数]
-    // }
+    /*
+    {
+      "責務": { "FuncScorer": "関数と名前を受けて作る" },
+      "引数": {
+        "label": "部品名",
+        "fn": "添字から値を返す関数"
+      }
+    }
+    */
     FuncScorer(std::string label, std::function<double(std::size_t)> fn)
         : fn_(std::move(fn)), label_(std::move(label)) {}
 
-    // {
-    //   責務: [name: 部品名を返す],
-    //   戻り値: [name: 作成時の名前]
-    // }
+    /*
+    {
+      "責務": { "name": "部品名を返す" },
+      "戻り値": { "name": "作成時の名前" },
+      "副作用": { "なし": "" }
+    }
+    */
     [[nodiscard]] std::string name() const override {
         return label_;
     }
 
-    // {
-    //   責務: [score: 候補手の列挙順の添字から値を作る],
-    //   引数: [position: 根の局面] [move: 候補手] [depth: 未使用] [node_limit: 未使用],
-    //   戻り値: [input: scale=1・weight=1の入力]
-    // }
+    /*
+    {
+      "責務": { "score": "候補手の列挙順の添字から値を作る" },
+      "引数": {
+        "position": "根の局面",
+        "move": "候補手",
+        "depth": "未使用",
+        "node_limit": "未使用"
+      },
+      "戻り値": { "input": "scale=1・weight=1の入力" },
+      "副作用": { "なし": "" }
+    }
+    */
     [[nodiscard]] score_fusion::FusionInput score(const shogi::Position& position, const shogi::Move& move, int,
                                                   std::int64_t) const override {
         const auto moves = shogi::generate_legal_moves(position);
@@ -78,11 +105,18 @@ class FuncScorer final : public merry_slime::RootScorer {
     std::string label_;
 };
 
-// {
-//   責務: [make_engine: 1つの関数scorerでEngineを作る],
-//   引数: [config: 設定] [label: 部品名] [fn: 添字から値を返す関数],
-//   戻り値: [engine: 作ったEngine]
-// }
+/*
+{
+  "責務": { "make_engine": "1つの関数scorerでEngineを作る" },
+  "引数": {
+    "config": "設定",
+    "label": "部品名",
+    "fn": "添字から値を返す関数"
+  },
+  "戻り値": { "engine": "作ったEngine" },
+  "副作用": { "なし": "" }
+}
+*/
 std::unique_ptr<MerrySlimeEngine> make_engine(const MerrySlimeConfig& config, const std::string& label,
                                               std::function<double(std::size_t)> fn) {
     std::vector<std::shared_ptr<const merry_slime::RootScorer>> scorers{
@@ -90,9 +124,13 @@ std::unique_ptr<MerrySlimeEngine> make_engine(const MerrySlimeConfig& config, co
     return std::make_unique<MerrySlimeEngine>(config, std::move(scorers));
 }
 
-// {
-//   責務: [test_component_swap: 部品を差し替えると選ぶ手と設定hashが変わることを確かめる]
-// }
+/*
+{
+  "責務": { "test_component_swap": "部品を差し替えると選ぶ手と設定hashが変わることを確かめる" },
+  "副作用": { "なし": "" },
+  "エラー": { "runtime_error": "確かめた内容が成り立たない場合" }
+}
+*/
 void test_component_swap() {
     const auto pos = shogi::Position::startpos();
     const auto moves = shogi::generate_legal_moves(pos);
@@ -103,9 +141,13 @@ void test_component_swap() {
     require(a->config_hash() != b->config_hash(), "swapping a component must change the config hash");
 }
 
-// {
-//   責務: [test_aggregation: 複数部品がweight付きで統合されることを確かめる]
-// }
+/*
+{
+  "責務": { "test_aggregation": "複数部品がweight付きで統合されることを確かめる" },
+  "副作用": { "なし": "" },
+  "エラー": { "runtime_error": "確かめた内容が成り立たない場合" }
+}
+*/
 void test_aggregation() {
     const auto pos = shogi::Position::startpos();
     const auto moves = shogi::generate_legal_moves(pos);
@@ -119,9 +161,13 @@ void test_aggregation() {
     require(engine.telemetry().candidates == moves.size(), "all candidates should be aggregated");
 }
 
-// {
-//   責務: [test_deterministic_zero: randomizer=0で同じ入力から同じ出力になることを確かめる]
-// }
+/*
+{
+  "責務": { "test_randomizer_zero": "randomizer=0で同じ入力から同じ出力になることを確かめる" },
+  "副作用": { "なし": "" },
+  "エラー": { "runtime_error": "確かめた内容が成り立たない場合" }
+}
+*/
 void test_randomizer_zero() {
     const auto pos = shogi::Position::startpos();
     const kadoka::alpha_beta::KingSafetyEvaluator evaluator;
@@ -141,9 +187,13 @@ void test_randomizer_zero() {
     require(same_move(picked[0], picked[1]) && same_move(picked[1], picked[2]), "randomizer=0 must be reproducible");
 }
 
-// {
-//   責務: [test_fixed_seed: randomizer>0でも固定seedなら再現し、同等候補内だけで選ぶことを確かめる]
-// }
+/*
+{
+  "責務": { "test_fixed_seed": "randomizer>0でも固定seedなら再現し、同等候補内だけで選ぶことを確かめる" },
+  "副作用": { "なし": "" },
+  "エラー": { "runtime_error": "確かめた内容が成り立たない場合" }
+}
+*/
 void test_fixed_seed() {
     const auto pos = shogi::Position::startpos();
     const auto moves = shogi::generate_legal_moves(pos);
@@ -175,9 +225,13 @@ void test_fixed_seed() {
     require(distinct >= 2, "different seeds should spread across the near-best set");
 }
 
-// {
-//   責務: [test_clear_gap: 明確な評価差ではrandomizerが不発になることを確かめる]
-// }
+/*
+{
+  "責務": { "test_clear_gap": "明確な評価差ではrandomizerが不発になることを確かめる" },
+  "副作用": { "なし": "" },
+  "エラー": { "runtime_error": "確かめた内容が成り立たない場合" }
+}
+*/
 void test_clear_gap() {
     const auto pos = shogi::Position::startpos();
     const auto moves = shogi::generate_legal_moves(pos);
@@ -193,9 +247,13 @@ void test_clear_gap() {
     }
 }
 
-// {
-//   責務: [test_cancel_and_strict: 中断・時間上限・Strictでの時間上限の無視・合法手先頭への戻りを確かめる]
-// }
+/*
+{
+  "責務": { "test_cancel_and_strict": "中断・時間上限・Strictでの時間上限の無視・合法手先頭への戻りを確かめる" },
+  "副作用": { "なし": "" },
+  "エラー": { "runtime_error": "確かめた内容が成り立たない場合" }
+}
+*/
 void test_cancel_and_strict() {
     const auto pos = shogi::Position::startpos();
     const auto moves = shogi::generate_legal_moves(pos);
@@ -216,9 +274,13 @@ void test_cancel_and_strict() {
     require(strict_engine->telemetry().stop_reason == "complete", "strict mode ignores the time limit");
 }
 
-// {
-//   責務: [test_decision_confidence: 確信度の算出・最低深さ・2位なし・不正設定を確かめる]
-// }
+/*
+{
+  "責務": { "test_decision_confidence": "確信度の算出・最低深さ・2位なし・不正設定を確かめる" },
+  "副作用": { "なし": "" },
+  "エラー": { "runtime_error": "確かめた内容が成り立たない場合" }
+}
+*/
 void test_decision_confidence() {
     const merry_slime::DecisionConfidenceConfig config;
     // 差が飽和差以上で最低深さ以上なら停止を許可する。
@@ -264,9 +326,13 @@ void test_decision_confidence() {
             "clear gap at min depth should be recorded as stop-allowed");
 }
 
-// {
-//   責務: [test_version_hash: 部品版と確信度設定を個別に変えると設定hashが変わることを確かめる]
-// }
+/*
+{
+  "責務": { "test_version_hash": "部品版と確信度設定を個別に変えると設定hashが変わることを確かめる" },
+  "副作用": { "なし": "" },
+  "エラー": { "runtime_error": "確かめた内容が成り立たない場合" }
+}
+*/
 void test_version_hash() {
     const MerrySlimeConfig base;
     const auto hash_of = [&](const MerrySlimeConfig& config) {
@@ -291,9 +357,13 @@ void test_version_hash() {
     require(hash_of(base) == base_hash, "same config must give the same hash");
 }
 
-// {
-//   責務: [test_invalid: 不正設定とSearchLimitsの予算反映を確かめる]
-// }
+/*
+{
+  "責務": { "test_invalid": "不正設定とSearchLimitsの予算反映を確かめる" },
+  "副作用": { "なし": "" },
+  "エラー": { "runtime_error": "確かめた内容が成り立たない場合" }
+}
+*/
 void test_invalid() {
     MerrySlimeConfig bad;
     bad.randomizer = 1.5;
@@ -319,10 +389,15 @@ void test_invalid() {
 
 } // namespace
 
-// {
-//   責務: [main: 全テストを実行し、失敗があれば非0で終了する],
-//   戻り値: [code: 成功0・失敗1]
-// }
+/*
+{
+  "責務": { "main": "全テストを実行し、失敗があれば非0で終了する" },
+  "処理": ["各テストを順に実行する", "例外があれば FAIL を標準エラーへ出して1を返す", "全て通れば OK を出して0を返す"],
+  "引数": {},
+  "戻り値": { "code": "成功0・失敗1" },
+  "副作用": { "標準出力・標準エラー": "結果を書く" }
+}
+*/
 int main() {
     try {
         test_component_swap();
