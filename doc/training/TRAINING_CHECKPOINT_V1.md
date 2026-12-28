@@ -36,7 +36,7 @@ Issue #9 の「checkpoint manifest」は、この形式の先頭部分（format 
 
 ## 確認
 
-`checkpoint_store_test` は全stateのround-trip、既存targetを壊さないこと、config/dataset不一致、checksum破損、不正な必須fieldの拒否を確認します。
+`checkpoint_store_test` は全stateのround-trip、既存targetを壊さないこと、config/dataset不一致、checksum破損、不正な必須fieldの拒否を確認します。全byte位置の1byte改変、全ての長さへの途中切れ、末尾への追加がすべて拒否されることも確認します。失われたcheckpointを指すpointerと空のpointerの検出は `checkpoint_manager_test` が確認します。
 
 `checkpoint_store_test` 内の再開連続性は、同じ決定的な学習処理を連続6 stepで実行した基準と、3 stepで保存・再読込してから3 step進めた結果を比較して確認します。比較対象は重み、optimizer状態、scheduler状態、乱数生成器の次の出力、dataset cursor、stepです。乱数生成器の状態は標準出力表現で保存し、再開後の次の乱数が基準と一致することを確認します。
 
@@ -55,5 +55,5 @@ Issue #9 の「checkpoint manifest」は、この形式の先頭部分（format 
 接続する側は次の規則に合わせます。
 
 1. 保存は `CheckpointManager::save_latest(state)` を使い、停止時と定期保存の両方で呼びます。`state` の config hash と dataset version は設定値から作り、空文字列にしません。
-2. 再開は `CheckpointManager` を同じ directory で作り直し、`latest_path()` が空ならcheckpointなしの新規学習にします。値があれば `load_checkpoint(path, {config hash, dataset version})` で読み、不一致はエラーで止めます。黙って別設定へ再開しません。
+2. 再開は `CheckpointManager` を同じ directory で作り直し、`latest_path()` が空ならcheckpointなしの新規学習にします。参照が壊れている場合は `latest_path()` が例外を出すので、新規学習へ切り替えずに止めます。値があれば `load_checkpoint(path, {config hash, dataset version})` で読み、不一致はエラーで止めます。黙って別設定へ再開しません。
 3. 再開後は `epoch`・`step`・`dataset_cursor`・`rng_state` を trainer 側へ戻し、以降の処理を中断なしの学習と同じ順序で進めます。

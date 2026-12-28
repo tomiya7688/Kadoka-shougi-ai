@@ -73,19 +73,23 @@ std::pair<std::string, std::string> read_pointer(const std::filesystem::path& pa
 }
 
 // {
-//   責務: [latest_checkpoint: 世代が最新のpointerが有効なcheckpointを指す時にpathを返す],
-//   引数: [directory: checkpoint管理directory],
-//   戻り値: [optional<path>: checkpoint pathまたは空]
+//   責務: [pointed_checkpoint: kindの最新世代pointerが指すcheckpointを返し、壊れた参照を検出する],
+//   処理: [1: pointerが1件も無ければ未保存とする] [2: 最新世代のrecordを読み、対象fileの存在を確認する],
+//   引数: [directory: checkpoint管理directory] [kind: latestまたはbest],
+//   戻り値: [optional<path>: checkpoint path。未保存なら空],
+//   エラー: [最新recordが破損、または対象fileが無い場合はruntime_error],
+//   補足: [Issue #9 の破損検出。空を返すと呼び出し側が黙って新規学習するため、未保存と区別する]
 // }
-std::optional<std::filesystem::path> latest_checkpoint(const std::filesystem::path& directory) {
-    const auto files = pointer_files(directory, "latest");
+std::optional<std::filesystem::path> pointed_checkpoint(const std::filesystem::path& directory,
+                                                        const std::string& kind) {
+    const auto files = pointer_files(directory, kind);
     if (files.empty())
         return std::nullopt;
     const auto [filename, metadata] = read_pointer(files.back());
     (void)metadata;
     const auto checkpoint = directory / filename;
     if (!std::filesystem::is_regular_file(checkpoint))
-        return std::nullopt;
+        throw std::runtime_error("checkpoint pointer target is missing: " + checkpoint.string());
     return checkpoint;
 }
 
@@ -224,29 +228,23 @@ std::filesystem::path CheckpointManager::save_periodic(const CheckpointState& st
 }
 
 // {
-//   責務: [latest_path: latest pointerの対象が存在する場合にそのpathを返す],
+//   責務: [latest_path: latest pointerの対象checkpointのpathを返す],
 //   引数: [],
-//   戻り値: [optional<path>: checkpoint pathまたは空]
+//   戻り値: [optional<path>: checkpoint path。未保存なら空],
+//   エラー: [pointerが破損、または対象が失われた場合はruntime_error]
 // }
 std::optional<std::filesystem::path> CheckpointManager::latest_path() const {
-    return latest_checkpoint(directory_);
+    return pointed_checkpoint(directory_, "latest");
 }
 
 // {
-//   責務: [best_path: best pointerの対象が存在する場合にそのpathを返す],
+//   責務: [best_path: best pointerの対象checkpointのpathを返す],
 //   引数: [],
-//   戻り値: [optional<path>: checkpoint pathまたは空]
+//   戻り値: [optional<path>: checkpoint path。未保存なら空],
+//   エラー: [pointerが破損、または対象が失われた場合はruntime_error]
 // }
 std::optional<std::filesystem::path> CheckpointManager::best_path() const {
-    const auto files = pointer_files(directory_, "best");
-    if (files.empty())
-        return std::nullopt;
-    const auto [filename, metadata] = read_pointer(files.back());
-    (void)metadata;
-    const auto checkpoint = directory_ / filename;
-    if (!std::filesystem::is_regular_file(checkpoint))
-        return std::nullopt;
-    return checkpoint;
+    return pointed_checkpoint(directory_, "best");
 }
 
 // {

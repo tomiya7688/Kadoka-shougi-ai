@@ -49,14 +49,16 @@ class CheckpointManager {
     // {
     //   責務: [latest_path: 有効なlatest pointerがあればcheckpoint pathを返す],
     //   引数: [],
-    //   戻り値: [optional<path>: latest checkpoint、未保存なら空]
+    //   戻り値: [optional<path>: latest checkpoint、未保存なら空],
+    //   エラー: [pointerが破損、または対象が失われた場合はruntime_error]
     // }
     std::optional<std::filesystem::path> latest_path() const;
 
     // {
     //   責務: [best_path: 有効なbest pointerがあればcheckpoint pathを返す],
     //   引数: [],
-    //   戻り値: [optional<path>: best checkpoint、未保存なら空]
+    //   戻り値: [optional<path>: best checkpoint、未保存なら空],
+    //   エラー: [pointerが破損、または対象が失われた場合はruntime_error]
     // }
     std::optional<std::filesystem::path> best_path() const;
 

@@ -103,6 +103,35 @@ int main() {
             retained_after_skew.size() != 2)
             throw std::runtime_error("periodic retention deleted the newly published latest checkpoint");
 
+        // {
+        //   責務: [壊れた参照の検出: 対象を失ったpointerや空のpointerが未保存と扱われないことを検証する（Issue #9）],
+        //   処理: [1: latestとbestの対象を消してエラーになることを確認する]
+        //         [2: 空のpointer recordを置いてエラーになることを確認する]
+        // }
+        const auto throws_runtime_error = [](const auto& action) {
+            try {
+                action();
+            } catch (const std::runtime_error&) {
+                return true;
+            }
+            return false;
+        };
+        CheckpointManager dangling(directory / "dangling", 1);
+        const auto lost_latest = dangling.save_latest(state);
+        if (!dangling.consider_best(state, "validation_loss", 0.5, true))
+            throw std::runtime_error("best checkpoint for the dangling test was not accepted");
+        const auto lost_best = dangling.best_path();
+        std::filesystem::remove(lost_latest);
+        std::filesystem::remove(*lost_best);
+        if (!throws_runtime_error([&] { static_cast<void>(dangling.latest_path()); }) ||
+            !throws_runtime_error([&] { static_cast<void>(dangling.best_path()); }))
+            throw std::runtime_error("lost checkpoint target was reported as never saved");
+
+        CheckpointManager blank(directory / "blank-pointer", 1);
+        { std::ofstream output(directory / "blank-pointer" / "latest.pointer.1"); }
+        if (!throws_runtime_error([&] { static_cast<void>(blank.latest_path()); }))
+            throw std::runtime_error("empty latest pointer was accepted");
+
         std::filesystem::remove_all(directory);
         return 0;
     } catch (...) {

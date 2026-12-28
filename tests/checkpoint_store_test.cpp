@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -204,6 +205,49 @@ void verify_resume_continuity(const std::filesystem::path& directory) {
         throw std::runtime_error("resumed random generator diverged from the uninterrupted run");
 }
 
+// {
+//   責務: [verify_every_damage_rejected: 1byteの改変・途中切れ・末尾追加をすべて拒否することを検証する（Issue #9）],
+//   処理: [1: 全byte位置を1つずつ反転して読込を試す] [2: 全ての長さへの切り詰めを試す] [3: 末尾に1byte足して試す],
+//   引数: [source_path: 正常なcheckpoint] [directory: 作業directory],
+//   戻り値: [],
+//   エラー: [破損したcheckpointを受理した場合はruntime_error]
+// }
+void verify_every_damage_rejected(const std::filesystem::path& source_path, const std::filesystem::path& directory) {
+    std::ifstream input(source_path, std::ios::binary);
+    const std::string original((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    if (original.empty())
+        throw std::runtime_error("could not read the damage test source");
+    const std::filesystem::path damaged_path = directory / "damaged.ckpt";
+
+    // {
+    //   責務: [expect_rejected: 指定内容のcheckpointが読込で拒否されることを確認する],
+    //   引数: [content: 書き込む破損内容],
+    //   戻り値: [],
+    //   エラー: [書込み失敗、または受理された場合はruntime_error]
+    // }
+    const auto expect_rejected = [&damaged_path](const std::string& content) {
+        {
+            std::ofstream output(damaged_path, std::ios::binary | std::ios::trunc);
+            output << content;
+            if (!output)
+                throw std::runtime_error("could not write the damage test fixture");
+        }
+        try {
+            (void)kadoka::training::load_checkpoint(damaged_path);
+        } catch (const std::runtime_error&) {
+            return;
+        }
+        throw std::runtime_error("damaged checkpoint was accepted");
+    };
+    for (std::size_t index = 0; index < original.size(); ++index) {
+        std::string flipped = original;
+        flipped[index] = static_cast<char>(flipped[index] ^ 0x80);
+        expect_rejected(flipped);
+        expect_rejected(original.substr(0, index));
+    }
+    expect_rejected(original + '\0');
+}
+
 } // namespace
 
 // {
@@ -363,6 +407,7 @@ int main() {
         if (!rejected || std::filesystem::exists(directory / "invalid.ckpt"))
             throw std::runtime_error("checkpoint with missing weights was not rejected before writing");
 
+        verify_every_damage_rejected(checkpoint_path, directory);
         verify_resume_continuity(directory);
 
         std::filesystem::remove_all(directory);
