@@ -364,6 +364,9 @@ target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 
 target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
 
+# { 責務: [kadoka_usi_engine の配置: リリース前E2Eの仮対戦が配布成果物のエンジンを使えるようにする（#104）], 依存: [kadoka_usi_engine] }
+install(TARGETS kadoka_usi_engine RUNTIME DESTINATION bin)
+
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
 target_link_libraries(kadoka_wire_compat PRIVATE kadoka_shogi_ai_package)
@@ -1157,6 +1160,12 @@ endif()
 if(BUILD_TESTING AND NOT WIN32)
   add_test(NAME release_e2e_runner_contract_test
            COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_e2e/run_release_e2e_contract_test.sh)
+endif()
+
+# { 責務: [release_e2e_checks_test: 仮対戦と対局履歴の検査の合否判定を確かめる（#104）], 依存: [Python3] }
+if(BUILD_TESTING)
+  add_test(NAME release_e2e_checks_test
+           COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_e2e/release_checks_test.py)
 endif()
 
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }

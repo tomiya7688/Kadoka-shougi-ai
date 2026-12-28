@@ -202,6 +202,11 @@ if [ "$blockers" -eq 0 ]; then
     run_check "training-smoke" "$stage/bin/kadoka_training_smoke" "$stage/share/kadoka/training_smoke" "$training_work"
     run_check "training-long" "$stage/bin/kadoka_training_smoke" "$stage/share/kadoka/training_smoke" "$training_long_work" 30
     run_check "user-model-e2e" "$stage/bin/kadoka_user_model_e2e" "$stage/share/kadoka/user_model_e2e" "$user_work"
+    # 2 つの AI の仮対戦と、対局履歴の game_id・ply の整合性を確かめる（#104）。
+    match_work="$(mktemp -d "$report/match-work.XXXXXX")" || exit 1
+    checks_script="$(cd "$(dirname "$0")" && pwd)/release_checks.py"
+    run_check "multi-ai-match" python3 -B "$checks_script" match "$stage" "$match_work"
+    run_check "game-history" python3 -B "$checks_script" history "$user_work/history.jsonl"
     run_check "cli-smoke" "$stage/bin/kadoka_shogi"
     # CLI の引数の契約: --help は終了コード 0、未知のオプションは使い方を出して終了コード 2。
     run_check_stdout_with_text "cli-help" "usage: kadoka_shogi" "$stage/bin/kadoka_shogi" --help

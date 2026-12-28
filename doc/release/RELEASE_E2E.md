@@ -1,8 +1,8 @@
 # リリース前E2E検査
 
 - 目的: 1.0.0 のリリース候補を、配布成果物（`cmake --install` の結果）に対して検査し、release blocker（リリースを止める失敗）を判定します。
-- 状態: 一部実装です。報告（Markdown と機械で読める result.json）・判定・手動 workflow は実装済みです。長い実 Training test、UI の full profile、Model Hub の基本フローは未実装です。
-- 最終確認日: 2026-12-25
+- 状態: 一部実装です。報告（Markdown と機械で読める result.json）・判定・手動 workflow、固定データの長めの学習、2 つの AI の仮対戦、対局履歴の game_id と ply の検査は実装済みです。人間対局、実データの学習、UI の full profile、Model Hub の基本フローは未接続です。
+- 最終確認日: 2026-12-28
 - 関連文書: [1.0.0 リリース到達条件](1.0.0.md)、[1.0.0 手動リリース確認チェックリスト](1.0.0-manual-checklist.md)、[実行手順](RELEASE_E2E_RUNBOOK.md)、[ADR-0001](../adr/0001-release-e2e-runner.md)
 
 ## 要約
@@ -21,6 +21,7 @@
 | 互換性（JSON・JSONL の往復変換、未知の任意フィールド、version、game_id と ply の結合） | `kadoka_wire_compat`    | `tools/wire_compat/main.cpp`           |
 | 学習の煙試験（CI より長い実行は未実装）                                      | `kadoka_training_smoke` | `tools/reference_trainer/smoke`        |
 | ユーザーモデルの作成・登録・読込・対局の通し検査                                   | `kadoka_user_model_e2e` | `tools/user_model_e2e`                 |
+| 仮対戦と対局履歴の検査                                                | `release_checks.py`     | `tools/release_e2e`                    |
 | CLI の起動確認                                                  | `kadoka_shogi`          | `protocol/cli`                         |
 | 手動実行と報告の保存                                                 | GitHub Actions          | `.github/workflows/release-e2e.yml`    |
 
@@ -65,16 +66,45 @@
 
 判断の理由と却下案は [ADR-0001](../adr/0001-release-e2e-runner.md) に記録しています。
 
-## 未実装（1.0.0 の完了条件に対して残るもの）
+## 仮対戦と対局履歴の検査（#104）
 
-- 実データでの長い学習（実データの学習は未実装。epoch 数を指定した長めの学習は training-long で確かめています）。未実装（依存: #67、#14）。合格基準（有限の loss/metric、checkpoint の再読込と推論）は仕様不足です。
-- 人間対局の基本フロー。未実装（依存: #84、#87、#97）。
-- 複数 AI 対局（仮対戦・評価対戦）。未実装（依存: #69、#99）。
-- UI Analyzer の full profile。未実装（依存: #97、#98、#99、#103）。
-- GameHistory 整合性（game_id と ply、clock、終局結果の検査）。未実装（依存: #85）。
-- 品質基準（初心者向けモデルの対局品質）。未実装（依存: #14、#69、#98）。
-- Model Hub と package の基本フロー。未実装（依存: 番号未確認）。
-- crash の検査（不正入力での信号終了の網羅）。現在は 4 つの wire 入力（存在しない入力、壊れた fixture、切り詰めた fixture、空の fixture）と、学習煙試験・ユーザーモデル E2E の欠損入力 2 つ（計 6 つ）を確かめています。
+`tools/release_e2e/release_checks.py` を実行器が呼びます。実行には Python 3 が必要です。
+
+### 仮対戦（multi-ai-match）
+
+- 配布成果物の `bin/kadoka_usi_engine` を、評価項目の違う 2 つの AI（`material=1,king_safety=1` と `material=1`）として、既存の対局ランナー `tools/usi_match/usi_match.py` で対局させます。
+- 条件は、2 局（先後を入れ替えます）、seed 1、1 手 2000 ノード、最大 80 手です。値は仮で、品質基準が決まったら見直します（#104）。
+- 開始局面は平手に固定します。このエンジンは候補手を返さず決定的に指すため、2 局より増やしても同じ対局の繰り返しになります。
+- 次のどれかがあれば release blocker とします。対局ランナーの失敗、局数の不足、`timeout`・`crash`・`none`・`time_forfeit` で終わった対局、手数と指し手の記録の不一致、エンジンの標準エラーの失敗の報告、指し手を配布成果物のエンジンで再生できないことです。
+- 出力先は、報告先の `match-work.*/result` です（`games.jsonl` に seed 由来の対局、指し手、終了理由、`summary.json` に参加 AI と勝敗を残します）。
+- 勝敗は合否に使いません。強さと品質の判定は、品質基準の定義が必要です。
+
+### 対局履歴（game-history）
+
+- `kadoka_user_model_e2e` が書いた `history.jsonl`（開始局面と終局局面の 2 行）を読み、schema、version、game_id の一致、ply と手番の整合、先頭が平手の開始局面であることを確かめます。
+- clock と終局結果の検査は、対局全体の履歴を出力する接続（#85）の後に足します。
+
+### 案の比較
+
+| 案   | 内容                           | 判断                              |
+| --- | ---------------------------- | ------------------------------- |
+| A   | 既存の対局ランナーと配布成果物のエンジンで対局させる   | 採用します。新しい対局処理を作らず、実際の配布物を動かせます。 |
+| B   | C++ の専用の対局ツールを作る             | 対局処理が重複するため、採りません。              |
+| C   | 評価対戦の Runner（#69）と画面（#99）を待つ | エンジン単体の対局は依存なしで確かめられるため、採りません。  |
+
+実 Training test は、`training-long`（固定データと固定 seed で 30 epoch）を使います。`kadoka_training_smoke` が、有限の loss、checkpoint の再読込、推論の一致を確かめるため、[1.0.0 リリース到達条件](1.0.0.md) の学習の条件を満たします。
+
+## 未接続（依存する Issue の実装後に繋ぐもの）
+
+- 人間対局の基本フロー: 配布成果物に操作の入口がありません（#84、#87、#97）。
+- 実データの長い学習: 実データの Pipeline と Recipe が必要です（#67、#14）。
+- 学習・評価の画面を通した仮対戦と評価対戦（#69、#99）。
+- GameHistory の clock と終局結果の検査（#85）。
+- UI Analyzer の full profile（#103、画面は #97、#98、#99）。
+- Model Hub と package の基本フロー: 配布成果物に操作の入口がありません（#40）。
+- 品質基準（初心者向けモデルの対局品質）: 固定条件、対局相手、seed が未定義です（#14、#69、#98）。定義されるまで、1.0.0 の到達条件に従いリリース不可とします。
+
+現在の error recovery は、4 つの wire 入力と、学習煙試験・ユーザーモデル E2E の欠損入力と壊れた入力を確かめます。
 
 ## テスト用 target の切り離し（実装済み）
 
@@ -91,14 +121,4 @@ CMake の標準オプション `BUILD_TESTING` で、テスト専用の実行フ
 
 `BUILD_TESTING` が ON で、かつ Windows 以外なら、CTest の `release_e2e_runner_contract_test` として実行されます。
 
-## 仕様不足（#104）
-
-次の項目は、1.0.0 の完了条件を検査するための仕様が無いため、実装していません。推測で検査内容や合格基準を決めず、仕様が決まるまで未実装のままにします。
-
-- **人間対局の基本フロー**: 開始、駒移動、持ち駒、成り、違法手からの再操作、投了・終局表示を、配布成果物の上でどの入口（CLI、UI の自動操作、headless の入力列）で操作するかが未定です。
-- **複数 AI 対局**: 局数、seed、参加させるモデルの指定方法、勝敗・中断・エラーの判定基準、出力先の形式が未定です。
-- **実 Training test（CI smoke より長い検査）**: `training-long` は epoch 数だけを変えた実行で、データと合格基準が未定です。有限の loss/metric の記録、checkpoint の再読込と推論を確かめる基準も未定です。
-- **UI Analyzer の full profile**: profile の名前、実行の入口、必須検査の一覧が未定です。
-- **Model Hub と package の基本フロー**: package の形式、Model Hub の操作の入口、基本フローの手順が未定です。
-- **GameHistory 整合性**: 配布成果物に対して確かめる項目（game_id と ply の結合、clock、終局結果など）の一覧が、実行器には未定です。
-- **品質基準（初心者向けモデル）**: 1.0.0 の到達条件は、公開された固定条件・対局相手・seed による品質基準が未定義なら、リリース不可としています。この基準が未定義のため、この検査では品質の判定をしません。
+仮対戦と対局履歴の検査の合否判定は、`tests/release_e2e/release_checks_test.py`（CTest の `release_e2e_checks_test`）で確かめます。
