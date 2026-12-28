@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <random>
 #include <sstream>
@@ -251,6 +252,34 @@ void verify_latest_resume(const std::filesystem::path& directory) {
         throw std::runtime_error("resume from latest pointer diverged from uninterrupted training");
 }
 
+// {
+//   責務: [verify_latest_after_clock_reset: 時計が戻った後の保存でもlatestが新しいcheckpointを指すことを確認する],
+//   処理: [1: 大きい世代と桁数の少ない世代の古いpointerを置く] [2: 新しいmanagerで保存する]
+//         [3: latest_pathが新しい保存を指すことを確認する],
+//   引数: [directory: テスト用の作業directory],
+//   戻り値: [],
+//   エラー: [古いcheckpointが選ばれた場合はruntime_error]
+// }
+void verify_latest_after_clock_reset(const std::filesystem::path& directory) {
+    const std::filesystem::path managed = directory / "clock-reset";
+    kadoka::training::CheckpointManager first(managed, 1);
+    TrainingRun run = make_initial_run();
+    const auto old_checkpoint = first.save_latest(to_checkpoint(run));
+    // 再起動前の世代（現在の時計より大きい値）と、文字列順では後ろになる短い世代を再現する。
+    for (const char* generation : {"9000000000000000000", "9"}) {
+        std::ofstream pointer(managed / (std::string("latest.pointer.") + generation), std::ios::binary);
+        pointer << old_checkpoint.filename().string() << "\n\n";
+        if (!pointer)
+            throw std::runtime_error("could not prepare the old pointer fixture");
+    }
+    train_one_step(run);
+    kadoka::training::CheckpointManager restarted(managed, 1);
+    const auto new_checkpoint = restarted.save_latest(to_checkpoint(run));
+    const auto latest = restarted.latest_path();
+    if (!latest || *latest != new_checkpoint)
+        throw std::runtime_error("latest pointer kept the checkpoint saved before the clock reset");
+}
+
 } // namespace
 
 // {
@@ -302,6 +331,7 @@ int main() {
             throw std::runtime_error("continuity test does not depend on restored RNG state");
 
         verify_latest_resume(directory);
+        verify_latest_after_clock_reset(directory);
 
         std::filesystem::remove_all(directory);
         std::cout << "checkpoint_resume_continuity_test passed\n";

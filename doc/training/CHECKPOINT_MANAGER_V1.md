@@ -1,7 +1,7 @@
 # Training Checkpoint Manager v1
 
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-28
 
 ## 目的
 
@@ -17,7 +17,7 @@
 
 ## ファイル公開
 
-checkpoint本体はcheckpoint coreのatomic createを使います。pointer recordは同じdirectoryのtemporary fileに全量を書いてcloseを検査し、一意名へrenameして公開します。readerは確定済み世代の最大recordを選びます。古いpointer recordは安全なrollback用に保持します。書込み中のtemporary fileはreaderから無視されます。
+checkpoint本体はcheckpoint coreのatomic createを使います。pointer recordは同じdirectoryのtemporary fileに全量を書いてcloseを検査し、一意名へrenameして公開します。readerは確定済み世代の最大recordを数値の大小で選びます（file名の文字列順は使いません）。世代は単調時計の値を基準にしますが、この時計はOSの再起動で小さい値へ戻るため、公開のたびに保存済みの最大世代より大きい値を選びます。時刻（wall clock）を使う案は、時刻の手動変更や同期で戻るため退けました。世代が数値でないfileは無視します。古いpointer recordは安全なrollback用に保持します。書込み中のtemporary fileはreaderから無視されます。
 
 periodic retentionはperiodic checkpoint本体だけを削除します。latestが指す新規periodic checkpointは保持対象に含めます。bestは独立したcheckpointを保持します。
 

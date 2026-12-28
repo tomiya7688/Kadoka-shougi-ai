@@ -2,7 +2,7 @@
 
 - 目的: 学習の再開に必要な状態の保存・検証・再読込の仕様を定める。
 - 状態: 現行（v1）。再開連続性テストと破損検出テストを含む。
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 
 ## 目的
 
@@ -46,11 +46,14 @@ Issue #9 の「checkpoint manifest」は、この形式の先頭部分（format 
 
 未対応（Issue #9 の非対象）: GUI pause button、best model選定、定期scheduler。`latest` pointer、periodic、best、retention は `CheckpointManager`（[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)）が担当します。
 
-未完了（Issue #9、依存先あり）: 実trainerでの長時間学習の停止・再開は、学習用runner（`tools/heavy_job/run_heavy_slot.sh`）がmainに入るまで実行しません。runner未着のため、実学習での再開実測は本Issueの範囲で行っていません（未実装（依存: 番号未確認）: runner の main 反映）。
+再開連続性は、`reference_trainer_test`（reference trainerの停止・再開）と `trainer_v1_test`（`save_latest` からの読込）でも確認します。
 
-runnerの接続規則（runner実装前に決めた口。runner側はこの規則に合わせます）:
+## 長時間学習への接続（依存: Issue #69）
 
-1. 保存は `CheckpointManager::save_latest(state)` を使い、停止時と定期保存の両方で呼びます。`state` の config hash と dataset version は必ず設定値から作り、空文字列にしません。
+未接続（依存: Issue #69）: 長時間学習のループを持つrunnerと停止操作への接続は、公式runner（Issue #69）の範囲です。現在の `make_trainer_v1_train_hook` は `save_latest` で保存しますが、呼び出しごとに新規の学習器を作り、checkpointからは再開しません。実データ・長時間の再開実測も、この接続の後に行います。
+
+接続する側は次の規則に合わせます。
+
+1. 保存は `CheckpointManager::save_latest(state)` を使い、停止時と定期保存の両方で呼びます。`state` の config hash と dataset version は設定値から作り、空文字列にしません。
 2. 再開は `CheckpointManager` を同じ directory で作り直し、`latest_path()` が空ならcheckpointなしの新規学習にします。値があれば `load_checkpoint(path, {config hash, dataset version})` で読み、不一致はエラーで止めます。黙って別設定へ再開しません。
 3. 再開後は `epoch`・`step`・`dataset_cursor`・`rng_state` を trainer 側へ戻し、以降の処理を中断なしの学習と同じ順序で進めます。
-4. 実学習の再開実測（長時間・実データ）は runner の main 反映後に、同じ規則で別Issueとして行います。仮の値は本文に書かず、実測値は実行結果から記録します。

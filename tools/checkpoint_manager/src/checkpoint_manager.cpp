@@ -1,6 +1,7 @@
 #include "kadoka/training/checkpoint_manager.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -15,19 +16,41 @@ namespace kadoka::training {
 namespace {
 
 // {
+//   責務: [pointer_generation: pointer recordのfile名から世代番号を取り出す],
+//   引数: [path: record候補のfile] [kind: latestまたはbest prefix],
+//   戻り値: [optional<uint64_t>: 世代番号。kindが違う、temporary、数値でないsuffixなら空]
+// }
+std::optional<std::uint64_t> pointer_generation(const std::filesystem::path& path, const std::string& kind) {
+    const std::string filename = path.filename().string();
+    const std::string prefix = kind + ".pointer.";
+    if (!filename.starts_with(prefix))
+        return std::nullopt;
+    std::uint64_t generation = 0;
+    const char* const end = filename.data() + filename.size();
+    const auto [parsed, error] = std::from_chars(filename.data() + prefix.size(), end, generation);
+    if (error != std::errc{} || parsed != end)
+        return std::nullopt;
+    return generation;
+}
+
+// {
 //   責務: [pointer_files: kindに一致する確定済みpointer recordを世代順で列挙する],
+//   処理: [1: 世代番号を持つfileだけを集める] [2: 文字列順ではなく数値順に並べる],
 //   引数: [directory: record格納先] [kind: latestまたはbest prefix],
-//   戻り値: [vector<path>: file名順に並んだrecord]
+//   戻り値: [vector<path>: 世代番号の昇順に並んだrecord]
 // }
 std::vector<std::filesystem::path> pointer_files(const std::filesystem::path& directory, const std::string& kind) {
-    std::vector<std::filesystem::path> files;
-    const std::string prefix = kind + ".pointer.";
+    std::vector<std::pair<std::uint64_t, std::filesystem::path>> records;
     for (const auto& entry : std::filesystem::directory_iterator(directory)) {
-        const std::string filename = entry.path().filename().string();
-        if (entry.is_regular_file() && filename.starts_with(prefix) && !filename.ends_with(".tmp"))
-            files.push_back(entry.path());
+        const auto generation = pointer_generation(entry.path(), kind);
+        if (generation && entry.is_regular_file())
+            records.emplace_back(*generation, entry.path());
     }
-    std::sort(files.begin(), files.end());
+    std::sort(records.begin(), records.end());
+    std::vector<std::filesystem::path> files;
+    files.reserve(records.size());
+    for (auto& [generation, path] : records)
+        files.push_back(std::move(path));
     return files;
 }
 
@@ -107,12 +130,17 @@ std::filesystem::path CheckpointManager::save_snapshot(const std::string& prefix
 
 // {
 //   責務: [publish_pointer: completeなtemporary recordをunique final nameへrenameして参照を公開する],
+//   処理: [1: 保存済みの最大世代より大きい世代を選ぶ（OS再起動で時計が戻っても古いrecordを選ばせない）]
+//         [2: temporary fileへ書いてrenameする],
 //   引数: [kind: pointer種別] [filename: checkpoint filename] [metadata: pointerに付随するtext],
 //   戻り値: [],
 //   エラー: [書込みまたはrenameに失敗した場合はfilesystem_error]
 // }
 void CheckpointManager::publish_pointer(const std::string& kind, const std::string& filename,
                                         const std::string& metadata) {
+    const auto existing = pointer_files(directory_, kind);
+    if (!existing.empty())
+        generation_ = std::max(generation_, *pointer_generation(existing.back(), kind));
     const std::string generation = std::to_string(++generation_);
     const auto temporary = directory_ / (kind + ".pointer." + generation + ".tmp");
     const auto published = directory_ / (kind + ".pointer." + generation);
