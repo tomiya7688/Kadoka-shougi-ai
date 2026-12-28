@@ -1,7 +1,7 @@
 # Runtime / Core / Adapter依存境界
 
 - 状態: 現行
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 
 ## 目的
 
@@ -55,7 +55,7 @@ Tests ──→ 検証対象の各層
 | Runtime backend / turn     | [runtime/include/kadoka/runtime/ai_backend.hpp](../../runtime/include/kadoka/runtime/ai_backend.hpp)、[runtime/include/kadoka/runtime/turn_runner.hpp](../../runtime/include/kadoka/runtime/turn_runner.hpp)                                        | native/共通backend境界と合法手検証を提供                                        |
 | Native adapter             | NativeEngineBackend（ai_backend.hpp）                                                                                                                                                                                                                | 既存のin-process Engineを共通Runtime経路へ接続                                |
 | External / script process  | [runtime/include/kadoka/runtime/process_ai_backend.hpp](../../runtime/include/kadoka/runtime/process_ai_backend.hpp)                                                                                                                               | persistent process transport。scriptもこの境界を使える。processの応答はRuntimeが検証 |
-| Dynamic library / network  | AIBackendKindの列挙値                                                                                                                                                                                                                                  | 未実装（依存先: 具体的transport実装）。種類名の予約があることは、具体的transport実装の存在を意味しない |
+| Dynamic library / network  | AIBackendKindの列挙値                                                                                                                                                                                                                                  | 未実装。具体的transport実装のIssueは未起票（#59で確認）。種類名の予約があることは、具体的transport実装の存在を意味しない |
 | Player API                 | [runtime/include/kadoka/runtime/player_api.hpp](../../runtime/include/kadoka/runtime/player_api.hpp)                                                                                                                                               | 観測、行動、結果の変換と検証境界                                                   |
 | Headless match             | [runtime/include/kadoka/runtime/headless_match.hpp](../../runtime/include/kadoka/runtime/headless_match.hpp)                                                                                                                                       | GUIなし対局とmatch-level policyを調整                                      |
 | Protocol / CLI             | [protocol/cli/main.cpp](../../protocol/cli/main.cpp)                                                                                                                                                                                               | 現行mainはbootstrap表示。完成したGUI/対局画面の存在を示さない                            |
@@ -124,9 +124,9 @@ White Engine ──┘                              ↑           │
 
 未実装（依存先、#59）:
 
-- 共通seed転送と、backendをまたぐ同一seedの再現テスト: 依存先は各backendのseed受け渡し実装と、学習・対局評価の基盤。（#59）
-- Dynamic library / networkのtransport: 依存先は具体的transport実装。（#59）
-- 学習によるクラスタリングや閾値の実測: 依存先は学習基盤と対局評価。本書では扱わない。（#59）
+- 共通seed転送と、backendをまたぐ同一seedの再現テスト: 依存先は固定seedの決定論モード（#16）と、script process transport（#65）。（#59）
+- Dynamic library / networkのtransport: 依存先の具体的transport実装のIssueは未起票。#79・#63のsandbox境界はtransport実装ではないため依存先に含めない。（#59）
+- 学習によるクラスタリングや閾値の実測: 依存先は対局結果から学習するループ（#428）。閾値の実測は番犬ヌーヌーの境界として#513で扱い、本書では扱わない。（#59）
 
 ## 禁止する依存・迂回例
 
