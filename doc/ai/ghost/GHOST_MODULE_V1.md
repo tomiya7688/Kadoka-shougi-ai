@@ -1,8 +1,8 @@
 # Ghost Module v1
 
 - 目的: おばけのゆゆる君（#401）の Ghost Module の形状とコストを、学習なしで計算できる部品として定義します。
-- 状態: v1 部品（学習・Board-GhostNet 本体は未実装）
-- 最終確認日: 2026-12-24
+- 状態: v1 部品（形状・コスト・順伝播・指標を実装。学習と Board-GhostNet 本体は未実装）
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -27,6 +27,14 @@ Board-GhostNet を組む開発者向けの仕様です。`ghost_module_spec_erro
 - 積和数は重み数に盤面 81 マスを掛けた値です。バイアスは数えません。
 - FLOPs だけで軽量性は判定しません。wall-clock は GTX1080 と CPU の benchmark で測ります（未実装、#401）。
 
+## 順伝播（ghost_module_forward）
+
+- 入力は `input[c * 81 + sq]` の flat 配列、出力は `output[c * 81 + sq]` の flat 配列です（sq は行 r * 9 + 列 c）。
+- primary は 1x1 conv で、intrinsic 本数分の線形結合を作ります。活性化関数は掛けません。
+- ghost g は intrinsic `g mod intrinsic_channels` に、cheap_kernel の depthwise（ゼロ詰め、stride 1）を掛けて作ります。
+- `intrinsic_only` が真なら ghost の位置をゼロで埋めます。形状は full と同じで、ablation に使います。
+- 重みは学習せず、呼び出し側が与えた値を使います。長さが形状と合わなければ `std::invalid_argument` を投げます。
+
 ## GhostUtility
 
 `GhostUtility = performance(full) - performance(intrinsic-only)` です。単位は呼び出し側が揃えます。差が正なら ghost 特徴が棋力へ寄与しています。有意性の判定は別途行います。
@@ -37,6 +45,8 @@ Board-GhostNet を組む開発者向けの仕様です。`ghost_module_spec_erro
 
 ## 未実装（依存先あり）
 
-- BoardGhostNet、GhostBottleneck: 学習基盤（Trainer・Policy/WDL Value）に依存します（#401）。
-- Raw/Integrated/Full の評価、intrinsic-only の推論切替、Yuyuru Dashboard: 推論経路と UI に依存します（#401）。
+- BoardGhostNet: 学習基盤（Trainer・Policy/WDL Value）と全体構成に依存します（#382、#205）。
+- GhostBottleneck（expand・depthwise・SE・project・residual）: SE と段の構成を #382 の設計で決めてから実装します（#401）。
+- Raw/Integrated/Full の評価: 探索の共通基盤と推論経路に依存します（#217、#382）。
+- Yuyuru Dashboard: League GUI に依存します（#323）。
 - GTX1080・CPU の benchmark、Lyrical・Propeller との matched comparison: 学習済みモデルに依存します（#401）。

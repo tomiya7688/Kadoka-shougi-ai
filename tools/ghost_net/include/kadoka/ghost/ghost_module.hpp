@@ -131,4 +131,42 @@ struct GhostModuleCost {
 */
 [[nodiscard]] double effective_rank(const std::vector<std::vector<double>>& activations);
 
+/*
+{
+  "責務": { "GhostModuleWeights": "Ghost Module の primary conv と cheap op の重みを保持する。学習は行わず、呼び出し側が与えた値を使う" },
+  "フィールド": {
+    "primary": "1x1 primary conv の重み。primary[intrinsic * in_channels + c] の flat 配列（intrinsic 本 x 入力 c 本）",
+    "cheap": "cheap op（depthwise）の重み。cheap[g * k * k + kr * k + kc] の flat 配列（ghost 本 x k x k）。k は cheap_kernel"
+  },
+  "補足": ["ghost g は intrinsic チャンネル (g mod intrinsic_channels) から作る", "重みの長さが形状と合わない場合は ghost_module_forward が std::invalid_argument を投げる"]
+}
+*/
+struct GhostModuleWeights {
+    std::vector<float> primary;
+    std::vector<float> cheap;
+};
+
+/*
+{
+  "責務": { "ghost_module_forward": "9x9 盤面の入力に対し、primary conv・cheap op・連結を行って Ghost Module の出力を計算する" },
+  "処理": [
+    "ghost_module_spec_error と ghost_module_cost で形状を検査し、違反なら std::invalid_argument を投げる",
+    "重みと入力の長さが形状と合わなければ std::invalid_argument を投げる",
+    "1x1 primary conv で intrinsic 特徴を作る（活性化関数は掛けない）",
+    "ghost g は intrinsic (g mod intrinsic_channels) に cheap_kernel の depthwise（ゼロ詰め、盤面と同じ 9x9）を掛けて作る",
+    "intrinsic の後ろに ghost を連結して out_channels 本を返す。intrinsic_only が真なら ghost の部分を 0 にする"
+  ],
+  "引数": {
+    "spec": "Ghost Module の形状",
+    "weights": "primary と cheap の重み",
+    "input": "input[c * 81 + sq] の flat 配列（sq は行 r * 9 + 列 c）。長さは in_channels * 81",
+    "intrinsic_only": "真なら ghost を切った intrinsic-only の推論（ablation 用）"
+  },
+  "戻り値": { "output": "output[c * 81 + sq] の flat 配列。長さは out_channels * 81" },
+  "補足": ["ghost の数は ratio で決まり、ratio 1 では cheap op を使わない", "intrinsic-only は ghost の位置をゼロで埋めるため、形状は full と同じになる（#401 の GhostUtility 用）"]
+}
+*/
+[[nodiscard]] std::vector<float> ghost_module_forward(const GhostModuleSpec& spec, const GhostModuleWeights& weights,
+                                                      const std::vector<float>& input, bool intrinsic_only);
+
 } // namespace kadoka::shogi::ghost

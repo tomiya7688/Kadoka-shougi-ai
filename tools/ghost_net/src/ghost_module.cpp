@@ -10,8 +10,9 @@ namespace kadoka::shogi::ghost {
 namespace {
 
 constexpr std::uint64_t kBoardSquares = 9 * 9;
+constexpr int kBoardSide = 9;
 
-}
+} // namespace
 
 std::optional<std::string> ghost_module_spec_error(const GhostModuleSpec& spec) {
     if (spec.in_channels == 0) {
@@ -233,6 +234,91 @@ double effective_rank(const std::vector<std::vector<double>>& activations) {
         }
     }
     return std::exp(entropy);
+}
+
+/*
+{
+  "責務": { "ghost_module_forward": "9x9 盤面の入力に対し、primary conv・cheap op・連結を行って Ghost Module の出力を計算する" },
+  "処理": [
+    "形状と重み・入力の長さを検査し、違反なら std::invalid_argument を投げる",
+    "1x1 primary conv で intrinsic 特徴を作る",
+    "ghost g を intrinsic (g mod intrinsic_channels) の depthwise（ゼロ詰め）で作る",
+    "intrinsic の後ろに ghost を連結する。intrinsic_only なら ghost をゼロにする"
+  ],
+  "引数": {
+    "spec": "Ghost Module の形状",
+    "weights": "primary と cheap の重み",
+    "input": "input[c * 81 + sq] の flat 配列",
+    "intrinsic_only": "真なら ghost を切った推論"
+  },
+  "戻り値": { "output": "output[c * 81 + sq] の flat 配列。長さは out_channels * 81" },
+  "補足": ["活性化関数は掛けない（呼び出し側の層で掛ける）", "cheap op の ghost は同じ盤面位置の周辺だけを見る（stride 1、ゼロ詰め）"]
+}
+*/
+std::vector<float> ghost_module_forward(const GhostModuleSpec& spec, const GhostModuleWeights& weights,
+                                        const std::vector<float>& input, bool intrinsic_only) {
+    if (const auto error = ghost_module_spec_error(spec)) {
+        throw std::invalid_argument(*error);
+    }
+    const GhostModuleCost cost = ghost_module_cost(spec);
+    const std::size_t in = spec.in_channels;
+    const std::size_t intrinsic = cost.intrinsic_channels;
+    const std::size_t ghost = cost.ghost_channels;
+    const std::size_t out = spec.out_channels;
+    const int kernel = static_cast<int>(spec.cheap_kernel);
+    const int pad = kernel / 2;
+    constexpr std::size_t kSquares = 81;
+
+    if (weights.primary.size() != in * intrinsic) {
+        throw std::invalid_argument("primary の長さは in_channels * intrinsic_channels にする");
+    }
+    if (weights.cheap.size() != ghost * static_cast<std::size_t>(kernel * kernel)) {
+        throw std::invalid_argument("cheap の長さは ghost_channels * cheap_kernel * cheap_kernel にする");
+    }
+    if (input.size() != in * kSquares) {
+        throw std::invalid_argument("input の長さは in_channels * 81 にする");
+    }
+
+    std::vector<float> output(out * kSquares, 0.0f);
+
+    // intrinsic: 1x1 primary conv（盤面の各マスで入力チャンネルの線形結合）。
+    for (std::size_t i = 0; i < intrinsic; ++i) {
+        for (std::size_t sq = 0; sq < kSquares; ++sq) {
+            float acc = 0.0f;
+            for (std::size_t c = 0; c < in; ++c) {
+                acc += weights.primary[i * in + c] * input[c * kSquares + sq];
+            }
+            output[i * kSquares + sq] = acc;
+        }
+    }
+
+    // ghost: intrinsic の depthwise（ゼロ詰め、stride 1）。intrinsic_only なら 0 のまま残す。
+    if (intrinsic_only) {
+        return output;
+    }
+    for (std::size_t g = 0; g < ghost; ++g) {
+        const std::size_t source = g % intrinsic;
+        const std::size_t target = intrinsic + g;
+        const float* filter = &weights.cheap[g * static_cast<std::size_t>(kernel * kernel)];
+        for (int r = 0; r < kBoardSide; ++r) {
+            for (int col = 0; col < kBoardSide; ++col) {
+                float acc = 0.0f;
+                for (int kr = 0; kr < kernel; ++kr) {
+                    for (int kc = 0; kc < kernel; ++kc) {
+                        const int rr = r + kr - pad;
+                        const int cc = col + kc - pad;
+                        if (rr < 0 || rr >= kBoardSide || cc < 0 || cc >= kBoardSide) {
+                            continue;
+                        }
+                        acc += filter[kr * kernel + kc] *
+                               output[source * kSquares + static_cast<std::size_t>(rr * kBoardSide + cc)];
+                    }
+                }
+                output[target * kSquares + static_cast<std::size_t>(r * kBoardSide + col)] = acc;
+            }
+        }
+    }
+    return output;
 }
 
 } // namespace kadoka::shogi::ghost
