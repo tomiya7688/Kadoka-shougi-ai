@@ -534,14 +534,12 @@ void validate_training_recipe_references(const OfficialTrainingRecipe& recipe,
                                          std::span<const std::string> autotune_config_ids,
                                          std::span<const std::string> evaluation_result_ids) {
     validate_training_recipe(recipe);
-    if (recipe.autotune_config_id &&
-        std::find(autotune_config_ids.begin(), autotune_config_ids.end(), *recipe.autotune_config_id) ==
-            autotune_config_ids.end()) {
+    if (recipe.autotune_config_id && std::find(autotune_config_ids.begin(), autotune_config_ids.end(),
+                                               *recipe.autotune_config_id) == autotune_config_ids.end()) {
         throw std::invalid_argument("unknown autotune config id: " + *recipe.autotune_config_id);
     }
-    if (recipe.evaluation_result_id &&
-        std::find(evaluation_result_ids.begin(), evaluation_result_ids.end(), *recipe.evaluation_result_id) ==
-            evaluation_result_ids.end()) {
+    if (recipe.evaluation_result_id && std::find(evaluation_result_ids.begin(), evaluation_result_ids.end(),
+                                                 *recipe.evaluation_result_id) == evaluation_result_ids.end()) {
         throw std::invalid_argument("unknown evaluation result id: " + *recipe.evaluation_result_id);
     }
 }
