@@ -1,7 +1,7 @@
 # 名前なし手法単体AI（Reference AI）の個別設計
 
 - 状態: 現行
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -846,3 +846,89 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 | `pure_uncertainty_random` | #207 #352 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
 | `pure_uniform_random` | #207 #352 | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
 | `pure_value` | - | なし（#493 の初期方針のみ） | 着手・学習・比較・完了条件・Registry確定の節が無い | #473（個別設計を展開） |
+
+## 第1次棚卸し：研究手法 #219〜#293（#473）
+
+- 状態: 一次分類です（文書のみ）。区分は Issue の題名だけで行いました。各 Issue 本文の精読、#317 の Reference 構成との照合、個別設計は未完了です。
+- 件数: 75 件（全件 open）。一次区分は、推論手法 A=11、学習専用 L=15、部品 P=17、基盤・研究枠・除外 G=22、他ゲーム専用・不完全情報 X=10 です。
+- 区分の定義: A は標準推論で着手できる候補です。L は #317 の「同じ base model を学習差分で育てた checkpoint + 標準推論」として比較する候補です。P は単独で着手器にならない部品です。G は研究枠・データ生成・診断・評価・台帳で、対局個体にしません。X は不完全情報または他ゲーム専用で、将棋（完全情報）への適用は対象外とします。
+- 照合の根拠: [#317](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/317) の3層（Minimal / Reference / Tuned Pure）、Training-only Technique、Fair Comparison。Issue #473 本文の「共通の個体設計契約」。
+- 未完了: A と L の 26 件は、個別設計と Issue 作成が必要です（本作業では GitHub に書き込まないため未作成）。P の親候補は未定で、仕様不足です。G と X は除外理由の確認が必要です。Issue 本文の `- [ ]` は、確認後に主担当が付けます。
+- 注: 「言及のある文書」は doc/ 内でその番号を検索した結果で、台帳に番号があるだけの場合も含みます。設計が存在することを意味しません。
+
+| --- | --- | --- | --- | --- |
+| [#219](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/219) | Student of Games型: 完全情報・不完全情報を跨ぐ Guided Search + Self-play + Game Theory を実験する | A: 推論手法（対局個体候補） | ai_catalog/ISSUES_251-203.md, development/gap_lists/sabaku.md | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#220](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/220) | PSRO / Population exploitability型: AI Pool自体を学習アルゴリズムとして利用する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_251-203.md | 対局個体にしない（除外理由を記録） |
+| [#221](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/221) | MuZero / EfficientZero系: Learned World Model + Planning を実験する | A: 推論手法（対局個体候補） | ai/PRESET_CONTRACT_V1.md, ai_catalog/ISSUES_251-203.md ほか1件 | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#222](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/222) | Sampled MuZero / Action Proposal: 巨大候補手空間を全列挙せず探索する | P: 部品（単独不可） | ai_catalog/ISSUES_251-203.md, development/gap_lists/mada-nai.md | 親候補の差分として記録（親は未定） |
+| [#223](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/223) | Monte-Carlo Graph Search / Transposition共有型 Neural Searchを検証する | A: 推論手法（対局個体候補） | ai_catalog/ISSUES_251-203.md | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#224](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/224) | ReBeL / Public Belief Search系: Mahjong向け不完全情報Search + Learningを研究する | X: 他ゲーム専用・不完全情報 | ai_catalog/ISSUES_251-203.md | 将棋は対象外（適用可否は要確認） |
+| [#225](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/225) | DeepNash / Regularized Nash Dynamics型: 探索なしの非搾取的Policyを研究する | X: 他ゲーム専用・不完全情報 | ai_catalog/ISSUES_251-203.md | 将棋は対象外（適用可否は要確認） |
+| [#226](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/226) | DreamerV3型 World Model: Tetrisを起点に想像ロールアウト学習を実験する | X: 他ゲーム専用・不完全情報 | ai_catalog/ISSUES_251-203.md, development/gap_lists/mada-nai.md | 将棋は対象外（適用可否は要確認） |
+| [#227](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/227) | LUGL型: LightGBM等の非incremental learnerをSelf-playへ組み込む実験 | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_251-203.md | 学習専用比較個体の定義が必要（未作成） |
+| [#228](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/228) | Go-Explore / Archive-based Exploration思想を対局データ生成へ応用する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_251-203.md | 対局個体にしない（除外理由を記録） |
+| [#229](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/229) | CFR / CFR+ / Discounted CFRを不完全情報ゲーム用Strategy familyとして追加する | X: 他ゲーム専用・不完全情報 | ai/PRESET_CONTRACT_V1.md, ai_catalog/ISSUES_251-203.md | 将棋は対象外（適用可否は要確認） |
+| [#230](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/230) | Deep CFR / Neural Regret ApproximationをMahjong研究系へ追加する | X: 他ゲーム専用・不完全情報 | ai/PRESET_CONTRACT_V1.md, ai_catalog/ISSUES_251-203.md | 将棋は対象外（適用可否は要確認） |
+| [#231](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/231) | NFSP / Fictitious Self-Play系を混合戦略学習baselineとして追加する | X: 他ゲーム専用・不完全情報 | ai_catalog/ISSUES_251-203.md | 将棋は対象外（適用可否は要確認） |
+| [#232](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/232) | Gumbel AlphaZero / Gumbel MuZero: 少simulation Policy Improvementを実験する | A: 推論手法（対局個体候補） | ai/PRESET_CONTRACT_V1.md, ai_catalog/ISSUES_251-203.md | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#233](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/233) | Expert Iteration: Searchを教師、Fast Policyを生徒として循環学習する | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_251-203.md | 学習専用比較個体の定義が必要（未作成） |
+| [#234](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/234) | AlphaStar型 League Roles: Main / Main Exploiter / League ExploiterをAI Poolへ導入する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_251-203.md | 対局個体にしない（除外理由を記録） |
+| [#235](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/235) | Population Based Training: モデルだけでなく学習設定自体を進化させる | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_251-203.md | 対局個体にしない（除外理由を記録） |
+| [#236](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/236) | Quality-Diversity / MAP-Elites型: 強さだけでなく戦略的多様性を保存する | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_251-203.md | 学習専用比較個体の定義が必要（未作成） |
+| [#237](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/237) | AutoCFR / Algorithm Discovery: AIが新しい学習則・探索則を提案する研究枠を作る | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_251-203.md | 対局個体にしない（除外理由を記録） |
+| [#238](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/238) | Joint Experience Best Response: League対局データを複数best-response学習へ再利用する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_251-203.md | 対局個体にしない（除外理由を記録） |
+| [#239](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/239) | Nash Averaging: Eloだけに依存しないAI Pool評価を導入する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_251-203.md | 対局個体にしない（除外理由を記録） |
+| [#240](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/240) | Rectified Nash Response / Open-ended Learningで戦略的ニッチを自動生成する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_251-203.md | 対局個体にしない（除外理由を記録） |
+| [#241](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/241) | Policy Distillation / Multi-teacher Consolidationをモデル軽量化と思想統合へ利用する | P: 部品（単独不可） | ai/PRESET_CONTRACT_V1.md, ai_catalog/ISSUES_251-203.md | 親候補の差分として記録（親は未定） |
+| [#242](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/242) | Learned Test-time Compute: 局面ごとに『考える量』自体を学習する | A: 推論手法（対局個体候補） | ai_catalog/ISSUES_251-203.md | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#243](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/243) | Opponent Modeling / Exploitability Router: 相手に応じて安全策と搾取策を切り替える | P: 部品（単独不可） | ai_catalog/ISSUES_251-203.md | 親候補の差分として記録（親は未定） |
+| [#244](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/244) | NNUE / Incrementally Updatable Neural Evaluationを軽量評価familyとして研究する | A: 推論手法（対局個体候補） | ai/PRESET_CONTRACT_V1.md, ai_catalog/ISSUES_251-203.md ほか1件 | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#245](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/245) | Transformer / Game Sequence Model: 局面だけでなく対局履歴を直接学習する | L: 学習専用（checkpoint + 標準推論） | ai/PRESET_CONTRACT_V1.md, ai_catalog/ISSUES_251-203.md | 学習専用比較個体の定義が必要（未作成） |
+| [#246](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/246) | Decision Transformer / Return-conditioned PolicyをOffline Game Dataで実験する | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_251-203.md | 学習専用比較個体の定義が必要（未作成） |
+| [#247](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/247) | Trajectory Transformer / Sequence Planning: 軌跡生成そのものを探索する研究枠 | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_251-203.md | 対局個体にしない（除外理由を記録） |
+| [#248](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/248) | Efficient Transformer / Linear Attentionを長履歴ゲーム向けに比較する | P: 部品（単独不可） | ai_catalog/ISSUES_251-203.md | 親候補の差分として記録（親は未定） |
+| [#249](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/249) | Evolution Strategies / Genetic Optimizationを非微分可能なAI構成最適化へ使う | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_251-203.md | 対局個体にしない（除外理由を記録） |
+| [#250](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/250) | Novelty Search: 勝率と独立に『新しい戦い方』を探索する | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_251-203.md | 学習専用比較個体の定義が必要（未作成） |
+| [#251](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/251) | Model Soup / Weight Averaging: 複数checkpoint統合を安全に評価する | P: 部品（単独不可） | README.md, ai_catalog/ISSUES_251-203.md | 親候補の差分として記録（親は未定） |
+| [#252](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/252) | Stochastic Weight Averaging / EMAを長時間Self-play学習の安定化に比較する | P: 部品（単独不可） | README.md, ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#253](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/253) | Model Merging / Task ArithmeticをSpecialist統合の研究枠として検証する | P: 部品（単独不可） | ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#254](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/254) | Learning to Search / Neural Move Ordering: 探索順序そのものを学習する | A: 推論手法（対局個体候補） | ai_catalog/ISSUES_301-252.md | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#255](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/255) | Learned Search Extensions / Reductions: 深く読む枝と削る枝を学習する | P: 部品（単独不可） | ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#256](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/256) | Anytime Policy + Value: 計算時間に応じて段階的に強くなる単一AIを設計する | A: 推論手法（対局個体候補） | ai_catalog/ISSUES_301-252.md | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#257](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/257) | Self-Consistency / Multi-sample Deliberationを候補手生成へ応用する | P: 部品（単独不可） | ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#258](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/258) | Cross-game Representation Transfer: ゲーム固有Policyではなく抽象概念を転移する | X: 他ゲーム専用・不完全情報 | ai_catalog/ISSUES_301-252.md | 将棋は対象外（適用可否は要確認） |
+| [#259](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/259) | Successor Features / Generalized Policy Improvementで再利用可能なValue分解を研究する | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_301-252.md | 学習専用比較個体の定義が必要（未作成） |
+| [#260](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/260) | Distributional Value / Return Distribution: 平均値ではなく結果分布を学習する | P: 部品（単独不可） | ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#261](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/261) | Conformal / Calibrated Confidence: AIのconfidenceを実測誤差に結びつける | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+| [#262](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/262) | Diversity-Regularized Ensemble: Ensemble内の意図的な非同質化を学習する | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_301-252.md | 学習専用比較個体の定義が必要（未作成） |
+| [#263](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/263) | Adaptive Dataset Curriculum: AIが次に学ぶデータ分布を選ぶ | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+| [#264](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/264) | Counterfactual Move Evaluation: 指さなかった候補手の価値も学習資産にする | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_301-252.md | 学習専用比較個体の定義が必要（未作成） |
+| [#265](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/265) | Causal Feature Intervention: 評価特徴を操作してAI判断の因果性を検証する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+| [#266](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/266) | Graph Neural Network: 盤面・駒・関係性をGraphとして学習する | P: 部品（単独不可） | ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#267](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/267) | Symmetry / Equivariance: ゲーム対称性をモデルとデータ生成へ組み込む | P: 部品（単独不可） | ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#268](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/268) | Retrieval-Augmented Game AI: 類似局面・過去探索を外部Memoryから検索する | P: 部品（単独不可） | ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#269](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/269) | Episodic Memory / Case-based Reasoning: 『前に似た失敗をした』を利用するAI | A: 推論手法（対局個体候補） | ai_catalog/ISSUES_301-252.md | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#270](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/270) | Continual Learning: 新世代学習で古い戦略を忘れない仕組みを比較する | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_301-252.md | 学習専用比較個体の定義が必要（未作成） |
+| [#271](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/271) | Forgetting-aware Replay: 『忘れかけた局面』を自動的に再学習へ戻す | P: 部品（単独不可） | ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#272](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/272) | Meta-learning / Fast Adaptation: 新しい相手・ルールvariantへ少数対局で適応する | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_301-252.md | 学習専用比較個体の定義が必要（未作成） |
+| [#273](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/273) | Hypernetwork / Adapter生成: 局面・相手・スタイル条件から小型専門家を生成する | P: 部品（単独不可） | ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#274](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/274) | Latent Plan / Option Learning: 1手ではなく中期的な方針を内部Actionとして学ぶ | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_301-252.md | 学習専用比較個体の定義が必要（未作成） |
+| [#275](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/275) | Unsupervised Skill Discovery: ラベルなしで異なる戦略スタイルを発見する | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_301-252.md | 学習専用比較個体の定義が必要（未作成） |
+| [#276](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/276) | Self-predictive Representation: 将来予測に必要な表現だけを自己教師ありで学ぶ | P: 部品（単独不可） | ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#277](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/277) | Masked Game Modeling: 棋譜・盤面・牌履歴の自己教師あり事前学習を行う | P: 部品（単独不可） | ai_catalog/ISSUES_301-252.md | 親候補の差分として記録（親は未定） |
+| [#278](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/278) | Multi-agent Credit Assignment: Mahjongの多人数結果から局所判断を学習する | X: 他ゲーム専用・不完全情報 | ai_catalog/ISSUES_301-252.md | 将棋は対象外（適用可否は要確認） |
+| [#279](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/279) | Privileged Teacher / Deployable Student: 学習時だけ完全情報を使う蒸留を研究する | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_301-252.md | 学習専用比較個体の定義が必要（未作成） |
+| [#280](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/280) | Regret / Mistake Decomposition: 『なぜ悪手だったか』を複数要因に分解して学ぶ | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+| [#281](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/281) | Automated Ablation / Scientific AI Loop: AI自身が『何が効いたか』を継続実験する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+| [#282](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/282) | Failure-driven AI Generation: 現行Bestの失敗局面から専用対抗AIを自動生成する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+| [#283](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/283) | Game Concept Ontology: 5ゲーム間で共有可能な抽象概念辞書を作る | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+| [#284](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/284) | Uncertainty-aware Counterfactual Search: 反実仮想評価へ計算資源を集中する | A: 推論手法（対局個体候補） | ai_catalog/ISSUES_301-252.md | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#285](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/285) | Information Gain Search: 勝ち筋だけでなく『調べる価値』で探索枝を選ぶ | A: 推論手法（対局個体候補） | ai_catalog/ISSUES_301-252.md | 個別Issue要（未作成）。Reference 照合が必要 |
+| [#286](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/286) | Dual-control Opponent Probing: 強い手と情報収集手のトレードオフを研究する | X: 他ゲーム専用・不完全情報 | ai_catalog/ISSUES_301-252.md | 将棋は対象外（適用可否は要確認） |
+| [#287](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/287) | Robust MDP / Distribution Shift: 未知相手・未知データ分布に強いPolicyを研究する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+| [#288](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/288) | Adversarial Position Generation: 合法だが苦手な局面を自動生成する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+| [#289](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/289) | Mechanistic Probing / Representation Diagnostics: モデル内部に何が表現されているか測る | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+| [#290](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/290) | Teacher Committee: 1人の強教師ではなく異種AI合議でtargetを作る | L: 学習専用（checkpoint + 標準推論） | ai_catalog/ISSUES_301-252.md | 学習専用比較個体の定義が必要（未作成） |
+| [#291](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/291) | Pareto AI Selection: 強さ・速度・多様性・安定性を多目的最適化する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
+| [#292](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/292) | Cross-game Teacher Distillation: 別ゲーム教師から抽象headだけ蒸留する | X: 他ゲーム専用・不完全情報 | ai_catalog/ISSUES_301-252.md | 将棋は対象外（適用可否は要確認） |
+| [#293](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/293) | Research Registry / Evidence Graph: AI思想・論文・実験・採否理由を追跡する | G: 基盤・研究枠・除外 | ai_catalog/ISSUES_301-252.md | 対局個体にしない（除外理由を記録） |
