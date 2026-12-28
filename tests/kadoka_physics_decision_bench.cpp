@@ -1,4 +1,10 @@
 #include "kadoka/physics/physics_decision.hpp"
+#ifdef KADOKA_PHYSICS_HAS_ENGINES
+#include "kadoka/physics/engine_backends.hpp"
+#endif
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/resource.h>
+#endif
 
 #include <array>
 #include <chrono>
@@ -7,6 +13,8 @@
 #include <cstdlib>
 #include <limits>
 #include <new>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 // 計測中に行われた動的確保の回数。global operator new が加算する
@@ -102,6 +110,7 @@ PhysicsWorldSpec make_spec(const std::uint32_t target_count, const std::uint32_t
     "best_reset_us": "reset の所要時間の最小値（マイクロ秒）",
     "best_run_us": "run の所要時間の最小値（マイクロ秒）",
     "allocations": "最後の繰り返し（再利用後）の reset と run の動的確保の回数",
+    "replay_ok": "全ての繰り返しで状態ハッシュが一致したか",
     "observation": "最後の run の結果"
   }
 } */
@@ -109,6 +118,7 @@ struct Measurement {
     double best_reset_us = std::numeric_limits<double>::infinity();
     double best_run_us = std::numeric_limits<double>::infinity();
     std::uint64_t allocations = 0;
+    bool replay_ok = true;
     PhysicsObservation observation;
 };
 
@@ -124,12 +134,14 @@ struct Measurement {
     "body_count": "物体の数",
     "steps": "max_steps"
   },
+  "補足": ["Backend ごとに同じ世界の定義と seed を使う"],
   "戻り値": "Measurement（最小の所要時間、確保回数、最後の run の結果）",
   "エラー": { "std::invalid_argument": "世界または上限が不正" }
 } */
+template <typename Backend>
 Measurement measure_one(const std::uint32_t target_count, const std::uint32_t body_count, const std::uint32_t steps) {
     Measurement result;
-    PointMassBackend backend;
+    Backend backend;
     const PhysicsWorldSpec spec = make_spec(target_count, body_count);
     PhysicsBudget budget;
     budget.max_steps = steps;
@@ -140,8 +152,10 @@ Measurement measure_one(const std::uint32_t target_count, const std::uint32_t bo
         const auto start = std::chrono::steady_clock::now();
         backend.reset(spec, budget.seed);
         const auto after_reset = std::chrono::steady_clock::now();
-        result.observation = backend.run(budget);
+        PhysicsObservation observation = backend.run(budget);
         const auto stop = std::chrono::steady_clock::now();
+        result.replay_ok = result.replay_ok && (r == 0 || observation.state_hash == result.observation.state_hash);
+        result.observation = std::move(observation);
         result.allocations = g_allocation_count - allocations_before;
         const double reset_us = std::chrono::duration<double, std::micro>(after_reset - start).count();
         const double run_us = std::chrono::duration<double, std::micro>(stop - after_reset).count();
@@ -155,30 +169,59 @@ Measurement measure_one(const std::uint32_t target_count, const std::uint32_t bo
     return result;
 }
 
-} // namespace
-
 /* {
-  "責務": { "main": "Issue #383 の benchmark 範囲（穴 8/16/32/64、物体 32/128/512、ステップ 30/60/120/300）で PointMassBackend の reset と run の時間・確保回数を表で出力する" },
-  "処理": [
-    "全組み合わせを順に計測する",
-    "1組ごとに 穴数・物体数・上限ステップ・実際のステップ・reset と run の最小マイクロ秒・確保回数・状態ハッシュを1行で出力する"
-  ],
-  "引数": {},
-  "戻り値": { "exit_code": "常に0。計測結果は標準出力に出す（合否の判定はしない）" },
-  "補足": ["この実行ファイルは計測用であり、CTest の合否には使わない", "状態ハッシュは再実行の再現性の確認（replay hash）に使う"]
+  "責務": { "report": "1つの backend を全組み合わせで計測して出力する" },
+  "引数": { "name": "backend の名前" },
+  "戻り値": {}
 } */
-int main() {
-    std::printf("targets bodies max_steps steps us_per_reset us_per_run allocations state_hash\n");
+template <typename Backend> void report(const char* name) {
     for (const std::uint32_t targets : kTargetCounts) {
         for (const std::uint32_t bodies : kBodyCounts) {
             for (const std::uint32_t steps : kStepCounts) {
-                const Measurement m = measure_one(targets, bodies, steps);
-                std::printf("%u %u %u %llu %.1f %.1f %llu %016llx\n", targets, bodies, steps,
+                const Measurement m = measure_one<Backend>(targets, bodies, steps);
+                std::printf("%s %u %u %u %llu %.1f %.1f %llu %d %016llx\n", name, targets, bodies, steps,
                             static_cast<unsigned long long>(m.observation.steps), m.best_reset_us, m.best_run_us,
-                            static_cast<unsigned long long>(m.allocations),
+                            static_cast<unsigned long long>(m.allocations), m.replay_ok ? 1 : 0,
                             static_cast<unsigned long long>(m.observation.state_hash));
             }
         }
     }
+}
+
+} // namespace
+
+/* {
+  "責務": { "main": "Issue #383 の benchmark 範囲（穴 8/16/32/64、物体 32/128/512、ステップ 30/60/120/300）で各 backend の reset と run の時間・確保回数・ピークメモリを出力する" },
+  "処理": [
+    "引数があれば、その名前の backend だけを計測する",
+    "全組み合わせを順に計測して1行ずつ出力する",
+    "最後にプロセスの最大常駐メモリを出力する（backend ごとに比べる時は1つずつ実行する）"
+  ],
+  "引数": {
+    "argc": "引数の数",
+    "argv": "argv[1] は backend 名（point_mass・box2d・chipmunk2d）。省略時は全て"
+  },
+  "戻り値": { "exit_code": "常に0。合否の判定はしない" },
+  "補足": ["CTest の合否には使わない"]
+} */
+int main(int argc, char** argv) {
+    const std::string_view only = argc > 1 ? argv[1] : "";
+    std::printf("backend targets bodies max_steps steps us_per_reset us_per_run allocations replay_ok state_hash\n");
+    if (only.empty() || only == "point_mass") {
+        report<PointMassBackend>("point_mass");
+    }
+#ifdef KADOKA_PHYSICS_HAS_ENGINES
+    if (only.empty() || only == "box2d") {
+        report<kadoka::physics::Box2DBackend>("box2d");
+    }
+    if (only.empty() || only == "chipmunk2d") {
+        report<kadoka::physics::ChipmunkBackend>("chipmunk2d");
+    }
+#endif
+#if defined(__unix__) || defined(__APPLE__)
+    rusage usage{};
+    getrusage(RUSAGE_SELF, &usage);
+    std::printf("max_rss %ld\n", static_cast<long>(usage.ru_maxrss));
+#endif
     return 0;
 }

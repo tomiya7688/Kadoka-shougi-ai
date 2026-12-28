@@ -75,36 +75,30 @@ void validate_spec(const PhysicsWorldSpec& spec) {
     require_finite(spec.drag, "drag");
     require_finite(spec.restitution, "restitution");
     require_finite(spec.initial_speed, "initial_speed");
+    require_finite(spec.gravity_x, "gravity_x");
+    require_finite(spec.gravity_y, "gravity_y");
+    require_finite(spec.spawn_scale, "spawn_scale");
+    if (spec.spawn_scale <= 0.0 || spec.spawn_scale > 1.0) {
+        throw std::invalid_argument("spawn_scale は 0 より大きく 1 以下である必要があります");
+    }
+    if (spec.obstacles.size() > kMaxObstacles) {
+        throw std::invalid_argument("obstacles は kMaxObstacles 件以下である必要があります");
+    }
+    for (const PhysicsObstacle& obstacle : spec.obstacles) {
+        require_finite(obstacle.x, "obstacle.x");
+        require_finite(obstacle.y, "obstacle.y");
+        require_finite(obstacle.radius, "obstacle.radius");
+        if (obstacle.x < 0.0 || obstacle.x > spec.width || obstacle.y < 0.0 || obstacle.y > spec.height ||
+            obstacle.radius <= 0.0) {
+            throw std::invalid_argument("obstacle は世界の内側に中心があり、半径が 0 より大きい必要があります");
+        }
+    }
     if (spec.body_mass <= 0.0 || spec.body_radius <= 0.0)
         throw std::invalid_argument("body_mass と body_radius は 0 より大きい必要があります");
     if (spec.pull_acceleration < 0.0 || spec.drag < 0.0 || spec.initial_speed < 0.0)
         throw std::invalid_argument("pull_acceleration, drag, initial_speed は 0 以上である必要があります");
     if (spec.restitution < 0.0 || spec.restitution > 1.0)
         throw std::invalid_argument("restitution は 0 以上 1 以下である必要があります");
-}
-
-/* {
-  "責務": { "validate_budget": "simulation の上限と時間刻みが実行可能か検査する" },
-  "処理": [
-    "max_steps が1以上であることを確かめる",
-    "fixed_dt が0より大きく1以下の有限値であることを確かめる",
-    "body_count が max_bodies 以下であることを確かめる"
-  ],
-  "引数": {
-    "budget": "検査する上限",
-    "body_count": "世界の物体数"
-  },
-  "戻り値": {},
-  "エラー": { "std::invalid_argument": "上限の値が範囲外、または物体数が上限を超える" }
-} */
-void validate_budget(const PhysicsBudget& budget, const std::uint32_t body_count) {
-    if (budget.max_steps == 0)
-        throw std::invalid_argument("max_steps は 1 以上である必要があります");
-    require_finite(budget.fixed_dt, "fixed_dt");
-    if (budget.fixed_dt <= 0.0 || budget.fixed_dt > 1.0)
-        throw std::invalid_argument("fixed_dt は 0 より大きく 1 以下である必要があります");
-    if (body_count > budget.max_bodies)
-        throw std::invalid_argument("body_count が max_bodies を超えています");
 }
 
 /* {
@@ -134,6 +128,47 @@ std::uint64_t next_u64(std::uint64_t& state) {
 } */
 double unit_interval(const std::uint64_t bits) {
     return static_cast<double>(bits >> 11) * 0x1.0p-53;
+}
+
+/* {
+  "責務": { "mix_into_hash": "64bit値を FNV-1a の状態へ混ぜる" },
+  "処理": ["値を XOR で混ぜ、素数を掛ける"],
+  "引数": {
+    "hash": "現在のハッシュ値",
+    "word": "混ぜる64bit値"
+  },
+  "戻り値": { "hash": "更新後のハッシュ値" }
+} */
+std::uint64_t mix_into_hash(std::uint64_t hash, const std::uint64_t word) {
+    hash ^= word;
+    hash *= kFnvPrime;
+    return hash;
+}
+
+} // namespace
+
+/* {
+  "責務": { "validate_budget": "simulation の上限と時間刻みが実行可能か検査する" },
+  "処理": [
+    "max_steps が1以上であることを確かめる",
+    "fixed_dt が0より大きく1以下の有限値であることを確かめる",
+    "body_count が max_bodies 以下であることを確かめる"
+  ],
+  "引数": {
+    "budget": "検査する上限",
+    "body_count": "世界の物体数"
+  },
+  "戻り値": {},
+  "エラー": { "std::invalid_argument": "上限の値が範囲外、または物体数が上限を超える" }
+} */
+void validate_budget(const PhysicsBudget& budget, const std::uint32_t body_count) {
+    if (budget.max_steps == 0)
+        throw std::invalid_argument("max_steps は 1 以上である必要があります");
+    require_finite(budget.fixed_dt, "fixed_dt");
+    if (budget.fixed_dt <= 0.0 || budget.fixed_dt > 1.0)
+        throw std::invalid_argument("fixed_dt は 0 より大きく 1 以下である必要があります");
+    if (body_count > budget.max_bodies)
+        throw std::invalid_argument("body_count が max_bodies を超えています");
 }
 
 /* {
@@ -167,21 +202,27 @@ std::size_t nearest_target_index(const PhysicsWorldSpec& spec, const double x, c
 }
 
 /* {
-  "責務": { "mix_into_hash": "64bit値を FNV-1a の状態へ混ぜる" },
-  "処理": ["値を XOR で混ぜ、素数を掛ける"],
+  "責務": { "hash_bodies": "ステップ数と全物体の状態を FNV-1a で混ぜる" },
+  "処理": ["ステップ数を先頭に混ぜる", "各物体の x, y, vx, vy, impulse, active を bit 表現のまま混ぜる"],
   "引数": {
-    "hash": "現在のハッシュ値",
-    "word": "混ぜる64bit値"
+    "steps": "実行したステップ数",
+    "bodies": "全物体の状態"
   },
-  "戻り値": { "hash": "更新後のハッシュ値" }
+  "戻り値": { "hash": "状態の64bitハッシュ" }
 } */
-std::uint64_t mix_into_hash(std::uint64_t hash, const std::uint64_t word) {
-    hash ^= word;
-    hash *= kFnvPrime;
+std::uint64_t hash_bodies(const std::uint64_t steps, const std::vector<PhysicsBody>& bodies) {
+    std::uint64_t hash = kFnvOffsetBasis;
+    hash = mix_into_hash(hash, steps);
+    for (const PhysicsBody& body : bodies) {
+        hash = mix_into_hash(hash, std::bit_cast<std::uint64_t>(body.x));
+        hash = mix_into_hash(hash, std::bit_cast<std::uint64_t>(body.y));
+        hash = mix_into_hash(hash, std::bit_cast<std::uint64_t>(body.vx));
+        hash = mix_into_hash(hash, std::bit_cast<std::uint64_t>(body.vy));
+        hash = mix_into_hash(hash, std::bit_cast<std::uint64_t>(body.impulse));
+        hash = mix_into_hash(hash, body.active ? 1U : 0U);
+    }
     return hash;
 }
-
-} // namespace
 
 /* {
   "責務": { "PointMassWorld::reset": "世界の定義を検証し、seedから初期状態を作り直す。既存の容量は再利用する" },
@@ -205,9 +246,10 @@ void PointMassWorld::reset(const PhysicsWorldSpec& spec, const std::uint64_t see
     // 初期配置は seed から決まるため、同じ入力なら同じ配置になる
     bodies_.assign(spec.body_count, PhysicsBody{});
     std::uint64_t rng = seed;
+    const double offset = 0.5 * (1.0 - spec.spawn_scale);
     for (PhysicsBody& body : bodies_) {
-        body.x = unit_interval(next_u64(rng)) * spec.width;
-        body.y = unit_interval(next_u64(rng)) * spec.height;
+        body.x = (offset + unit_interval(next_u64(rng)) * spec.spawn_scale) * spec.width;
+        body.y = (offset + unit_interval(next_u64(rng)) * spec.spawn_scale) * spec.height;
         body.vx = (2.0 * unit_interval(next_u64(rng)) - 1.0) * spec.initial_speed;
         body.vy = (2.0 * unit_interval(next_u64(rng)) - 1.0) * spec.initial_speed;
     }
@@ -254,6 +296,9 @@ void PointMassWorld::step(const double fixed_dt) {
             body.vx += dx / distance * spec_.pull_acceleration * fixed_dt;
             body.vy += dy / distance * spec_.pull_acceleration * fixed_dt;
         }
+        // 傾斜（全物体に同じ加速度）
+        body.vx += spec_.gravity_x * fixed_dt;
+        body.vy += spec_.gravity_y * fixed_dt;
         // 速度の減衰（毎秒の係数を時間刻みへ換算する）
         body.vx -= spec_.drag * body.vx * fixed_dt;
         body.vy -= spec_.drag * body.vy * fixed_dt;
@@ -304,6 +349,33 @@ void PointMassWorld::step(const double fixed_dt) {
                 b.vy += impulse / mass * ny;
                 a.impulse += impulse;
                 b.impulse += impulse;
+            }
+        }
+    }
+
+    // 固定の円形障害物。重なりを押し出し、近づく向きの速度だけを反射する
+    for (PhysicsBody& body : bodies_) {
+        if (!body.active) {
+            continue;
+        }
+        for (const PhysicsObstacle& obstacle : spec_.obstacles) {
+            const double dx = body.x - obstacle.x;
+            const double dy = body.y - obstacle.y;
+            const double distance = std::sqrt(dx * dx + dy * dy);
+            const double limit = obstacle.radius + spec_.body_radius;
+            if (distance >= limit) {
+                continue;
+            }
+            const double nx = distance > kDistanceEpsilon ? dx / distance : 1.0;
+            const double ny = distance > kDistanceEpsilon ? dy / distance : 0.0;
+            body.x = obstacle.x + nx * limit;
+            body.y = obstacle.y + ny * limit;
+            const double normal_speed = body.vx * nx + body.vy * ny;
+            if (normal_speed < 0.0) {
+                const double change = -(1.0 + restitution) * normal_speed;
+                body.vx += change * nx;
+                body.vy += change * ny;
+                body.impulse += mass * change;
             }
         }
     }
@@ -374,17 +446,7 @@ bool PointMassWorld::all_absorbed() const {
   "補足": ["同じ実行環境の同じビルドで同じ入力なら同じ値になる"]
 } */
 std::uint64_t PointMassWorld::state_hash() const {
-    std::uint64_t hash = kFnvOffsetBasis;
-    hash = mix_into_hash(hash, steps_);
-    for (const PhysicsBody& body : bodies_) {
-        hash = mix_into_hash(hash, std::bit_cast<std::uint64_t>(body.x));
-        hash = mix_into_hash(hash, std::bit_cast<std::uint64_t>(body.y));
-        hash = mix_into_hash(hash, std::bit_cast<std::uint64_t>(body.vx));
-        hash = mix_into_hash(hash, std::bit_cast<std::uint64_t>(body.vy));
-        hash = mix_into_hash(hash, std::bit_cast<std::uint64_t>(body.impulse));
-        hash = mix_into_hash(hash, body.active ? 1U : 0U);
-    }
-    return hash;
+    return hash_bodies(steps_, bodies_);
 }
 
 /* {

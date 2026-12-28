@@ -1274,9 +1274,10 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_physics_decision: 外部物理ライブラリに依存しない軽量な2D物理世界と PhysicsDecisionBackend の参照実装を提供する（Issue #383）], 依存: [] }
-add_library(kadoka_shogi_physics_decision
-                tools/physics_decision/src/physics_decision.cpp
-                tools/physics_decision/src/physics_decision_metrics.cpp)
+add_library(
+  kadoka_shogi_physics_decision
+  tools/physics_decision/src/physics_decision.cpp tools/physics_decision/src/physics_decision_metrics.cpp
+  tools/physics_decision/src/physics_ai.cpp tools/physics_decision/src/physics_trace.cpp)
 
 target_include_directories(kadoka_shogi_physics_decision
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/physics_decision/include)
@@ -1295,4 +1296,64 @@ if(BUILD_TESTING)
   # { 責務: [kadoka_physics_decision_bench: Issue #383 の benchmark 範囲で PointMassBackend の reset と run の時間を計測する（合否には使わない）], 依存: [kadoka_shogi_physics_decision] }
   add_executable(kadoka_physics_decision_bench tests/kadoka_physics_decision_bench.cpp)
   target_link_libraries(kadoka_physics_decision_bench PRIVATE kadoka_shogi_physics_decision)
+
+  # { 責務: [kadoka_physics_ai_test: アリの巣 adapter・玉転がし試作・傾斜と障害物・trace を検証する（Issue #383）], 依存: [kadoka_shogi_physics_decision] }
+  add_executable(kadoka_physics_ai_test tests/kadoka_physics_ai_test.cpp)
+  target_link_libraries(kadoka_physics_ai_test PRIVATE kadoka_shogi_physics_decision)
+  add_test(NAME kadoka_physics_ai_test COMMAND kadoka_physics_ai_test)
+endif()
+
+# Box2D と Chipmunk2D の backend（Issue #383）。ソースの取得が必要なため既定では作らない
+option(KADOKA_PHYSICS_ENGINES "Box2D と Chipmunk2D の物理 backend を作る" OFF)
+if(KADOKA_PHYSICS_ENGINES)
+  enable_language(C)
+  include(FetchContent)
+  # 依存の version は commit で固定する。Box2D v3.1.1（MIT）、Chipmunk2D 7.0.3（MIT）
+  FetchContent_Declare(
+    kadoka_box2d
+    GIT_REPOSITORY https://github.com/erincatto/box2d.git
+    GIT_TAG 8c661469c9507d3ad6fbd2fea3f1aa71669c2fe3)
+  # Chipmunk2D の古い CMake は使わず、ソースだけを取得する
+  FetchContent_Declare(
+    kadoka_chipmunk
+    GIT_REPOSITORY https://github.com/slembcke/Chipmunk2D.git
+    GIT_TAG 87340c216bf97554dc552371bbdecf283f7c540e
+    SOURCE_SUBDIR include)
+  set(BOX2D_SAMPLES
+      OFF
+      CACHE BOOL "" FORCE)
+  set(BOX2D_UNIT_TESTS
+      OFF
+      CACHE BOOL "" FORCE)
+  FetchContent_MakeAvailable(kadoka_box2d kadoka_chipmunk)
+
+  # { 責務: [kadoka_chipmunk2d: 固定した版の Chipmunk2D を静的ライブラリにする], 依存: [] }
+  file(GLOB kadoka_chipmunk_sources ${kadoka_chipmunk_SOURCE_DIR}/src/*.c)
+  # cpHastySpace は並列版で、OS 依存の header を使い、この backend では使わないため除く
+  list(FILTER kadoka_chipmunk_sources EXCLUDE REGEX "cpHastySpace\\.c$")
+  add_library(kadoka_chipmunk2d STATIC ${kadoka_chipmunk_sources})
+  target_include_directories(kadoka_chipmunk2d SYSTEM PUBLIC ${kadoka_chipmunk_SOURCE_DIR}/include)
+  set_target_properties(kadoka_chipmunk2d PROPERTIES C_STANDARD 99 C_EXTENSIONS ON)
+  target_compile_definitions(kadoka_chipmunk2d PRIVATE NDEBUG)
+  if(UNIX)
+    target_link_libraries(kadoka_chipmunk2d PUBLIC m)
+  endif()
+
+  # { 責務: [kadoka_shogi_physics_engines: 公開契約を Box2D と Chipmunk2D で実装する], 依存: [kadoka_shogi_physics_decision, box2d, kadoka_chipmunk2d] }
+  add_library(kadoka_shogi_physics_engines tools/physics_decision/src/box2d_backend.cpp
+                                           tools/physics_decision/src/chipmunk_backend.cpp)
+  target_link_libraries(
+    kadoka_shogi_physics_engines
+    PUBLIC kadoka_shogi_physics_decision
+    PRIVATE box2d::box2d kadoka_chipmunk2d)
+
+  if(BUILD_TESTING)
+    # { 責務: [kadoka_physics_engines_test: 外部 engine の backend の再現性と保存則を検証する], 依存: [kadoka_shogi_physics_engines] }
+    add_executable(kadoka_physics_engines_test tests/kadoka_physics_engines_test.cpp)
+    target_link_libraries(kadoka_physics_engines_test PRIVATE kadoka_shogi_physics_engines)
+    add_test(NAME kadoka_physics_engines_test COMMAND kadoka_physics_engines_test)
+
+    target_link_libraries(kadoka_physics_decision_bench PRIVATE kadoka_shogi_physics_engines)
+    target_compile_definitions(kadoka_physics_decision_bench PRIVATE KADOKA_PHYSICS_HAS_ENGINES)
+  endif()
 endif()

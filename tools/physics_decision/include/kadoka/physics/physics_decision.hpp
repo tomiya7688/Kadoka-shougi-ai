@@ -25,6 +25,20 @@ struct PhysicsTarget {
 };
 
 /* {
+  "責務": { "PhysicsObstacle": "物体が反射する固定の円形障害物を表す" },
+  "フィールド": {
+    "x": "中心のx座標。0以上、世界の幅以下",
+    "y": "中心のy座標。0以上、世界の高さ以下",
+    "radius": "半径。0より大きい"
+  }
+} */
+struct PhysicsObstacle {
+    double x = 0.0;
+    double y = 0.0;
+    double radius = 0.0;
+};
+
+/* {
   "責務": { "PhysicsWorldSpec": "物理世界の大きさ、穴、物体の物理量を名前付きで保持する" },
   "フィールド": {
     "width": "世界の幅。0より大きい有限値",
@@ -36,7 +50,11 @@ struct PhysicsTarget {
     "pull_acceleration": "最も近い穴へ向かう一定の引力加速度。0以上。既定値は #383 の桁",
     "drag": "速度を減衰させる係数（毎秒）。0以上。既定値は #383 の桁",
     "restitution": "壁と物体同士の衝突での反発係数。0以上1以下。既定値は #383 の桁",
-    "initial_speed": "初期速度の成分の最大値。0以上。既定値は0（静止配置）"
+    "initial_speed": "初期速度の成分の最大値。0以上。既定値は0（静止配置）",
+    "gravity_x": "全物体に掛かる傾斜の加速度のx成分。既定値は0",
+    "gravity_y": "全物体に掛かる傾斜の加速度のy成分。既定値は0",
+    "spawn_scale": "初期配置を行う中央の範囲の、世界に対する比率。0より大きく1以下。既定値の1は世界全体",
+    "obstacles": "固定の円形障害物。既定は無し。件数の上限は kMaxObstacles 件"
   },
   "補足": [
     "既定値のうち Issue #383 に記した値は、既存の類似実装が無いため正規化座標での桁を選んだ値である",
@@ -54,6 +72,10 @@ struct PhysicsWorldSpec {
     double drag = 1.0;              // #383 毎秒の減衰係数の桁
     double restitution = 0.5; // #383 反発係数の桁
     double initial_speed = 0.0;
+    double gravity_x = 0.0;
+    double gravity_y = 0.0;
+    double spawn_scale = 1.0;
+    std::vector<PhysicsObstacle> obstacles;
 };
 
 /* {
@@ -116,6 +138,42 @@ struct PhysicsBody {
 };
 
 /* {
+  "責務": { "validate_budget": "budget の値を検査し、物体数が上限内であることを確かめる" },
+  "処理": ["max_steps・fixed_dt・max_bodies を検査する"],
+  "引数": {
+    "budget": "simulation の上限と時間刻み",
+    "body_count": "世界の物体数"
+  },
+  "戻り値": {},
+  "エラー": { "std::invalid_argument": "budget が不正、または body_count が max_bodies を超える" }
+} */
+void validate_budget(const PhysicsBudget& budget, std::uint32_t body_count);
+
+/* {
+  "責務": { "nearest_target_index": "指定の点に最も近い穴の添字と距離の2乗を返す" },
+  "処理": ["全ての穴との距離を比べる（同距離は添字の小さい方）"],
+  "引数": {
+    "spec": "穴を1件以上持つ世界の定義",
+    "x": "点のx座標",
+    "y": "点のy座標",
+    "distance_sq": "出力。選んだ穴までの距離の2乗"
+  },
+  "戻り値": { "index": "穴の添字" }
+} */
+std::size_t nearest_target_index(const PhysicsWorldSpec& spec, double x, double y, double& distance_sq);
+
+/* {
+  "責務": { "hash_bodies": "ステップ数と全物体の状態から replay 検査用の64bitハッシュを求める" },
+  "処理": ["ステップ数と、各物体の状態の bit 表現を FNV-1a で混ぜる"],
+  "引数": {
+    "steps": "実行したステップ数",
+    "bodies": "全物体の状態"
+  },
+  "戻り値": { "hash": "状態の64bitハッシュ" }
+} */
+std::uint64_t hash_bodies(std::uint64_t steps, const std::vector<PhysicsBody>& bodies);
+
+/* {
   "責務": { "PointMassWorld": "固定時間刻みで、穴への引力・減衰・壁反射・物体同士の衝突・捕獲を進める軽量な2D世界を提供する" },
   "フィールド": {
     "spec_": "reset で受け取った世界の定義のコピー",
@@ -160,9 +218,10 @@ class PointMassWorld {
       "責務": { "step": "固定時間刻み1回分だけ世界を進める" },
       "処理": [
         "各物体を最も近い穴へ引く（同距離は穴の添字が小さい方）",
-        "速度に減衰を掛け、位置を更新する",
+        "傾斜を加え、速度に減衰を掛け、位置を更新する",
         "壁で反射し、位置を世界の内側へ戻す",
         "重なった物体同士に反発インパルスを与える（添字の小さい組から順に処理）",
+        "固定障害物から押し出して反射する",
         "最も近い穴の捕獲半径内に入った物体を捕獲する"
       ],
       "引数": { "fixed_dt": "時間刻み（秒）。0より大きく有限" },
@@ -318,6 +377,9 @@ class PointMassBackend final : public PhysicsDecisionBackend {
     bool ready_ = false;
     PointMassWorld world_;
 };
+
+// 障害物の数の上限。穴1つにつき1個を置けるよう穴の上限と同じにする
+inline constexpr std::size_t kMaxObstacles = 64; // #383
 
 // 穴の数の上限。Issue #383 の benchmark（8/16/32/64 targets）の最大値
 inline constexpr std::size_t kMaxTargets = 64; // #383
