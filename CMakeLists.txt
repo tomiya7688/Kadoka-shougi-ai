@@ -628,8 +628,11 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
 endif()
 
-# { 責務: [kadoka_shogi_representation_transfer: ゲーム固有の行動を抽象概念の重みへ写す対応表と、概念重みの合成（和と正規化）を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_representation_transfer tools/representation_transfer/src/concept_transfer.cpp)
+# { 責務: [kadoka_shogi_representation_transfer: ゲーム固有の行動を抽象概念の重みへ写す対応表と、概念重みの合成（和と正規化）、共有latentの表現学習、転移の記録を提供する], 依存: [標準ライブラリのみ] }
+add_library(
+  kadoka_shogi_representation_transfer
+  tools/representation_transfer/src/concept_transfer.cpp tools/representation_transfer/src/concept_learning.cpp
+  tools/representation_transfer/src/default_concept_mapping.cpp)
 
 target_include_directories(kadoka_shogi_representation_transfer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/representation_transfer/include)
@@ -639,6 +642,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_representation_transfer_test tests/representation_transfer_test.cpp)
   target_link_libraries(kadoka_representation_transfer_test PRIVATE kadoka_shogi_representation_transfer)
   add_test(NAME kadoka_representation_transfer_test COMMAND kadoka_representation_transfer_test)
+  # { 責務: [kadoka_concept_learning_test: 表現学習の4手法、転移の判定と記録、初期の対応表を検証する], 依存: [kadoka_shogi_representation_transfer] }
+  add_executable(kadoka_concept_learning_test tests/concept_learning_test.cpp)
+  target_link_libraries(kadoka_concept_learning_test PRIVATE kadoka_shogi_representation_transfer)
+  add_test(NAME kadoka_concept_learning_test COMMAND kadoka_concept_learning_test)
 endif()
 
 # { 責務: [kadoka_shogi_score_fusion: ML評価と手書き評価を候補手スコアへ統合する交換可能なFusionを提供する], 依存: [標準ライブラリのみ] }
