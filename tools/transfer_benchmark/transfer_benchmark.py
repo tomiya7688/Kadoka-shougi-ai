@@ -7,7 +7,7 @@
   python3 tools/transfer_benchmark/transfer_benchmark.py validate-review <review.json> [--manifest <manifest.json>] [--result <result.json>]
   python3 tools/transfer_benchmark/transfer_benchmark.py hash <json>
 終了コード: 0=検査に通った / 1=検査に失敗した / 2=使い方の誤り（argparse）。
-実験の実行は行いません。対局や学習は別の実行器が担当します（未実装。依存: #205 の手法 manifest と各ゲームの Game Adapter）。
+実験の実行は行いません。対局や学習は別の実行器が担当します（未実装。依存: #208、#209、#210）。
 """
 
 from __future__ import annotations
@@ -55,6 +55,7 @@ MANIFEST_KEYS = (
     "metric",
     "compute_budget",
     "seeds",
+    "positions",
     "arms",
     "learning",
     "porting_record",
@@ -247,6 +248,22 @@ def _require_seeds(seeds, where: str, minimum: int) -> list:
 
 
 # {
+#   "責務": {"_require_positions": "両腕で共通に使う固定局面の並びが、1件以上で重複のない文字列か検査する"},
+#   "処理": ["空でない配列か見る", "各要素を空でない文字列として検査する", "重複がないか見る"],
+#   "引数": {"positions": "局面の文字列表現（将棋は SFEN など、形式はゲームごと）の並び"},
+#   "戻り値": {},
+#   "エラー": {"TransferBenchmarkError": "配列でない、空、文字列でない、重複のとき"}
+# }
+def _require_positions(positions) -> None:
+    if not isinstance(positions, list) or not positions:
+        raise TransferBenchmarkError("positions は1件以上の配列にしてください")
+    for index, position in enumerate(positions):
+        _require_text(position, f"positions[{index}]")
+    if len(set(positions)) != len(positions):
+        raise TransferBenchmarkError("positions に重複した局面があります")
+
+
+# {
 #   "責務": {"_check_format": "format の値が期待する版と一致するか検査する"},
 #   "処理": ["format の項目を読む", "期待する文字列と比べる"],
 #   "引数": {"obj": "検査する辞書", "expected": "期待する format の値"},
@@ -349,7 +366,7 @@ def _check_learning(learning, seeds: list) -> None:
 
 # {
 #   "責務": {"validate_manifest": "実験 manifest が、固定すべき項目を全部持ち、矛盾がないか検査する"},
-#   "処理": ["format と禁止項目を確かめる", "項目の過不足を見る", "実験・対象・手法・版・計算量・seed・両腕・学習・移植記録を検査する", "失敗の扱いが keep_failed であることを確かめる"],
+#   "処理": ["format と禁止項目を確かめる", "項目の過不足を見る", "実験・対象・手法・版・計算量・seed・固定局面・両腕・学習・移植記録を検査する", "失敗の扱いが keep_failed であることを確かめる"],
 #   "引数": {"manifest": "読み込んだ manifest の辞書"},
 #   "戻り値": {},
 #   "エラー": {"TransferBenchmarkError": "どれか1つでも不正なとき"}
@@ -372,6 +389,7 @@ def validate_manifest(manifest: dict) -> None:
         raise TransferBenchmarkError("metric.higher_is_better は true か false にしてください")
     _check_budget(manifest["compute_budget"], "compute_budget")
     seeds = _require_seeds(manifest["seeds"], "seeds", MIN_SEEDS)
+    _require_positions(manifest["positions"])
     arms = manifest["arms"]
     _require_keys(arms, ("baseline", "technique"), "arms")
     for arm_name in ("baseline", "technique"):
@@ -515,7 +533,7 @@ def _check_summary(summary: dict, runs: list) -> None:
 
 # {
 #   "責務": {"validate_review": "#77 の review 記録が、必要な項目を全部持ち、紐付け先と一致するか検査する"},
-#   "処理": ["format と禁止項目、項目の過不足を見る", "review_issue が #77 か確かめる", "判断・文章項目・ハッシュを検査する", "source_game と target_game が別のゲームか確かめる", "manifest・結果が渡された時は、ハッシュと対象を照合する"],
+#   "処理": ["format と禁止項目、項目の過不足を見る", "review_issue が #77 か確かめる", "判断・文章項目・ハッシュを検査する", "source_game と target_game が別のゲームか確かめる", "manifest・結果が渡された時は、ハッシュと対象を照合する", "結果が渡された時は結果そのものも検査し、完了した seed が無ければ hold 以外を拒否する"],
 #   "引数": {"review": "読み込んだ review 記録の辞書", "manifest": "照合に使う manifest（省略可）", "result": "照合に使う結果（省略可）"},
 #   "戻り値": {},
 #   "エラー": {"TransferBenchmarkError": "どれか1つでも不正・不一致のとき"}
@@ -551,6 +569,10 @@ def validate_review(review: dict, manifest: dict | None = None, result: dict | N
         if review["technique"] != manifest["technique"]:
             raise TransferBenchmarkError("review の technique が manifest と一致しません")
     if result is not None:
+        # ハッシュが一致しても壊れた結果に採否を付けないよう、結果そのものも検査する。
+        validate_result(result, manifest)
+        if result["summary"]["n_complete"] == 0 and review["decision"] != "hold":
+            raise TransferBenchmarkError("完了した seed が無い結果の decision は hold にしてください")
         if review["result_sha256"] != canonical_sha256(result):
             raise TransferBenchmarkError("review の result_sha256 が結果と一致しません")
         if review["experiment_id"] != result["experiment_id"]:

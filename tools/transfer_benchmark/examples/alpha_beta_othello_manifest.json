@@ -16,6 +16,7 @@
     "limit": 100000
   },
   "seeds": [1, 2, 3, 4, 5],
+  "positions": ["...........................OX......XO........................... X"],
   "arms": {
     "baseline": {
       "name": "othello_plain_search",

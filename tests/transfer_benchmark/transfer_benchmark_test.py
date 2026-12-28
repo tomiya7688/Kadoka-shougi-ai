@@ -94,6 +94,9 @@ def make_review(manifest: dict, result: dict, decision: str = "hold") -> dict:
     }
 
 
+# {
+#   "責務": {"ManifestTest": "manifest の検査を確かめる"}
+# }
 class ManifestTest(unittest.TestCase):
     # {
     #   "責務": {"test_example_manifest_is_valid": "例の manifest が検査に通ることを確かめる"},
@@ -142,6 +145,20 @@ class ManifestTest(unittest.TestCase):
         manifest["seeds"] = manifest["seeds"][: tb.MIN_SEEDS - 1]
         with self.assertRaises(tb.TransferBenchmarkError):
             tb.validate_manifest(manifest)
+
+    # {
+    #   "責務": {"test_positions_must_be_fixed_and_unique": "固定局面が空・重複・非文字列の manifest を拒否することを確かめる"},
+    #   "処理": ["positions を不正な値にする", "validate_manifest が失敗することを見る"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "エラー": {}
+    # }
+    def test_positions_must_be_fixed_and_unique(self):
+        for positions in ([], ["a", "a"], [1], "a"):
+            manifest = example_manifest()
+            manifest["positions"] = positions
+            with self.subTest(positions=positions), self.assertRaises(tb.TransferBenchmarkError):
+                tb.validate_manifest(manifest)
 
     # {
     #   "責務": {"test_unknown_budget_unit_is_rejected": "許されない計算量の単位を拒否することを確かめる"},
@@ -233,6 +250,9 @@ class ManifestTest(unittest.TestCase):
             tb.validate_manifest(manifest)
 
 
+# {
+#   "責務": {"ResultTest": "結果の検査と manifest との照合を確かめる"}
+# }
 class ResultTest(unittest.TestCase):
     # {
     #   "責務": {"test_complete_result_matches_manifest": "全 seed が完了した結果が manifest と照合できることを確かめる"},
@@ -322,6 +342,9 @@ class ResultTest(unittest.TestCase):
             tb.validate_result(result, manifest)
 
 
+# {
+#   "責務": {"ReviewTest": "#77 の review 記録の検査と紐付けを確かめる"}
+# }
 class ReviewTest(unittest.TestCase):
     # {
     #   "責務": {"test_review_is_linked_to_manifest_and_result": "review が manifest と結果の両方に紐付くことを確かめる"},
@@ -379,6 +402,41 @@ class ReviewTest(unittest.TestCase):
             tb.validate_review(review, manifest, other_result)
 
 
+    # {
+    #   "責務": {"test_review_cannot_adopt_without_completed_seed": "全 seed が失敗した結果に adopt を付けられないことを確かめる"},
+    #   "処理": ["全 seed の technique を failed にする", "hold は通り、adopt は失敗することを見る"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "エラー": {}
+    # }
+    def test_review_cannot_adopt_without_completed_seed(self):
+        manifest = example_manifest()
+        result = make_result(manifest)
+        for run in result["runs"]:
+            run["technique"] = {"status": "failed", "value": None, "budget_used": 0, "error": "crash"}
+        result["summary"].update(n_complete=0, n_failed=len(result["runs"]), mean_delta=None)
+        tb.validate_review(make_review(manifest, result, "hold"), manifest, result)
+        with self.assertRaises(tb.TransferBenchmarkError):
+            tb.validate_review(make_review(manifest, result, "adopt"), manifest, result)
+
+    # {
+    #   "責務": {"test_review_with_broken_result_is_rejected": "ハッシュが一致しても、壊れた結果に紐付く review を拒否することを確かめる"},
+    #   "処理": ["summary の平均を壊した結果から review を作る", "validate_review が失敗することを見る"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "エラー": {}
+    # }
+    def test_review_with_broken_result_is_rejected(self):
+        manifest = example_manifest()
+        result = make_result(manifest)
+        result["summary"]["mean_delta"] = 0.9
+        with self.assertRaises(tb.TransferBenchmarkError):
+            tb.validate_review(make_review(manifest, result), manifest, result)
+
+
+# {
+#   "責務": {"CliTest": "CLI の終了コードと出力を確かめる"}
+# }
 class CliTest(unittest.TestCase):
     # {
     #   "責務": {"test_cli_returns_zero_for_valid_and_one_for_invalid": "CLI が正しい入力で0、誤った入力で1を返すことを確かめる"},
