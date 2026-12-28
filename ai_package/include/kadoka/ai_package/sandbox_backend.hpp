@@ -193,6 +193,32 @@ class SandboxBackend {
     /*
     {
       "責務": {
+        "apply_to_launch": "権限と資源上限を起動設定へ反映する接続口（実強制を行うOS別backendは #79 の境界を派生して差し替える）"
+      },
+      "処理": [
+        "runner は prepare の受理と隔離の判定の後、起動の直前に1回だけ呼ぶ",
+        "派生クラスは起動設定を書き換えてよい（例: 制限を掛ける起動用プログラムで包む、環境変数を絞る）",
+        "既定は何も変えずに成功する"
+      ],
+      "引数": {
+        "policy": "反映するポリシー（資源上限は limits）",
+        "launch": "書き換える起動設定。runner が保持する元の設定の複製",
+        "error": "反映できない場合の理由の出力先"
+      },
+      "戻り値": {
+        "applied": "反映できれば true。false なら runner は起動しない"
+      }
+    }
+    */
+    [[nodiscard]] virtual bool apply_to_launch([[maybe_unused]] const SandboxPolicy& policy,
+                                               [[maybe_unused]] SandboxLaunchConfig& launch,
+                                               [[maybe_unused]] std::string& error) const {
+        return true;
+    }
+
+    /*
+    {
+      "責務": {
         "prepare": "ポリシーと起動設定を検査し、起動してよいかを判定する"
       },
       "処理": [

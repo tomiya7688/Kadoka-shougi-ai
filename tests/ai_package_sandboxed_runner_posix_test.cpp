@@ -12,12 +12,17 @@
 #include "kadoka/ai_package/sandbox_policy.hpp"
 #include "kadoka/ai_package/sandboxed_runner.hpp"
 
+#include <cerrno>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <exception>
+#include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <sys/types.h>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -251,6 +256,63 @@ void test_launch_failure_is_reported() {
     require(report.state == SandboxedRunnerState::failed, "launch failure must end in failed");
 }
 
+/*
+{
+  "責務": {
+    "process_is_gone": "指定の pid が終了した（存在しないか zombie）ことを、期限つきで確かめる"
+  },
+  "引数": {
+    "pid": "確かめるプロセス"
+  },
+  "戻り値": {
+    "gone": "2秒以内に終了を確認できれば true"
+  }
+}
+*/
+bool process_is_gone(const pid_t pid) {
+    for (int attempt = 0; attempt < 200; ++attempt) {
+        if (::kill(pid, 0) != 0 && errno == ESRCH) {
+            return true;
+        }
+        // 回収待ちの zombie は実行していないので、終了として扱う。
+        std::ifstream stat("/proc/" + std::to_string(pid) + "/stat");
+        std::string line;
+        if (std::getline(stat, line) && line.find(") Z") != std::string::npos) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+}
+
+/*
+{
+  "責務": {
+    "test_descendants_are_killed": "timeout と正常終了のどちらでも、子が起こした孫プロセスが残らないことを確かめる"
+  },
+  "処理": [
+    "孫の pid を出力して待つ子を timeout させ、孫の終了を確かめる",
+    "孫を残して正常終了する子を実行し、孫の終了を確かめる"
+  ],
+  "引数": "なし",
+  "戻り値": "なし"
+}
+*/
+void test_descendants_are_killed() {
+    SandboxedRunnerOptions options = sample_options();
+    options.timeout = std::chrono::milliseconds(300);
+    const SandboxedRunnerExitReport timed_out =
+        run_real(make_launch("/bin/sh", {"-c", "/bin/sleep 10 & echo $!; wait"}), options);
+    require(timed_out.outcome == RunnerOutcome::timed_out, "waiting shell must time out");
+    require(!timed_out.standard_output.text.empty(), "grandchild pid must be captured");
+    require(process_is_gone(std::stoi(timed_out.standard_output.text)), "grandchild must die on timeout");
+
+    const SandboxedRunnerExitReport completed =
+        run_real(make_launch("/bin/sh", {"-c", "/bin/sleep 10 >/dev/null 2>&1 & echo $!"}), sample_options());
+    require(completed.outcome == RunnerOutcome::completed, "shell leaving a grandchild must be completed");
+    require(process_is_gone(std::stoi(completed.standard_output.text)), "leftover grandchild must be killed");
+}
+
 } // namespace
 
 /*
@@ -271,6 +333,7 @@ int main() {
         test_timeout_kills_child();
         test_crash_is_isolated();
         test_cancel_kills_child();
+        test_descendants_are_killed();
         test_launch_failure_is_reported();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());

@@ -369,6 +369,7 @@ SandboxedRunnerExitReport SandboxedRunner::finish_failed(SandboxedRunnerExitRepo
   "処理": [
     "backend の名前と能力を取得する。例外は internal_error として報告する",
     "オプション検査、方針作成、backend の判定、隔離の要否の判定の順に進む",
+    "backend の apply_to_launch で起動設定の複製へ制限を反映する。失敗なら起動しない",
     "判定を通った後だけ起動し、poll_interval ごとに出力を捕捉して終了を確認する",
     "timeout・キャンセルでは強制終了し、grace の間だけ終了を待つ"
   ],
@@ -440,12 +441,18 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
                 "隔離が必要な方針ですが、未隔離で起動することを許可されていないため起動を拒否しました");
         }
 
-        // 5. 判定を通った後だけ起動する
+        // 5. 判定を通った後だけ、backend に権限と資源上限を起動設定へ反映させて起動する
+        SandboxLaunchConfig effective_launch = launch_;
+        std::string apply_error;
+        if (!backend_.apply_to_launch(policy, effective_launch, apply_error)) {
+            return finish_failed(std::move(report), RunnerOutcome::refused_by_backend,
+                                 "backend が権限と資源上限を起動設定へ反映できませんでした: " + apply_error);
+        }
         transition_to(SandboxedRunnerState::prepared);
         // 隔離を提供しない backend、または強制できない項目を残したまま受理された場合は未隔離として報告する
         report.unisolated = runs_unisolated;
         std::string error;
-        session = launcher_.launch(launch_, error);
+        session = launcher_.launch(effective_launch, error);
         if (!session) {
             return finish_failed(std::move(report), RunnerOutcome::launch_failed,
                                  "プロセスの起動に失敗しました: " + error);

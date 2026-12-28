@@ -422,6 +422,93 @@ class PartialIsolatedBackend final : public SandboxBackend {
 /*
 {
   "責務": {
+    "ApplyingBackend": "apply_to_launch で起動設定を書き換える、または失敗する偽の backend"
+  },
+  "フィールド": {
+    "succeed_": "反映を成功させるか"
+  }
+}
+*/
+class ApplyingBackend final : public SandboxBackend {
+  public:
+    /*
+    {
+      "責務": {
+        "ApplyingBackend": "反映の成否を指定して偽の backend を作る"
+      },
+      "引数": {
+        "succeed": "反映を成功させるなら true"
+      }
+    }
+    */
+    explicit ApplyingBackend(bool succeed) : succeed_(succeed) {}
+
+    /*
+    {
+      "責務": {
+        "name": "偽 backend の識別名を返す"
+      },
+      "戻り値": {
+        "name": "fake-applying"
+      }
+    }
+    */
+    [[nodiscard]] std::string name() const override {
+        return "fake-applying";
+    }
+
+    /*
+    {
+      "責務": {
+        "capabilities": "隔離を提供し、全項目を強制できると報告する"
+      },
+      "戻り値": {
+        "report": "全項目を含む能力の報告"
+      }
+    }
+    */
+    [[nodiscard]] SandboxCapabilityReport capabilities() const override {
+        return SandboxCapabilityReport{name(),
+                                       true,
+                                       {SandboxFeature::network, SandboxFeature::filesystem_read,
+                                        SandboxFeature::filesystem_write, SandboxFeature::child_process,
+                                        SandboxFeature::native_library, SandboxFeature::environment,
+                                        SandboxFeature::gpu, SandboxFeature::cpu_limit, SandboxFeature::memory_limit,
+                                        SandboxFeature::vram_limit, SandboxFeature::allowlist_contents}};
+    }
+
+    /*
+    {
+      "責務": {
+        "apply_to_launch": "成功指定なら引数を1つ足し、失敗指定なら理由を書いて false を返す"
+      },
+      "引数": {
+        "policy": "使わない",
+        "launch": "書き換える起動設定",
+        "error": "理由の出力先"
+      },
+      "戻り値": {
+        "applied": "成功指定なら true"
+      }
+    }
+    */
+    [[nodiscard]] bool apply_to_launch(const SandboxPolicy&, SandboxLaunchConfig& launch,
+                                       std::string& error) const override {
+        if (!succeed_) {
+            error = "limit unavailable";
+            return false;
+        }
+        launch.arguments.push_back("--limited");
+        return true;
+    }
+
+  private:
+    bool succeed_;
+};
+
+/*
+{
+  "責務": {
     "ThrowingBackend": "name または capabilities のどちらかで例外を投げる偽 backend を作る"
   },
   "引数": {
@@ -928,6 +1015,30 @@ int main() {
             CHECK(report.outcome == RunnerOutcome::internal_error);
             CHECK(report.state == SandboxedRunnerState::failed);
             CHECK(stats.launches == 0);
+        }
+    }
+
+    // 22. apply_to_launch の書き換えは起動へ反映し、失敗したら起動しない
+    {
+        for (const bool succeed : {true, false}) {
+            const ApplyingBackend backend(succeed);
+            FakeStats stats{};
+            FakeScript script{};
+            script.exit_at_poll = 1;
+            script.exit_code = 0;
+            FakeLauncher launcher(script, stats);
+
+            const SandboxedRunnerExitReport report = run_case(backend, launcher, network_manifest());
+            if (succeed) {
+                CHECK(report.outcome == RunnerOutcome::completed);
+                CHECK(stats.launches == 1);
+                CHECK(!stats.last_launch.arguments.empty() && stats.last_launch.arguments.back() == "--limited");
+            } else {
+                CHECK(report.outcome == RunnerOutcome::refused_by_backend);
+                CHECK(report.state == SandboxedRunnerState::failed);
+                CHECK(report.message.find("limit unavailable") != std::string::npos);
+                CHECK(stats.launches == 0);
+            }
         }
     }
 

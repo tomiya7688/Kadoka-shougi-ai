@@ -15,7 +15,7 @@ namespace kadoka::shogi::ai_package {
 
 // {
 //   責務: [PosixProcessLauncher: pipe と fork・exec で子プロセスを起動し、ProcessSession を返す],
-//   処理: [1: 標準出力と標準エラーの pipe を作る] [2: fork して子で作業ディレクトリ・環境・入出力を整え exec する] [3: 親側の端を非ブロッキングにしてセッションを返す],
+//   処理: [1: 標準出力と標準エラーの pipe を作る] [2: fork して子を専用のプロセスグループにし、作業ディレクトリ・環境・入出力を整え exec する] [3: 親側の端を非ブロッキングにしてセッションを返す],
 //   フィールド: [なし（状態を持たない）]
 // }
 class PosixProcessLauncher final : public ProcessLauncher {

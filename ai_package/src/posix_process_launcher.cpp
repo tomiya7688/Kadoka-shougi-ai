@@ -82,7 +82,7 @@ void set_nonblocking(const int fd) {
 
 // {
 //   責務: [PosixProcessSession: 子プロセス1つの出力・終了・強制終了を扱う ProcessSession],
-//   処理: [1: pipe から出力を非ブロッキングで取り出す] [2: waitpid で終了を確かめる] [3: 終了後は回収済みとして扱う],
+//   処理: [1: pipe から出力を非ブロッキングで取り出す] [2: waitid と waitpid で終了を確かめ、残った子孫を止めて回収する] [3: 終了後は回収済みとして扱う],
 //   フィールド: [pid_: 子の pid] [stdout_fd_: 標準出力の読み側] [stderr_fd_: 標準エラーの読み側] [reaped_: 回収済みか]
 // }
 class PosixProcessSession final : public ProcessSession {
@@ -96,12 +96,12 @@ class PosixProcessSession final : public ProcessSession {
 
     // {
     //   責務: [~PosixProcessSession: 終了していない子を強制終了して回収し、記述子を閉じる],
-    //   処理: [1: 未回収なら SIGKILL を送り回収する] [2: 記述子を閉じる],
-    //   副作用: [子プロセスを終了させ、回収する]
+    //   処理: [1: 未回収ならプロセスグループへ SIGKILL を送り回収する] [2: 記述子を閉じる],
+    //   副作用: [子プロセスと同じグループの子孫を終了させ、子を回収する]
     // }
     ~PosixProcessSession() override {
         if (!reaped_) {
-            ::kill(pid_, SIGKILL);
+            ::kill(-pid_, SIGKILL);
             int status = 0;
             ::waitpid(pid_, &status, 0);
         }
@@ -155,31 +155,35 @@ class PosixProcessSession final : public ProcessSession {
     }
 
     // {
-    //   責務: [request_kill: 未回収の子に SIGKILL を送る],
-    //   処理: [1: 回収済みなら何もしない] [2: SIGKILL を送る],
-    //   副作用: [子プロセスを強制終了させる]
+    //   責務: [request_kill: 未回収の子とその子孫に SIGKILL を送る],
+    //   処理: [1: 回収済みなら何もしない] [2: 子のプロセスグループへ SIGKILL を送る],
+    //   副作用: [子プロセスと同じグループの子孫を強制終了させる]
     // }
     void request_kill() override {
         if (!reaped_) {
-            ::kill(pid_, SIGKILL);
+            ::kill(-pid_, SIGKILL);
         }
     }
 
   private:
     // {
     //   責務: [try_reap: 子が終了していれば回収し、終了情報を返す],
-    //   処理: [1: waitpid を WNOHANG で呼ぶ] [2: 終了していれば exit_code か signal を埋める],
+    //   処理: [1: waitid で回収せずに終了を確かめる] [2: pid が再利用されない回収前にグループの残りを止める] [3: 回収して exit_code か signal を埋める],
     //   戻り値: [exit: 終了していれば情報、そうでなければ空]
     // }
     [[nodiscard]] std::optional<ProcessExit> try_reap() {
         if (reaped_) {
             return std::nullopt;
         }
-        int status = 0;
-        const pid_t result = ::waitpid(pid_, &status, WNOHANG);
-        if (result == 0) {
+        siginfo_t info{};
+        const int peeked = ::waitid(P_PID, static_cast<id_t>(pid_), &info, WEXITED | WNOHANG | WNOWAIT);
+        if (peeked == 0 && info.si_pid == 0) {
             return std::nullopt;
         }
+        // 正常終了やクラッシュでも、子が残した子孫は実行を続けさせない。
+        ::kill(-pid_, SIGKILL);
+        int status = 0;
+        const pid_t result = ::waitpid(pid_, &status, 0);
         reaped_ = true;
         ProcessExit exit;
         if (result < 0) {
@@ -299,6 +303,10 @@ std::unique_ptr<ProcessSession> PosixProcessLauncher::launch(const SandboxLaunch
         return nullptr;
     }
     if (pid == 0) {
+        // 子を専用のプロセスグループにして、強制終了が子孫にも届くようにする。
+        if (::setpgid(0, 0) != 0) {
+            ::_exit(127);
+        }
         const int null_fd = ::open("/dev/null", O_RDONLY);
         if (null_fd >= 0) {
             ::dup2(null_fd, STDIN_FILENO);
@@ -316,6 +324,9 @@ std::unique_ptr<ProcessSession> PosixProcessLauncher::launch(const SandboxLaunch
         ::execve(argv[0], argv.data(), envp.data());
         ::_exit(127);
     }
+
+    // 子より先に親が kill しても届くように、親側でもグループを設定する（exec 後の失敗は子が設定済みなので無視する）。
+    ::setpgid(pid, pid);
 
     // 5. 親は書き側を閉じ、読み側を非ブロッキングにしてセッションを返す。
     close_if_open(out.write_fd);

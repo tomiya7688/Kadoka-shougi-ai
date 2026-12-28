@@ -412,6 +412,7 @@ struct SandboxedRunnerExitReport {
     "オプションと起動設定を検査し、不正なら起動せず failed にする",
     "PolicyBuilder で方針を作り、SandboxBackend::prepare で判定する",
     "隔離が必要な方針で隔離を提供しない backend なら、明示の許可が無い限り起動しない",
+    "起動の直前に SandboxBackend::apply_to_launch へ起動設定の複製を渡し、反映に失敗したら起動しない",
     "判定が通った後だけ ProcessLauncher で起動し、出力を上限つきで捕捉しながら終了を待つ",
     "timeout・キャンセルでは強制終了し、結果を構造化された報告として返す"
   ],

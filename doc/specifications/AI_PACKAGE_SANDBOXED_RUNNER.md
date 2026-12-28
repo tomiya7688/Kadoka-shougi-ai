@@ -2,7 +2,7 @@
 
 - 目的: AI Package を manifest の権限から作った隔離方針で判定してから、ゲーム本体とは別プロセスとして起動・監視し、終了・timeout・キャンセル・クラッシュを構造化された報告として返します。
 - 状態: 一部実装（process core、偽の launcher によるテスト、POSIX 用の実プロセス launcher（`PosixProcessLauncher`）を実装済み。OS 固有の隔離 backend は未実装。Windows の launcher は未実装で、起動を失敗として報告します）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-28
 
 > **この文書は日本語正本（canonical document）です。** runner の仕様については、この日本語版を正として扱います。
 
@@ -24,6 +24,7 @@ runner の中核は時計とプロセス生成を持ちません。時間は待�
 - manifest からの方針作成（`PolicyBuilder`）と backend の判定（`prepare`）
 - 隔離の要否に基づく拒否の経路
 - 注入可能な起動口（`ProcessLauncher` と `ProcessSession`）
+- 権限と資源上限を起動設定へ反映する接続口（`SandboxBackend::apply_to_launch`）
 - timeout、キャンセル、強制終了と grace の確認
 - 標準出力・標準エラーの上限つき捕捉
 - 構造化された終了報告と、本文を含まない要約 JSON
@@ -38,6 +39,8 @@ runner の中核は時計とプロセス生成を持ちません。時間は待�
 ## 状態
 
 `PosixProcessLauncher` は次を守ります。実行ファイルは絶対パスだけを受け付け、PATH は探しません。子の環境変数は設定で渡したものだけにします。標準入力は `/dev/null` にします。exec に失敗した子は終了コード 127 で終わります。
+
+子は専用のプロセスグループで動かします。timeout とキャンセルではグループ全体へ SIGKILL を送り、正常終了やクラッシュの場合も、回収の直前にグループに残った子孫を止めます。子が `setsid` などでグループを抜けた場合は追跡できないため、その防止は OS 別 backend（#79 の派生）が担います。端末の Ctrl-C は子へ直接届かないため、呼び出し側は `cancel_requested` で中止します。
 
 ```mermaid
 stateDiagram-v2
@@ -62,8 +65,9 @@ stateDiagram-v2
 2. `PolicyBuilder` で方針を作ります。manifest の検査に失敗したら `policy_rejected` にします。
 3. `backend.prepare(policy, launch)` で判定します。`refused` なら `refused_by_backend` にし、未対応の項目を報告に入れます。
 4. `required_enforcement(policy)` が空でなく、未隔離で動く起動（backend が隔離を提供しない、または backend が強制できない項目を残したまま `accepted_unisolated` で受理した）で、`allow_unisolated` も無ければ、`refused_unisolated` にします。
-5. 状態を prepared にし、`launcher.launch` を呼びます。失敗なら `launch_failed` にします。
-6. 状態を running にし、監視を始めます。
+5. 起動設定の複製を `backend.apply_to_launch` に渡し、権限と資源上限を反映させます。反映できなければ起動せず `refused_by_backend` にします。
+6. 状態を prepared にし、`launcher.launch` を呼びます。失敗なら `launch_failed` にします。
+7. 状態を running にし、監視を始めます。
 
 監視では、次の順序を `poll_interval` ごとに繰り返します。
 
@@ -122,7 +126,7 @@ stateDiagram-v2
 - 出力の上限と打ち切り、run の二重呼び出しの拒否
 - 要約 JSON の形式と、本文を含まないこと
 
-`tests/ai_package_sandboxed_runner_posix_test.cpp` は `PosixProcessLauncher` と組み合わせ、実プロセスで検査します（POSIX のみ、CTest 名 `ai_package_sandboxed_runner_posix_test`）。完了と出力の捕捉、0以外の終了コード、timeout による SIGKILL、自分に SIGSEGV を送る子のクラッシュ報告と、その後の runner の再利用、キャンセル、相対パスの起動失敗を確かめます。クラッシュ隔離は、子が落ちても呼び出し側のプロセスが残ることで示します。
+`tests/ai_package_sandboxed_runner_posix_test.cpp` は `PosixProcessLauncher` と組み合わせ、実プロセスで検査します（POSIX のみ、CTest 名 `ai_package_sandboxed_runner_posix_test`）。完了と出力の捕捉、0以外の終了コード、timeout による SIGKILL、子が起こした孫プロセスの終了、自分に SIGSEGV を送る子のクラッシュ報告と、その後の runner の再利用、キャンセル、相対パスの起動失敗を確かめます。クラッシュ隔離は、子が落ちても呼び出し側のプロセスが残ることで示します。
 
 標準の検査は次のコマンドで行います。
 
@@ -140,14 +144,17 @@ g++ -std=c++20 -Wall -Wextra -Werror -Iai_package/include \
 - 隔離が必要な方針の拒否を backend と runner の二段にしました。backend の実装を誤っても、runner が未隔離の起動を止めます。
 - `run` は1回だけ呼べます。再実行は状態機械の観点で不正な遷移になるため、`std::logic_error` にしました。
 - 要約 JSON は本文を含めません。AI の出力をログへ流さないためです。
+- 権限と資源上限の反映口は3案を比べました。backend の `apply_to_launch`（採用）は、能力を報告する側と反映する側が同じで食い違いません。`ProcessLauncher::launch` に方針を渡す案は起動口の全実装が変わり、runner のオプションに関数を足す案は能力の報告と反映が別々になるため、退けました。
 
-## 仕様不足（#63）
+## 接続口と未実装（#63）
 
-Issue #63 の完了条件（isolated process runner、crash isolation、timeout、tests）は、既存の実装と試験で満たしています。次の項目は本 Issue では確定できない部分で、推測の値は置かずに残します。
+Issue #63 の完了条件（isolated process runner、crash isolation、timeout、tests）は、この process core と試験で満たしています。「isolated」はゲーム本体と別プロセスで動かすことを指し、OS による権限の隔離は含みません。次は未接続または未実装です。
 
-- OS 固有の隔離（seccomp、job object、namespace、cgroup）による実強制と、資源上限（メモリ、CPU、ファイル数など）の実強制。依存: #79（OS 隔離 backend）。
-- 許可一覧（ホスト名、読み取りパス）の中身の強制と、権限 backend hook の実判定。依存: #79（OS 隔離 backend）。現状は `SandboxBackend::prepare` の拒否経路だけを確かめています。
-- Windows 向けの実プロセス launcher。方式（job object を使うか、起動の手順をどうするか）が未確定です。依存: なし（仕様未確定）。現状は起動失敗として報告します。
+- OS 固有の隔離（seccomp、job object、namespace、cgroup）と、資源上限の実強制。`SandboxBackend`（#79 の境界）の派生クラスが `capabilities` で能力を報告し、`apply_to_launch` で起動設定へ反映します。OS 固有の完全な sandbox backend は #63 の非対象です。
+- 許可一覧（ホスト名、読み取りパス）の中身の強制。同じく #79 の境界の派生クラスが担います。
+- Windows 向けの実プロセス launcher は未実装です（#63 の残り。この作業環境ではビルドと実行を検証できないためです）。現状は起動失敗として報告します。方式は次の2案を比べ、案Aを採用します。
+  - 案A（採用）: `CreateProcess` を `CREATE_SUSPENDED` で起動し、job object に入れてから再開します。`TerminateJobObject` と `KILL_ON_JOB_CLOSE` で子孫まで終了できます。
+  - 案B（退けた）: `TerminateProcess` だけで監視します。孫プロセスが timeout の後も残るためです。
 
 ## 関連文書
 
