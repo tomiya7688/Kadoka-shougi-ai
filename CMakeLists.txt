@@ -35,6 +35,28 @@ if(KADOKA_ENABLE_SANITIZERS)
   endif()
 endif()
 
+# { "責務": {"品質ターゲット": "変更した C++ の整形検査・整形・静的解析を CMake から実行する（Issue #18）"}, "処理": ["tools/cpp_quality.py を呼ぶ", "通常のビルド（ALL）には含めない"], "引数":
+# {"KADOKA_QUALITY_BASE": "比較の基点", "KADOKA_CLANG_FORMAT": "clang-format の実行名", "KADOKA_CLANG_TIDY": "clang-tidy の実行名"}, "戻り値": [] }
+set(KADOKA_QUALITY_BASE
+    "origin/main"
+    CACHE STRING "品質ターゲットが変更ファイルを求める基点")
+set(KADOKA_CLANG_FORMAT
+    "clang-format"
+    CACHE STRING "品質ターゲットが使う clang-format")
+set(KADOKA_CLANG_TIDY
+    "clang-tidy"
+    CACHE STRING "品質ターゲットが使う clang-tidy")
+foreach(kadoka_quality_mode IN ITEMS format-check format lint)
+  string(REPLACE "-" "_" kadoka_quality_name ${kadoka_quality_mode})
+  add_custom_target(
+    kadoka_${kadoka_quality_name}
+    COMMAND
+      ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/cpp_quality.py ${kadoka_quality_mode} --root
+      ${CMAKE_CURRENT_SOURCE_DIR} --build-dir ${CMAKE_BINARY_DIR} --base ${KADOKA_QUALITY_BASE} --clang-format
+      ${KADOKA_CLANG_FORMAT} --clang-tidy ${KADOKA_CLANG_TIDY}
+    USES_TERMINAL VERBATIM)
+endforeach()
+
 add_custom_target(
   kadoka_rule_check
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_rule_checker/script/kadoka_rule_checker.py
@@ -760,6 +782,9 @@ if(BUILD_TESTING)
   add_executable(usi_engine_test tests/usi_engine_test.cpp)
   target_link_libraries(usi_engine_test PRIVATE kadoka_shogi_core)
   add_test(NAME usi_engine_test COMMAND usi_engine_test)
+
+  # { "責務": {"cpp_quality_test": "品質ターゲットの対象選択と失敗条件をCTestに登録する（Issue #18）"}, "依存": ["python3", "git"] }
+  add_test(NAME cpp_quality_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cpp_quality_test.py)
 
   add_test(NAME usi_engine_protocol_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_engine_protocol_test.py

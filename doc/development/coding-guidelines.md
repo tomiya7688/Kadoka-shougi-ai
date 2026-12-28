@@ -261,6 +261,22 @@ ctest --test-dir build -C Release --output-on-failure
 
 The format check covers C++ source and header files changed since the branch point. CMake runs clang-tidy as each target is compiled; the normal CTest suite remains the test gate.
 
+### Running through CMake
+
+A configured build directory provides these targets. They are not part of the default build.
+
+```bash
+cmake -S . -B build
+cmake --build build --target kadoka_format_check   # check formatting
+cmake --build build --target kadoka_format         # format (rewrites files)
+cmake --build build --target kadoka_lint           # clang-tidy
+```
+
+- They cover `.cpp`, `.hpp` and `.h` files changed since the merge base, including uncommitted and untracked files. The base defaults to `origin/main`; override it with `-DKADOKA_QUALITY_BASE=<rev>`.
+- Select tool executables with `-DKADOKA_CLANG_FORMAT=` and `-DKADOKA_CLANG_TIDY=`. A missing tool is a failure, not a skip.
+- `kadoka_lint` needs `compile_commands.json`, so use a Ninja or Makefile generator. A changed header selects the translation units that include it directly or indirectly. It fails when a changed file cannot be analyzed in the current configuration.
+- clang-tidy warnings are printed but do not fail the target, because `WarningsAsErrors` is empty (the same as CI). Analysis errors do fail it.
+
 ## 14. Hot-path review rule
 
 Before adding a layer, allocation, virtual dispatch, lock, container conversion, or string operation to a frequently executed engine path, ask whether the operation is required by the component contract.

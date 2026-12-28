@@ -2,7 +2,7 @@
 
 - 目的: Kadoka Shougi AI の既定の実装規約を、日本語で定めます。
 - 状態: 有効（日本語正本。全節を日本語へ移行済み）
-- 最終確認日: 2026-12-08
+- 最終確認日: 2026-12-28
 
 > 要約: この文書は、Kadoka Shougi AI の既定の実装規約の正本です。将棋コアを唯一のルール権威として守り、AI は合法手の検証を経由させます。非ホットパスでは Commander・Messenger・Processing の責務分割を使い、探索・生成・評価・推論の内側は直接的で低オーバーヘッドな実装を保ちます。JSON 風コメント、clang-format、clang-tidy、回帰テストを必須とします。
 
@@ -253,6 +253,28 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 
 整形の確認は、ブランチの分岐点以降に変更された C++ のソースとヘッダを対象にします。CMake は各ターゲットのコンパイル時に clang-tidy を実行します。通常の CTest のスイートが、テストの関門のままです。
+
+### CMake からの実行導線
+
+構成済みのビルドディレクトリから、次のターゲットを実行できます。通常のビルドには含まれません。
+
+```bash
+cmake -S . -B build
+cmake --build build --target kadoka_format_check   # 整形の検査
+cmake --build build --target kadoka_format         # 整形（ファイルを書き換える）
+cmake --build build --target kadoka_lint           # clang-tidy
+```
+
+- 対象は、基点との分岐点以降に変更した `.cpp`・`.hpp`・`.h` です。未コミットと未追跡のファイルも含みます。基点の既定は `origin/main` で、`-DKADOKA_QUALITY_BASE=<版>` で変えられます。
+- ツールの実行名は `-DKADOKA_CLANG_FORMAT=` と `-DKADOKA_CLANG_TIDY=` で指定します。ツールが無い場合は、省略せずに失敗します。
+- `kadoka_lint` は `compile_commands.json` を使うため、Ninja か Makefile のジェネレータが必要です。ヘッダーを変更した場合は、それを直接または間接に include する翻訳単位を解析します。現在の構成で解析できない変更ファイルがあれば失敗します。
+- `clang-tidy` の警告は表示しますが、終了コードは失敗にしません（`.clang-tidy` の `WarningsAsErrors` が空のため、CI と同じ扱いです）。解析エラーは失敗にします。
+
+設計の選択理由は次のとおりです。
+
+- 全ファイルを対象にする案は、既存コードの大量の書き換えと長時間の解析が必要になるため退けました。CI の整形検査と同じく、変更ファイルだけを対象にします。
+- CMake の中にファイル一覧と git の処理を書く案は、試験しにくいため退けました。処理は `tools/cpp_quality.py` に置き、CTest の `cpp_quality_test` で検査します。
+- CI のビルドは、従来どおり `CMAKE_CXX_CLANG_TIDY` で全ターゲットを解析します。CI の構成は変えていません。
 
 ## 14. ホットパスのレビュー規則
 
