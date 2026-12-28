@@ -19,6 +19,12 @@ constexpr std::size_t kMaxTrials = 1000;
 // 対数の一様分布へ切り替える最大値と最小値の比。100倍は2桁以上の範囲を表す。
 constexpr double kLogScaleMinRatio = 100.0;
 
+// 学習率の項目名。参照テンプレートと同じ名前で、学習率の調整はこの項目を対象にする。
+constexpr char kLearningRateName[] = "learning_rate";
+
+// 学習率の局所探索で、幅が範囲の何倍より小さくなったら終える比率。
+constexpr double kMinLearningRateStepRatio = 1e-9;
+
 /*
 {
   "責務": {
@@ -238,6 +244,117 @@ TemplateSearchResult search_template_hyperparameters(const TrainingTemplate& tmp
         // 厳密な大小で比べるため、同点なら先に評価した候補が残る（既定値を優先する）
         if (result.trials[index].score > result.trials[result.best_index].score)
             result.best_index = index;
+    }
+    return result;
+}
+
+/*
+{
+  "責務": {
+    "tune_learning_rate_by_validation_loss": "テンプレートの learning_rate の範囲で、検証損失が最小になる学習率を決定的に探す"
+  },
+  "処理": [
+    "テンプレートを検証し、損失関数・評価回数・learning_rate の範囲（最小値が正）を確認する",
+    "既定値を評価して開始点にする。探索は対数の空間で行う",
+    "最良の点の両側へ幅の分だけ動かして評価する。改善があれば最良へ移り、なければ幅を半分にする",
+    "評価回数を使い切るか、幅が範囲の1e-9倍より小さくなった時点で終わる",
+    "評価したすべての候補から最小の損失の候補を選ぶ（同点は先の候補）"
+  ],
+  "引数": {
+    "tmpl": "learning_rate の範囲と既定値を持つテンプレート",
+    "config": "評価回数",
+    "validation_loss": "学習率から検証損失を返す関数"
+  },
+  "戻り値": {
+    "LearningRateTuneResult": "評価した全記録と最良の位置"
+  },
+  "副作用": {
+    "validation_loss": "損失関数を評価回数だけ呼ぶ"
+  },
+  "エラー": {
+    "TrainingTemplateRegistryError": "テンプレートが無効、損失関数が空、learning_rate が無い、評価回数が範囲外、最小値が正でない、損失が有限でないとき"
+  },
+  "補足": [
+    "乱数を使わないため、同じテンプレートと損失関数なら同じ結果になる",
+    "局所探索のため、損失が複数の谷を持つ時は局所的な最小を返すことがある"
+  ]
+}
+*/
+LearningRateTuneResult tune_learning_rate_by_validation_loss(const TrainingTemplate& tmpl,
+                                                             const LearningRateTuneConfig& config,
+                                                             const ValidationLossFunction& validation_loss) {
+    require_valid_training_template(tmpl);
+    if (!validation_loss)
+        throw TrainingTemplateRegistryError(TemplateRegistryErrorCode::InvalidField, "validation_loss",
+                                            "検証損失の関数が空です");
+    if (config.trials < kMinTrials || config.trials > kMaxTrials)
+        throw TrainingTemplateRegistryError(TemplateRegistryErrorCode::OutOfRange, "trials",
+                                            "評価回数は1以上1000以下である必要があります");
+
+    const auto found = std::find_if(tmpl.hyperparameters.begin(), tmpl.hyperparameters.end(),
+                                    [](const HyperparameterRange& range) { return range.name == kLearningRateName; });
+    if (found == tmpl.hyperparameters.end())
+        throw TrainingTemplateRegistryError(TemplateRegistryErrorCode::InvalidField, "hyperparameters",
+                                            "learning_rate の範囲がありません");
+    const HyperparameterRange& range = *found;
+    if (!(range.minimum > 0.0))
+        throw TrainingTemplateRegistryError(TemplateRegistryErrorCode::OutOfRange, "hyperparameters.minimum",
+                                            "学習率の最小値は正である必要があります");
+
+    // 対数の空間で探す。範囲の外へ出た点は範囲の端へ丸める
+    const double low = std::log(range.minimum);
+    const double high = std::log(range.maximum);
+    const double span = high - low;
+
+    LearningRateTuneResult result;
+    result.trials.reserve(config.trials);
+
+    // 候補を評価して記録する。損失が有限でなければ失敗する
+    const auto evaluate_rate = [&](double rate) {
+        LearningRateTrial trial;
+        trial.learning_rate = rate;
+        trial.validation_loss = validation_loss(rate);
+        if (!std::isfinite(trial.validation_loss))
+            throw TrainingTemplateRegistryError(TemplateRegistryErrorCode::OutOfRange, "validation_loss",
+                                                "検証損失は有限の数である必要があります");
+        result.trials.push_back(trial);
+        // 厳密な大小で比べるため、同点なら先に評価した候補が残る（既定値を優先する）
+        if (result.trials.back().validation_loss < result.trials[result.best_index].validation_loss)
+            result.best_index = result.trials.size() - 1;
+        return trial.validation_loss;
+    };
+
+    // 1件目は既定値。以降は既定値の位置から局所探索する
+    // 既定値は対数へ写さず、そのまま評価する（対数と指数の往復で値がずれないため）
+    const double start_rate = std::clamp(range.default_value, range.minimum, range.maximum);
+    double current = std::log(start_rate);
+    double current_loss = evaluate_rate(start_rate);
+    double step = span / 4.0;
+    const double min_step = span * kMinLearningRateStepRatio;
+
+    while (result.trials.size() < config.trials && step > min_step) {
+        bool improved = false;
+        double best_point = current;
+        double best_point_loss = current_loss;
+        for (const double direction : {1.0, -1.0}) {
+            if (result.trials.size() >= config.trials)
+                break;
+            const double point = std::clamp(current + direction * step, low, high);
+            if (point == current)
+                continue; // 範囲の端で動かない点は評価しない
+            const double loss = evaluate_rate(std::clamp(std::exp(point), range.minimum, range.maximum));
+            if (loss < best_point_loss) {
+                best_point = point;
+                best_point_loss = loss;
+                improved = true;
+            }
+        }
+        if (improved) {
+            current = best_point;
+            current_loss = best_point_loss;
+        } else {
+            step /= 2.0;
+        }
     }
     return result;
 }

@@ -145,4 +145,111 @@ struct TemplateSearchResult {
                                                                    const TemplateSearchConfig& config,
                                                                    const TemplateScoreFunction& evaluate);
 
+/*
+{
+  "責務": {
+    "ValidationLossFunction": "学習率を受け取り、検証データでの損失（小さいほど良い）を返す関数の型"
+  },
+  "処理": [],
+  "引数": {
+    "learning_rate": "評価する学習率。テンプレートの learning_rate の範囲内の値"
+  },
+  "戻り値": {
+    "double": "検証データでの損失。有限値でなければ調整は失敗する"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": [
+    "学習の実行は関数の中の処理であり、調整器は学習の仕組みを持たない（依存: 学習基盤 #66）"
+  ]
+}
+*/
+using ValidationLossFunction = std::function<double(double learning_rate)>;
+
+/*
+{
+  "責務": {
+    "LearningRateTuneConfig": "学習率の調整で評価する回数を表す"
+  },
+  "フィールド": {
+    "trials": "損失を評価する回数。1以上1000以下。1件目は必ず既定値"
+  },
+  "補足": [
+    "評価回数が尽きた時点の最良を採用する。収束した時は評価回数を使い切らずに終わる"
+  ]
+}
+*/
+struct LearningRateTuneConfig {
+    std::size_t trials{12};
+};
+
+/*
+{
+  "責務": {
+    "LearningRateTrial": "1回の評価で使った学習率と、その検証損失を表す"
+  },
+  "フィールド": {
+    "learning_rate": "評価した学習率",
+    "validation_loss": "検証データでの損失"
+  }
+}
+*/
+struct LearningRateTrial {
+    double learning_rate{0.0};
+    double validation_loss{0.0};
+};
+
+/*
+{
+  "責務": {
+    "LearningRateTuneResult": "学習率の調整で評価した全記録と、最良の位置を表す"
+  },
+  "フィールド": {
+    "trials": "評価した順の全候補。trials[0] は既定値",
+    "best_index": "検証損失が最小の候補の位置。同点なら先に評価した方"
+  }
+}
+*/
+struct LearningRateTuneResult {
+    std::vector<LearningRateTrial> trials{};
+    std::size_t best_index{0};
+};
+
+/*
+{
+  "責務": {
+    "tune_learning_rate_by_validation_loss": "テンプレートの learning_rate の範囲で、検証損失が最小になる学習率を決定的に探す"
+  },
+  "処理": [
+    "テンプレートを検証し、learning_rate の範囲（最小値が正）と評価回数と損失関数を確認する",
+    "1件目は既定値を評価する",
+    "対数の空間で、現在の最良の値の両側へ幅の分だけ動かして評価する。改善があれば最良へ移り、なければ幅を半分にする",
+    "損失が有限でなければ失敗する。評価回数を使い切るか、幅が範囲の1e-9倍より小さくなった時点で終わる",
+    "最小の損失の候補を選ぶ（同点は先の候補）"
+  ],
+  "引数": {
+    "tmpl": "learning_rate の範囲と既定値を持つテンプレート",
+    "config": "評価回数",
+    "validation_loss": "学習率から検証損失を返す関数"
+  },
+  "戻り値": {
+    "LearningRateTuneResult": "評価した全記録と最良の位置"
+  },
+  "副作用": {
+    "validation_loss": "損失関数を評価回数だけ呼ぶ。学習の実行は損失関数の責任"
+  },
+  "エラー": {
+    "TrainingTemplateRegistryError": "テンプレートが無効、learning_rate が無い（InvalidField）、最小値が正でない（OutOfRange）、評価回数が範囲外（OutOfRange）、損失関数が空（InvalidField）、損失が有限でない（OutOfRange）のとき"
+  },
+  "補足": [
+    "乱数を使わないため、同じテンプレートと損失関数なら常に同じ結果になる",
+    "局所探索のため、損失が複数の谷を持つ場合は局所的な最小を返すことがある。既定値から探すため、既定値より悪い候補は採用しない",
+    "学習率の既定値と範囲の根拠は設計書の既定値の節を参照する（#66）"
+  ]
+}
+*/
+[[nodiscard]] LearningRateTuneResult
+tune_learning_rate_by_validation_loss(const TrainingTemplate& tmpl, const LearningRateTuneConfig& config,
+                                      const ValidationLossFunction& validation_loss);
+
 } // namespace kadoka::shogi::training

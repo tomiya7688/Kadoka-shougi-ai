@@ -438,6 +438,163 @@ void test_degenerate_range() {
     check(all_equal, "最小と最大が同じなら全候補がその値になる");
 }
 
+/*
+{
+  "責務": {
+    "validation_loss_of": "学習率の対数の、目標値からのずれの2乗を検証損失とみなす（最小が3e-3）"
+  },
+  "処理": [
+    "学習率の常用対数と3e-3の常用対数の差の2乗を返す"
+  ],
+  "引数": {
+    "learning_rate": "評価する学習率"
+  },
+  "戻り値": {
+    "double": "0以上の損失。3e-3で0"
+  },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+double validation_loss_of(double learning_rate) {
+    const double d = std::log10(learning_rate) - std::log10(3e-3);
+    return d * d;
+}
+
+/*
+{
+  "責務": {
+    "test_learning_rate_finds_minimum": "検証損失の最小点へ既定値から近づき、既定値より悪くならないことを確認する"
+  },
+  "処理": [
+    "教師あり参照テンプレート（既定値1e-3）で、評価回数200の調整を行う",
+    "最良の学習率が3e-3の1e-3倍以内に入ることを確認する",
+    "最良の損失が既定値の損失以下であることを確認する",
+    "1件目が既定値であることと、評価回数を超えないことを確認する"
+  ],
+  "副作用": {
+    "g_checks": "検査件数を増やす"
+  }
+}
+*/
+void test_learning_rate_finds_minimum() {
+    const TrainingTemplate tmpl = reference("supervised_policy");
+    const LearningRateTuneResult result =
+        tune_learning_rate_by_validation_loss(tmpl, LearningRateTuneConfig{200}, validation_loss_of);
+
+    const LearningRateTrial& best = result.trials.at(result.best_index);
+    check(std::abs(best.learning_rate - 3e-3) / 3e-3 < 1e-3, "最良の学習率は損失の最小点（3e-3）に近い");
+    check(result.trials.front().learning_rate == 1e-3, "1件目は既定値の学習率");
+    check(best.validation_loss <= result.trials.front().validation_loss, "最良の損失は既定値の損失以下");
+    check(result.trials.size() <= 200U, "評価回数を超えて評価しない");
+}
+
+/*
+{
+  "責務": {
+    "test_learning_rate_is_deterministic_and_in_range": "同じ入力で同じ結果になり、評価した学習率が範囲内に収まることを確認する"
+  },
+  "処理": [
+    "方策・価値の参照テンプレートで2回調整し、記録が一致することを確認する",
+    "評価したすべての学習率が範囲内であることを確認する"
+  ],
+  "副作用": {
+    "g_checks": "検査件数を増やす"
+  }
+}
+*/
+void test_learning_rate_is_deterministic_and_in_range() {
+    const TrainingTemplate tmpl = reference("policy_value_baseline");
+    const LearningRateTuneResult first =
+        tune_learning_rate_by_validation_loss(tmpl, LearningRateTuneConfig{40}, validation_loss_of);
+    const LearningRateTuneResult second =
+        tune_learning_rate_by_validation_loss(tmpl, LearningRateTuneConfig{40}, validation_loss_of);
+
+    bool same = first.trials.size() == second.trials.size() && first.best_index == second.best_index;
+    for (std::size_t i = 0; same && i < first.trials.size(); ++i)
+        same = first.trials[i].learning_rate == second.trials[i].learning_rate &&
+               first.trials[i].validation_loss == second.trials[i].validation_loss;
+    check(same, "同じ入力なら評価した順と最良の位置が一致する");
+
+    bool in_range = true;
+    for (const LearningRateTrial& trial : first.trials)
+        in_range = in_range && trial.learning_rate >= 1e-5 && trial.learning_rate <= 1e-1;
+    check(in_range, "評価した学習率はすべて範囲内（1e-5から1e-1）");
+}
+
+/*
+{
+  "責務": {
+    "test_learning_rate_rejects_invalid_inputs": "調整の不正な入力を、種別つきの例外で拒否することを確認する"
+  },
+  "処理": [
+    "評価回数0と1001を範囲外として拒否する",
+    "損失関数が空なら拒否する",
+    "損失がNaNなら拒否する",
+    "learning_rate の項目が無いテンプレートは拒否する",
+    "最小値が0の範囲は拒否する"
+  ],
+  "副作用": {
+    "g_checks": "検査件数を増やす"
+  }
+}
+*/
+void test_learning_rate_rejects_invalid_inputs() {
+    const TrainingTemplate tmpl = reference("supervised_policy");
+    const auto tune = [&tmpl](std::size_t trials, const ValidationLossFunction& loss) {
+        static_cast<void>(tune_learning_rate_by_validation_loss(tmpl, LearningRateTuneConfig{trials}, loss));
+    };
+
+    check(error_code_of([&] { tune(0, validation_loss_of); }) == TemplateRegistryErrorCode::OutOfRange,
+          "評価回数0は範囲外として拒否する");
+    check(error_code_of([&] { tune(1001, validation_loss_of); }) == TemplateRegistryErrorCode::OutOfRange,
+          "評価回数1001は範囲外として拒否する");
+    check(error_code_of([&] { tune(5, ValidationLossFunction{}); }) == TemplateRegistryErrorCode::InvalidField,
+          "損失関数が空なら拒否する");
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    check(error_code_of([&] { tune(5, [nan](double) { return nan; }); }) == TemplateRegistryErrorCode::OutOfRange,
+          "損失がNaNなら拒否する");
+
+    TrainingTemplate no_rate = tmpl;
+    no_rate.hyperparameters[0].name = "lr_renamed";
+    check(error_code_of([&] {
+              static_cast<void>(
+                  tune_learning_rate_by_validation_loss(no_rate, LearningRateTuneConfig{5}, validation_loss_of));
+          }) == TemplateRegistryErrorCode::InvalidField,
+          "learning_rate の項目が無いテンプレートは拒否する");
+
+    TrainingTemplate zero_min = tmpl;
+    zero_min.hyperparameters[0].minimum = 0.0;
+    check(error_code_of([&] {
+              static_cast<void>(
+                  tune_learning_rate_by_validation_loss(zero_min, LearningRateTuneConfig{5}, validation_loss_of));
+          }) == TemplateRegistryErrorCode::OutOfRange,
+          "学習率の最小値が0の範囲は拒否する");
+}
+
+/*
+{
+  "責務": {
+    "test_learning_rate_degenerate_range": "最小と最大が同じ範囲では既定値の1件だけを評価することを確認する"
+  },
+  "処理": [
+    "学習率の範囲を1e-3だけにしたテンプレートで調整し、評価が1件だけで最良がその値であることを確認する"
+  ],
+  "副作用": {
+    "g_checks": "検査件数を増やす"
+  }
+}
+*/
+void test_learning_rate_degenerate_range() {
+    TrainingTemplate tmpl = reference("td_value_baseline");
+    tmpl.hyperparameters[0] = {"learning_rate", 1e-3, 1e-3, 1e-3, false};
+    const LearningRateTuneResult result =
+        tune_learning_rate_by_validation_loss(tmpl, LearningRateTuneConfig{30}, validation_loss_of);
+    check(result.trials.size() == 1U, "範囲が1点なら評価は既定値の1件だけ");
+    check(result.trials.at(result.best_index).learning_rate == 1e-3, "最良は範囲の唯一の値");
+}
+
 } // namespace
 
 int main() {
@@ -448,6 +605,10 @@ int main() {
     test_finds_near_optimum();
     test_rejects_invalid_inputs();
     test_degenerate_range();
+    test_learning_rate_finds_minimum();
+    test_learning_rate_is_deterministic_and_in_range();
+    test_learning_rate_rejects_invalid_inputs();
+    test_learning_rate_degenerate_range();
 
     std::cout << "training_template_search_test: " << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
     if (g_failures != 0) {
