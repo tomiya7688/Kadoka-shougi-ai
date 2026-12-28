@@ -1,8 +1,8 @@
 # AI手法カタログと Strategy / Trainer 共通 I/F v1
 
 - 目的: 兄弟ゲーム（Shougi / Othello / Mahjong / Chess / Tetris）で共有する AI 手法の分類と、Strategy / Trainer の共通 I/F を定めます。
-- 状態: 設計案と先行実装（Issue #205）。承認: 未承認（主担当の判断待ち）
-- 最終確認日: 2026-12-25
+- 状態: 設計案と先行実装（Issue #205）。承認: 未承認
+- 最終確認日: 2026-12-28
 - 関連: #205（親）、#208（Strategy / Trainer / Game Adapter 契約）、#209（Technique Manifest v1）、#210（探索ファミリ）、#211（学習ファミリ）、#212（不確実性）、#213（Routing / Orchestration）、#214（横断ベンチマーク）、#77（横展開 Review）、#4（Kadoka Best / 共通 AI Pool）
 
 ## 要約
@@ -13,7 +13,8 @@
 - 既存の `Engine` I/F（`Engine::search(const SearchRequest&)`、`SearchLimits`、`SearchResult`）と `ParticipantRegistry` は変更しません。Strategy は `Engine` の派生として包まれ、将来の I/F は既存の上に載ります。
 - 「学習」は機械学習の有無では判定しません。対局結果または経験の記録で、次の対局の着手選択が変わる仕組みを持つものを Learning とします。
 - 設計書です。Strategy / Trainer / Experience の共通 I/F は、依存の無い部分だけをヘッダのみで先行実装しました（`tools/ai_technique/include/kadoka/ai_technique/contract.hpp`、試験 `kadoka_ai_technique_contract_test`）。実装の内容と変更点は 4.8 に書きます。
-- `StrategyEngine`（`Engine` への接続）、Game Adapter の実装、学習の実測は依存先があるため未実装です（4.8）。
+- 軽量な代表手法（一様ランダム、1手読み、ミニマックス）は、将棋とオセロの Adapter で動作を確認しました（4.14）。
+- `StrategyEngine`（`Engine` への接続）、製品向けの Game Adapter、学習の実測は依存先があるため未実装です（4.9）。
 
 ## 1. 目的と範囲
 
@@ -56,7 +57,7 @@
    - 固定のデータで一度だけ学習して以後更新しない固定モデル（Reference）。
    - 乱数の種だけで候補順を変える手法（Pure）。
 4. 固定モデルの学習と学習ループの区別は、Trainer の有無ではなく「checkpoint が対局結果から更新されるか」で決めます。
-5. 同じ手法でも、持ち越しの有無で分類が変わります。Manifest の `learning` で明示します（#209）。
+5. 同じ手法でも、持ち越しの有無で分類が変わります。Manifest の `kind` と `training_required` で明示します（4.11 の決定）。
 
 ### 2.3 層と役割
 
@@ -71,9 +72,9 @@
 
 | 手法                               | 分類                                     | 役割     | 既存の場所（確認済み）                                                                                | 子Issue |
 | -------------------------------- | -------------------------------------- | ------ | ------------------------------------------------------------------------------------------ | ------ |
-| Random / Weighted Random         | Pure                                   | policy | 未確認                                                                                        | #210   |
-| Greedy / 1-ply                   | Pure                                   | search | 未確認                                                                                        | #210   |
-| Minimax / NegaMax                | Pure                                   | search | 未確認（`tools/alpha_beta` 内の有無を #210 で確認）                                                     | #210   |
+| Random / Weighted Random         | Pure                                   | policy | `tools/ai_technique` の `baselines.hpp`（一様のみ。重みつきは未実装）                                                                                        | #210   |
+| Greedy / 1-ply                   | Pure                                   | search | `tools/ai_technique` の `baselines.hpp`                                                                                        | #210   |
+| Minimax / NegaMax                | Pure                                   | search | `tools/ai_technique` の `baselines.hpp`（固定深さのミニマックス）                                                     | #210   |
 | Alpha-Beta                       | Pure                                   | search | `tools/alpha_beta/include/kadoka/alpha_beta/alpha_beta_search.hpp`                         | #210   |
 | Iterative Deepening              | Pure                                   | search | `tools/alpha_beta`（反復深化つき。[αβ探索 v1](tree/ALPHA_BETA_SEARCH_V1.md)）                         | #210   |
 | Aspiration Window                | Pure                                   | search | 未確認（`tools/pure_tabu_search` の aspiration 基準は別の概念）                                         | #210   |
@@ -208,23 +209,31 @@ Strategy<State, Move>
 
 Game Adapter は、ゲームごとに1つ作ります。Strategy と Trainer は Adapter の外のゲームを知りません。
 
+C++ の宣言は `contract.hpp` の `GameAdapterLike`（必須）と `EvaluatingGameAdapterLike`（静的評価を持つもの）です。関数名と型は、Game AI 契約（#208）の `GameAdapter` に揃えます（4.15）。
+
 ```text
-GameAdapter<State, Move>
-  legal_moves(State) -> vector<Move>
-      責務: 合法手を列挙する（合法性と終局判定は Adapter の責務）
-  apply(State, Move) -> State
+GameAdapterLike<G>（型 State、Action）
+  legal_actions(State) -> vector<Action>
+      責務: 合法手を列挙する（合法性の判定は Adapter の責務。パスがあるゲームはパスも Action にする）
+  apply(State, Action) -> State
       責務: 手を適用した後継局面を返す。引数の局面は変更しない
-  outcome(State) -> optional<Outcome>
-      責務: 終局なら結果（勝ち・負け・引き分け、または期待値）を返す。未終局なら empty
-  side_to_move(State) -> Side
-      責務: 手番を返す（Mahjong など複数人のゲームでは席を返す）
-  state_key(State) -> string
-      責務: 局面の同一性を表すキーを返す（Transposition Table と経路履歴で使う）
-  features(State) -> vector<double>
-      責務: 学習用の固定長の特徴量を返す。特徴量の版（schema）を併せて持つ
+  is_terminal(State) -> bool
+      責務: 終局なら true を返す
+  outcome(State, viewer) -> double
+      責務: 終局局面の viewer 視点の値を返す。終局でだけ呼ぶ
+  side_to_move(State) -> 席（0 始まり）
+      責務: 手番の席を返す（Mahjong など複数人のゲームでは席を返す）
+EvaluatingGameAdapterLike<G>
+  evaluate(State, viewer) -> double
+      責務: viewer 視点の静的評価を返す（大きいほど有利）
+
+能力として後から足す関数（宣言は使う手法の Issue で行う）
+  state_key(State) -> string     局面の同一性のキー（#210 の Transposition Table）
+  features(State) -> vector      学習用の固定長の特徴量と版（#211）
+  observe(State, viewer)         不完全情報の観測（#208、#212）
 ```
 
-- 盤面表現、駒の種類、座標は Adapter に閉じ込めます。Shougi の `Position` は既存の `kadoka::shogi::Position` を使う Adapter が包みます。
+- 盤面表現、駒の種類、座標は Adapter に閉じ込めます。Shougi の Adapter は既存の `kadoka::shogi::Position` を包みます。
 - `features` の版は、学習データと checkpoint に記録します。版が違う checkpoint は読み込みを拒否します。
 
 ### 4.4 Trainer I/F（学習）
@@ -288,7 +297,7 @@ StrategyEngine<State, Move>（新規。#208）
 | 探索の設定                   | `search_config_hash`        | `DecisionRequest` の制限と手法の設定を正規化して hash にする |
 | 時間制御                    | `time_control_config_hash`  | `SearchLimits` の既定値の設定                     |
 
-- Pure と Reference は checkpoint を持たないため、`model_id` と `model_version` は手法の識別子で埋めます。
+- Pure と Reference は checkpoint を持たないため、`model_id` と `model_version` は手法の識別子で埋めます。Reference の固定モデルを差し替える場合は、手法の版（`@version`）を上げて別個体にします（#205 の決定。退けた案: Reference に任意の checkpoint を許す案は、Learning との区別が曖昧になり、C++ の登録の変更も要るためです）。
 - `kind` は `classical`、`external`、`experimental` のいずれかです。Learning の個体は `experimental` を既定とします。
 - 実装（#205 の完了条件 5）: `tools/kadoka_best/include/kadoka/best/technique_registration.hpp`。`TechniqueRegistration`（`technique_id`、`TechniqueClass`、`layer`、checkpoint 参照、3つの設定 hash）を `to_participant` で `Participant` に変換し、`register_technique` で `ParticipantRegistry` へ登録します。Pure・Reference は `kind=classical` で、`model_id`・`model_version` に手法の識別子（`family.technique`、版）を入れます。Learning は `kind=experimental` で、checkpoint の識別子を入れます。checkpoint の有無が分類と合わない時は `std::invalid_argument` で拒否します。試験: `kadoka_technique_registration_test`（CTest 登録済み）。
 - Manifest の JSON（4.10）から登録の基本項目を作る入口は 4.12 に従い、`tools/ai_technique/manifest_registration.py` で実装しています（#205）。
@@ -334,7 +343,7 @@ StrategyEngine<State, Move>（新規。#208）
 | Learning の `checkpoint_id` と既存 `Trainer` との統合 | #211（既存 `tools/reference_trainer` との判断） | 学習基盤に依存する |
 | 学習による分類の判定、閾値の実測 | 学習基盤と対局評価 | 学習と対局の結果が必要。本 Issue では実測しない |
 | 不確実性の算出（`confidence` の値の決め方） | #212 | 確信度の定義は #212 で行う |
-| 軽量な代表手法を複数ゲームで動かす（本 Issue の完了条件） | #210（探索）、#211（学習）、Game Adapter | 試験では toy の局面（Nim、並べた値）で契約を動かした。実ゲームでの移植は各子 Issue で行う |
+| 製品向けの Othello、Mahjong、Chess、Tetris の Adapter | 各ゲームのプロジェクト、#214 | オセロは試験内の Adapter だけで、本リポジトリの製品コードには置かない |
 
 ### 4.10 Manifest v1 の定義（#209 の先行分）
 
@@ -355,15 +364,13 @@ Issue #205 の完了条件のうち、次は子 Issue の実装が必要で、�
 
 | 完了条件 | 不足している仕様 | 必要な依存先 |
 | ---- | ---- | ---- |
-| 軽量な代表手法を複数ゲームで動かす（実ゲーム） | Shougi、Othello などの Game Adapter の関数（`legal_moves`、`apply`、`outcome`、`features`）の具体的な署名 | #208（Adapter 契約）と各ゲームの盤面実装 |
 | Strategy の既存 `Engine` への接続 | `SearchLimits` と `DecisionLimits` の変換規則。履歴つき探索の扱い | #208 の `StrategyEngine` |
 | `confidence` の値の決め方 | 確信度の算出式と、既存の `confidence_scorer` との対応 | #212 |
 | checkpoint の識別子 | 既存 `tools/reference_trainer` の `Trainer` を基底にするか | #211（カタログ 7 の 2） |
 | 分類の判定（学習の有無）の実測 | 学習と対局評価の結果 | #211、#214 |
 | Manifest の JSON から `TechniqueRegistration` を作る変換のうち、設定 hash の計算 | `DecisionLimits` の正規化規則（search・orchestrator・time_control の各 hash の入力）。決まるまで仮の hash は作らない（#205） | #208 |
 | 設定 hash の入力（#209 の config_hash） | 配布済みの config_hash は枝 `claude/ai-issue-209-w500-1798184050`（97e6559）にあり、main には未取り込み。Manifest 側の schema も枝の版と項目が一致しない（`training_required` など）。どちらを正とするかを決めていない | #209 |
-| Reference の checkpoint | C++ の `to_participant` は pure・reference に checkpoint を許さないが、2.2 は学習済みの固定モデルを Reference に含める。規則の食い違い | #211、#208 |
-| Manifest の `layer: any` | 共通 Pool の `LayerType` は raw・integrated・full だけ。4.12 では拒否する | #208、#209 |
+| Manifest の `layer: any` | 共通 Pool の `LayerType` は raw・integrated・full だけ。`any` は部品を表すため 4.12 で拒否する（登録する時は層を決めた別の Manifest にする） | #208、#209 |
 | #77 の記録テンプレートへの書き込み（4.7） | #77 の記録テンプレートの確定と、#214 の experiment 記録形式 | #77、#214 |
 
 子 Issue（#208 から #214）の状態は、この Issue の完了条件に含めて確認します。PR のマージだけでは完成しません。
@@ -422,7 +429,47 @@ Shougi、Othello、Mahjong、Chess、Tetris を、4.1 から 4.5 の契約で表
 
 - 合法手の生成、局面の更新、終局の判定は Game Adapter の仕事です。共通の契約は Adapter の関数の形だけを約束し、盤面の型は持ちません。
 - Mahjong と Tetris の拡張点（chance node、観測の型）は、この契約では宣言していません。宣言の追加は #210 と #212 で行います。今の契約を変える必要があるかは、その時点で判断します。
-- 軽量な Strategy を 2 種類差し替える試験（`test_coin_row_two_games` などの toy の局面）は、契約の形を確かめるものです。実ゲームの Adapter を使う試験は、#208 の後続（4.9）で行います。
+- 軽量な Strategy を 2 種類差し替える試験（`test_coin_row_two_games` などの toy の局面）は、契約の形を確かめるものです。将棋とオセロの Adapter を使う試験は 4.14 に書きます。
+
+### 4.14 軽量な代表手法の複数ゲームでの実行（#205）
+
+実装: `tools/ai_technique/include/kadoka/ai_technique/baselines.hpp`。試験: `tests/kadoka_ai_technique_games_test.cpp`（CTest の `kadoka_ai_technique_games_test`）。
+
+| 識別子 | 内容 | 将棋 | オセロ |
+| ---- | ---- | ---- | ---- |
+| `pure.uniform_random@1` | seed から一様に1手を選ぶ | 動作確認 | 終局まで動作確認 |
+| `search.greedy@1` | 1手読み（静的評価が最大の手） | 駒を取る手を選ぶことを確認 | 終局まで動作確認 |
+| `search.minimax@1` | 固定深さ（既定 2）のミニマックス | 初期局面から 12 手 | 終局まで動作確認 |
+
+- 手法は `GameAdapterLike` だけを通して局面を扱い、同じコードを2ゲームで使います。
+- 将棋の Adapter は既存の core（合法手、局面の更新）を使います。履歴を持たないため、千日手などの裁定は扱いません。
+- 二人零和ゲームが前提です。得点を競う Tetris や4人の Mahjong には、そのまま使いません。
+- 強さの評価はしていません。契約で動くことの確認だけです。
+
+| 案 | 判定 | 理由 |
+| ---- | ---- | ---- |
+| Adapter を試験内に置き、将棋とオセロで動かす | 採用 | 「複数ゲーム」を実際の規則で確かめられ、本リポジトリに他ゲームの製品コードを増やしません |
+| Nim などの toy の局面だけで済ませる | 退けた | Issue が挙げるゲームではなく、境界の確認が弱くなります |
+| オセロの盤面を `tools/` の製品コードにする | 退けた | 「盤面や合法手生成は共通化しない」方針と範囲を超えます |
+
+### 4.15 Game AI 契約（#208）と Technique Manifest（#209）との対応
+
+`doc/ai/GAME_AI_CONTRACT_V1.md`（PR #897）と `doc/ai/AI_TECHNIQUE_MANIFEST_V1.md`（PR #898）は、本書の更新時点で main に未取り込みです。内容を読み、次のとおり対応させます。
+
+| 項目 | 本書（`contract.hpp`） | #208 の枝 | 扱い |
+| ---- | ---- | ---- | ---- |
+| Adapter | `legal_actions`、`apply`、`is_terminal`、`outcome`、`side_to_move` | 左の先頭4つと `observe` | 名前と型を揃えた。`side_to_move` を持つ #208 の Adapter は `GameAdapterLike` を満たす |
+| Strategy | `decide`（1手） | `rank`（全合法手の順位表） | `rank` の先頭を返す薄い包みで `decide` にできる。順位表が要る手法は `rank` を使う |
+| 制限 | `DecisionLimits`（時間、ノード、深さ） | `ComputeBudget`（時間、ノード、中断） | 時間とノードは同じ意味。深さと中断要求の統合は #208 |
+| seed | `DecisionRequest` ごと | Strategy の構築時 | どちらも同じ入力で同じ結果。包みは構築時の seed を使う |
+| Trainer | `train`、`evaluate`、`save_checkpoint`、`load_checkpoint` | `train`、`resume` | `resume` は `load_checkpoint` の後の `train` で作れる |
+
+| 項目 | 本書の schema（4.10） | #209 の枝の schema | 扱い |
+| ---- | ---- | ---- | ---- |
+| 対象ゲーム | shougi、othello、mahjong、chess、tetris | othello、shogi、tetris | #205 は5ゲームが対象なので本書の語彙を保つ。#209 の取り込み時に5ゲームと `shougi` の綴りへ合わせる必要がある |
+| 項目名 | `deterministic`、`supports_confidence`、`supports_checkpoint`、`input_adapters` など | `stochasticity`、`confidence_support`、`checkpoint_support`、`compatible_adapter_capabilities` など | 検査の正本は #209 が取り込まれた時点で1つにする。それまで 4.12 の入口は 4.10 の schema を使う |
+
+- 退けた案: #209 の枝の schema へ今すぐ合わせる案です。mahjong と chess を表せず #205 の目的に反し、main に無い形式へ依存するためです。
 
 ## 5. 仮の値（#205 で定めた値）
 
@@ -433,6 +480,8 @@ Shougi、Othello、Mahjong、Chess、Tetris を、4.1 から 4.5 の契約で表
 | `score` の単位       | センチポーン相当の整数換算（#205）          | 既存の `score_cp` と揃える            | #208 |
 | `confidence` の範囲  | [0, 1]（#205）                 | #212 の確信度と揃える                  | #212 |
 | `seed` の型         | `std::uint64_t`（#205）        | 既存の `nodes` と同じ整数型             | #208 |
+| ミニマックスの既定の深さ | 2（#205） | 軽量な代表手法として試験が短時間で終わる値 | #210 |
+| 終局値の倍率 | 1e9（#205） | 静的評価より勝敗を常に優先する | #210 |
 | 学習の判定の境界（持ち越しの定義） | 対局をまたいで保存されるものを持ち越しとする（#205） | Issue の「対局結果や経験で振る舞いが変わる」に合わせる | #211 |
 | `Experience::outcome` の範囲 | 手番側から見た期待値、[0, 1]（#205） | 勝率の期待値として扱い、引き分けは 0.5 とする | #211 |
 | 比率の合計の許容誤差 | 1e-9（#205） | 浮動小数の丸めだけを許す | #211 |
@@ -450,18 +499,18 @@ Shougi、Othello、Mahjong、Chess、Tetris を、4.1 から 4.5 の契約で表
 | #213    | 3.4 の分類                                | Router と Orchestrator の実装             |
 | #214    | 4.7 の記録形式                              | 横断ベンチマークの実施                           |
 
-## 7. 未解決事項（主担当の判断）
+## 7. 判断した事項（#205）
 
-1. 分類の名称: `doc/development/PURE_REFERENCE_AI_DESIGN.md` は Reference 個体のうち回帰木や SVM を「学習型」と呼んでいます。本カタログでは、対局結果による更新の有無で Reference（固定）と Learning（ループ有り）に分けます。名称の統一は主担当が決めます。
-2. 既存の `Trainer` の扱い: `tools/reference_trainer` の `Trainer` を基底にするか、新しい `TrainerContract` を作るか（#211 で決定）。
-3. Strategy の型の形式: テンプレート（コンパイル時に決まる型）にするか、型消去（実行時に差し替える）にするか（#208 で決定）。
-   - #205 の既定値: テンプレートと concept（`StrategyLike`、`TrainerLike`）を採用しました。試験の手法は型ごとに静的に検査されます。
-   - 退けた案: 型消去（`std::any` の手とテーブル）。手ごとのコピーと型検査の喪失が大きいためです。ただし、共通 AI Pool で多数の手法を1つの配列に入れる必要が出た時は、テンプレートの上に型消去のラッパーを #208 で追加します。
-4. 分類の判定が手法の設定で変わるもの（PUCT の prior、アンサンブルの重み）は、Manifest で明示する方針でよいか（主担当の承認）。
+| 事項 | 決定 | 退けた案と理由 |
+| ---- | ---- | ---- |
+| 分類の名称 | 対局結果で更新するかで `Reference` と `Learning` を分ける。`PURE_REFERENCE_AI_DESIGN.md` の「学習型」（回帰木、SVM など）は、固定データで学習して更新しないため `Reference` に当たる | 学習の有無で分ける案は、固定モデルと学習ループを区別できない |
+| 既存の `Trainer` | `TrainerLike` を別の concept にし、`tools/reference_trainer` は変えない。実装の接続は #211 | 既存の `Trainer` を基底にする案は、経験の分割の検査を持たず、ゲーム非依存でもない |
+| Strategy の型の形式 | テンプレートと concept。実行時に並べる必要が出た時は #208 で型消去の包みを足す | 型消去（`std::any` の手）は、手ごとのコピーと型検査の喪失がある |
+| 設定で分類が変わる手法 | prior や重みを対局結果で更新する構成は、`kind: experimental` の別の Manifest にする | 新しい `learning` の項目は `training_required` と矛盾する値を書ける |
 
 ## 8. 検証
 
-- 先行実装（4.8）の試験: `kadoka_ai_technique_contract_test` を CTest で実行します（Release、`-j1`、1コア指定でビルド）。
+- 先行実装（4.8、4.14）の試験: `kadoka_ai_technique_contract_test` と `kadoka_ai_technique_games_test` を CTest で実行します（Release、`-j1`、1コア指定でビルド）。
 - Manifest の検査（4.10）: `python3 -I tools/ai_technique/check_manifest.py`。
 - Manifest から登録の基本項目を作る入口（4.12）: `taskset -c 0 nice -n 19 python3 -I tests/ai_technique_manifest_registration_test.py`。
 - 文書の検査: `python3 tools/check_docs.py doc`、`python3 tools/check_links.py doc/README.md`。

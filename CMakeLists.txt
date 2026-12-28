@@ -734,6 +734,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_ai_technique_contract_test tests/kadoka_ai_technique_contract_test.cpp)
   target_include_directories(kadoka_ai_technique_contract_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
   add_test(NAME kadoka_ai_technique_contract_test COMMAND kadoka_ai_technique_contract_test)
+  # { 責務: [kadoka_ai_technique_games_test: 同じ軽量手法を将棋とオセロの Adapter で動かす], 依存: [kadoka_shogi_core] }
+  add_executable(kadoka_ai_technique_games_test tests/kadoka_ai_technique_games_test.cpp)
+  target_include_directories(kadoka_ai_technique_games_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+  target_link_libraries(kadoka_ai_technique_games_test PRIVATE kadoka_shogi_core)
+  add_test(NAME kadoka_ai_technique_games_test COMMAND kadoka_ai_technique_games_test)
   # Manifest v1 の例を schema に照らして検査する（Issue #209）。
   add_test(NAME kadoka_ai_technique_manifest_check COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/check_manifest.py)
   # Manifest から共通 Pool 登録の基本項目を作る入口を検証する（Issue #205）。

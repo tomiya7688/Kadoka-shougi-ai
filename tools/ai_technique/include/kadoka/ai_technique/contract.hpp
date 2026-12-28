@@ -433,4 +433,42 @@ Metrics checked_evaluate(T& trainer, std::span<const Experience<Move>> batch) {
     return trainer.evaluate(batch);
 }
 
+/*
+{
+  "責務": { "GameAdapterLike": "Strategy とゲーム固有部分の境界（盤面・合法手・終局）を表す概念" },
+  "要件": [
+    "型 State、Action を持つ。Action は == で比較できる",
+    "legal_actions(state) は合法手の列、apply(state, action) は後継局面を返す（引数は変更しない）",
+    "is_terminal(state) は終局なら true、outcome(state, viewer) は終局局面の viewer 視点の有限値を返す",
+    "side_to_move(state) は手番の席（0 始まり）を返す"
+  ],
+  "補足": [
+    "名前と型は Game AI 契約（#208 の GameAdapter）に揃える。side_to_move は本契約で追加した要件（#205）",
+    "観測（hidden）と確率事象の拡張は含めない（#210、#212）"
+  ]
+}
+*/
+template <class G>
+concept GameAdapterLike =
+    std::equality_comparable<typename G::Action> &&
+    requires(const G& game, const typename G::State& state, const typename G::Action& action, std::uint32_t viewer) {
+        { game.legal_actions(state) } -> std::same_as<std::vector<typename G::Action>>;
+        { game.apply(state, action) } -> std::same_as<typename G::State>;
+        { game.is_terminal(state) } -> std::same_as<bool>;
+        { game.outcome(state, viewer) } -> std::same_as<double>;
+        { game.side_to_move(state) } -> std::same_as<std::uint32_t>;
+    };
+
+/*
+{
+  "責務": { "EvaluatingGameAdapterLike": "1手読みや固定深さ探索が使う、局面の静的評価を持つ Adapter を表す概念" },
+  "要件": [ "evaluate(state, viewer) は viewer 視点の有限値を返す。大きいほど viewer に有利" ]
+}
+*/
+template <class G>
+concept EvaluatingGameAdapterLike =
+    GameAdapterLike<G> && requires(const G& game, const typename G::State& state, std::uint32_t viewer) {
+        { game.evaluate(state, viewer) } -> std::same_as<double>;
+    };
+
 } // namespace kadoka::ai_technique
