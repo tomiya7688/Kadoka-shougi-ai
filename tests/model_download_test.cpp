@@ -160,6 +160,30 @@ bool expect_code(const std::function<void()>& action, const mr::DownloadError::C
     return false;
 }
 
+/*
+{
+  "責務": {
+    "has_staging_entry": "配置先の隣に取得の作業用の項目が残っているかを調べる"
+  },
+  "引数": {
+    "destination": "確定配置先"
+  },
+  "戻り値": {
+    "remaining": "名前が <配置先名>.download で始まる項目があればtrue"
+  }
+}
+*/
+bool has_staging_entry(const std::filesystem::path& destination) {
+    const auto prefix = destination.filename().string() + ".download";
+    if (!std::filesystem::exists(destination.parent_path()))
+        return false;
+    for (const auto& entry : std::filesystem::directory_iterator(destination.parent_path())) {
+        if (entry.path().filename().string().starts_with(prefix))
+            return true;
+    }
+    return false;
+}
+
 /* 空入力、短い入力、2ブロックにまたがる入力の既知のSHA-256 */
 constexpr const char* kEmptyDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 constexpr const char* kAbcDigest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -308,7 +332,7 @@ void test_successful_chunked_download(const std::filesystem::path& directory) {
     check(progress_values.back() == payload.size(), "last progress must equal the payload size");
     check(progress_values[0] < progress_values[1] && progress_values[1] < progress_values[2], "progress must increase");
     check(read_file(destination) == payload, "installed content must equal the payload");
-    check(!std::filesystem::exists(destination.string() + ".download.part"), "temporary file must be gone");
+    check(!has_staging_entry(destination), "temporary file must be gone");
 }
 
 /*
@@ -421,7 +445,7 @@ void test_retries_exhausted(const std::filesystem::path& directory) {
           "exhausted retries must report retries_exhausted");
     check(calls == 2, "fetcher must be called once per attempt");
     check(!std::filesystem::exists(destination), "failed download must not install the destination");
-    check(!std::filesystem::exists(destination.string() + ".download.part"), "temporary file must be removed");
+    check(!has_staging_entry(destination), "temporary file must be removed");
 }
 
 /*
@@ -454,7 +478,7 @@ void test_permanent_failure_is_not_retried(const std::filesystem::path& director
               mr::DownloadError::Code::permanent_failure),
           "permanent failure must be reported as permanent_failure");
     check(calls == 1, "permanent failure must not be retried");
-    check(!std::filesystem::exists(destination.string() + ".download.part"), "temporary file must be removed");
+    check(!has_staging_entry(destination), "temporary file must be removed");
 }
 
 /*
@@ -519,7 +543,7 @@ void test_destination_created_during_download_is_kept(const std::filesystem::pat
                       mr::DownloadError::Code::destination_exists),
           "destination created during the download must be reported");
     check(read_file(destination) == "concurrent writer", "concurrent destination content must not be overwritten");
-    check(!std::filesystem::exists(destination.string() + ".download.part"), "temporary file must be gone");
+    check(!has_staging_entry(destination), "temporary file must be gone");
 }
 
 /*
@@ -600,8 +624,55 @@ void test_fetcher_exception_cleans_up(const std::filesystem::path& directory) {
         propagated = true;
     }
     check(propagated, "fetcher exception must propagate to the caller");
-    check(!std::filesystem::exists(destination.string() + ".download.part"), "temporary file must be removed");
+    check(!has_staging_entry(destination), "temporary file must be removed");
     check(!std::filesystem::exists(destination), "destination must not be created");
+}
+
+/*
+{
+  "責務": {
+    "test_concurrent_downloads_use_separate_temporaries": "同じ配置先への取得が重なっても、相手の一時ファイルを壊さないことを確かめる"
+  },
+  "処理": [
+    "1: 外側の取得の途中で、同じ配置先へ失敗する取得を実行し、外側が成功することを確かめる",
+    "2: 途中で内側が先に配置した場合は、外側が destination_exists になり内容が変わらないことを確かめる"
+  ],
+  "引数": {
+    "directory": "作業ディレクトリ"
+  },
+  "戻り値": {}
+}
+*/
+void test_concurrent_downloads_use_separate_temporaries(const std::filesystem::path& directory) {
+    const std::string payload = "abc";
+    for (const bool inner_succeeds : {false, true}) {
+        const auto destination = directory / (inner_succeeds ? "overlap-win" : "overlap-fail") / "model.bin";
+        const mr::ArtifactFetcher inner = [&](std::string_view, const mr::ByteSink& sink) {
+            sink(inner_succeeds ? std::string_view(payload) : std::string_view("broken"));
+            return mr::FetchReport{inner_succeeds ? mr::FetchOutcome::delivered : mr::FetchOutcome::permanent_failure,
+                                   ""};
+        };
+        const mr::ArtifactFetcher outer = [&](std::string_view, const mr::ByteSink& sink) {
+            sink(std::string_view(payload).substr(0, 1));
+            const auto run_inner = [&] {
+                run_download(make_request(destination, kAbcDigest), inner, mr::RetryPolicy{});
+            };
+            if (inner_succeeds)
+                run_inner();
+            else
+                check(expect_code(run_inner, mr::DownloadError::Code::permanent_failure), "inner download must fail");
+            sink(std::string_view(payload).substr(1));
+            return mr::FetchReport{mr::FetchOutcome::delivered, ""};
+        };
+        const auto run_outer = [&] { run_download(make_request(destination, kAbcDigest), outer, mr::RetryPolicy{}); };
+        if (inner_succeeds)
+            check(expect_code(run_outer, mr::DownloadError::Code::destination_exists),
+                  "outer download must not replace the inner result");
+        else
+            run_outer();
+        check(read_file(destination) == payload, "installed content must be verified content");
+        check(!has_staging_entry(destination), "staging entries must be removed");
+    }
 }
 
 } /* namespace */
@@ -620,6 +691,7 @@ int main() {
         test_destination_created_during_download_is_kept(directory.path);
         test_invalid_requests_are_rejected(directory.path);
         test_fetcher_exception_cleans_up(directory.path);
+        test_concurrent_downloads_use_separate_temporaries(directory.path);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <fstream>
+#include <random>
 #include <system_error>
 #include <thread>
 #include <utility>
@@ -11,10 +12,15 @@
 namespace kadoka::model_registry {
 namespace {
 
-/* 一時ファイル名の接尾辞。確定名と同じディレクトリに置き、hard link を同一ファイルシステム内の原子的操作にする */
-constexpr const char* kTemporarySuffix = ".download.part";
+/* 作業ディレクトリ名は <配置先>.download.<乱数>.part。確定名と同じディレクトリに置き、hard link を同一ファイルシステム内の操作にする */
+constexpr const char* kStagingInfix = ".download.";
+constexpr const char* kStagingSuffix = ".part";
+/* 作業ディレクトリ内の一時ファイル名 */
+constexpr const char* kStagingFileName = "artifact";
+/* 作業ディレクトリ名が衝突した時に名前を引き直す回数の上限 */
+constexpr int kStagingNameAttempts = 16;
 /* 断片読込みの単位。大きな配布物をメモリへ全部載せないための上限 */
-constexpr std::size_t kReadChunkBytes = 64 * 1024;
+constexpr std::size_t kReadChunkBytes = std::size_t{64} * 1024;
 /* 再試行回数の上限。無限の再試行を防ぐ */
 constexpr std::uint32_t kMaxAttemptsLimit = 10;
 /* 出典識別子の上限。model_registry の manifest と同じ 4096 byte */
@@ -243,6 +249,93 @@ void remove_quietly(const std::filesystem::path& path) noexcept {
     std::error_code ignored;
     std::filesystem::remove(path, ignored);
 }
+
+/*
+{
+  "責務": {
+    "StagingDirectory": "取得1件専用の作業ディレクトリを作り、破棄時に一時ファイルごと取り除く"
+  },
+  "処理": [
+    "1: 乱数を含む名前で create_directory を試す。新しく作れた時だけ自分のものにする",
+    "2: 作れなければ名前を引き直し、上限で io_failure にする",
+    "3: 破棄時に一時ファイル、作業ディレクトリの順で削除する"
+  ],
+  "フィールド": {
+    "directory_": "作業ディレクトリ",
+    "file_": "作業ディレクトリ内の一時ファイル"
+  },
+  "補足": [
+    "同じ配置先への取得が並行しても、相手の一時ファイルを削除・差し替えしない"
+  ]
+}
+*/
+class StagingDirectory {
+  public:
+    /*
+    {
+      "責務": {
+        "StagingDirectory": "配置先の隣に専用の作業ディレクトリを作る"
+      },
+      "引数": {
+        "destination": "確定配置先"
+      },
+      "戻り値": {},
+      "エラー": {
+        "io_failure": "作業ディレクトリを作れなかった"
+      }
+    }
+    */
+    explicit StagingDirectory(const std::filesystem::path& destination) {
+        std::random_device random;
+        for (int i = 0; i < kStagingNameAttempts; ++i) {
+            std::filesystem::path candidate(destination);
+            candidate += kStagingInfix + std::to_string(random()) + kStagingSuffix;
+            std::error_code error;
+            if (std::filesystem::create_directory(candidate, error)) {
+                directory_ = std::move(candidate);
+                file_ = directory_ / kStagingFileName;
+                return;
+            }
+        }
+        throw DownloadError(DownloadError::Code::io_failure, "cannot create download staging directory", {});
+    }
+
+    StagingDirectory(const StagingDirectory&) = delete;
+    StagingDirectory& operator=(const StagingDirectory&) = delete;
+
+    /*
+    {
+      "責務": {
+        "~StagingDirectory": "一時ファイルと作業ディレクトリを削除する"
+      },
+      "引数": {},
+      "戻り値": {}
+    }
+    */
+    ~StagingDirectory() {
+        remove_quietly(file_);
+        remove_quietly(directory_);
+    }
+
+    /*
+    {
+      "責務": {
+        "file": "一時ファイルのパスを返す"
+      },
+      "引数": {},
+      "戻り値": {
+        "path": "作業ディレクトリ内の一時ファイル"
+      }
+    }
+    */
+    [[nodiscard]] const std::filesystem::path& file() const noexcept {
+        return file_;
+    }
+
+  private:
+    std::filesystem::path directory_;
+    std::filesystem::path file_;
+};
 
 /*
 {
@@ -566,7 +659,7 @@ bool is_sha256_hex_lower(const std::string_view value) noexcept {
     "2: 配置先の衝突を確かめる",
     "3: 試行ごとに一時ファイルへ取得し、進捗を通知する",
     "4: 取得結果を照合し、不一致・一時的失敗なら待って再試行する",
-    "5: 一致したら同じディレクトリの一時ファイルを確定名へ hard link で結びつけ、一時ファイルを削除する"
+    "5: 一致したら専用の作業ディレクトリの一時ファイルを確定名へ hard link で結びつけ、一時ファイルを削除する"
   ],
   "引数": {
     "request": "取得要求",
@@ -579,7 +672,7 @@ bool is_sha256_hex_lower(const std::string_view value) noexcept {
   },
   "副作用": [
     "配置先ディレクトリを作成する",
-    "一時ファイル <destination>.download.part を作成し、成功時に hard link で確定名を作って一時ファイルを削除、失敗時に削除する"
+    "呼び出しごとの作業ディレクトリ <destination>.download.<乱数>.part に一時ファイルを作り、成功時は hard link で確定名を作る。終了時は作業ディレクトリごと削除する"
   ],
   "エラー": {
     "DownloadError": "種類は DownloadError::Code を参照"
@@ -594,48 +687,43 @@ DownloadResult download_model_artifact(const DownloadRequest& request, const Art
     if (path_entry_exists(request.destination, {}))
         throw DownloadError(DownloadError::Code::destination_exists, "destination already exists", {});
 
-    const std::filesystem::path temporary(request.destination.string() + kTemporarySuffix);
     std::vector<AttemptRecord> history;
-    try {
-        const auto directory = request.destination.parent_path();
-        if (!directory.empty()) {
-            std::error_code error;
-            std::filesystem::create_directories(directory, error);
-            if (error)
-                throw DownloadError(DownloadError::Code::io_failure, "cannot create destination directory", {});
-        }
-
-        for (std::uint32_t attempt = 1; attempt <= policy.max_attempts; ++attempt) {
-            std::string digest;
-            const AttemptRecord record = run_attempt(request, fetcher, progress, temporary, attempt, history, digest);
-            history.push_back(record);
-
-            if (record.outcome == AttemptRecord::Outcome::permanent_failure) {
-                remove_quietly(temporary);
-                throw DownloadError(DownloadError::Code::permanent_failure, record.message, history);
-            }
-            if (record.outcome == AttemptRecord::Outcome::verified) {
-                install_verified(temporary, request.destination, history);
-                DownloadResult result;
-                result.installed_path = request.destination;
-                result.sha256 = digest;
-                result.bytes = record.downloaded_bytes;
-                result.attempts = attempt;
-                result.history = history;
-                return result;
-            }
-
-            /* 一時的失敗かhash不一致。途中の断片は残さず、次の試行まで待つ */
-            remove_quietly(temporary);
-            if (attempt < policy.max_attempts && policy.backoff.count() > 0)
-                std::this_thread::sleep_for(policy.backoff);
-        }
-        throw DownloadError(DownloadError::Code::retries_exhausted,
-                            "all download attempts failed: " + history.back().message, history);
-    } catch (...) {
-        remove_quietly(temporary);
-        throw;
+    const auto directory = request.destination.parent_path();
+    if (!directory.empty()) {
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        if (error)
+            throw DownloadError(DownloadError::Code::io_failure, "cannot create destination directory", {});
     }
+    /* 成功・失敗・例外のどの経路でも、破棄時に一時ファイルを残さない */
+    const StagingDirectory staging(request.destination);
+    const std::filesystem::path& temporary = staging.file();
+
+    for (std::uint32_t attempt = 1; attempt <= policy.max_attempts; ++attempt) {
+        std::string digest;
+        const AttemptRecord record = run_attempt(request, fetcher, progress, temporary, attempt, history, digest);
+        history.push_back(record);
+
+        if (record.outcome == AttemptRecord::Outcome::permanent_failure)
+            throw DownloadError(DownloadError::Code::permanent_failure, record.message, history);
+        if (record.outcome == AttemptRecord::Outcome::verified) {
+            install_verified(temporary, request.destination, history);
+            DownloadResult result;
+            result.installed_path = request.destination;
+            result.sha256 = digest;
+            result.bytes = record.downloaded_bytes;
+            result.attempts = attempt;
+            result.history = history;
+            return result;
+        }
+
+        /* 一時的失敗かhash不一致。途中の断片は残さず、次の試行まで待つ */
+        remove_quietly(temporary);
+        if (attempt < policy.max_attempts && policy.backoff.count() > 0)
+            std::this_thread::sleep_for(policy.backoff);
+    }
+    throw DownloadError(DownloadError::Code::retries_exhausted,
+                        "all download attempts failed: " + history.back().message, history);
 }
 
 } /* namespace kadoka::model_registry */
