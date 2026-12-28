@@ -826,7 +826,9 @@ if(BUILD_TESTING)
   add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 endif()
 
-add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
+# { 責務: [kadoka_shogi_champion_gate: 昇格ゲートと昇格証拠・Champion role 台帳（Issue #50）を提供する], 依存: [kadoka_shogi_json] }
+add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp
+                                              tools/kadoka_best/src/promotion_evidence.cpp)
 target_link_libraries(kadoka_shogi_champion_gate PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
                                                              ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
@@ -835,6 +837,11 @@ if(BUILD_TESTING)
   add_executable(champion_gate_test tests/champion_gate_test.cpp)
   target_link_libraries(champion_gate_test PRIVATE kadoka_shogi_champion_gate)
   add_test(NAME champion_gate_test COMMAND champion_gate_test)
+
+  # { 責務: [promotion_evidence_test: 昇格証拠の評価と Champion role 台帳を CTest で検証する（Issue #50）] }
+  add_executable(promotion_evidence_test tests/promotion_evidence_test.cpp)
+  target_link_libraries(promotion_evidence_test PRIVATE kadoka_shogi_champion_gate)
+  add_test(NAME promotion_evidence_test COMMAND promotion_evidence_test)
 endif()
 
 # { 責務: [kadoka_shogi_official_runner: 公式モデル1世代のRunnerと、trainer_v1を使う学習フック（Issue #69）を提供する], 依存: [kadoka_shogi_champion_gate] [kadoka_shogi_json] [kadoka_shogi_trainer_v1] }
