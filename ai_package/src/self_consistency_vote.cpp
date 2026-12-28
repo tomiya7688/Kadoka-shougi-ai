@@ -47,6 +47,16 @@ std::string_view to_string(SelfConsistencyVoteErrorCode code) noexcept {
         return "EmptyMove";
     case SelfConsistencyVoteErrorCode::InvalidThreshold:
         return "InvalidThreshold";
+    case SelfConsistencyVoteErrorCode::InvalidSampleCount:
+        return "InvalidSampleCount";
+    case SelfConsistencyVoteErrorCode::MissingSampler:
+        return "MissingSampler";
+    case SelfConsistencyVoteErrorCode::MissingReevaluator:
+        return "MissingReevaluator";
+    case SelfConsistencyVoteErrorCode::NonFiniteValue:
+        return "NonFiniteValue";
+    case SelfConsistencyVoteErrorCode::InvalidRareRatio:
+        return "InvalidRareRatio";
     }
     return "unknown";
 }

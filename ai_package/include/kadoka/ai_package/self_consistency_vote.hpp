@@ -24,6 +24,11 @@ enum class SelfConsistencyVoteErrorCode : std::uint8_t {
     EmptySamples,
     EmptyMove,
     InvalidThreshold,
+    InvalidSampleCount,
+    MissingSampler,
+    MissingReevaluator,
+    NonFiniteValue,
+    InvalidRareRatio,
 };
 
 /*
