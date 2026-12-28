@@ -2,7 +2,7 @@
 
 - 目的: 対局の局面履歴を Runtime から Engine へ読み取り専用で渡す共有 I/F を確定し、千日手・連続王手の裁定を Core に一本化する前提を定めます。
 - 状態: 一部実装済み（I/F、Runtime からの受け渡し、USI の履歴、αβ探索 v1 の千日手は実装済み。TT と #16 の接続は未実装）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 - 承認: 未承認（主担当の判断待ち）
 - 関連: [探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)、[千日手の裁定](../specifications/REPETITION_ADJUDICATION.md)、[Engine Runtime Contract](../specifications/ENGINE_RUNTIME.md)、[AI 実装の接続レビュー](../development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md)
 
@@ -166,6 +166,7 @@ SearchResult result = engine.search(request);
 - 外部プロセスの AI: `PersistentProcessAIBackend` の通信仕様は履歴を運びません。既定の `decide(request)` が履歴を捨てます。通信仕様への追加は未実装です（#217）。
 - 第5段階（TT）: αβ探索 v1 は TT を持ちません。TT を足す時は、本書の「置換表（TT）との関係」に従います（#217）。
 - 能力のメタデータ名（`history_aware_search`）は「Capability」節で確定しました（#217）。Registry の ID への追加は行いません。
+- `history_aware_search` の値を telemetry と provenance へ書く処理は未実装です（#217）。`history_aware()` の値の取得までは実装済みです。
 
 ## 未決事項
 
