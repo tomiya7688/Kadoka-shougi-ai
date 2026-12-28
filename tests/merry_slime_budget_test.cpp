@@ -41,6 +41,7 @@ ExpertSpec make_expert(const std::string& id) {
     spec.id = id;
     spec.family = "family-" + id;
     spec.version = "v1";
+    spec.provenance = "test";
     spec.cancellable = true;
     return spec;
 }

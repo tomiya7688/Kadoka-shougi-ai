@@ -49,6 +49,7 @@ ExpertSpec make_expert(const std::string& id, const std::string& family, const b
     spec.id = id;
     spec.family = family;
     spec.version = "v1";
+    spec.provenance = "test";
     spec.supports_proof = supports_proof;
     return spec;
 }
@@ -391,6 +392,57 @@ void test_invalid_inputs() {
     require(thrown, "negative depth must throw");
 }
 
+// {
+//   責務: [test_evidence_metadata: 読み筋・ノード数・時間が統合を通り、読み筋の先頭と経過時間の不正、出自の空を拒否することを検証する],
+//   処理: [1: 正しい読み筋と時間を持つ証拠が受理され、選ばれることを確かめる] [2: 読み筋の先頭が候補手と違う場合に拒否することを確かめる] [3: 経過時間が負・非有限の場合に拒否することを確かめる] [4: 出自が空の宣言を拒否することを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [失敗時は例外で終了する],
+//   エラー: [検証が外れた場合は例外で終了する]
+// }
+void test_evidence_metadata() {
+    const auto moves = legal();
+    const std::vector<ExpertSpec> ok{make_expert("ab", "a", false)};
+
+    RootEvidence good = make_point("ab", "7g7f", 30.0, 8);
+    good.pv = {"7g7f", "3c3d"};
+    good.nodes = 1000;
+    good.elapsed_ms = 12.5;
+    const auto decision = fuse_root_evidence(moves, ok, std::vector<RootEvidence>{good}, FusionPolicy{});
+    require(decision.move_usi.has_value() && *decision.move_usi == "7g7f", "evidence with pv must be accepted");
+
+    auto expect_throw = [&](const RootEvidence& evidence, const std::vector<ExpertSpec>& experts, const char* message) {
+        bool thrown = false;
+        try {
+            [[maybe_unused]] const auto result =
+                fuse_root_evidence(moves, experts, std::vector<RootEvidence>{evidence}, FusionPolicy{});
+        } catch (const std::invalid_argument&) {
+            thrown = true;
+        }
+        require(thrown, message);
+    };
+
+    RootEvidence other_pv = good;
+    other_pv.pv = {"2g2f", "3c3d"};
+    expect_throw(other_pv, ok, "pv must start with the root move");
+
+    RootEvidence empty_pv_move = good;
+    empty_pv_move.pv = {"7g7f", ""};
+    expect_throw(empty_pv_move, ok, "empty pv move must throw");
+
+    RootEvidence negative_time = good;
+    negative_time.elapsed_ms = -1.0;
+    expect_throw(negative_time, ok, "negative elapsed_ms must throw");
+
+    RootEvidence infinite_time = good;
+    infinite_time.elapsed_ms = std::numeric_limits<double>::infinity();
+    expect_throw(infinite_time, ok, "non-finite elapsed_ms must throw");
+
+    ExpertSpec no_provenance = make_expert("ab", "a", false);
+    no_provenance.provenance.clear();
+    expect_throw(good, std::vector<ExpertSpec>{no_provenance}, "empty provenance must throw");
+}
+
 } // namespace
 
 int main() {
@@ -407,6 +459,7 @@ int main() {
         test_all_failed_falls_back();
         test_deterministic();
         test_invalid_inputs();
+        test_evidence_metadata();
     } catch (const std::exception& error) {
         std::cerr << "merry_slime_fusion_test failed: " << error.what() << '\n';
         return 1;

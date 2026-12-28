@@ -28,7 +28,7 @@ struct NormalizedEvidence {
 
 // {
 //   責務: [validate_experts: 専門AIの宣言を検査し、識別子から宣言への対応表を作る],
-//   処理: [1: 識別子・系統・版が空でないか確かめる] [2: 費用が0以上の有限値か確かめる] [3: 取消に応じるか確かめる] [4: 識別子の重複が無いか確かめる] [5: 対応表を作る],
+//   処理: [1: 識別子・系統・版・出自が空でないか確かめる] [2: 費用が0以上の有限値か確かめる] [3: 取消に応じるか確かめる] [4: 識別子の重複が無いか確かめる] [5: 対応表を作る],
 //   引数: [experts: 専門AIの宣言列],
 //   戻り値: [table: 識別子から宣言への対応表],
 //   副作用: [なし],
@@ -37,8 +37,8 @@ struct NormalizedEvidence {
 std::unordered_map<std::string, const ExpertSpec*> validate_experts(std::span<const ExpertSpec> experts) {
     std::unordered_map<std::string, const ExpertSpec*> table;
     for (const ExpertSpec& spec : experts) {
-        if (spec.id.empty() || spec.family.empty() || spec.version.empty())
-            throw std::invalid_argument("expert id, family and version must not be empty");
+        if (spec.id.empty() || spec.family.empty() || spec.version.empty() || spec.provenance.empty())
+            throw std::invalid_argument("expert id, family, version and provenance must not be empty");
         if (!std::isfinite(spec.cost_ms) || spec.cost_ms < 0.0)
             throw std::invalid_argument("expert cost_ms must be finite and non-negative");
         // 外部からの取消に応じない専門AIは、資源上限を守れないため登録させない。
@@ -237,6 +237,15 @@ FusionDecision fuse_root_evidence(std::span<const std::string> legal_moves, std:
         }
         if (raw.completed_depth < 0)
             throw std::invalid_argument("completed_depth must be non-negative");
+        if (!std::isfinite(raw.elapsed_ms) || raw.elapsed_ms < 0.0)
+            throw std::invalid_argument("elapsed_ms must be finite and non-negative");
+        // 読み筋は根の候補手から始まる必要がある（別の手の読み筋を根の証拠として扱わないため）。
+        if (!raw.pv.empty() && raw.pv.front() != raw.move_usi)
+            throw std::invalid_argument("pv must start with move_usi");
+        for (const std::string& pv_move : raw.pv) {
+            if (pv_move.empty())
+                throw std::invalid_argument("pv must not contain empty moves");
+        }
 
         // 相手視点の値は符号と境界の向きを反転し、手番側へ揃える。
         const bool flip = raw.perspective == Perspective::Opponent;

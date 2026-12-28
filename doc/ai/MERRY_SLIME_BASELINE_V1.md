@@ -34,8 +34,8 @@
 
 | 要求（#443 本文） | 現状 | 差分 | 状態 |
 |---|---|---|---|
-| ExpertSpec: capability・version・supported rules/history・入出力の尺度・費用・取消契約・device/memory・provenance | `ExpertSpec` は id・family・version・supports_proof・cancellable・cost_ms を持つ | supported rules/history、入出力の尺度、device/memory、provenance が無い | 部分 |
-| RootEvidence: move・PV・score type・perspective・exact/lower/upper/estimate・完了深さ・nodes/time・WDL校正・不確かさ・証明の証拠・model/config version | `RootEvidence` は expert_id・move_usi・scale・kind・perspective・score・completed_depth・status・claim・check を持つ | PV、nodes と time、WDL校正、不確かさ、証明の証拠（certificate）が無い。版は ExpertSpec 側のみ | 部分 |
+| ExpertSpec: capability・version・supported rules/history・入出力の尺度・費用・取消契約・device/memory・provenance | `ExpertSpec` は id・family・version・provenance・supports_proof・cancellable・cost_ms を持つ（provenance は空を拒否） | supported rules/history（#217 に依存）、入出力の尺度の宣言、device/memory が無い | 部分 |
+| RootEvidence: move・PV・score type・perspective・exact/lower/upper/estimate・完了深さ・nodes/time・WDL校正・不確かさ・証明の証拠・model/config version | `RootEvidence` は expert_id・move_usi・scale・kind・perspective・score・completed_depth・status・claim・check・pv・nodes・elapsed_ms を持つ（pv は先頭が手と一致することを検査） | WDL校正、不確かさ、証明の証拠が無い（#436 と校正に依存）。版は ExpertSpec 側のみ | 部分 |
 | 予算・cancel・telemetry（hard deadline、緊急余白、共通時計） | `BudgetPlan` と `ExpertRunner` は、専門AIの自己申告の時間とノード数で超過を判定する。強制停止は無い | 取消の実行、共通時計、緊急余白、telemetry 記録が無い（#498 で未実装と明記） | 部分 |
 | 取消可能な専門AI | `ExpertRunner::register_expert` は cancellable が偽の宣言を invalid_argument で拒否する | 既存の AlphaBetaSearch は取消の口を持たないため、登録できない | 仕様不足（#443）（取消契約の定義が無い。#56 にも詳細が無い） |
 | 候補手ごとの根評価 | `RootEvidence` は候補手ごとに1件。統合は候補の列を前提にする | AlphaBetaSearch は最善手と評価値を1つだけ返す。候補ごとの評価は取れない | 仕様不足（#443） |

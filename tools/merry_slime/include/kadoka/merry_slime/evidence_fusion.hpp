@@ -7,6 +7,7 @@
 // }
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
@@ -73,15 +74,17 @@ enum class EvidenceStatus {
 };
 
 // {
-//   責務: [ExpertSpec: 専門AIの宣言（識別子・系統・版・証明能力・取消契約・費用）を保持する],
+//   責務: [ExpertSpec: 専門AIの宣言（識別子・系統・版・出自・証明能力・取消契約・費用）を保持する],
 //   フィールド: [id: 専門AIの一意な識別子（空不可）] [family: 相関する教師の系統（空不可。同系統は1票にまとめる）]
-//              [version: 設定・モデルの版（空不可）] [supports_proof: 証明主張を返せるか] [cancellable: 外部からの取消に応じるか]
+//              [version: 設定・モデルの版（空不可）] [provenance: 出自（作者・配布元・学習データの由来の記述。空不可。Issue #443 の provenance 要求）]
+//              [supports_proof: 証明主張を返せるか] [cancellable: 外部からの取消に応じるか]
 //              [cost_ms: 1局面あたりの想定費用（ミリ秒、0以上の有限値。統合では使わず記録のみ）]
 // }
 struct ExpertSpec {
     std::string id;
     std::string family;
     std::string version;
+    std::string provenance;
     bool supports_proof = false;
     bool cancellable = true;
     double cost_ms = 0.0;
@@ -92,6 +95,8 @@ struct ExpertSpec {
 //   フィールド: [expert_id: 返した専門AIの識別子] [move_usi: 評価対象の候補手（USI形式）] [scale: 評価値の尺度]
 //              [kind: 点推定か境界か] [perspective: 評価値の視点] [score: 評価値（有限値）]
 //              [completed_depth: 完了した探索深さ（0以上）] [status: 実行の完了状態] [claim: 証明主張] [check: 証明主張の検証結果]
+//              [pv: 読み筋（USI形式の手の列。空可。空でなければ先頭は move_usi と一致し、各要素は空不可）]
+//              [nodes: 使ったノード数] [elapsed_ms: 使った時間（ミリ秒、0以上の有限値）]
 // }
 struct RootEvidence {
     std::string expert_id;
@@ -104,6 +109,9 @@ struct RootEvidence {
     EvidenceStatus status = EvidenceStatus::Completed;
     ProofClaim claim = ProofClaim::None;
     ProofCheck check = ProofCheck::Unchecked;
+    std::vector<std::string> pv;
+    std::uint64_t nodes = 0;
+    double elapsed_ms = 0.0;
 };
 
 // {
@@ -197,7 +205,7 @@ struct FusionDecision {
 //         [evidences: 専門AIが返した根の評価の列] [policy: 統合の方針],
 //   戻り値: [decision: 統合の結果。合法手が無ければ move_usi は空],
 //   副作用: [なし],
-//   エラー: [宣言の識別子が空・重複、版・系統が空、費用が不正、取消不可、合法手が空欄または重複、深さが負の場合 invalid_argument]
+//   エラー: [宣言の識別子が空・重複、版・系統・出自が空、費用が不正、取消不可、合法手が空欄または重複、深さが負、経過時間が不正、読み筋が候補手で始まらないか空欄を含む場合 invalid_argument]
 // }
 [[nodiscard]] FusionDecision fuse_root_evidence(std::span<const std::string> legal_moves,
                                                 std::span<const ExpertSpec> experts,

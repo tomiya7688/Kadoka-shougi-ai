@@ -9,9 +9,9 @@
 namespace kadoka::merry_slime {
 
 void ExpertRunner::register_expert(ExpertSpec spec, ExpertCall call) {
-    // 1: 宣言の識別子・系統・版が空でないことを確かめる（Issue #443）
-    if (spec.id.empty() || spec.family.empty() || spec.version.empty())
-        throw std::invalid_argument("expert runner: id, family and version must be non-empty");
+    // 1: 宣言の識別子・系統・版・出自が空でないことを確かめる（Issue #443）
+    if (spec.id.empty() || spec.family.empty() || spec.version.empty() || spec.provenance.empty())
+        throw std::invalid_argument("expert runner: id, family, version and provenance must be non-empty");
     // 2: 取消可能で、費用が0以上の有限値であることを確かめる（Issue #443）
     if (!spec.cancellable)
         throw std::invalid_argument("expert runner: non-cancellable experts cannot be registered");

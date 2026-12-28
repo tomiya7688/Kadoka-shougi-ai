@@ -54,6 +54,7 @@ ExpertSpec make_expert(const std::string& id) {
     spec.id = id;
     spec.family = "family-" + id;
     spec.version = "v1";
+    spec.provenance = "test";
     spec.cancellable = true;
     return spec;
 }
@@ -273,6 +274,16 @@ void test_invalid_registration() {
         thrown = true;
     }
     require(thrown, "empty id must be rejected");
+
+    thrown = false;
+    try {
+        ExpertSpec spec = make_expert("a");
+        spec.provenance.clear();
+        ExpertRunner{}.register_expert(spec, noop);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "empty provenance must be rejected");
 
     thrown = false;
     try {
