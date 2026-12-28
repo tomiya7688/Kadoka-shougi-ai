@@ -1240,6 +1240,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tsumero_mate_threat_test COMMAND kadoka_tsumero_mate_threat_test)
 endif()
 
+# { 責務: [kadoka_shogi_tsumero_core: 必至・詰めろ探索の口を Core の合法手・王手判定・想定手番・入玉宣言の裁定に接続する], 依存: [kadoka_shogi_core, kadoka_shogi_tsumero] }
+add_library(kadoka_shogi_tsumero_core tools/tsumero/src/core_adapter.cpp)
+
+target_link_libraries(kadoka_shogi_tsumero_core PUBLIC kadoka_shogi_core kadoka_shogi_tsumero)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_tsumero_core_adapter_test: Core の実局面で必至、詰めろだが受かる、反撃で負ける、非王手の正解、入玉宣言、unknown を検証する], 依存: [kadoka_shogi_tsumero_core] }
+  add_executable(kadoka_tsumero_core_adapter_test tests/tsumero_core_adapter_test.cpp)
+  target_link_libraries(kadoka_tsumero_core_adapter_test PRIVATE kadoka_shogi_tsumero_core)
+  add_test(NAME kadoka_tsumero_core_adapter_test COMMAND kadoka_tsumero_core_adapter_test)
+endif()
+
 # { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
 target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
 # { 責務: [kadoka_shogi_mei_promotion: 鳴の成り特化評価（PromotionUtility・PromotionDelta・成り機会・生存・連鎖・成りの波・成り/不成の選択・プリセット・タグ・Pure参照）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }

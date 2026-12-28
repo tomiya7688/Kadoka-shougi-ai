@@ -3,7 +3,7 @@
 /*
 {
   "責務": "必至と詰めろの有限深さ全幅探索を、Core に依存しない純粋な型と関数として提供する",
-  "依存": ["標準ライブラリのみ。合法手・局面遷移・想定手番は呼び出し側が TacticalPort の関数として渡す（Core への接続は後続 #192）"],
+  "依存": ["標準ライブラリのみ。合法手・局面遷移・想定手番は呼び出し側が TacticalPort の関数として渡す（Core への接続は core_adapter.hpp）"],
   "補足": ["証明の結果（proven / not_proven / unknown）だけを返す。手順序などのヒューリスティックは含めない（証明と分離する）"]
 }
 */
@@ -53,7 +53,8 @@ inline constexpr std::int64_t kDefaultNodeLimit = 200000; /* 仮の値 #192 */
     "legal_moves": "局面の手番側の合法手の一覧。空なら手番側は負け（詰み）とみなす",
     "apply": "局面に合法手を指した後の局面",
     "can_pass": "手番を想定的に渡せるか（王手中は false）",
-    "pass_turn": "手番を想定的に渡した局面（想定手番。合法遷移ではない）"
+    "pass_turn": "手番を想定的に渡した局面（想定手番。合法遷移ではない）",
+    "can_declare_win": "手番側が着手せず勝ちを宣言できるか（入玉宣言など）。任意で、未設定なら宣言は無いとみなす"
   },
   "補足": ["王手の判定・合法手の生成は Core 側の責務。この口は Core 非依存のまま保つ"]
 }
@@ -63,6 +64,7 @@ template <typename State, typename Move> struct TacticalPort {
     std::function<State(const State&, const Move&)> apply;
     std::function<bool(const State&)> can_pass;
     std::function<State(const State&)> pass_turn;
+    std::function<bool(const State&)> can_declare_win;
 };
 
 /*
@@ -73,6 +75,7 @@ template <typename State, typename Move> struct TacticalPort {
     "key_move": "詰めろ判定で攻方が最初に指す証明手（証明されなかった時は空）",
     "defense": "必至判定で反例となった防御側の受け（受かる時に記録。証明時は空）",
     "uses_virtual_turn": "想定手番を使った判定か（詰めろは true、必至は false）",
+    "refuted_by_declaration": "必至判定で、防御側が勝ちを宣言できるため反証されたか（この時 defense は空）",
     "nodes": "探索したノード数"
   }
 }
@@ -82,6 +85,7 @@ template <typename Move> struct TacticalResult {
     std::optional<Move> key_move;
     std::optional<Move> defense;
     bool uses_virtual_turn = false;
+    bool refuted_by_declaration = false;
     std::int64_t nodes = 0;
 };
 
@@ -114,6 +118,7 @@ void validate_arguments(const TacticalPort<State, Move>& port, int depth, std::i
     "攻方手番では全合法手を試し、どれか1手で防御側の全応手が敗北すれば証明する",
     "防御側手番では全合法手を試し、1つでも攻方が深さ内で詰まさない応手があれば反証する",
     "防御側に合法手が無い局面は詰みとして証明する",
+    "防御側が勝ちを宣言できる局面は反証する",
     "ノード上限に達した枝は kUnknown として扱い、確定した反証を優先する"
   ],
   "フィールド": {
@@ -176,12 +181,20 @@ template <typename State, typename Move> class Searcher {
       "引数": {
         "s": "防御側が手番の局面",
         "depth": "各応手の後に攻方が指せる手数",
-        "refutation": "非空なら、反証となった最初の防御側の応手を記録する"
+        "refutation": "非空なら、反証となった最初の防御側の応手を記録する",
+        "declared": "非空なら、防御側の勝ちの宣言で反証したかを記録する"
       },
       "戻り値": "判定結果（proven / not_proven / unknown）"
     }
     */
-    ProofVerdict defender_all_lose(const State& s, int depth, std::optional<Move>* refutation) {
+    ProofVerdict defender_all_lose(const State& s, int depth, std::optional<Move>* refutation,
+                                   bool* declared = nullptr) {
+        if (port_.can_declare_win && port_.can_declare_win(s)) {
+            if (declared != nullptr) {
+                *declared = true;
+            }
+            return ProofVerdict::kNotProven;
+        }
         const std::vector<Move> replies = port_.legal_moves(s);
         if (replies.empty()) {
             return ProofVerdict::kProven;
@@ -226,7 +239,8 @@ template <typename State, typename Move> class Searcher {
   "処理": [
     "防御側の全合法手（逆王手・自玉の詰み・脅威駒の捕獲・逃走を含む）を検査する",
     "反例となった受けがあれば defense に記録する",
-    "防御側に合法手が無い局面は証明済みとする"
+    "防御側に合法手が無い局面は証明済みとする",
+    "防御側が勝ちを宣言できる局面は、着手を調べず反証とする"
   ],
   "引数": {
     "port": "局面の口",
@@ -245,7 +259,7 @@ TacticalResult<Move> prove_inevitable_mate(const TacticalPort<State, Move>& port
     detail::Searcher<State, Move> searcher(port, node_limit);
     std::optional<Move> refutation;
     TacticalResult<Move> result;
-    result.verdict = searcher.defender_all_lose(defender_to_move, depth, &refutation);
+    result.verdict = searcher.defender_all_lose(defender_to_move, depth, &refutation, &result.refuted_by_declaration);
     result.defense = refutation;
     result.uses_virtual_turn = false;
     result.nodes = searcher.nodes();

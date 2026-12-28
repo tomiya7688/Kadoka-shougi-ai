@@ -157,6 +157,21 @@ void test_cycle_terminates_by_depth() {
 
 /*
 {
+  "責務": "防御側が勝ちを宣言できる口では、全応手で詰む局面でも必至にならないことを確かめる",
+  "処理": ["1手詰みの必至のグラフに、節0で宣言できる関数を足す"]
+}
+*/
+void test_declaration_refutes() {
+    Graph g{{{1}, {2}, {}}, {-1, -1, -1}};
+    auto port = make_port(g);
+    port.can_declare_win = [](const int& s) { return s == 0; };
+    const TacticalResult<int> r = prove_inevitable_mate(port, 0, 1);
+    expect(r.verdict == ProofVerdict::kNotProven, "宣言できる局面は必至ではない");
+    expect(r.refuted_by_declaration && !r.defense.has_value(), "宣言による反証は受けの手を持たない");
+}
+
+/*
+{
   "責務": "不正な引数と未設定の口が例外になることを確かめる",
   "処理": ["深さ負・ノード上限0・未設定の関数の3つを検査する"]
 }
@@ -214,6 +229,7 @@ int main() {
     test_pass_not_allowed_is_not_applicable();
     test_node_limit_gives_unknown();
     test_cycle_terminates_by_depth();
+    test_declaration_refutes();
     test_invalid_arguments_throw();
     test_names_and_default_limit();
     if (g_failures != 0) {
