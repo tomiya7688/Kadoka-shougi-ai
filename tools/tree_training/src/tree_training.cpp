@@ -182,6 +182,9 @@ TrainingApplyResult apply_training_games(const PureTree& tree, const TrainingLed
 
             accumulate(edge, game.source, step.outcome, step.value);
             accumulate(child, game.source, step.outcome, step.value);
+            const auto source_index = static_cast<std::size_t>(game.source);
+            result.ledger.value_square_sums["edge:" + edge.id][source_index] += step.value * step.value;
+            result.ledger.value_square_sums["node:" + child.id][source_index] += step.value * step.value;
             parent = edge.child_node_id;
         }
 

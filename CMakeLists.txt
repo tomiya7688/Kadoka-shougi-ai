@@ -123,6 +123,17 @@ set_target_properties(kadoka_shogi_tree_training PROPERTIES WINDOWS_EXPORT_ALL_S
 target_include_directories(kadoka_shogi_tree_training PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_training/include)
 target_link_libraries(kadoka_shogi_tree_training PUBLIC kadoka_shogi_pure_tree)
 
+# { 責務: [kadoka_shogi_negai_no_taiju: TreeTrainingBaseModel・将棋接続・autotune・評価ゲート・配布物を提供する], 依存: [kadoka_shogi_tree_training と既存の探索戦略・Registry・昇格ゲート] }
+add_library(kadoka_shogi_negai_no_taiju STATIC tools/tree_training/src/base_model.cpp
+                                               tools/tree_training/src/shogi_tree_game.cpp
+                                               tools/tree_autotune/src/negai.cpp)
+target_include_directories(kadoka_shogi_negai_no_taiju PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_autotune/include)
+target_link_libraries(
+  kadoka_shogi_negai_no_taiju
+  PUBLIC kadoka_shogi_tree_training kadoka_shogi_tree_strategy kadoka_shogi_core kadoka_shogi_json
+         kadoka_shogi_dataset_registry kadoka_shogi_dataset_transformer kadoka_shogi_champion_gate
+         kadoka_shogi_training_recipe kadoka_shogi_model_registry kadoka_auto_tuning)
+
 # { 責務: [kadoka_shogi_pure_best_first: Core局面に載せた名前なしBest-First探索のEngine派生と参加者情報を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_best_first tools/pure_best_first_search/src/core_engine.cpp)
 
@@ -1015,6 +1026,16 @@ if(BUILD_TESTING)
     target_compile_options(tree_training_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(tree_training_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [negai_no_taiju_test: 自己対局の再現と再開、出所view、探索、autotune、昇格ゲート、配布物と登録を検証する], 依存: [kadoka_shogi_negai_no_taiju] }
+  add_executable(negai_no_taiju_test tests/negai_no_taiju_test.cpp)
+  target_link_libraries(negai_no_taiju_test PRIVATE kadoka_shogi_negai_no_taiju)
+  add_test(NAME negai_no_taiju_test COMMAND negai_no_taiju_test)
+  if(MSVC)
+    target_compile_options(negai_no_taiju_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(negai_no_taiju_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [kadoka_pure_best_first_search_test: 合成木でのminimax一致・符号・終局優先・予算・時間・取り消し・決定性を検証する], 依存: [標準ライブラリのみ] }

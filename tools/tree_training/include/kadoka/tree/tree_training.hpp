@@ -1,8 +1,10 @@
 #pragma once
 #include "kadoka/tree/pure_tree.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
@@ -82,7 +84,8 @@ struct TrainingGame {
     "TrainingLedger": "加算済みの (game_id, dataset_id) の組を保持する"
   },
   "フィールド": {
-    "applied_keys": "加算済みの組の集合"
+    "applied_keys": "加算済みの組の集合",
+    "value_square_sums": "要素（node:ID または edge:ID）ごと・出所ごとの評価値の二乗和（分散の算出用）"
   },
   "処理": [
     "二重加算を防ぐための加算履歴を保持する"
@@ -91,6 +94,7 @@ struct TrainingGame {
 */
 struct TrainingLedger {
     std::set<std::pair<std::string, std::string>> applied_keys{};
+    std::map<std::string, std::array<double, kTreeSourceCount>> value_square_sums{};
 };
 
 /*

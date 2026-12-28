@@ -1,8 +1,8 @@
 # TreeTrainingBaseModel 更新器 v1
 
 - 目的: 探索結果の対局を Pure Tree に出所別に加算する更新器の仕様を定めます。
-- 状態: v1 仕様（更新器は実装済み。自己対局の生成・学習ループ・候補パッケージは未実装）
-- 最終確認日: 2026-12-23
+- 状態: v1 仕様（実装済み。学習ループは願いの大樹 v1）
+- 最終確認日: 2026-12-28
 - 関連 Issue: #197（願いの大樹）
 
 ## 要約
@@ -58,13 +58,10 @@ ledger = result.ledger;
 - 実装: `tools/tree_training/src/tree_training.cpp`
 - 検査: `tests/tree_training_test.cpp`（CMake の `tree_training_test`）
 
-## 未実装（依存先）
+## 学習ループ以降
 
-- 空の TreeTrainingBaseModel からの自己対局学習（依存: 対局を生成する探索・Runtime 側の接続、#217 の履歴つき局面）
-- 探索ログから Dataset Registry への登録（依存: #428 の学習契機と Dataset Registry の書込み口）
-- Candidate パッケージ生成、`metadata.json`・`tuning_state.json` 等の願いの大樹の配布物（依存: #14 の Training Recipe の確定、#428）
-- 出所の種類の確定（#197 は `imported_model` を含み、#14 の source_weights は含まないため、正本を決める必要があります）
+自己対局、探索、調整、昇格、配布は [願いの大樹 v1](NEGAI_NO_TAIJU_V1.md) で定めます。
 
 ## 範囲外
 
-- 探索（UCT・PUCT）、Policy・Value の補正、自動チューニング、Champion 昇格の判定は、この更新器の範囲外です。
+- 探索、自動チューニング、Champion 昇格の判定は、この更新器の範囲外です。

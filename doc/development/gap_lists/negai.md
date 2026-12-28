@@ -2,7 +2,9 @@
 
 - 目的: 対象 AI の設計にあって未実装の項目を、完了条件ごとに一覧にします。
 
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-28
+
+- 更新: 2026-12-28 に2節の実装順だけを更新した。1節と3節以降は 2026-12-18 時点の記録。現状は [願いの大樹 v1](../../ai/tree/NEGAI_NO_TAIJU_V1.md) を参照する
 
 - AI 本体: 未作成（キュー未着手のため、このリストの「未実装」が実装の全体になります）
 
@@ -34,18 +36,18 @@
 
 | 項目                                      | Issue      | 設計書                        | 実装                                  | 状態   |
 | --------------------------------------- | ---------- | -------------------------- | ----------------------------------- | ---- |
-| TreeTrainingBaseModel の責務/API 文書化       | #197       | 未作成                        | なし                                  | 未実装  |
-| source別統計形式 v1                          | #197       | 未作成                        | なし                                  | 未実装  |
-| PureTreeModel → training base の更新器      | #197       | doc/ai/tree/TREE_TRAINING_BASE_V1.md | tools/tree_training（apply_training_games）。自己対局の接続なし | 部分  |
+| TreeTrainingBaseModel の責務/API 文書化       | #197       | doc/ai/tree/NEGAI_NO_TAIJU_V1.md | tools/tree_training | 実装済み |
+| source別統計形式 v1                          | #197       | doc/ai/tree/NEGAI_NO_TAIJU_V1.md | weighted_view と source_stats.dat | 実装済み |
+| PureTreeModel → training base の更新器      | #197       | doc/ai/tree/TREE_TRAINING_BASE_V1.md | apply_training_games, ingest | 実装済み |
 | UCT reference search                    | #197       | TREE_SEARCH_STRATEGY_V1.md | UctStrategy                         | 実装済み |
 | TunedTreeModel strategy interface       | #197       | TREE_SEARCH_STRATEGY_V1.md | TreeSearchStrategy                  | 実装済み |
 | PUCT extension                          | #197       | TREE_SEARCH_STRATEGY_V1.md | PuctStrategy（prior hook あり）         | 実装済み |
-| search log → Dataset Registry 連携        | #197, #428 | 未作成                        | なし                                  | 未実装  |
-| Candidate package 生成                    | #197       | 未作成                        | なし                                  | 未実装  |
+| search log → Dataset Registry 連携        | #197, #428 | doc/ai/tree/NEGAI_NO_TAIJU_V1.md | export_search_logs | 実装済み |
+| Candidate package 生成                    | #197       | doc/ai/tree/NEGAI_NO_TAIJU_V1.md | write_package | 実装済み |
 | autotune optimizer interface + baseline | #197       | AUTO_TUNING_STRATEGY_V1.md | tools/auto_tuning                   | 実装済み |
-| Champion/Candidate evaluator            | #197       | 未作成                        | champion_gate は汎用のみ、願いの大樹の評価セットへ未接続 | 未実装  |
-| 願いの大樹 metadata/package                  | #197       | 未作成                        | なし                                  | 未実装  |
-| Model Hub 登録                            | #197       | 未作成                        | tools/model_registry は汎用。本 AI の登録なし | 未実装  |
+| Champion/Candidate evaluator            | #197       | doc/ai/tree/NEGAI_NO_TAIJU_V1.md | evaluate_candidate | 実装済み（閾値は仮 #197） |
+| 願いの大樹 metadata/package                  | #197       | doc/ai/tree/NEGAI_NO_TAIJU_V1.md | tools/tree_autotune | 実装済み |
+| Model Hub 登録                            | #197       | doc/ai/tree/NEGAI_NO_TAIJU_V1.md | register_package（Model Registry） | 実装済み |
 
 ## 3. 設計にあるが未実装（Issue 番号つき）
 
