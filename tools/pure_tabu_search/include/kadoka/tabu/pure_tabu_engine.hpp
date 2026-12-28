@@ -18,6 +18,9 @@ namespace kadoka::tabu {
 // 登録ID（Registry ID）の識別子
 inline constexpr const char* kPureTabuSearchId = "pure_tabu_search";
 
+// 根手の評価の固定深さの上限（暫定値 #542）
+inline constexpr int kMaxMinimaxDepth = 8;
+
 /*
 {
   "責務": { "PureTabuOptions": "Tabu Searchの根手探索の設定を保持する" },
@@ -68,7 +71,7 @@ class PureTabuSearchEngine final : public shogi::Engine {
     //   引数: [options: 探索の設定],
     //   戻り値: [engine: 作った探索器],
     //   副作用: [なし],
-    //   エラー: [neighborhood_size が0、minimax_depth が1未満、default_node_limit が1未満ならinvalid_argument]
+    //   エラー: [neighborhood_size が0、minimax_depth が1未満か kMaxMinimaxDepth 超、default_node_limit が1未満ならinvalid_argument]
     // }
     explicit PureTabuSearchEngine(PureTabuOptions options = {});
 
@@ -86,10 +89,27 @@ class PureTabuSearchEngine final : public shogi::Engine {
     //   引数: [position: 探索する局面（変更しない）] [limits: 探索の制限（node_limit・time_limit・depth_limit）],
     //   戻り値: [result: 合法手（無ければ空）・評価値（手番側の視点）・使ったノード数・深さ・停止理由の説明],
     //   副作用: [なし（局面は変更しない）],
-    //   エラー: [なし（不正な制限は既定値に置き換える）]
+    //   エラー: [なし。depth_limit の0は既定の深さ、巨大値は kMaxMinimaxDepth に丸める]
     // }
     [[nodiscard]] shogi::SearchResult search(const shogi::Position& position,
                                              const shogi::SearchLimits& limits) override;
+
+    // {
+    //   責務: [search: 対局履歴を使い、千日手・連続王手をCoreの判定で評価して根手を選ぶ],
+    //   引数: [request: 局面・制限・履歴],
+    //   戻り値: [result: 合法手・評価値・ノード数・実際に評価できた深さ・停止理由],
+    //   処理: [1: 履歴を検証する] [2: 根手の評価を予算付きで行う] [3: 評価が無ければ合法fallbackを返す],
+    //   エラー: [履歴が空か末尾が局面と違えばinvalid_argument]
+    // }
+    [[nodiscard]] shogi::SearchResult search(const shogi::SearchRequest& request) override;
+
+    // {
+    //   責務: [history_aware: 履歴を使うことを返す],
+    //   戻り値: [true]
+    // }
+    [[nodiscard]] bool history_aware() const override {
+        return true;
+    }
 
   private:
     PureTabuOptions options_;

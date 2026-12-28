@@ -21,7 +21,8 @@ namespace kadoka::tabu {
     "neighborhood_size": "1反復で評価・比較する候補の最大数。1以上",
     "tenure": "一度選んだ候補をtabuにする反復数。0ならtabuを使わない",
     "max_iterations": "反復の上限。0なら反復しない",
-    "aspiration_on_best_update": "最良値が更新された時にtabuを解除するか。falseなら解除しない"
+    "aspiration_on_best_update": "最良値が更新された時にtabuを解除するか。falseなら解除しない",
+    "should_stop": "時間上限などで止めるべきか。空なら確認しない。評価済みだけの反復でも確認する"
   },
   "補足": ["既定値は暫定の設定で、Issueの確定値ではない（実装時点の既定値）"]
 }
@@ -32,6 +33,7 @@ struct TabuConfig {
     std::size_t tenure = 5;
     std::size_t max_iterations = 64;
     bool aspiration_on_best_update = true;
+    std::function<bool()> should_stop{};
 };
 
 /*
@@ -51,7 +53,8 @@ using RootScorer = std::function<std::optional<int>(std::size_t candidate_index)
   "値": {
     "IterationLimit": "反復上限に達した",
     "BudgetExhausted": "評価関数が予算切れ（nullopt）を返した",
-    "NoCandidates": "候補が1つも無かった"
+    "NoCandidates": "候補が1つも無かった",
+    "TimeLimit": "should_stop が真を返した"
   }
 }
 */
@@ -59,6 +62,7 @@ enum class StopReason : std::uint8_t {
     IterationLimit,
     BudgetExhausted,
     NoCandidates,
+    TimeLimit,
 };
 
 /*

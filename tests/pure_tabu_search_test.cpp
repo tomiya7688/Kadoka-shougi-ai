@@ -1,8 +1,10 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/tabu/pure_tabu_engine.hpp"
+#include "kadoka/tabu/strategy_engine.hpp"
 #include "kadoka/tabu/tabu_search.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -253,12 +255,221 @@ void test_no_legal_moves() {
     }
 }
 
+// {
+//   責務: [make_problem: 固定の葉の表から戦略空間を作る],
+//   引数: [table: 根・応手・返し手の葉の値] [roots: 展開結果の置き場] [budget: 葉の評価回数の上限] [calls: 呼び出し回数],
+//   戻り値: [戦略空間],
+//   処理: [1: 応手と返し手の識別子に番号を使う] [2: 上限を超えたら空を返す]
+// }
+kadoka::tabu::StrategyProblem make_problem(const std::vector<std::vector<std::vector<int>>>& table,
+                                           std::vector<kadoka::tabu::StrategyRoot>& roots, std::size_t budget,
+                                           std::size_t& calls) {
+    roots.assign(table.size(), {});
+    for (std::size_t m = 0; m < table.size(); ++m) {
+        for (std::size_t r = 0; r < table[m].size(); ++r) {
+            kadoka::tabu::StrategyReply reply;
+            reply.key = r;
+            for (std::size_t a = 0; a < table[m][r].size(); ++a) {
+                reply.answer_keys.push_back(a);
+            }
+            roots[m].replies.push_back(reply);
+        }
+    }
+    kadoka::tabu::StrategyProblem problem;
+    problem.root_count = table.size();
+    problem.expand = [&roots](std::size_t m) { return &roots[m]; };
+    problem.leaf = [&table, &calls, budget](std::size_t m, std::size_t r, std::size_t a) -> std::optional<int> {
+        if (calls >= budget) {
+            return std::nullopt;
+        }
+        ++calls;
+        return table[m][r][a];
+    };
+    return problem;
+}
+
+// {
+//   責務: [test_strategy_algorithm: 戦略探索の保証値・非協力・非再評価・予算・未評価の扱い・禁止の効果を検証する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   処理: [1: 相手が協力する葉を選ばないことを確認する] [2: 全方式が正解と一致し再評価しないことを確認する]
+//   [3: 予算切れと時間切れを確認する] [4: 禁止の有無で再訪が変わる表があることを確認する]
+// }
+void test_strategy_algorithm() {
+    using namespace kadoka::tabu;
+
+    // 根0は相手が協力すれば100だが保証は0。根1の保証は5
+    const std::vector<std::vector<std::vector<int>>> table{{{100, 90}, {0, 0}}, {{5, 1}, {2, 7}}};
+    for (const auto mode :
+         {StrategyMode::StructuredTabu, StrategyMode::NoTabu, StrategyMode::RandomWithoutReplacement}) {
+        std::vector<StrategyRoot> roots;
+        std::size_t calls = 0;
+        StrategyConfig config;
+        config.mode = mode;
+        config.root_neighborhood = 2;
+        const auto result = run_strategy_search(make_problem(table, roots, 1000, calls), config);
+        expect(result.best_root == std::optional<std::size_t>(1) && result.best_value == 5,
+               "guaranteed value must not assume opponent cooperation");
+        expect(calls == result.evaluations && calls <= 8, "each leaf must be evaluated at most once");
+
+        std::size_t one = 0;
+        const auto limited = run_strategy_search(make_problem(table, roots, 1, one), config);
+        expect(limited.stop == StrategyStop::BudgetExhausted && !limited.best_root,
+               "a partially evaluated root must not be reported as evaluated");
+
+        std::size_t none = 0;
+        auto timed = make_problem(table, roots, 1000, none);
+        timed.should_stop = [] { return true; };
+        const auto stopped = run_strategy_search(timed, config);
+        expect(stopped.stop == StrategyStop::TimeLimit && none == 0, "time limit must stop before evaluation");
+    }
+
+    // 擬似乱数で作った表の中に、禁止の有無で経路が変わる例がある
+    bool differs = false;
+    for (std::uint64_t seed = 1; seed <= 30 && !differs; ++seed) {
+        std::vector<std::vector<std::vector<int>>> random_table(4, std::vector<std::vector<int>>(3));
+        std::uint64_t state = seed;
+        for (auto& root : random_table) {
+            for (auto& reply : root) {
+                for (int a = 0; a < 5; ++a) {
+                    state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+                    reply.push_back(static_cast<int>((state >> 40U) % 100));
+                }
+            }
+        }
+        StrategyConfig with;
+        with.seed = seed;
+        StrategyConfig without = with;
+        without.mode = StrategyMode::NoTabu;
+        std::vector<StrategyRoot> roots;
+        std::size_t a = 0;
+        std::size_t b = 0;
+        const auto tabu = run_strategy_search(make_problem(random_table, roots, 1000, a), with);
+        const auto plain = run_strategy_search(make_problem(random_table, roots, 1000, b), without);
+        differs = tabu.revisits != plain.revisits;
+    }
+    expect(differs, "tabu must change the revisit count on some fixture");
+}
+
+// {
+//   責務: [test_limits_and_strategy_engine: 制限の検証・停止理由・履歴つき評価・戦略Engineの合法性を検証する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   処理: [1: depth_limit の0と巨大値、時間0を確認する] [2: 評価済みだけの反復でも停止を確認する]
+//   [3: 千日手の引分が評価に出ることを確認する] [4: 戦略Engineの決定性とfallbackを確認する]
+// }
+void test_limits_and_strategy_engine() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    const Position start = Position::startpos();
+    const auto legal = generate_legal_moves(start);
+
+    PureTabuSearchEngine control;
+    SearchLimits limits;
+    limits.node_limit = 3000;
+    limits.depth_limit = 0U;
+    expect(control.search(start, limits).depth == 2, "depth_limit 0 must use the default depth");
+    limits.depth_limit = 4294967295U;
+    const SearchResult huge = control.search(start, limits);
+    expect(is_legal_move(legal, huge.best_move) && huge.nodes <= 3000 && huge.depth <= kMaxMinimaxDepth,
+           "huge depth_limit must be clamped");
+
+    SearchLimits no_time;
+    no_time.time_limit = std::chrono::milliseconds(0);
+    const SearchResult expired = control.search(start, no_time);
+    expect(expired.nodes == 0 && expired.depth == 0 && expired.info.find("cause=time_limit") != std::string::npos,
+           "expired time must report a time_limit fallback");
+
+    TabuConfig config;
+    int checks = 0;
+    config.should_stop = [&checks] { return ++checks > 5; };
+    const auto timed = run_tabu_search(2, config, [](std::size_t) { return std::optional<int>(1); });
+    expect(timed.stop == StopReason::TimeLimit && timed.iterations == 5,
+           "cached-only iterations must still check the time limit");
+
+    // 玉の往復を3巡した履歴。現局面から玉を戻すと同じ局面が4回目になる
+    Position position = Position::from_sfen("4k4/9/9/9/9/9/9/9/R3K4 b - 1");
+    std::vector<Position> history{position};
+    const auto play = [&](int from_file, int from_rank, int to_file, int to_rank) {
+        for (const auto& move : generate_legal_moves(position)) {
+            if (move.from && static_cast<int>(move.from->file) == from_file &&
+                static_cast<int>(move.from->rank) == from_rank && static_cast<int>(move.to.file) == to_file &&
+                static_cast<int>(move.to.rank) == to_rank && !move.promote) {
+                position = position.after_move(move);
+                history.push_back(position);
+                return;
+            }
+        }
+        throw std::runtime_error("fixture move must be legal");
+    };
+    const Position first = position;
+    const auto king = [&]() {
+        for (const auto& move : generate_legal_moves(first)) {
+            const auto& piece = first.at(*move.from);
+            if (piece.type == PieceType::King) {
+                return move;
+            }
+        }
+        throw std::runtime_error("king move must exist");
+    }();
+    Move reply{};
+    {
+        const Position after = first.after_move(king);
+        reply = generate_legal_moves(after).front();
+    }
+    const int kf = static_cast<int>(king.from->file);
+    const int kr = static_cast<int>(king.from->rank);
+    const int kt = static_cast<int>(king.to.file);
+    const int ks = static_cast<int>(king.to.rank);
+    const int wf = static_cast<int>(reply.from->file);
+    const int wr = static_cast<int>(reply.from->rank);
+    const int wt = static_cast<int>(reply.to.file);
+    const int ws = static_cast<int>(reply.to.rank);
+    for (int cycle = 0; cycle < 2; ++cycle) {
+        play(kf, kr, kt, ks);
+        play(wf, wr, wt, ws);
+        play(kt, ks, kf, kr);
+        play(wt, ws, wf, wr);
+    }
+    play(kf, kr, kt, ks);
+    play(wf, wr, wt, ws);
+    play(kt, ks, kf, kr);
+    // 後手番。後手が玉を戻すと初期局面が4回目で引分。飛車の分だけ劣勢の後手は引分(0)を選ぶ
+    SearchLimits wide;
+    wide.node_limit = 2000000;
+    wide.depth_limit = 1U;
+    PureTabuOptions all;
+    all.neighborhood_size = 100;
+    PureTabuSearchEngine aware(all);
+    const SearchResult drawn = aware.search(SearchRequest{position, wide, {history}});
+    expect(drawn.score_cp == 0, "history must turn the repeating move into a draw");
+    const SearchResult blind = aware.search(position, wide);
+    expect(blind.score_cp < 0, "without history the same position must stay losing");
+
+    PureTabuStrategyEngine strategy;
+    SearchLimits budget;
+    budget.node_limit = 5000;
+    const SearchResult a = strategy.search(start, budget);
+    const SearchResult b = strategy.search(start, budget);
+    expect(is_legal_move(legal, a.best_move) && a.nodes <= 5000 && a.depth == 3, "strategy result must be legal");
+    expect(same_move(a.best_move, b.best_move) && a.info == b.info && a.nodes == b.nodes,
+           "strategy search must be deterministic");
+    budget.node_limit = 1;
+    const SearchResult fallback = strategy.search(start, budget);
+    expect(is_legal_move(legal, fallback.best_move) && fallback.depth == 0 &&
+               fallback.info.find("stop=fallback cause=node_limit") != std::string::npos,
+           "strategy fallback must be explicit");
+    const SearchResult strategy_drawn = strategy.search(SearchRequest{position, wide, {history}});
+    expect(strategy_drawn.score_cp == 0, "strategy search must use the history");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Tabu Searchの純粋アルゴリズムとCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
-//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する],
+//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する] [4: 戦略探索と制限・履歴を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -267,6 +478,8 @@ int main() {
         test_tenure_and_aspiration();
         test_engine_adapter();
         test_no_legal_moves();
+        test_strategy_algorithm();
+        test_limits_and_strategy_engine();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
