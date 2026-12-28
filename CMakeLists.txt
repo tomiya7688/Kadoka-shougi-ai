@@ -336,7 +336,7 @@ target_include_directories(kadoka_shogi_priority_sampler
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
 # { 責務: [kadoka_reevaluation: ゲーム非依存の再評価依頼・結果・優先度の型と境界を提供する], 依存: [kadoka_rule_check] }
-add_library(kadoka_reevaluation tools/reevaluation/src/reevaluation.cpp)
+add_library(kadoka_reevaluation tools/reevaluation/src/active_learning.cpp tools/reevaluation/src/reevaluation.cpp)
 
 add_dependencies(kadoka_reevaluation kadoka_rule_check)
 
@@ -348,6 +348,13 @@ add_library(kadoka_shogi_reevaluation_adapter tools/reevaluation/src/shogi_confi
 add_dependencies(kadoka_shogi_reevaluation_adapter kadoka_rule_check)
 
 target_link_libraries(kadoka_shogi_reevaluation_adapter PUBLIC kadoka_reevaluation kadoka_shogi_confidence_scorer)
+
+# { 責務: [kadoka_shogi_reevaluation_relabel: Multi-engine Relabelingの結果を共通の再評価結果へ接続する], 依存: [kadoka_reevaluation] [kadoka_shogi_relabeler] }
+add_library(kadoka_shogi_reevaluation_relabel tools/reevaluation/src/shogi_relabel_bridge.cpp)
+
+add_dependencies(kadoka_shogi_reevaluation_relabel kadoka_rule_check)
+
+target_link_libraries(kadoka_shogi_reevaluation_relabel PUBLIC kadoka_reevaluation kadoka_shogi_relabeler)
 
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
@@ -422,6 +429,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_reevaluation_test tests/kadoka_reevaluation_test.cpp)
   target_link_libraries(kadoka_reevaluation_test PRIVATE kadoka_reevaluation kadoka_shogi_reevaluation_adapter)
   add_test(NAME kadoka_reevaluation_test COMMAND kadoka_reevaluation_test)
+
+  # { 責務: [kadoka_active_learning_test: 不一致・rating重み・難例選択・ゲーム別adapter・relabel接続を検証する], 依存: [kadoka_shogi_reevaluation_relabel] }
+  add_executable(kadoka_active_learning_test tests/kadoka_active_learning_test.cpp)
+  target_link_libraries(kadoka_active_learning_test PRIVATE kadoka_shogi_reevaluation_relabel)
+  add_test(NAME kadoka_active_learning_test COMMAND kadoka_active_learning_test)
 endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
