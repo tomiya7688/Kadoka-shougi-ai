@@ -109,11 +109,11 @@ void test_references() {
     require(references[0].name == "pure_plan_consistency_v1" && references[3].hierarchical, "Pure/Reference");
     for (const PureReference& reference : references)
         static_cast<void>(run_anti_commitment(reference.config, {}));
-    const auto stubborn = run_anti_commitment(references[1].config, {});
+    const auto fixed = run_anti_commitment(references[1].config, {});
     const auto revising = run_anti_commitment(references[4].config, {});
     const auto plan_off = run_anti_commitment(references[5].config, {});
     require(plan_off.exploited_plies == 0, "盤面だけなら突かれない");
-    require(revising.stubbornness_loss_cp <= stubborn.stubbornness_loss_cp, "改訂は固執の損失を増やさない");
+    require(revising.fixation_loss_cp <= fixed.fixation_loss_cp, "改訂は固執の損失を増やさない");
     AntiCommitmentScenario mild;
     mild.counter_loss_cp = 20.0; // 仮の値 #375
     const auto held = run_anti_commitment(references[1].config, mild);

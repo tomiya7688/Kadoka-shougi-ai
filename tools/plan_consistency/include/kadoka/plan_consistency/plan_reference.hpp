@@ -34,9 +34,9 @@ struct AntiCommitmentScenario {
     double evidence_per_ply = 0.6;  // 仮の値 #375
 };
 
-/* {"責務": {"AntiCommitmentResult": "合成場面の結果"}, "フィールド": {"stubbornness_loss_cp": "対策後に失った値の合計", "exploited_plies": "対策された計画の手を指した回数", "metrics": "計画の追従の指標"}} */
+/* {"責務": {"AntiCommitmentResult": "合成場面の結果"}, "フィールド": {"fixation_loss_cp": "対策後に失った値の合計", "exploited_plies": "対策された計画の手を指した回数", "metrics": "計画の追従の指標"}} */
 struct AntiCommitmentResult {
-    double stubbornness_loss_cp = 0.0;
+    double fixation_loss_cp = 0.0;
     std::size_t exploited_plies = 0;
     TrajectoryMetrics metrics;
 };

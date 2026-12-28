@@ -176,7 +176,7 @@ AntiCommitmentResult run_anti_commitment(const SessionConfig& config, const Anti
             outcome.opponent_resistance = 1.0;
         }
         if (exploited) {
-            result.stubbornness_loss_cp += scenario.counter_loss_cp;
+            result.fixation_loss_cp += scenario.counter_loss_cp;
             ++result.exploited_plies;
         }
         session.commit(decision, outcome);
