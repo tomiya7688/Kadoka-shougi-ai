@@ -88,7 +88,7 @@ enum class StopReason : std::uint8_t {
   "フィールド": {
     "best_if_loss": "未完了をすべて負けとみなした最良候補の添字（arms の順）。試行が無ければ空",
     "best_if_win": "未完了をすべて勝ちとみなした最良候補の添字。試行が無ければ空",
-    "robust": "両端の最良が同じで、未完了の仮定によらず最良が変わらなければ true"
+    "robust": "両端の最良が同じで、未完了の仮定によらず最良が変わらなければ true（#541）"
   }
 }
 */
@@ -105,7 +105,7 @@ struct IncompleteSensitivity {
     "result": "search と同じ探索結果",
     "arms": "合法手の順に並んだ候補別の報告",
     "stop": "停止理由",
-    "sensitivity": "未完了の仮定に対する感度"
+    "sensitivity": "未完了の仮定に対する感度（#541）"
   },
   "補足": ["終局・合法手 0 の局面では arms は空"]
 }

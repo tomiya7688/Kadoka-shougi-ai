@@ -349,7 +349,7 @@ std::string_view incomplete_policy_name(IncompletePolicy policy) noexcept {
 /*
 {
   "責務": { "best_arm_if_incomplete": "未完了を報酬 x とみなした平均が最大の候補を返す（#541）" },
-  "引数": { "incomplete_reward": "未完了に与える仮の報酬 x。[0,1]" },
+  "引数": { "incomplete_reward": "未完了に与える仮の報酬 x。[0,1]（#541）" },
   "戻り値": { "arm": "最良候補の添字。試行が無ければ空" },
   "エラー": { "std::invalid_argument": "x が [0,1] の外、または非有限のとき" }
 }

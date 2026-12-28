@@ -190,7 +190,7 @@ int main() {
     // 打ち切り率が候補で違い、打ち切りが無作為なら、0.5 補完は順位を誤り、除外は当てる
     assert(measure(scenarios[1], IncompletePolicy::NeutralHalf, 1000, 400).correct < 0.2);
     assert(measure(scenarios[1], IncompletePolicy::Exclude, 1000, 400).correct > 0.9);
-    // 打ち切りが結果に依存する場合は、0.5 補完も除外も当たらない。仮定が真値に合う側だけが当たる
+    // 打ち切りが結果に依存する場合は、0.5 補完も除外も当たらない。仮定が真値に合う側だけが当たる（#541）
     for (const std::size_t index : {std::size_t{2}, std::size_t{3}}) {
         assert(measure(scenarios[index], IncompletePolicy::NeutralHalf, 1000, 400).correct < 0.05);
         assert(measure(scenarios[index], IncompletePolicy::Exclude, 1000, 400).correct < 0.05);
