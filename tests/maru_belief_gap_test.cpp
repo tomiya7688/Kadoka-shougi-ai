@@ -101,12 +101,46 @@ void test_empty_trace_has_no_agreement() {
     require(!gap.maru_move_usi.has_value() && gap.agreeing_evaluators == 0, "an empty trace must not agree");
 }
 
+/* {"責務": "test_loss_and_rank_are_measured: 強いAIの最善手のまる内順位と、着手後の再評価からの損失を確かめる", "処理": ["1: まるの手を指した後の元サンプルを作り、着手前後を固定評価値のAIで再評価する", "2: 順位1・採点差0と損失を確かめる", "3: 違法手では着手後サンプルを作らないことを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_loss_and_rank_are_measured() {
+    const Position position = Position::from_sfen(kStartSfen);
+    MaruConfig config;
+    config.distraction_enabled = false;
+    MaruEngine engine(config);
+    const auto trace = engine.decide(position, SearchLimits{});
+    const std::string maru_usi = kadoka::shogi::move_to_usi(*trace.selected_move);
+    const auto source = make_maru_relabel_source("d", "r", "s", kStartSfen, trace);
+    const auto after_source = kadoka::relabel::make_maru_followup_source(source);
+    require(after_source.has_value() && after_source->sample_id == "s#after", "a legal move needs a follow-up");
+
+    auto before_a = fixed_backend(maru_usi, 50);
+    auto before_b = fixed_backend(maru_usi, 40);
+    auto after_a = fixed_backend("3c3d", 200);
+    auto after_b = fixed_backend("3c3d", 100);
+    const std::vector<RelabelEvaluator> before{{make_participant('a'), "v", "c", &before_a},
+                                               {make_participant('b'), "v", "c", &before_b}};
+    const std::vector<RelabelEvaluator> after{{make_participant('a'), "v", "c", &after_a},
+                                              {make_participant('b'), "v", "c", &after_b}};
+    const auto record = evaluate_relabel_sample(source, before);
+    const auto after_record = evaluate_relabel_sample(*after_source, after);
+    const auto gap = analyze_maru_belief_gap(trace, record, &after_record);
+    require(!gap.maru_move_illegal, "the move is legal");
+    require(gap.evaluators[0].strong_best_maru_rank == 1u && gap.evaluators[0].maru_preference_margin == 0,
+            "maru's own choice must rank first");
+    require(gap.evaluators[0].maru_loss_cp == 250 && gap.evaluators[1].maru_loss_cp == 140, "loss in cp");
+
+    auto illegal = source;
+    illegal.observed_move_usi = "5e5d";
+    require(!kadoka::relabel::make_maru_followup_source(illegal).has_value(), "an illegal move has no follow-up");
+}
+
 } // namespace
 
 int main() {
     try {
         test_agreement_and_failure_are_recorded();
         test_empty_trace_has_no_agreement();
+        test_loss_and_rank_are_measured();
     } catch (const std::exception& error) {
         std::cerr << "maru belief gap test failed: " << error.what() << '\n';
         return 1;

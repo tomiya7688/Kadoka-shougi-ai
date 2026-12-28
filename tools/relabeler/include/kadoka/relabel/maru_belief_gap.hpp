@@ -20,7 +20,10 @@ namespace kadoka::relabel {
 //     completed: 評価が完了し、最善手を返したか,
 //     strong_best_usi: 強いAIの最善手（USI。完了していなければ空）,
 //     strong_score_cp: 強いAIの評価値（完了していなければ空）,
-//     agrees_with_maru: まるの選んだ手と一致するか
+//     agrees_with_maru: まるの選んだ手と一致するか,
+//     strong_best_maru_rank: 強いAIの最善手がまるの採点で何位か（1始まり。未採点・未生成なら空）,
+//     maru_preference_margin: まるの選んだ手の採点合計 - 強いAIの最善手の採点合計（まるの単位。順位が無ければ空）,
+//     maru_loss_cp: 強いAIから見たまるの手の損失（cp。最善手の評価値 + 着手後局面の相手側評価値。取れなければ空）
 //   ]
 // }
 struct MaruBeliefEvaluatorGap {
@@ -29,6 +32,9 @@ struct MaruBeliefEvaluatorGap {
     std::optional<std::string> strong_best_usi{};
     std::optional<std::int32_t> strong_score_cp{};
     bool agrees_with_maru = false;
+    std::optional<std::size_t> strong_best_maru_rank{};
+    std::optional<std::int32_t> maru_preference_margin{};
+    std::optional<std::int64_t> maru_loss_cp{};
 };
 
 // {
@@ -38,6 +44,7 @@ struct MaruBeliefEvaluatorGap {
 //     maru_move_usi: まるが選んだ手（USI。候補が無ければ空）,
 //     maru_total: まるの採点合計（未採点の手なら0）,
 //     maru_fallback: まるが採点できず先頭の候補を選んだか,
+//     maru_move_illegal: まるの手が Core の合法手に無いか（損失は測れない）,
 //     completed_evaluators: 完了した強いAIの数,
 //     agreeing_evaluators: まるの手と一致した強いAIの数,
 //     evaluators: 個体ごとの結果（RelabelRecord.evaluations と同じ順）
@@ -48,6 +55,7 @@ struct MaruBeliefGap {
     std::optional<std::string> maru_move_usi{};
     std::int32_t maru_total = 0;
     bool maru_fallback = false;
+    bool maru_move_illegal = false;
     std::size_t completed_evaluators = 0;
     std::size_t agreeing_evaluators = 0;
     std::vector<MaruBeliefEvaluatorGap> evaluators{};
@@ -75,19 +83,35 @@ struct MaruBeliefGap {
                                                      const obake_maru::MaruTrace& trace);
 
 // {
+//   責務: [make_maru_followup_source: まるの手を指した後の局面を、損失測定用の再評価元サンプルにする],
+//   処理: [
+//     1: まるの手が Core の合法手か確かめる,
+//     2: 合法なら着手後の SFEN を作り、サンプルIDに #after を付ける
+//   ],
+//   引数: [source: make_maru_relabel_source の結果],
+//   戻り値: [after: 着手後の元サンプル。手が無い・違法なら空],
+//   エラー: [局面が不正なら Position::from_sfen の例外]
+// }
+[[nodiscard]] std::optional<RelabelSource> make_maru_followup_source(const RelabelSource& source);
+
+// {
 //   責務: [analyze_maru_belief_gap: まるの選んだ手と再評価結果の一致を個体ごとに数える],
 //   処理: [
 //     1: まるの選んだ手を USI にする（無ければ一致は無し）,
 //     2: 各評価について、完了していれば最善手と評価値を取り出す,
-//     3: 最善手がまるの手と一致するかを記録し、件数を数える
+//     3: 最善手がまるの手と一致するかを記録し、件数を数える,
+//     4: 最善手のまる内の順位と採点差を求める,
+//     5: 着手後の再評価があれば、同じ個体・版・設定の評価値から損失（cp）を求める
 //   ],
 //   引数: [
 //     trace: まるの決定記録,
-//     record: evaluate_relabel_sample の結果（元ラベルは変更しない）
+//     record: evaluate_relabel_sample の結果（元ラベルは変更しない）,
+//     after: make_maru_followup_source を再評価した結果（無ければ nullptr）
 //   ],
 //   戻り値: [gap: 一致と評価値の記録],
 //   エラー: [なし。失敗した評価は completed=false として残す]
 // }
-[[nodiscard]] MaruBeliefGap analyze_maru_belief_gap(const obake_maru::MaruTrace& trace, const RelabelRecord& record);
+[[nodiscard]] MaruBeliefGap analyze_maru_belief_gap(const obake_maru::MaruTrace& trace, const RelabelRecord& record,
+                                                    const RelabelRecord* after = nullptr);
 
 } // namespace kadoka::relabel

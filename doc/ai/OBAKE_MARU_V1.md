@@ -1,8 +1,8 @@
 # おばけ まる v1 設計
 
 - 目的: Issue #203 の「おばけ まる」（意図的に弱い Obake AI）の親ページとして、責務、局所推論、予算、再試行、係数の扱い、データ provenance を定義します。
-- 状態: v1 実装（段階1・段階2）。relabel の接続点と、リーグ対局の集計・手動評価の入口は実装済みです。係数の自動更新はしません（学習による自動更新なし）。relabel の差の指標は未定です。
-- 最終確認日: 2026-12-25
+- 状態: v1 実装（段階1・段階2）。Thought Trace の記録と出力、presentation hook、relabel の差の指標まで実装済みです。係数の自動更新はしません（学習による自動更新なし）。
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -76,16 +76,45 @@ Core / Runtime には `if (maru)` の分岐を入れません。依存は `kadok
 - `analyze_maru_belief_gap` は、完了した強いAIの最善手がまるの手と一致したかを個体ごとに記録し、完了数と一致数を数えます。失敗した個体は `completed=false` で残します。
 - 強いAIは2個以上（#8 の契約）が必要です。評価値の差は、まるの採点合計と単位が違うため v1 では比べません。差の指標は実測後に定めます。
 
+## Thought Trace と提出結果（#203）
+
+- 候補ごとに特徴の寄与、合計、理由コード（寄与の絶対値が最大の特徴）、再試行の除外、選択の有無、提出結果（未報告・受理・違法）を持ちます。
+- 提出結果は `report_acceptance` と `report_rejection` で付けます。直前の `search` と同じ局面の時だけ付けます。
+- `serialize_thought_trace` は1行の JSON（`kadoka.obake_maru.thought_trace` の version 1）を作ります。棋譜の必須項目にはせず、解析・学習の sidecar にします。
+- 退けた案: TrainingRecord へ欄を足す案は、schema v1 の変更が必要になるため採りません。
+
+## presentation hook（#203）
+
+- `MaruPhrases` は理由コードから文言への対応表です。`MaruEngine` はこの型を受け取らないため、文言の変更は予算と着手に影響しません。
+- `present_decision` は果物の思考と選んだ理由を発話文の列にします。
+- 勝敗と駒の損失は `replay_character_events` が `CharacterHook` へ順に渡します。GUI はこの hook を実装して表示します（GUI は #87）。
+- 退けた案: エンジンの中で発話を出す案は、decision と表示が混ざるため採りません。
+
+## 信念と評価の差の指標（#203）
+
+- `strong_best_maru_rank`: 強いAIの最善手が、まるの採点で何位かを示します。同点は生成順が先の候補を上にします。
+- `maru_preference_margin`: まるの選んだ手と強いAIの最善手の採点差（まるの単位）です。
+- `maru_loss_cp`: 強いAIから見たまるの手の損失です。着手前の最善手の評価値と、着手後の局面の評価値（相手の手番側視点）の和です。着手後の局面は `make_maru_followup_source` で作り、同じ個体・版・設定で再評価します。
+- まるの手が違法な時は `maru_move_illegal` を真にし、損失は求めません。
+- 退けた案: まるの採点合計と cp を直接引く案は、単位が違うため採りません。
+- hard negative と判定する損失の閾値は定めません（実測後に定めます。#203）。
+
+## データ化の範囲（#203）
+
+- 拒否 sidecar は、局面を `game_id` と `ply` で参照します。拒否記録であること自体が `accepted=false` を表し、拒否の種類は Runtime の `IllegalMove` だけです。
+- seed は `config_hash` に含まれます。値を復元するには、呼び出し側が設定を hash と一緒に保存します。
+- 対局の元データは source が `obake_maru` の TrainingRecord、再評価後の派生データは #8 の RelabelRecord です。この区別で raw と derived を分けます。
+
 ## テスト
 
 - `kadoka_obake_maru_tuning_test`: まるの側の集計、未終局の除外、係数の評価が係数を変えず同じ集計を返すこと、headless 対局の局数。
-- `kadoka_obake_maru_test`: 違法手の提案、局所採点、予算、果物の再現性、再試行除外、全拒否の再開、投了、時間上限、調整の範囲・再現、発話の分離、設定検査。
-- `kadoka_maru_belief_gap_test`: まるの手と強いAIの最善手の一致、失敗した個体の扱い、候補が無い時の一致の無し。
-- `kadoka_obake_maru_runtime_test`: 違法提案の `IllegalMove`、局面と手番の不変、再試行による受理、provenance の直列化と復元、拒否 sidecar の直列化・不正入力の拒否・JSONL の追記と読み込み、試行上限到達時の未終局。
+- `kadoka_obake_maru_test`: 違法手の提案、局所採点、予算、果物の再現性、再試行除外、全拒否の再開、投了、時間上限、発話の分離、設定検査、presentation hook、提出結果の記録、character event、先後反転と同点。
+- `kadoka_maru_belief_gap_test`: まるの手と強いAIの最善手の一致、失敗した個体の扱い、候補が無い時の一致の無し、順位・損失・違法手の扱い。
+- `kadoka_obake_maru_runtime_test`: 違法提案の `IllegalMove`、局面と手番の不変、再試行による受理、provenance の直列化と復元、拒否 sidecar の直列化・不正入力の拒否・JSONL の追記と読み込み、Thought Trace の直列化、試行上限到達時の未終局。
 
 ## 未実装と未確定
 
-- 「まるの信念と評価の差」の指標（cp と採点合計の比べ方）は未定です。接続点と一致の記録までは実装済みです。
+- hard negative と判定する損失の閾値は定めていません（#203）。
 - 目的値（目標勝率・違法提案率の上限など）は定めていません。導入する時は、実測を基に設計書と承認欄を更新します。
 - 設計書の完了条件の一部（採用条件の閾値）は、実測後に定めます。
 
@@ -93,7 +122,6 @@ Core / Runtime には `if (maru)` の分岐を入れません。依存は `kadok
 
 このページの完了条件のうち、次は v1 の範囲の外にあり、他の Issue の完成を待ちます。待っている間も、データ型と関数の入口（上の各節）は実装済みです。
 
-- 勝敗・駒損失の character event を表示へつなぐ部分。未実装（依存: #87）。v1 は `CharacterEvent` の判定（`own_piece_taken_event`）と発話文（`character_line`）までです。
+- 勝敗・駒損失の発話を画面に表示する部分。未実装（依存: #87）。hook（`CharacterHook`）と出来事の生成は実装済みです。
 - Maru 由来の対局と拒否 sidecar を、共通の TrainingRecord と Dataset Registry へ登録する部分。未実装（依存: #6 と #14）。#6 は共通 TrainingRecord、#14 は source weight と recipe です。v1 は `make_training_record` と JSONL の永続化までです。
-- 「まるの信念と評価の差」の指標（cp と採点合計の比べ方）。未実装（依存: #8 の実測）。v1 は一致の記録までです。
 - 目標勝率・違法提案率の上限などの採用条件。未実装（依存: 番号未確認。実測後に設計書と承認欄を更新する）。

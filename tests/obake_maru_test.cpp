@@ -267,6 +267,95 @@ void test_time_limit_stops_scoring() {
     require(trace.selected_move.has_value(), "a fallback move must still be selected");
 }
 
+/* {"責務": "same_decision: 2つの決定の予算・思考・選択が同じかを判定する", "処理": ["1: 予算と思考の列と選択手を比べる"], "引数": {"a": "決定", "b": "決定"}, "戻り値": {"same": "同じならtrue"}, "副作用": "なし", "エラー": "なし"} */
+bool same_decision(const MaruTrace& a, const MaruTrace& b) {
+    if (a.budget_remaining != b.budget_remaining || a.thoughts.size() != b.thoughts.size() || !a.selected_move ||
+        !b.selected_move) {
+        return false;
+    }
+    return same_move(*a.selected_move, *b.selected_move);
+}
+
+/* {"責務": "test_presentation_hook_does_not_change_decision: 発話の有無と文言の差し替えが決定と予算に影響せず、果物の思考が文言になることを確かめる", "処理": ["1: 果物が必ず発火する設定で決定する", "2: 既定と差し替えた対応表・無効の出力を比べる", "3: 出力を作った前後の決定が同じことを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_presentation_hook_does_not_change_decision() {
+    using namespace kadoka::obake_maru;
+    MaruConfig config = quiet_config(100);
+    config.distraction_enabled = true;
+    config.distraction_percent = 100;
+    MaruEngine engine(config);
+    const Position position = Position::from_sfen(kStartSfen);
+    const MaruTrace trace = engine.decide(position, SearchLimits{});
+    const auto lines = present_decision(trace, MaruPhrases{}, true);
+    require(lines.size() == 4 && lines[0] == "りんごなのだ！" && lines[1] == "なしもあるのだ！",
+            "fruit thoughts and the reason must be spoken");
+    MaruPhrases other;
+    other.apple = "apple!";
+    require(present_decision(trace, other, true)[0] == "apple!", "phrases must be replaceable");
+    require(present_decision(trace, other, false).empty(), "disabled presentation must be silent");
+    require(same_decision(trace, engine.decide(position, SearchLimits{})), "presentation must not change the decision");
+    require(thought_name(ThoughtKind::Compare) == "fruit.compare", "fruit reason code");
+    require(reason_line(FeatureKind::SelfLossPenalty, true) == std::string_view("あぶないのだ……"), "danger line");
+}
+
+/* {"責務": "test_trace_records_reason_and_submission: 候補の理由コード・歩の個数感覚・提出結果が記録されることを確かめる", "処理": ["1: search して歩の候補に abundance の寄与と理由があることを確かめる", "2: 拒否と受理の報告が記録に残ることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_trace_records_reason_and_submission() {
+    using namespace kadoka::obake_maru;
+    MaruEngine engine(quiet_config(1000));
+    const Position position = Position::from_sfen(kStartSfen);
+    const auto result = engine.search(position, SearchLimits{});
+    bool pawn_abundance = false;
+    for (const auto& candidate : engine.last_trace().candidates) {
+        require(!candidate.evaluated || candidate.reason.has_value(), "an evaluated candidate needs a reason");
+        for (const auto& feature : candidate.features) {
+            if (feature.kind == FeatureKind::AbundanceBias && candidate.move.from->rank == 7) {
+                pawn_abundance = feature.value == 18;
+            }
+        }
+    }
+    require(pawn_abundance, "many pawns must be perceived");
+    const auto selected_status = [&engine]() {
+        for (const auto& candidate : engine.last_trace().candidates) {
+            if (candidate.selected) {
+                return candidate.submission;
+            }
+        }
+        return SubmissionStatus::NotSubmitted;
+    };
+    require(selected_status() == SubmissionStatus::NotSubmitted, "nothing is reported yet");
+    engine.report_acceptance(position, result.best_move);
+    require(selected_status() == SubmissionStatus::Accepted, "acceptance must be recorded");
+    engine.report_rejection(position, result.best_move);
+    require(selected_status() == SubmissionStatus::Illegal, "rejection must be recorded");
+}
+
+/* {"責務": "test_character_events_from_game: 駒の損失と勝敗が hook へ順に渡ることを確かめる", "処理": ["1: 後手が先手の飛車を取る1手を再生する", "2: 損失と敗北・勝利・引き分けの出来事を確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_character_events_from_game() {
+    using namespace kadoka::obake_maru;
+    const Position position = Position::from_sfen("4k4/9/9/9/9/9/4p4/9/K3R4 w - 1");
+    Move take_rook{};
+    take_rook.from = Square{5, 7};
+    take_rook.to = Square{5, 9};
+    std::vector<CharacterEvent> events;
+    const CharacterHook hook = [&events](CharacterEvent event) { events.push_back(event); };
+    replay_character_events(position, {take_rook}, Color::White, Color::Black, hook);
+    require(events.size() == 2 && events[0] == CharacterEvent::OwnPieceTaken && events[1] == CharacterEvent::Loss,
+            "loss of a piece then the game");
+    require(game_end_event(Color::Black, Color::Black) == CharacterEvent::Win, "win event");
+    require(!game_end_event(std::nullopt, Color::Black).has_value(), "no event without a winner");
+}
+
+/* {"責務": "test_white_side_and_tie: 先後反転でも取りを選び、同点は先の候補を選ぶことを確かめる", "処理": ["1: 後手番の反転局面で取りを選ぶことを確かめる", "2: 係数を全て0にすると先頭の候補が選ばれることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_white_side_and_tie() {
+    MaruEngine engine(quiet_config(1000));
+    const MaruTrace white = engine.decide(Position::from_sfen("k3r4/9/4P4/9/9/9/9/9/4K4 w - 1"), SearchLimits{});
+    require(white.selected_move && white.selected_move->to == Square{5, 3}, "white must capture the pawn");
+    MaruConfig flat = quiet_config(1000);
+    flat.weights = {0, 0, 0, 0, 0, 0, 0, 0};
+    MaruEngine tie(flat);
+    const MaruTrace trace = tie.decide(Position::from_sfen(kStartSfen), SearchLimits{});
+    require(trace.candidates.front().selected, "a tie must select the first candidate");
+}
+
 } // namespace
 
 int main() {
@@ -285,6 +374,10 @@ int main() {
         test_presentation_is_separate();
         test_invalid_config_is_rejected();
         test_time_limit_stops_scoring();
+        test_presentation_hook_does_not_change_decision();
+        test_trace_records_reason_and_submission();
+        test_character_events_from_game();
+        test_white_side_and_tie();
     } catch (const std::exception& error) {
         std::cerr << "obake_maru test failed: " << error.what() << '\n';
         return 1;

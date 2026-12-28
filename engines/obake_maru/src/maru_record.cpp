@@ -204,4 +204,59 @@ std::vector<MaruRejectedAction> load_rejected_actions_jsonl(const std::string& p
     return records;
 }
 
+/* {"責務": "serialize_thought_trace の実装: 固定順の1行 JSON を組み立てる", "処理": ["1: 版・設定ハッシュと予算・状態を書く", "2: 果物の思考を書く", "3: 候補を生成順に書く"], "引数": {"game_id": "対局 ID", "ply": "手数", "trace": "決定の記録", "config": "設定"}, "戻り値": {"json": "1行の JSON"}, "副作用": "なし", "エラー": "USI にできない手は std::invalid_argument"} */
+std::string serialize_thought_trace(const std::string& game_id, std::uint64_t ply, const MaruTrace& trace,
+                                    const MaruConfig& config) {
+    const auto flag = [](bool value) { return value ? "true" : "false"; };
+    std::string out = "{\"schema\":\"kadoka.obake_maru.thought_trace\",\"version\":1,\"game_id\":";
+    append_string(out, game_id);
+    out += ",\"ply\":" + std::to_string(ply);
+    out += ",\"model_id\":";
+    append_string(out, kAlgorithmVersion);
+    out += ",\"config_hash\":";
+    append_string(out, config_hash(config));
+    out += ",\"budget_initial\":" + std::to_string(trace.budget_initial);
+    out += ",\"budget_remaining\":" + std::to_string(trace.budget_remaining);
+    out += ",\"decision_status\":";
+    append_string(out, trace.status == DecisionStatus::Complete  ? "complete"
+                       : trace.status == DecisionStatus::Partial ? "partial"
+                                                                 : "no_candidate");
+    out += std::string(",\"fallback\":") + flag(trace.fallback);
+    out += std::string(",\"retry_cycle_restarted\":") + flag(trace.retry_cycle_restarted);
+    out += std::string(",\"time_limit_hit\":") + flag(trace.time_limit_hit);
+    out += ",\"thoughts\":[";
+    for (std::size_t index = 0; index < trace.thoughts.size(); ++index) {
+        out += index == 0 ? "{\"thought\":" : ",{\"thought\":";
+        append_string(out, thought_name(trace.thoughts[index].kind));
+        out += ",\"consumed\":" + std::to_string(trace.thoughts[index].consumed) + "}";
+    }
+    out += "],\"candidates\":[";
+    for (std::size_t index = 0; index < trace.candidates.size(); ++index) {
+        const CandidateTrace& candidate = trace.candidates[index];
+        out += index == 0 ? "{\"move\":" : ",{\"move\":";
+        append_string(out, move_to_usi(candidate.move));
+        out += ",\"total\":" + std::to_string(candidate.total);
+        out += std::string(",\"evaluated\":") + flag(candidate.evaluated);
+        out += std::string(",\"excluded_by_retry\":") + flag(candidate.excluded_by_retry);
+        out += std::string(",\"selected\":") + flag(candidate.selected);
+        out += ",\"submission\":";
+        append_string(out, candidate.submission == SubmissionStatus::Accepted  ? "accepted"
+                           : candidate.submission == SubmissionStatus::Illegal ? "illegal"
+                                                                               : "not_submitted");
+        out += ",\"reason\":";
+        append_string(out, candidate.reason ? feature_name(*candidate.reason) : std::string_view("none"));
+        out += ",\"features\":{";
+        for (std::size_t item = 0; item < candidate.features.size(); ++item) {
+            if (item != 0) {
+                out.push_back(',');
+            }
+            append_string(out, feature_name(candidate.features[item].kind));
+            out += ":" + std::to_string(candidate.features[item].value);
+        }
+        out += "}}";
+    }
+    out += "]}";
+    return out;
+}
+
 } // namespace kadoka::obake_maru

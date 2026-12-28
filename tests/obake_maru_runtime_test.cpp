@@ -1,3 +1,4 @@
+#include "kadoka/json/json_document.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/obake_maru/maru_record.hpp"
 #include "kadoka/obake_maru/obake_maru.hpp"
@@ -203,6 +204,24 @@ void test_attempt_cap_is_unresolved_not_a_loss() {
     require(result.black_illegal_outputs == 3, "the illegal outputs must stop at the attempt limit");
 }
 
+/* {"責務": "test_thought_trace_sidecar: Thought Trace が1行の正しい JSON になることを確かめる", "処理": ["1: 果物が発火する設定で search し、受理を報告する", "2: 直列化して解析し、schema と候補と思考の名前を確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_thought_trace_sidecar() {
+    using namespace kadoka::obake_maru;
+    const Position position = Position::from_sfen(kPawnInHandSfen);
+    MaruConfig config;
+    config.distraction_percent = 100;
+    MaruEngine engine(config);
+    const auto result = engine.search(position, SearchLimits{});
+    engine.report_acceptance(position, result.best_move);
+    const std::string json = serialize_thought_trace(kGameId, 1, engine.last_trace(), config);
+    require(json.find('\n') == std::string::npos, "a sidecar line must not contain a newline");
+    const auto root = kadoka::shogi::json::parse(json, {});
+    require(root.find("candidates") != nullptr && root.find("thoughts") != nullptr, "trace fields must exist");
+    require(json.find("\"fruit.apple\"") != std::string::npos, "fruit reason code must be recorded");
+    require(json.find("\"submission\":\"accepted\"") != std::string::npos, "acceptance must be recorded");
+    require(json.find("capture_bonus") != std::string::npos, "feature contributions must be recorded");
+}
+
 } // namespace
 
 int main() {
@@ -211,6 +230,7 @@ int main() {
         test_provenance_round_trip();
         test_rejected_sidecar_serialization();
         test_attempt_cap_is_unresolved_not_a_loss();
+        test_thought_trace_sidecar();
     } catch (const std::exception& error) {
         std::cerr << "obake_maru runtime test failed: " << error.what() << '\n';
         return 1;

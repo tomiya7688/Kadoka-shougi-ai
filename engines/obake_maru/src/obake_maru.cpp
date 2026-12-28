@@ -422,6 +422,7 @@ std::string MaruEngine::name() const {
 /* {"責務": "MaruEngine::search の実装: decide の結果を SearchResult にする", "処理": ["1: decide を呼ぶ", "2: 選んだ手を best_move にする。無ければ投了", "3: 理由と状態を info に入れる"], "引数": {"position": "観測局面", "limits": "探索の制限"}, "戻り値": {"result": "探索結果"}, "副作用": "last_trace_ を更新する", "エラー": "なし"} */
 SearchResult MaruEngine::search(const Position& position, const SearchLimits& limits) {
     last_trace_ = decide(position, limits);
+    last_key_ = position.to_sfen();
 
     SearchResult result{};
     std::uint64_t evaluated = 0;
@@ -527,6 +528,7 @@ MaruTrace MaruEngine::decide(const Position& position, const SearchLimits& limit
         candidate.features = std::move(features);
         candidate.total = total;
         candidate.evaluated = true;
+        candidate.reason = dominant_feature(candidate.features);
         if (!best || total > trace.candidates[*best].total) {
             best = index;
         }
@@ -537,7 +539,7 @@ MaruTrace MaruEngine::decide(const Position& position, const SearchLimits& limit
     if (best) {
         trace.candidates[*best].selected = true;
         trace.selected_move = trace.candidates[*best].move;
-        trace.dominant = dominant_feature(trace.candidates[*best].features);
+        trace.dominant = trace.candidates[*best].reason;
         return trace;
     }
 
@@ -554,9 +556,29 @@ MaruTrace MaruEngine::decide(const Position& position, const SearchLimits& limit
     return trace;
 }
 
-/* {"責務": "MaruEngine::report_rejection の実装: 拒否された候補を再試行記録に入れる", "処理": ["1: retry_ に記録する"], "引数": {"position": "拒否された局面", "move": "拒否された候補"}, "戻り値": {}, "副作用": "retry_ を変更する", "エラー": "なし"} */
+/* {"責務": "MaruEngine::report_rejection の実装: 拒否された候補を再試行記録に入れる", "処理": ["1: retry_ に記録する"], "引数": {"position": "拒否された局面", "move": "拒否された候補"}, "戻り値": {}, "副作用": "retry_ と last_trace_ を変更する", "エラー": "なし"} */
 void MaruEngine::report_rejection(const Position& position, const Move& move) {
     retry_.record_rejection(position, move);
+    mark_submission(position, move, SubmissionStatus::Illegal);
+}
+
+/* {"責務": "MaruEngine::report_acceptance の実装: 受理を直前の記録へ残す", "処理": ["1: mark_submission に Accepted を渡す"], "引数": {"position": "提出した局面", "move": "受理された候補"}, "戻り値": {}, "副作用": "last_trace_ を変更する", "エラー": "なし"} */
+void MaruEngine::report_acceptance(const Position& position, const Move& move) {
+    mark_submission(position, move, SubmissionStatus::Accepted);
+}
+
+/* {"責務": "MaruEngine::mark_submission の実装: 同じ局面の記録の候補に結果を付ける", "処理": ["1: 局面の SFEN が違えば何もしない", "2: 同じ指し手の候補を更新する"], "引数": {"position": "提出した局面", "move": "提出した候補", "status": "提出結果"}, "戻り値": {}, "副作用": "last_trace_ を変更する", "エラー": "なし"} */
+void MaruEngine::mark_submission(const Position& position, const Move& move, SubmissionStatus status) {
+    if (last_key_.empty() || position.to_sfen() != last_key_) {
+        return;
+    }
+    for (CandidateTrace& candidate : last_trace_.candidates) {
+        const Move& other = candidate.move;
+        if (other.from == move.from && other.to == move.to && other.drop_piece == move.drop_piece &&
+            other.promote == move.promote) {
+            candidate.submission = status;
+        }
+    }
 }
 
 /* {"責務": "MaruEngine::last_trace の実装: 直前の決定の記録を返す", "処理": ["1: last_trace_ を返す"], "引数": {}, "戻り値": {"trace": "直前の決定の記録"}, "副作用": "なし", "エラー": "なし"} */
@@ -593,27 +615,103 @@ std::optional<std::string_view> character_line(CharacterEvent event, bool presen
     return std::nullopt;
 }
 
-/* {"責務": "reason_line の実装: 理由コードの発話文を返す", "処理": ["1: 発話が無効なら空", "2: 理由ごとの文言を返す。理由が無ければ「これなのだ！」"], "引数": {"reason": "最大寄与の特徴", "presentation_enabled": "発話を出すか"}, "戻り値": {"line": "発話文"}, "副作用": "なし", "エラー": "なし"} */
+/* {"責務": "phrase_for: 理由コードに対応する文言を対応表から選ぶ", "処理": ["1: 理由が無ければ other を返す", "2: 特徴ごとの欄を返す（前進などは other）"], "引数": {"reason": "理由コード", "phrases": "対応表"}, "戻り値": {"phrase": "対応表の中の文言"}, "副作用": "なし", "エラー": "なし"} */
+namespace {
+const std::string& phrase_for(std::optional<FeatureKind> reason, const MaruPhrases& phrases) {
+    if (!reason) {
+        return phrases.other;
+    }
+    switch (*reason) {
+    case FeatureKind::CaptureBonus:
+        return phrases.capture;
+    case FeatureKind::PromotionBonus:
+        return phrases.promotion;
+    case FeatureKind::AttackBonus:
+    case FeatureKind::MaruIntuition:
+        return phrases.attack;
+    case FeatureKind::SelfLossPenalty:
+        return phrases.self_loss;
+    case FeatureKind::KingPressureBonus:
+        return phrases.king_pressure;
+    case FeatureKind::AbundanceBias:
+        return phrases.abundance;
+    case FeatureKind::ScarcityBias:
+        return phrases.scarcity;
+    case FeatureKind::ForwardBonus:
+        break;
+    }
+    return phrases.other;
+}
+} // namespace
+
+/* {"責務": "reason_line の実装: 既定の対応表から理由コードの発話文を返す", "処理": ["1: 発話が無効なら空", "2: 既定の対応表を引く"], "引数": {"reason": "最大寄与の特徴", "presentation_enabled": "発話を出すか"}, "戻り値": {"line": "発話文"}, "副作用": "なし", "エラー": "なし"} */
 std::optional<std::string_view> reason_line(std::optional<FeatureKind> reason, bool presentation_enabled) {
     if (!presentation_enabled) {
         return std::nullopt;
     }
-    if (!reason) {
-        return std::string_view("これなのだ！");
+    static const MaruPhrases defaults{};
+    return std::string_view(phrase_for(reason, defaults));
+}
+
+/* {"責務": "thought_name の実装: 果物の思考の固定名を返す", "処理": ["1: 種類ごとの名前を返す"], "引数": {"kind": "果物の思考の種類"}, "戻り値": {"name": "安定した名前"}, "副作用": "なし", "エラー": "なし"} */
+std::string_view thought_name(ThoughtKind kind) {
+    switch (kind) {
+    case ThoughtKind::Apple:
+        return "fruit.apple";
+    case ThoughtKind::Pear:
+        return "fruit.pear";
+    case ThoughtKind::Compare:
+        return "fruit.compare";
     }
-    switch (*reason) {
-    case FeatureKind::CaptureBonus:
-        return std::string_view("とれるのだ！");
-    case FeatureKind::PromotionBonus:
-        return std::string_view("つよくなるのだ！");
-    case FeatureKind::AttackBonus:
-        return std::string_view("なんかこれ強そうなのだ！");
-    case FeatureKind::AbundanceBias:
-        return std::string_view("歩はたくさんいるのだ！");
-    case FeatureKind::ScarcityBias:
-        return std::string_view("これあんまりいないのだ？");
-    default:
-        return std::string_view("これなのだ！");
+    return "fruit.unknown";
+}
+
+/* {"責務": "present_decision の実装: 記録を読むだけで発話文の列を作る", "処理": ["1: 無効なら空", "2: 消費があった果物の思考を文言にする", "3: 選んだ手があれば理由の文言を加える"], "引数": {"trace": "決定の記録", "phrases": "対応表", "presentation_enabled": "発話を出すか"}, "戻り値": {"lines": "発話文の列"}, "副作用": "なし", "エラー": "なし"} */
+std::vector<std::string> present_decision(const MaruTrace& trace, const MaruPhrases& phrases,
+                                          bool presentation_enabled) {
+    std::vector<std::string> lines;
+    if (!presentation_enabled) {
+        return lines;
+    }
+    for (const ThoughtRecord& thought : trace.thoughts) {
+        if (thought.consumed <= 0) {
+            continue;
+        }
+        lines.push_back(thought.kind == ThoughtKind::Apple  ? phrases.apple
+                        : thought.kind == ThoughtKind::Pear ? phrases.pear
+                                                            : phrases.compare);
+    }
+    if (trace.selected_move) {
+        lines.push_back(phrase_for(trace.dominant, phrases));
+    }
+    return lines;
+}
+
+/* {"責務": "game_end_event の実装: 勝者から勝敗の出来事を作る", "処理": ["1: 勝者が無ければ空", "2: まるの色と比べる"], "引数": {"winner": "勝者の色", "maru_color": "まるの色"}, "戻り値": {"event": "Win・Loss・空"}, "副作用": "なし", "エラー": "なし"} */
+std::optional<CharacterEvent> game_end_event(std::optional<Color> winner, Color maru_color) {
+    if (!winner) {
+        return std::nullopt;
+    }
+    return *winner == maru_color ? CharacterEvent::Win : CharacterEvent::Loss;
+}
+
+/* {"責務": "replay_character_events の実装: 手を順に進めながら出来事を hook へ渡す", "処理": ["1: hook が空なら終える", "2: 相手の手で自駒の損失を判定して渡し、局面を進める", "3: 勝敗の出来事を渡す"], "引数": {"initial": "開始局面", "accepted_moves": "受理された手", "winner": "勝者", "maru_color": "まるの色", "hook": "受け口"}, "戻り値": {}, "副作用": "hook を呼ぶ", "エラー": "適用できない手は after_move の例外"} */
+void replay_character_events(const Position& initial, const std::vector<Move>& accepted_moves,
+                             std::optional<Color> winner, Color maru_color, const CharacterHook& hook) {
+    if (!hook) {
+        return;
+    }
+    Position position = initial;
+    for (const Move& move : accepted_moves) {
+        if (position.side_to_move() != maru_color) {
+            if (const auto event = own_piece_taken_event(position, move, maru_color)) {
+                hook(*event);
+            }
+        }
+        position = position.after_move(move);
+    }
+    if (const auto event = game_end_event(winner, maru_color)) {
+        hook(*event);
     }
 }
 

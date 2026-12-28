@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -79,7 +80,14 @@ struct FeatureContribution {
     int value = 0;
 };
 
-/* {"責務": "CandidateTrace: 1候補の生成・再試行除外・採点・選択の記録を保持する", "フィールド": {"move": "候補手（違法の可能性がある）", "features": "特徴の寄与の一覧", "total": "特徴寄与の合計（未採点なら0）", "evaluated": "予算内で採点できたか", "excluded_by_retry": "同じ決定サイクルで拒否済みのため除外したか", "selected": "選ばれた候補か"}} */
+/* {"責務": "SubmissionStatus: 選んだ手を Core へ提出した結果を表す", "値": {"NotSubmitted": "未提出または結果の報告なし", "Accepted": "受理された", "Illegal": "違法手として拒否された"}} */
+enum class SubmissionStatus : std::uint8_t {
+    NotSubmitted,
+    Accepted,
+    Illegal,
+};
+
+/* {"責務": "CandidateTrace: 1候補の生成・再試行除外・採点・選択の記録を保持する", "フィールド": {"move": "候補手（違法の可能性がある）", "features": "特徴の寄与の一覧", "total": "特徴寄与の合計（未採点なら0）", "evaluated": "予算内で採点できたか", "excluded_by_retry": "同じ決定サイクルで拒否済みのため除外したか", "selected": "選ばれた候補か", "reason": "最大寄与の特徴（理由コード。未採点や寄与なしなら空）", "submission": "選択候補を提出した結果"}} */
 struct CandidateTrace {
     Move move{};
     std::vector<FeatureContribution> features{};
@@ -87,6 +95,8 @@ struct CandidateTrace {
     bool evaluated = false;
     bool excluded_by_retry = false;
     bool selected = false;
+    std::optional<FeatureKind> reason{};
+    SubmissionStatus submission = SubmissionStatus::NotSubmitted;
 };
 
 /* {"責務": "DecisionStatus: 決定が完了したかを表す", "値": {"Complete": "全候補を採点して選んだ", "Partial": "予算切れ、または果物の思考により途中で止めて選んだ", "NoCandidate": "候補が無い"}} */
@@ -143,7 +153,7 @@ class MaruRetryState {
 /* {"責務": "generate_candidates: まるが自分の移動知識だけで候補を作る（合法手生成器は使わない）", "処理": ["1: 盤上の自駒を盤の順（段→筋）に見る", "2: 駒種ごとの歩き方・滑り方で移動先を作り、自駒の上は除く", "3: 成れる駒は成り・不成りの両方を作る", "4: 持ち駒は空きマスすべてへ打つ候補を作る（二歩等は考えない）"], "引数": {"position": "観測局面"}, "戻り値": {"moves": "生成順の候補。違法手を含み得る"}, "副作用": "なし", "エラー": "なし"} */
 std::vector<Move> generate_candidates(const Position& position);
 
-/* {"責務": "MaruEngine: まるの決定を Engine の形で提供する。候補生成・局所採点・果物の思考・再試行除外を行う", "フィールド": {"config_": "設定", "retry_": "同じ決定サイクル内の拒否候補", "last_trace_": "直前の決定の記録"}, "補足": "時間制限は v1 では使わない。node_limit は思考予算の上限として使う"} */
+/* {"責務": "MaruEngine: まるの決定を Engine の形で提供する。候補生成・局所採点・果物の思考・再試行除外を行う", "フィールド": {"config_": "設定", "retry_": "同じ決定サイクル内の拒否候補", "last_trace_": "直前の決定の記録", "last_key_": "直前の search の局面（SFEN）"}, "補足": "時間制限は v1 では使わない。node_limit は思考予算の上限として使う"} */
 class MaruEngine final : public shogi::Engine {
   public:
     /* {"責務": "MaruEngine: 設定を検査して作る", "引数": {"config": "まるの設定"}, "戻り値": {"engine": "作ったエンジン"}, "副作用": "なし", "エラー": "thought_budget・distraction_percent・noise_amplitude が範囲外なら std::invalid_argument"} */
@@ -160,13 +170,20 @@ class MaruEngine final : public shogi::Engine {
     /* {"責務": "decide: 局面から1手を決め、その全記録を返す", "処理": ["1: 候補を生成する", "2: 拒否済みの候補に印を付け、全て拒否済みなら除外をリセットする", "3: seed で果物の思考の発火を決め、予算を消費する", "4: 残りの予算で候補を生成順に採点する", "5: 最大の合計を選ぶ（同点は先の候補）。採点できなければ先頭の未除外候補"], "引数": {"position": "観測局面", "limits": "探索の制限"}, "戻り値": {"trace": "決定の全記録"}, "副作用": "retry_ を除外リセットする場合がある", "エラー": "なし"} */
     [[nodiscard]] MaruTrace decide(const Position& position, const SearchLimits& limits);
 
-    /* {"責務": "report_rejection: Runtime が拒否した候補を記録し、次の再試行で避けられるようにする", "処理": ["1: retry_ に候補を記録する"], "引数": {"position": "拒否された局面", "move": "拒否された候補"}, "戻り値": {}, "副作用": "retry_ を変更する", "エラー": "なし"} */
+    /* {"責務": "report_rejection: Runtime が拒否した候補を記録し、次の再試行で避けられるようにする", "処理": ["1: retry_ に候補を記録する", "2: 直前の search と同じ局面なら、記録の該当候補を Illegal にする"], "引数": {"position": "拒否された局面", "move": "拒否された候補"}, "戻り値": {}, "副作用": "retry_ と last_trace_ を変更する", "エラー": "なし"} */
     void report_rejection(const Position& position, const Move& move);
+
+    /* {"責務": "report_acceptance: Runtime が受理した候補を直前の記録へ残す", "処理": ["1: 直前の search と同じ局面なら、該当候補を Accepted にする"], "引数": {"position": "提出した局面", "move": "受理された候補"}, "戻り値": {}, "副作用": "last_trace_ を変更する", "エラー": "なし（局面が違えば何もしない）"} */
+    void report_acceptance(const Position& position, const Move& move);
 
     /* {"責務": "last_trace: 直前の決定の記録を返す", "処理": ["1: last_trace_ を返す"], "引数": {}, "戻り値": {"trace": "直前の決定の記録"}, "副作用": "なし", "エラー": "なし"} */
     [[nodiscard]] const MaruTrace& last_trace() const noexcept;
 
   private:
+    /* {"責務": "mark_submission: 直前の記録の候補に提出結果を付ける", "処理": ["1: 局面が直前の search と同じか確かめる", "2: 同じ指し手の候補の submission を更新する"], "引数": {"position": "提出した局面", "move": "提出した候補", "status": "提出結果"}, "戻り値": {}, "副作用": "last_trace_ を変更する", "エラー": "なし"} */
+    void mark_submission(const Position& position, const Move& move, SubmissionStatus status);
+
+    std::string last_key_{};
     MaruConfig config_{};
     MaruRetryState retry_{};
     MaruTrace last_trace_{};
@@ -181,6 +198,38 @@ std::optional<std::string_view> character_line(CharacterEvent event, bool presen
 
 /* {"責務": "reason_line: 理由コードに対応する発話文を返す。presentation 側だけで使い、文言変更が着手を変えない", "処理": ["1: 無効なら空を返す", "2: 理由ごとの文言を返す（理由が無ければ「これなのだ！」）"], "引数": {"reason": "最大寄与の特徴（無ければ空）", "presentation_enabled": "発話を出すか"}, "戻り値": {"line": "発話文。無効なら空"}, "副作用": "なし", "エラー": "なし"} */
 std::optional<std::string_view> reason_line(std::optional<FeatureKind> reason, bool presentation_enabled);
+
+/* {"責務": "thought_name: 果物の思考の安定した名前（reason code）を返す", "処理": ["1: 種類ごとの固定名を返す"], "引数": {"kind": "果物の思考の種類"}, "戻り値": {"name": "fruit.apple・fruit.pear・fruit.compare"}, "副作用": "なし", "エラー": "なし"} */
+std::string_view thought_name(ThoughtKind kind);
+
+/* {"責務": "MaruPhrases: 理由コードから発話文への対応表。presentation 側が差し替えても decision には影響しない", "フィールド": {"apple": "りんごの思考", "pear": "なしの思考", "compare": "果物を比べる思考", "capture": "取る理由", "promotion": "成る理由", "attack": "攻める理由（揺らぎが最大の時も使う）", "self_loss": "危ない理由", "king_pressure": "敵玉に迫る理由", "abundance": "たくさんある感覚", "scarcity": "少ない感覚", "other": "その他・理由なし"}, "補足": "表示専用。MaruEngine はこの型を受け取らない"} */
+struct MaruPhrases {
+    std::string apple = "りんごなのだ！";
+    std::string pear = "なしもあるのだ！";
+    std::string compare = "どっちがおいしいのだ……？";
+    std::string capture = "とれるのだ！";
+    std::string promotion = "つよくなるのだ！";
+    std::string attack = "なんかこれ強そうなのだ！";
+    std::string self_loss = "あぶないのだ……";
+    std::string king_pressure = "おいつめたのだ！";
+    std::string abundance = "歩はたくさんいるのだ！";
+    std::string scarcity = "これあんまりいないのだ？";
+    std::string other = "これなのだ！";
+};
+
+/* {"責務": "present_decision: 決定の記録を読み、果物の思考と選んだ理由を発話文の列にする（presentation hook）", "処理": ["1: 無効なら空を返す", "2: 消費があった果物の思考を順に文言にする", "3: 手を選んでいれば理由の文言を末尾に加える"], "引数": {"trace": "決定の記録（読み取りのみ）", "phrases": "文言の対応表", "presentation_enabled": "発話を出すか"}, "戻り値": {"lines": "発話文の列"}, "副作用": "なし", "エラー": "なし"} */
+std::vector<std::string> present_decision(const MaruTrace& trace, const MaruPhrases& phrases,
+                                          bool presentation_enabled);
+
+/* {"責務": "game_end_event: 終局の勝者から、まるの勝敗の出来事を返す", "処理": ["1: 勝者がいなければ（引き分け・未終局）空を返す", "2: 勝者がまるの色なら Win、違えば Loss"], "引数": {"winner": "勝者の色（GameOutcome.winner）", "maru_color": "まるの色"}, "戻り値": {"event": "Win・Loss・空"}, "副作用": "なし", "エラー": "なし"} */
+std::optional<CharacterEvent> game_end_event(std::optional<Color> winner, Color maru_color);
+
+/* {"責務": "CharacterHook: まるの出来事を受け取る表示側の接続口（#87 の GUI が実装する）", "引数": {"event": "出来事"}, "戻り値": {}} */
+using CharacterHook = std::function<void(CharacterEvent)>;
+
+/* {"責務": "replay_character_events: 受理された手の列と勝者から、まるの出来事を順に hook へ渡す", "処理": ["1: 相手の手ごとに自駒の損失を判定する", "2: 局面を1手ずつ進める", "3: 最後に勝敗の出来事を渡す"], "引数": {"initial": "開始局面", "accepted_moves": "受理された手の列", "winner": "勝者の色（無ければ空）", "maru_color": "まるの色", "hook": "出来事の受け口（空なら何もしない）"}, "戻り値": {}, "副作用": "hook を呼ぶ", "エラー": "局面に適用できない手は Position::after_move の例外"} */
+void replay_character_events(const Position& initial, const std::vector<Move>& accepted_moves,
+                             std::optional<Color> winner, Color maru_color, const CharacterHook& hook);
 
 /* {"責務": "feature_name: 特徴の安定した名前（reason code）を返す", "処理": ["1: 特徴ごとの固定名を返す"], "引数": {"kind": "特徴の種類"}, "戻り値": {"name": "安定した名前"}, "副作用": "なし", "エラー": "なし"} */
 std::string_view feature_name(FeatureKind kind);

@@ -50,4 +50,8 @@ void append_rejected_actions_jsonl(const std::string& path, std::span<const Maru
 /* {"責務": "load_rejected_actions_jsonl: JSONL ファイルから拒否 sidecar の列を読む", "処理": ["1: ファイルが無ければ空の列を返す", "2: 空行を飛ばし、各行を deserialize_rejected_action で復元する", "3: 行の順序を保つ"], "引数": {"path": "読む JSONL ファイル"}, "戻り値": {"rejected": "復元した拒否記録の列"}, "副作用": "なし", "エラー": "読めない時は std::runtime_error、行の不正は deserialize_rejected_action と同じ"} */
 std::vector<MaruRejectedAction> load_rejected_actions_jsonl(const std::string& path);
 
+/* {"責務": "serialize_thought_trace: Thought Trace を解析用 sidecar の1行 JSON にする（棋譜の必須項目にはしない）", "処理": ["1: schema kadoka.obake_maru.thought_trace の version 1 を先頭に置く", "2: 予算・状態・果物の思考を書く", "3: 候補ごとに USI・特徴・合計・理由コード・除外・選択・提出結果を書く"], "引数": {"game_id": "対局 ID", "ply": "手数", "trace": "決定の記録", "config": "まるの設定"}, "戻り値": {"json": "改行を含まない JSON"}, "副作用": "なし", "エラー": "USI にできない手は std::invalid_argument"} */
+std::string serialize_thought_trace(const std::string& game_id, std::uint64_t ply, const MaruTrace& trace,
+                                    const MaruConfig& config);
+
 } // namespace kadoka::obake_maru
