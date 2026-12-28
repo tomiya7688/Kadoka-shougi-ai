@@ -653,6 +653,37 @@ CheckVerdict compute_verdict(const SecurityDecision& decision,
 /*
 {
   "責務": {
+    "restrict_unverified": "未確認の配布元のパッケージを、利用者の確認が必要な判定へ下げる"
+  },
+  "処理": [
+    "1: unverified 以外、または総合判定が deny なら何もしない",
+    "2: allow の権限と総合判定を restricted にする"
+  ],
+  "引数": {
+    "trust": "配布元の信頼状態",
+    "view": "判定済みの結果"
+  },
+  "戻り値": {
+    "なし": "view を直接更新する"
+  },
+  "副作用": {
+    "view": "総合判定と権限ごとの判定を書き換える。deny は緩めない"
+  }
+}
+*/
+void restrict_unverified(TrustLevel trust, SecurityView& view) noexcept {
+    if (trust != TrustLevel::unverified || view.verdict == CheckVerdict::deny)
+        return;
+    for (DisplayPermission& row : view.permissions) {
+        if (row.verdict == CheckVerdict::allow)
+            row.verdict = CheckVerdict::restricted;
+    }
+    view.verdict = CheckVerdict::restricted;
+}
+
+/*
+{
+  "責務": {
     "fill_security_view": "権限・資源・整合性の判定を view へ追記し、可否と総合判定を決める"
   },
   "処理": [
@@ -757,8 +788,10 @@ SecurityView build_security_view(const ai_pkg::ManifestPermissions& manifest, co
 SecurityView build_security_view(const ai_pkg::ManifestPermissions& manifest, const ai_pkg::IntegrityReport& integrity,
                                  TrustLevel trust, const UserSecurityProfile& profile) {
     SecurityView view;
+    view.trust_level = trust;
     add_trust_denial(trust, view.decision);
     fill_security_view(manifest, integrity, profile, view);
+    restrict_unverified(trust, view);
     return view;
 }
 
@@ -988,6 +1021,8 @@ std::string serialize_security_view(const SecurityView& view) {
     std::string out;
     out += "{\"verdict\":" + json_string(check_verdict_name(view.verdict));
     out += ",\"allowed\":" + json_bool(view.decision.allowed);
+    out += ",\"trust_level\":" +
+           (view.trust_level ? json_string(trust_level_name(*view.trust_level)) : std::string("null"));
 
     out += ",\"denials\":[";
     for (std::size_t i = 0; i < view.decision.denials.size(); ++i) {

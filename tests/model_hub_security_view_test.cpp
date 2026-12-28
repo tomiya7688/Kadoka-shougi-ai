@@ -350,7 +350,7 @@ int main() {
               "blocked trust is the first denial");
     }
 
-    /* 17-b. official / verified / unverified は拒否に使わない */
+    /* 17-b. official / verified は方針どおり、unverified は拒否せず確認つきにする */
     {
         const TrustLevel levels[] = {TrustLevel::official, TrustLevel::verified, TrustLevel::unverified};
         bool all_allowed = true;
@@ -360,6 +360,29 @@ int main() {
             all_allowed = all_allowed && view.decision.allowed && !has_denial(view.decision, DenialCode::trust_blocked);
         }
         check(all_allowed, "non-blocked trust levels do not deny");
+
+        const SecurityView verified =
+            build_security_view(make_valid_manifest(), make_clean_report(), TrustLevel::verified, make_full_profile());
+        check(verified.verdict == CheckVerdict::allow, "verified keeps allow verdict");
+        const SecurityView unverified = build_security_view(make_valid_manifest(), make_clean_report(),
+                                                            TrustLevel::unverified, make_full_profile());
+        check(unverified.verdict == CheckVerdict::restricted, "unverified needs confirmation");
+        check(!unverified.permissions.empty() &&
+                  std::all_of(unverified.permissions.begin(), unverified.permissions.end(),
+                              [](const auto& row) { return row.verdict == CheckVerdict::restricted; }),
+              "unverified restricts every allowed permission");
+        check(serialize_security_view(unverified).find("\"trust_level\":\"unverified\"") != std::string::npos,
+              "json has trust level");
+        const SecurityView empty = build_security_view(ManifestPermissions{}, make_clean_report(),
+                                                       TrustLevel::unverified, make_full_profile());
+        check(empty.verdict == CheckVerdict::restricted, "unverified without requests needs confirmation");
+        const SecurityView denied = build_security_view(make_valid_manifest(), make_clean_report(),
+                                                        TrustLevel::unverified, UserSecurityProfile{});
+        check(denied.verdict == CheckVerdict::deny, "unverified does not relax deny");
+        check(serialize_security_view(
+                  build_security_view(ManifestPermissions{}, make_clean_report(), UserSecurityProfile{}))
+                      .find("\"trust_level\":null") != std::string::npos,
+              "json has null trust level without trust input");
     }
 
     /* 18. 確認つきの権限は restricted になり、許可扱いのまま総合判定に現れる */

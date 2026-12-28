@@ -1,8 +1,8 @@
 # Model Hub の拒否理由と要求権限の表示 API
 
 - 目的: AI Package の起動やインストールが拒否された理由と、パッケージが要求する権限・計算資源を、人向けと機械向けの両方で返す純粋な API を定めます。
-- 状態: 実装済み（テスト付き、CMake に登録済み）。信頼状態つきの判定と確認つきの権限（restricted）は実装済み。Model Hub 画面への組み込みは未実装（依存: パッケージ記録へ信頼状態を渡す経路）
-- 最終確認日: 2026-12-23
+- 状態: 実装済み（テスト付き、CMake に登録済み）。信頼状態つきの判定と確認つきの権限（restricted）は実装済み。Model Hub 画面への組み込みは未実装（依存: #81。パッケージ詳細へ信頼状態を渡す経路）
+- 最終確認日: 2026-12-28
 
 > **この文書は日本語正本（canonical document）です。** 判定の仕様については、この日本語版を正として扱います。
 
@@ -65,14 +65,14 @@ Model Hub は、パッケージを起動またはインストールできない�
 ### 総合判定（CheckVerdict）
 
 - `allow`: 拒否理由が無く、確認つきの権限も無い。
-- `restricted`: 拒否理由が無く、`confirm_kinds` の権限を1件以上含む。利用のたびに利用者の確認が必要です。
+- `restricted`: 拒否理由が無く、`confirm_kinds` の権限を1件以上含むか、配布元の信頼状態が `unverified` である。利用のたびに利用者の確認が必要です。
 - `deny`: 拒否理由が1件以上ある。
 
-権限ごとの判定（`permissions[].verdict`）も同じ語を使います。拒否なら `deny`、確認つきの種類なら `restricted`、それ以外は `allow` です。
+権限ごとの判定（`permissions[].verdict`）も同じ語を使います。拒否なら `deny`、確認つきの種類または `unverified` の配布元なら `restricted`、それ以外は `allow` です。
 
 ### 機械可読の結果
 
-`serialize_security_view` は、総合判定・可否・拒否理由・権限・資源・必要資源・警告を、固定の順序の JSON 文字列にします。文字列は引用符・反斜線・制御文字だけを escape します。判定名は `check_verdict_name` で `allow` / `restricted` / `deny` の固定名にします。
+`serialize_security_view` は、総合判定・可否・信頼状態（`trust_level`。信頼状態なしの版では `null`）・拒否理由・権限・資源・必要資源・警告を、固定の順序の JSON 文字列にします。文字列は引用符・反斜線・制御文字だけを escape します。判定名は `check_verdict_name` で `allow` / `restricted` / `deny` の固定名にします。
 
 拒否理由（Denial）は次の 4 項目を持ちます。
 
@@ -106,7 +106,7 @@ Warning 重大度の整合性指摘は、拒否せず `warnings` に写します
 | `runtime_not_allowed`           | 実行環境名が `allowed_runtimes` に無い         | 実行環境名       |
 | `trust_blocked`                 | 配布元の信頼状態が `blocked`（信頼状態つきの版のみ）  | `trust_level` |
 
-`trust_blocked` は、信頼状態つきの版で `blocked` を渡したときだけ作られます。`official`・`verified`・`unverified` では拒否に使いません。
+`trust_blocked` は、信頼状態つきの版で `blocked` を渡したときだけ作られます。`official`・`verified`・`unverified` では拒否に使いません。`unverified` は拒否理由を作らず、総合判定と許可する権限を `restricted` にします。
 
 ## 判定の手順
 
@@ -159,10 +159,10 @@ Warning 重大度の整合性指摘は、拒否せず `warnings` に写します
 
 ## テスト
 
-テストは次の観点を検査します（合計 57 件の検査）。
+テストは次の観点を検査します。
 
 - 許可されるケース、空の権限・資源、整合性 Error による拒否、Warning による非拒否
-- 信頼状態 blocked の拒否（最初の拒否理由になること）と、他の信頼状態では拒否しないこと
+- 信頼状態 blocked の拒否（最初の拒否理由になること）と、他の信頼状態では拒否しないこと、`unverified` が確認つきになり拒否は緩めないこと
 - 確認つきの権限の restricted 判定、確認つきの種類でも対象を判定すること
 - strict / standard / permissive / 利用者作成のプロファイルの写し方
 - JSON 結果の判定・拒否理由・文字列の escape

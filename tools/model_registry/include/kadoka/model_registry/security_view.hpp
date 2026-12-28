@@ -6,6 +6,7 @@
 #include "kadoka/model_registry/model_hub_trust_store.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,7 +43,7 @@ enum class DenialCode : std::uint8_t {
     "CheckVerdict": "権限の判定結果を allow（許可）・restricted（利用者の確認つきで許可）・deny（拒否）の3段階で表す"
   },
   "処理": [
-    "deny は拒否理由がある場合、restricted は確認つきの権限（ask）の場合、allow はそれ以外を表す",
+    "deny は拒否理由がある場合、restricted は確認つきの権限（ask）または未確認（unverified）の配布元の場合、allow はそれ以外を表す",
     "総合判定は deny を最優先し、次に restricted、最後に allow とする"
   ]
 }
@@ -245,7 +246,8 @@ struct ResourceRequirements {
     "resources": "資源要求の表示一覧（種類の順）",
     "requirements": "必要な資源の合計",
     "warnings": "合否に影響しない警告（Warning重大度の指摘）",
-    "verdict": "総合判定。拒否理由があれば deny、確認つきの権限があれば restricted、それ以外は allow"
+    "verdict": "総合判定。拒否理由があれば deny、確認つきの権限があるか配布元が unverified なら restricted、それ以外は allow",
+    "trust_level": "判定に使った配布元の信頼状態。信頼状態なしで判定した場合は空"
   },
   "補足": [
     "同じ入力には常に同じ結果を返す"
@@ -259,6 +261,7 @@ struct SecurityView {
     ResourceRequirements requirements{};
     std::vector<ai_pkg::IntegrityFinding> warnings{};
     CheckVerdict verdict{CheckVerdict::deny};
+    std::optional<TrustLevel> trust_level{};
 };
 
 /*
@@ -384,7 +387,8 @@ struct SecurityView {
   },
   "処理": [
     "1: 信頼状態が blocked なら trust_blocked を最初の拒否理由にする",
-    "2: 以降は build_security_view（信頼状態なし）と同じ順で判定する"
+    "2: 以降は build_security_view（信頼状態なし）と同じ順で判定する",
+    "3: 信頼状態が unverified で拒否理由が無ければ、許可する権限と総合判定を restricted にする"
   ],
   "引数": {
     "manifest": "AI Packageの権限・資源の宣言",
@@ -402,7 +406,7 @@ struct SecurityView {
     "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する"
   },
   "補足": [
-    "信頼状態は blocked のみ拒否に使う。official / verified / unverified による追加の制限は行わない"
+    "official / verified は方針どおりに判定する。unverified は拒否せず、確認を必要にする（権限が無いパッケージも restricted）"
   ]
 }
 */
@@ -462,14 +466,14 @@ struct SecurityView {
     "serialize_security_view": "判定結果を機械可読のJSON文字列へ変換する"
   },
   "処理": [
-    "1: 総合判定・拒否理由・権限・資源・必要資源・警告を固定の順序で書く",
+    "1: 総合判定・可否・信頼状態・拒否理由・権限・資源・必要資源・警告を固定の順序で書く",
     "2: 文字列は引用符・反斜線・制御文字だけを escape する"
   ],
   "引数": {
     "view": "JSON化する判定結果"
   },
   "戻り値": {
-    "json": "verdict / allowed / denials / permissions / resources / requirements / warnings を持つJSON文字列"
+    "json": "verdict / allowed / trust_level / denials / permissions / resources / requirements / warnings を持つJSON文字列。信頼状態なしの trust_level は null"
   },
   "副作用": {
     "なし": "表示や外部状態へ書き出さない"
