@@ -1,22 +1,23 @@
 # Model Download v1
 
 - 目的: Model Registry へ登録する外部モデル配布物の取得、SHA-256 照合、再試行、原子的な配置の契約を定めます。
-- 状態: 取得の核（通信非依存）を実装済みです。通信方式の実装は未実装です（依存: 通信ライブラリの選定と TLS 検証方針）。
-- 最終確認日: 2026-12-24
+- 状態: 取得の核と、libcurl による HTTPS の取得処理を実装済みです。出典の許可一覧との接続は未接続です。
+- 最終確認日: 2026-12-28
 
-> 要約: 配布物の取得は、通信処理を注入する `download_model_artifact` で行います。取得は試行ごとに一時ファイルへ書き、SHA-256 が `expected_sha256` と一致した時だけ同じディレクトリ内の hard link で確定名を作り、一時ファイルを外します。既存の配置先は上書きしません。一時的な失敗と hash 不一致は最大3回まで再試行し、永続的な失敗と配置先の衝突は再試行しません。
+> 要約: 配布物の取得は、通信処理を注入する `download_model_artifact` で行います。取得は試行ごとに一時ファイルへ書き、SHA-256 が `expected_sha256` と一致した時だけ同じディレクトリ内の hard link で確定名を作り、一時ファイルを外します。既存の配置先は上書きしません。一時的な失敗と hash 不一致は最大3回まで試行し、永続的な失敗と配置先の衝突は再試行しません。HTTPS の取得は、libcurl がある環境で `make_https_artifact_fetcher` を使います。
 
 関連: [Model Registry v1](MODEL_REGISTRY_V1.md)、[ユーザーモデルの通し検査 v1](USER_MODEL_E2E_V1.md)、Issue #40、Issue #10
 
 ## 範囲
 
-| 項目                                      | 状態                                                  |
-| --------------------------------------- | --------------------------------------------------- |
-| 取得の要求・再試行・進捗通知・一時ファイル・SHA-256 照合・原子的配置  | 実装済み（`kadoka_shogi_model_registry`）                 |
-| HTTP/HTTPS による `ArtifactFetcher` の実装    | 未実装（依存: 通信ライブラリの選定と TLS 検証方針。リポジトリに HTTP クライアントが無い） |
-| 出典の許可一覧（どの `source_reference` を取得してよいか） | 未実装（依存: Model Hub の信頼一覧の設計）                         |
-| 取得後の manifest 登録                        | 呼び出し側の責務です。`LocalModelRegistry::add` を別途呼びます        |
-| セキュリティ sandbox、GUI の進捗表示                | 対象外                                                 |
+| 項目                                                       | 状態                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------- |
+| 取得の要求・再試行・進捗通知・一時ファイル・SHA-256 照合・原子的配置                   | 実装済み（`kadoka_shogi_model_registry`）                     |
+| HTTPS の `ArtifactFetcher`（`make_https_artifact_fetcher`） | 実装済み（libcurl がある時だけ `kadoka_shogi_model_https_fetcher`） |
+| 平文の HTTP                                                 | 対象外（拒否します）                                              |
+| 出典の許可一覧（どの `source_reference` を取得してよいか）・信頼状態の確認          | 未接続（依存: Model Hub の呼び出し側。Issue #40 の範囲外の接続部分）           |
+| 取得後の manifest 登録                                         | 呼び出し側の責務です。`LocalModelRegistry::add` を別途呼びます            |
+| セキュリティ sandbox、GUI の進捗表示                                 | 対象外                                                     |
 
 ## 取得の流れ
 
@@ -70,16 +71,36 @@
 - 既存の配置先の保護、不正な要求の取得前拒否、取得処理の例外時の後始末。
 - 取得中に他者が配置先を作った場合に、その内容を上書きせず `destination_exists` で失敗し、一時ファイルを残さないこと。
 
-## 仕様不足（#40）
+`model_https_fetcher_test`（libcurl がある時だけ）は、手元に一時的な HTTPS server と自己署名証明書を作り、成功、https への転送、http への転送の拒否、状態ごとの分類、本文の途中切断、接続拒否、信頼していない証明書の拒否、sink の例外の伝播を検査します。実行には Python と `openssl` コマンドが必要です。
 
-- 依存: 通信ライブラリの選定と TLS 証明書検証の方針。HTTP/HTTPS の `ArtifactFetcher` 実装が決まるまで、download の通信部分は完了しません。
-- 依存: Model Hub の信頼一覧。どの `source_reference` を取得してよいかの設計が決まるまで、出典の許可は未実装です。
-- 上の2件以外（hash 照合・再試行・原子的配置・検査）は本文の実装と検査で満たしています。
+## HTTPS の取得処理（Issue #40）
 
-## 未実装（依存: 通信方式）
+`https_fetcher.hpp` の `make_https_artifact_fetcher(options)` が返す処理を、`download_model_artifact` の `fetcher` に渡します。
 
-HTTP/HTTPS の取得処理は未実装です（依存: 通信ライブラリの選定と TLS 証明書検証の方針）。取得処理は `ArtifactFetcher` の型で注入するため、通信方式が決まれば本体の変更なしに接続できます。
+- 出典は `https://` で始まる URL だけです。転送先も https だけで、追従は既定5回までです。
+- サーバー証明書と接続先名を常に検証します。検証を無効にする設定はありません。`ca_bundle_path` で信頼する CA ファイルを指定でき、空なら libcurl の既定の信頼ストアを使います。
+- 本文を sink へ渡すのは状態200の応答だけです。
+- 接続は30秒、受信の停滞（毎秒1 byte 未満）は60秒で打ち切ります。大きな配布物があるため、全体の時間は制限しません。
+- proxy は libcurl の既定どおり、環境変数の設定に従います。
+- 失敗の理由には URL を含めません。URL に認証用の値が入る場合があるためです。
 
-- 退けた案: 外部の `curl` コマンドを子プロセスで呼ぶ方式は、TLS 検証の設定を実行環境の外部コマンドに委ねるため、検証方針を本体で保証できず退けました。
-- 退けた案: 自前の HTTP/TLS 実装は、証明書検証を正しく書く負担が大きく、検証の誤りが配布物の改ざん検出を無効にするため退けました。
-- 本体の `download_model_artifact` は、`ArtifactFetcher` が返す `FetchReport` と hash 照合だけで判断するため、通信の実装が後から入っても、照合の欠落や不完全な配置が起きない構成です。
+| 結果                                       | 分類                  |
+| ---------------------------------------- | ------------------- |
+| 状態200で全体を受信                              | `delivered`         |
+| 状態408、429、5xx、名前解決・接続・受信の失敗、本文の途中切断、時間切れ | `retryable_failure` |
+| その他の状態、証明書の検証失敗、https 以外の URL、転送回数の超過    | `permanent_failure` |
+
+### 通信方式の決定と退けた案
+
+- 採用: libcurl（7.85 以上）。TLS の証明書検証が実績のある実装で、protocol の制限と転送の上限を本体の設定で保証できます。
+- 依存の扱い: libcurl がある時だけ別の target を作ります。`kadoka_shogi_model_registry` は libcurl に依存せず、無い環境でも build できます。CI（Linux）は `libcurl4-openssl-dev` を入れて build と試験を行います。
+- 退けた案: 外部の `curl` コマンドを子プロセスで呼ぶ方式は、検証の設定を実行環境の外部コマンドに委ねるため退けました。
+- 退けた案: 自前の HTTP/TLS 実装は、証明書検証を正しく書く負担が大きいため退けました。
+- 退けた案: 平文の HTTP は、hash を配る経路が別でも通信内容と出典が観察・改変できるため受け付けません。
+- 退けた案: libcurl を必須の依存にすると、取得を使わない利用者の build も止まるため退けました。
+
+## 未接続の部分（Issue #40）
+
+- どの `source_reference` を取得してよいか、および `ModelHubTrustStore` の `content_sha256` と `blocked` の確認は、呼び出し側（Model Hub の install 処理）が行う接続部分です。取得の核は `expected_sha256` を受け取るだけです。
+- 取得後の manifest 登録は、呼び出し側が `LocalModelRegistry::add` を呼びます。
+- Windows の build は、CMake が libcurl を見つけた場合だけ HTTPS の取得処理を含みます。

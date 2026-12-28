@@ -288,6 +288,16 @@ add_dependencies(kadoka_shogi_model_registry kadoka_rule_check)
 target_include_directories(kadoka_shogi_model_registry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/model_registry/include)
 target_link_libraries(kadoka_shogi_model_registry PUBLIC kadoka_shogi_ai_package)
 
+# { 責務: [kadoka_shogi_model_https_fetcher: libcurlでHTTPSの配布物を取得する], 補足: [libcurl 7.85以上がある環境だけで作る。registry本体はlibcurlに依存しない] }
+find_package(CURL 7.85 QUIET)
+if(CURL_FOUND)
+  add_library(kadoka_shogi_model_https_fetcher tools/model_registry/src/https_fetcher.cpp)
+  target_link_libraries(
+    kadoka_shogi_model_https_fetcher
+    PUBLIC kadoka_shogi_model_registry
+    PRIVATE CURL::libcurl)
+endif()
+
 # { 責務: [kadoka_shogi_league_scheduler: 競技個体を組み合わせて再現可能な対局計画を作成する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_league_scheduler tools/ai_league/src/match_scheduler.cpp)
 
@@ -817,6 +827,15 @@ if(BUILD_TESTING)
   add_executable(model_download_test tests/model_download_test.cpp)
   target_link_libraries(model_download_test PRIVATE kadoka_shogi_model_registry)
   add_test(NAME model_download_test COMMAND model_download_test)
+
+  # { 責務: [model_https_fetcher_test: 手元のHTTPS serverで取得と証明書検証を確かめる], 依存: [kadoka_shogi_model_https_fetcher, openssl] }
+  if(CURL_FOUND)
+    add_executable(model_https_fetcher_test tests/model_https_fetcher_test.cpp)
+    target_link_libraries(model_https_fetcher_test PRIVATE kadoka_shogi_model_https_fetcher)
+    add_test(NAME model_https_fetcher_test
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/model_https_fetcher_test.py
+                     $<TARGET_FILE:model_https_fetcher_test>)
+  endif()
 endif()
 
 add_library(kadoka_shogi_league_diversity_metrics tools/dataset_registry/src/league_diversity_metrics.cpp)
