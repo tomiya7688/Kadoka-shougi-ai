@@ -1154,6 +1154,9 @@ if(BUILD_TESTING)
   add_executable(process_player_test tests/process_player_test.cpp)
   target_link_libraries(process_player_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME process_player_test COMMAND process_player_test $<TARGET_FILE:process_player_helper>)
+  add_test(NAME process_dependency_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/process_dependency_test.py
+                   ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 if(BUILD_TESTING)

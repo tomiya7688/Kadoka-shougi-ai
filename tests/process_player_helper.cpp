@@ -3,6 +3,9 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -61,6 +64,13 @@ int main(int argc, char** argv) {
             continue;
         }
         ++requests;
+#ifndef _WIN32
+        if (mode == "close_stdin") {
+            ::close(0);
+            std::cout << "{\"schema\":\"kadoka.player_action\",\"version\":1,\"type\":\"resign\"}" << std::endl;
+            return 0;
+        }
+#endif
         if (mode == "exit")
             return 7;
         if (mode == "timeout" || mode == "ignore_sigterm") {

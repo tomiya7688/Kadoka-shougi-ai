@@ -3,6 +3,8 @@
 
 #include <cassert>
 #include <chrono>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -139,6 +141,53 @@ int main(int argc, char** argv) {
         first.reset();
         assert(run_player_turn(second, start).status == PlayerTransportStatus::Ok);
     }
+
+    {
+        // 待ち時間は持ち時間から決め、明示指定があればそれを使う。
+        using std::chrono::milliseconds;
+        ProcessPlayerConfig config;
+        PlayerClock clock;
+        PlayerObservation observation = make_player_observation(start, clock);
+        assert(player_response_timeout(config, observation, false) == milliseconds(61000));
+        assert(player_response_timeout(config, observation, true) == milliseconds(71000));
+        observation.clock.black.main_ms = 60000;
+        observation.clock.black.byoyomi_ms = 30000;
+        observation.clock.black.increment_ms = 5000;
+        observation.clock.white.main_ms = 1;
+        assert(player_response_timeout(config, observation, false) == milliseconds(91000));
+        observation.clock.per_move_limit_ms = 10000;
+        assert(player_response_timeout(config, observation, false) == milliseconds(11000));
+        observation.clock = {};
+        observation.clock.black.main_ms = 0;
+        assert(player_response_timeout(config, observation, false) == milliseconds(1000));
+        observation.clock.black.main_ms = std::numeric_limits<std::int64_t>::max();
+        observation.clock.black.byoyomi_ms = std::numeric_limits<std::int64_t>::max();
+        assert(player_response_timeout(config, observation, true) == std::chrono::hours(24));
+        config.response_timeout = milliseconds(50);
+        assert(player_response_timeout(config, observation, true) == milliseconds(50));
+    }
+    {
+        // 明示指定が無くても、秒読みと余裕を超えて黙る子は時間切れになる。
+        ProcessPlayerConfig config = make_config(helper, "timeout");
+        config.response_timeout.reset();
+        config.transport_margin = std::chrono::milliseconds(50);
+        config.startup_allowance = std::chrono::milliseconds(100);
+        PlayerClock clock;
+        clock.black.byoyomi_ms = 50;
+        PersistentProcessPlayer player(config);
+        assert(run_player_turn(player, start, clock).status == PlayerTransportStatus::Timeout);
+    }
+#ifndef _WIN32
+    {
+        // 結果通知の時点で子が stdin を閉じていれば、適用結果を残して process_exit にする。
+        PersistentProcessPlayer player(make_config(helper, "close_stdin"));
+        const PlayerTurnResult turn = run_player_turn(player, start);
+        assert(turn.status == PlayerTransportStatus::Ok);
+        assert(turn.application->resigned);
+        assert(turn.notify_status == PlayerTransportStatus::ProcessExit);
+        assert(!player.is_open());
+    }
+#endif
 
     assert(std::string(player_transport_status_name(PlayerTransportStatus::Timeout)) == "timeout");
     return 0;

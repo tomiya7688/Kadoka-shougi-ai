@@ -26,15 +26,28 @@ class PersistentProcess;
 // {
 //   責務: [ProcessPlayerConfig: 外部プロセス Player の起動と通信の設定],
 //   処理: [1: 値を保持するだけ],
-//   フィールド: [name: 表示名（metadata 用）] [executable: 実行ファイル] [arguments: 引数] [response_timeout: 行動を待つ上限] [max_line_bytes: 応答1行の上限]
+//   フィールド: [name: 表示名（metadata 用）] [executable: 実行ファイル] [arguments: 引数] [response_timeout: 指定時は行動を待つ上限としてそのまま使う] [untimed_timeout: 持ち時間が無い対局の停止検出の上限] [transport_margin: 持ち時間へ足す通信の余裕] [startup_allowance: 初回だけ足す起動の余裕] [max_line_bytes: 応答1行の上限]
 // }
 struct ProcessPlayerConfig {
     std::string name{"external-player"};
     std::string executable{};
     std::vector<std::string> arguments{};
-    std::chrono::milliseconds response_timeout{5000}; // 仮の既定値 (#26)。持ち時間に合わせて呼び出し側が指定する。
+    std::optional<std::chrono::milliseconds> response_timeout{};
+    std::chrono::milliseconds untimed_timeout{60000};
+    std::chrono::milliseconds transport_margin{1000};
+    std::chrono::milliseconds startup_allowance{10000};
     std::size_t max_line_bytes{65536};
 };
+
+// {
+//   責務: [player_response_timeout: 1回の行動要求で待つ上限を決める],
+//   処理: [1: response_timeout があればそれを返す] [2: 手番側の持ち時間（main+byoyomi と per_move_limit の小さい方）、無ければ untimed_timeout を選ぶ] [3: transport_margin と、初回は startup_allowance を足す],
+//   引数: [config: 設定] [observation: 子へ送る観測] [first_request: 起動後の最初の要求か],
+//   戻り値: [timeout: 0 以上 24 時間以下の上限],
+//   補足: [子の停止を検出する安全網。時間切れ負けの判定はゲーム進行側が行う]
+// }
+[[nodiscard]] std::chrono::milliseconds
+player_response_timeout(const ProcessPlayerConfig& config, const PlayerObservation& observation, bool first_request);
 
 // {
 //   責務: [PlayerTransportStatus: 通信失敗の分類。違法手は通信失敗ではなく ActionResult で表す],
@@ -71,7 +84,7 @@ struct PlayerDecision {
 // {
 //   責務: [PersistentProcessPlayer: 1つの子プロセスを対局中使い回し、JSON 行で Player API を中継する],
 //   処理: [1: 生成時に --kadoka-player-session を付けて起動する] [2: 観測を送り行動を受ける] [3: 結果を通知する] [4: 通信失敗時は子を停止してセッションを閉じる],
-//   フィールド: [config_: 設定] [process_: 子プロセス。閉じた後は null]
+//   フィールド: [config_: 設定] [process_: 子プロセス。閉じた後は null] [first_request_: 起動後の要求がまだ無いか]
 // }
 class PersistentProcessPlayer {
   public:
@@ -157,6 +170,7 @@ class PersistentProcessPlayer {
   private:
     ProcessPlayerConfig config_;
     std::unique_ptr<internal_process::PersistentProcess> process_;
+    bool first_request_{true};
 };
 
 // {

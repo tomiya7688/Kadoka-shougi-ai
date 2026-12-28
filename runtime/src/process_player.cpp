@@ -2,6 +2,7 @@
 
 #include "persistent_process.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 
@@ -27,6 +28,46 @@ const char* player_transport_status_name(PlayerTransportStatus status) noexcept 
         return "session_closed";
     }
     return "unknown";
+}
+
+// {
+//   責務: [player_response_timeout: 待ち時間の上限を決める],
+//   処理: [1: 明示指定を優先する] [2: 手番側の持ち時間を飽和加算で求める] [3: 余裕を足して 24 時間で打ち切る],
+//   引数: [config: 設定] [observation: 観測] [first_request: 初回か],
+//   戻り値: [timeout: 上限]
+// }
+std::chrono::milliseconds player_response_timeout(const ProcessPlayerConfig& config,
+                                                  const PlayerObservation& observation, bool first_request) {
+    // poll の int ミリ秒と steady_clock の加算があふれない上限。
+    static constexpr std::int64_t kMaxMs = 24LL * 60 * 60 * 1000;
+    // {
+    //   責務: [clamp: ミリ秒を 0 以上 24 時間以下にする],
+    //   処理: [1: 範囲へ丸める],
+    //   引数: [value: ミリ秒],
+    //   戻り値: [clamped: 丸めた値]
+    // }
+    const auto clamp = [](std::int64_t value) { return std::clamp<std::int64_t>(value, 0, kMaxMs); };
+    if (config.response_timeout.has_value()) {
+        return std::chrono::milliseconds(clamp(config.response_timeout->count()));
+    }
+
+    const PlayerClockSide& side =
+        observation.side_to_move == Color::Black ? observation.clock.black : observation.clock.white;
+    std::optional<std::int64_t> budget;
+    // 加算（increment）は着手後に増えるため、今の手番の予算には含めない。
+    if (side.main_ms.has_value() || side.byoyomi_ms.has_value()) {
+        budget = clamp(side.main_ms.value_or(0)) + clamp(side.byoyomi_ms.value_or(0));
+    }
+    if (const auto limit = observation.clock.per_move_limit_ms) {
+        budget = std::min(budget.value_or(*limit), *limit);
+    }
+
+    std::int64_t total = clamp(budget.value_or(config.untimed_timeout.count()));
+    total += clamp(config.transport_margin.count());
+    if (first_request) {
+        total += clamp(config.startup_allowance.count());
+    }
+    return std::chrono::milliseconds(clamp(total));
 }
 
 // {
@@ -78,8 +119,10 @@ PlayerDecision PersistentProcessPlayer::request_action(const PlayerObservation& 
         if (process_->has_pending_input()) {
             return fail(PlayerTransportStatus::MalformedResponse, "player sent output without a request");
         }
+        const auto timeout = player_response_timeout(config_, observation, first_request_);
+        first_request_ = false;
         process_->write_all(request);
-        line = process_->read_line(config_.response_timeout, config_.max_line_bytes);
+        line = process_->read_line(timeout, config_.max_line_bytes);
     } catch (const internal_process::ProcessError& error) {
         using Kind = internal_process::ProcessError::Kind;
         const PlayerTransportStatus status = error.kind == Kind::Timeout ? PlayerTransportStatus::Timeout
