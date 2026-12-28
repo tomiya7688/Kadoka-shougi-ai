@@ -4,6 +4,7 @@
 #include <cmath>
 #include <exception>
 #include <stdexcept>
+#include <utility>
 
 namespace kadoka::expert_connection {
 
@@ -14,7 +15,7 @@ namespace {
   "処理": [
     "1: expert_id が空なら例外",
     "2: 評価値が有限でなければ例外",
-    "3: 失敗以外で根手が空なら例外（根手の無い完了結果は選べない）"
+    "3: 完了の結果で根手が空なら例外（中断で根手の無い証拠は使わないだけで不正ではない）"
   ],
   "引数": { "item": "検証する根の証拠" },
   "戻り値": "なし",
@@ -26,8 +27,8 @@ void validate_evidence(const RootEvidence& item) {
         throw std::invalid_argument("expert_id は空にできません");
     if (!std::isfinite(item.score))
         throw std::invalid_argument("評価値は有限の値である必要があります");
-    if (item.stop != StopReason::Failed && item.move.empty())
-        throw std::invalid_argument("失敗以外の根の証拠は根手を持つ必要があります");
+    if (item.stop == StopReason::Completed && item.move.empty())
+        throw std::invalid_argument("完了した根の証拠は根手を持つ必要があります");
 }
 
 /* {
@@ -89,6 +90,33 @@ bool is_preferred(const RootEvidence& lhs, const RootEvidence& rhs) {
         return lhs.nodes > rhs.nodes;
 
     return lhs.expert_id < rhs.expert_id;
+}
+
+/* {
+  "責務": "is_usable: 根の証拠が統合に使えるか（失敗でなく根手がある）を判定する",
+  "処理": ["1: 停止理由が Failed でなく、根手が空でなければ true"],
+  "引数": { "item": "根の証拠" },
+  "戻り値": "使えるなら true",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+bool is_usable(const RootEvidence& item) {
+    return item.stop != StopReason::Failed && !item.move.empty();
+}
+
+/* {
+  "責務": "unused_evidence: 呼ばなかった、または失敗した expert の根手の無い証拠を作る",
+  "処理": ["1: expert_id と停止理由だけを設定する"],
+  "引数": { "id": "expert の識別子", "stop": "停止理由" },
+  "戻り値": "根手の無い根の証拠",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+RootEvidence unused_evidence(const std::string& id, const StopReason stop) {
+    RootEvidence evidence;
+    evidence.expert_id = id;
+    evidence.stop = stop;
+    return evidence;
 }
 
 } /* namespace */
@@ -162,10 +190,10 @@ FusionResult fuse_root_evidence(std::span<const RootEvidence> evidence) {
     if (evidence.empty())
         return FusionResult{FusionStatus::Empty, std::nullopt};
 
-    /* 失敗した証拠は使わない。 */
+    /* 失敗した証拠と根手の無い証拠は使わない。 */
     std::vector<const RootEvidence*> usable;
     for (const auto& item : evidence) {
-        if (item.stop != StopReason::Failed)
+        if (is_usable(item))
             usable.push_back(&item);
     }
     if (usable.empty())
@@ -220,19 +248,65 @@ kadoka::shogi::SearchLimits to_search_limits(const ExpertBudget& budget) {
 }
 
 /* {
+  "責務": "fuse_by_scale: 使える根の証拠を尺度ごとに分けて統合する",
+  "処理": ["1: 全証拠を検証する", "2: 尺度の列挙順に使える証拠を集めて統合する"],
+  "引数": { "evidence": "expert ごとの根の証拠" },
+  "戻り値": "尺度ごとの統合結果",
+  "副作用": "なし",
+  "エラー": "不正な証拠は std::invalid_argument"
+} */
+std::vector<ScaleFusion> fuse_by_scale(std::span<const RootEvidence> evidence) {
+    for (const auto& item : evidence)
+        validate_evidence(item);
+    std::vector<ScaleFusion> fused;
+    for (const auto scale : {ScoreScale::Centipawn, ScoreScale::WinRate}) {
+        std::vector<RootEvidence> group;
+        for (const auto& item : evidence) {
+            if (item.scale == scale && is_usable(item))
+                group.push_back(item);
+        }
+        if (!group.empty())
+            fused.push_back(ScaleFusion{scale, fuse_root_evidence(group)});
+    }
+    return fused;
+}
+
+/* {
+  "責務": "select_root_evidence: 実行結果から最終の着手に使う根の証拠を1つ選ぶ",
+  "処理": ["1: 全体が採用ならそれを返す", "2: 尺度混在なら最初の使える証拠の尺度の統合結果を返す", "3: それ以外は nullopt"],
+  "引数": { "result": "run_experts の結果" },
+  "戻り値": "選んだ証拠または nullopt",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+std::optional<RootEvidence> select_root_evidence(const ExpertRunResult& result) {
+    if (result.fusion.status == FusionStatus::Adopted)
+        return result.fusion.chosen;
+    if (result.fusion.status != FusionStatus::MixedScale)
+        return std::nullopt;
+    const auto primary = std::find_if(result.records.begin(), result.records.end(), is_usable);
+    for (const auto& group : result.by_scale) {
+        if (primary != result.records.end() && group.scale == primary->scale)
+            return group.result.chosen;
+    }
+    return std::nullopt;
+}
+
+/* {
   "責務": "run_experts: 残量を expert へ割り当て、各 expert を順に呼び、根の証拠を記録して統合する",
   "処理": [
-    "1: 入力を検証する（expert が空、呼び出し口が空、expert_id が空なら例外）",
+    "1: 入力を検証する",
     "2: expert_count を expert の数にして plan_budget で割り当てる",
-    "3: 各 expert に to_search_limits の結果を渡して呼ぶ。例外は expert_id を持つ Failed の証拠に変える",
-    "4: 記録した証拠を fuse_root_evidence で統合する"
+    "3: 取消し・期限切れの expert は呼ばずに記録し、他は呼んで例外を Failed にする",
+    "4: 超過した完了結果を Deadline にする",
+    "5: 全体と尺度ごとに統合する"
   ],
-  "引数": { "input": "残量と予算の入力", "experts": "呼び出す expert の一覧" },
+  "引数": { "input": "残量と予算の入力", "experts": "呼び出す expert の一覧", "options": "取消しと時計" },
   "戻り値": "ExpertRunResult",
-  "副作用": "各 expert の呼び出し口を1回ずつ呼ぶ",
+  "副作用": "呼ぶと決めた expert の呼び出し口を1回ずつ呼ぶ",
   "エラー": "expert が空、呼び出し口が空、expert_id が空、または呼び出し口が返した証拠が不正な時は std::invalid_argument"
 } */
-ExpertRunResult run_experts(const BudgetInput& input, std::span<const ExpertEntry> experts) {
+ExpertRunResult run_experts(const BudgetInput& input, std::span<const ExpertEntry> experts, const RunOptions& options) {
     if (experts.empty())
         throw std::invalid_argument("expert は1つ以上必要です");
     for (const auto& entry : experts) {
@@ -249,21 +323,41 @@ ExpertRunResult run_experts(const BudgetInput& input, std::span<const ExpertEntr
     result.plan = plan_budget(budget_input);
     result.records.reserve(experts.size());
 
+    const auto now = [&options] { return options.now ? options.now() : std::chrono::steady_clock::now(); };
+    const auto start = now();
+    const auto window = input.remaining - result.plan.reserved_final;
+
     for (std::size_t i = 0; i < experts.size(); ++i) {
         const auto& entry = experts[i];
-        const auto limits = to_search_limits(result.plan.experts[i]);
+        const auto& budget = result.plan.experts[i];
+        const auto before = now();
+        if (options.stop.stop_requested()) {
+            result.records.push_back(unused_evidence(entry.expert_id, StopReason::Cancelled));
+            result.elapsed.emplace_back(0);
+            continue;
+        }
+        if (budget.time.count() == 0 || before - start >= window) {
+            result.records.push_back(unused_evidence(entry.expert_id, StopReason::Deadline));
+            result.elapsed.emplace_back(0);
+            continue;
+        }
+        RootEvidence evidence;
         try {
-            result.records.push_back(entry.invoke(limits));
+            evidence = entry.invoke(to_search_limits(budget), options.stop);
         } catch (const std::exception&) {
             /* 例外は失敗として記録し、他の expert の結果は続けて使う。 */
-            RootEvidence failed;
-            failed.expert_id = entry.expert_id;
-            failed.stop = StopReason::Failed;
-            result.records.push_back(failed);
+            evidence = unused_evidence(entry.expert_id, StopReason::Failed);
         }
+        const auto used = std::chrono::duration_cast<std::chrono::milliseconds>(now() - before);
+        evidence.expert_id = entry.expert_id;
+        if (evidence.stop == StopReason::Completed && used.count() > budget.time.count() + kOverrunGraceMs)
+            evidence.stop = StopReason::Deadline;
+        result.records.push_back(std::move(evidence));
+        result.elapsed.push_back(used);
     }
 
     result.fusion = fuse_root_evidence(result.records);
+    result.by_scale = fuse_by_scale(result.records);
     return result;
 }
 

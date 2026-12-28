@@ -5,7 +5,7 @@
   "依存": ["標準ライブラリと engine.hpp の SearchLimits（ヘッダのみ。リンクしない）"],
   "補足": [
     "YukiExpert（#305）と ExpertRunner（#443）への接続は、依存先の実装後に行う",
-    "取消し（cancel）は SearchLimits に項目が無いため、to_search_limits に含めない",
+    "取消し（cancel）は SearchLimits に項目が無いため、std::stop_token を呼び出し口へ別に渡す",
     "証明の検証（Core の合法手・終局判定）は本モジュールに含めない"
   ]
 } */
@@ -18,6 +18,7 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,13 @@ inline constexpr std::int64_t kFinalReserveMinMs = 300;
   "根拠": "残量の1割を最終確定に残す。既存の値が無いため Issue #518 の既定値"
 } */
 inline constexpr std::int64_t kFinalReservePercent = 10;
+
+/* {
+  "責務": "割当時間の超過を期限切れと扱うまでの猶予（ミリ秒）",
+  "値": 50,
+  "根拠": "期限で止まる探索の時刻確認の粒度を吸収するための仮値（#518）"
+} */
+inline constexpr std::int64_t kOverrunGraceMs = 50; // 仮値 #518
 
 /* {
   "責務": "ScoreScale: 評価値の尺度を表す。異なる尺度の値は直接比べず、統合を拒否する",
@@ -210,8 +218,8 @@ BudgetPlan plan_budget(const BudgetInput& input);
   "副作用": "なし",
   "エラー": "割当時間が負の時は std::invalid_argument",
   "補足": [
-    "取消し（cancel）は SearchLimits に項目が無いため含めない。Engine の cancel 契約の確定後（依存: #443）に追加する",
-    "割当時間が 0 の時の扱い（即時停止か）は ExpertRunner 側で決める"
+    "取消し（cancel）は SearchLimits に含めず、run_experts が std::stop_token を呼び出し口へ渡す",
+    "割当時間が 0 の expert は run_experts が呼ばずに期限切れとする"
   ]
 } */
 kadoka::shogi::SearchLimits to_search_limits(const ExpertBudget& budget);
@@ -233,49 +241,104 @@ kadoka::shogi::SearchLimits to_search_limits(const ExpertBudget& budget);
 FusionResult fuse_root_evidence(std::span<const RootEvidence> evidence);
 
 /* {
-  "責務": "ExpertEntry: 1つの expert の識別子と、予算内で根の証拠を返す呼び出し口を保持する（ExpertRunner の受け口。YukiExpert の実体は依存先の実装後に差し込む）",
+  "責務": "ExpertEntry: 1つの expert の識別子と、予算内で根の証拠を返す呼び出し口を保持する（Expert の登録の口。YukiExpert の実体は依存先の実装後に差し込む）",
   "フィールド": {
     "expert_id": "expert の識別子（空は不可）",
-    "invoke": "SearchLimits を受け取り、根の証拠を返す呼び出し。例外を投げたら失敗として扱う"
+    "invoke": "SearchLimits と取消しの stop_token を受け取り、根の証拠を返す呼び出し。例外を投げたら失敗として扱う"
   },
-  "補足": ["取消し（cancel）の伝達は未実装（依存: #443。Engine の cancel 契約の確定後）"]
+  "補足": ["取消しは協調的。呼び出し口が stop_token を見て途中結果（Cancelled）を返す。強制停止はしない"]
 } */
 struct ExpertEntry {
     std::string expert_id;
-    std::function<RootEvidence(const kadoka::shogi::SearchLimits&)> invoke;
+    std::function<RootEvidence(const kadoka::shogi::SearchLimits&, std::stop_token)> invoke;
+};
+
+/* {
+  "責務": "RunOptions: 実行の取消しと時計を保持する",
+  "フィールド": {
+    "stop": "取消しの通知（既定は取消し無し）",
+    "now": "単調時計。空なら std::chrono::steady_clock（試験では固定の時計を差し込む）"
+  }
+} */
+struct RunOptions {
+    std::stop_token stop{};
+    std::function<std::chrono::steady_clock::time_point()> now{};
+};
+
+/* {
+  "責務": "ScaleFusion: 1つの尺度の証拠だけを統合した結果を保持する",
+  "フィールド": {
+    "scale": "尺度",
+    "result": "その尺度の使える証拠を統合した結果"
+  }
+} */
+struct ScaleFusion {
+    ScoreScale scale = ScoreScale::Centipawn;
+    FusionResult result;
 };
 
 /* {
   "責務": "ExpertRunResult: 予算の割当、expert ごとの記録された根の証拠、統合結果を1回の実行の結果としてまとめる",
   "フィールド": {
     "plan": "予算の割当と最終確定の予約",
-    "records": "expert ごとの根の証拠（呼び出しの順。例外で失敗した expert は Failed の証拠として入る）",
-    "fusion": "records を fuse_root_evidence で統合した結果"
+    "records": "expert ごとの根の証拠（呼び出しの順。失敗・取消し・期限切れで呼ばなかった expert も入る）",
+    "elapsed": "expert ごとの実行時間（records と同じ順。呼ばなかった expert は 0）",
+    "fusion": "records 全体を fuse_root_evidence で統合した結果",
+    "by_scale": "使える証拠を尺度ごとに統合した結果（尺度の列挙順。使える証拠が無い尺度は含まない）"
   }
 } */
 struct ExpertRunResult {
     BudgetPlan plan;
     std::vector<RootEvidence> records;
+    std::vector<std::chrono::milliseconds> elapsed;
     FusionResult fusion;
+    std::vector<ScaleFusion> by_scale;
 };
+
+/* {
+  "責務": "fuse_by_scale: 使える根の証拠を尺度ごとに分けて統合する（尺度をまたぐ比較はしない）",
+  "処理": [
+    "1: 尺度の列挙順に、その尺度の使える証拠（失敗でなく根手がある）を集める",
+    "2: 1件以上ある尺度だけ fuse_root_evidence で統合する"
+  ],
+  "引数": { "evidence": "expert ごとの根の証拠" },
+  "戻り値": "尺度ごとの統合結果",
+  "副作用": "なし",
+  "エラー": "不正な証拠は std::invalid_argument"
+} */
+std::vector<ScaleFusion> fuse_by_scale(std::span<const RootEvidence> evidence);
+
+/* {
+  "責務": "select_root_evidence: 実行結果から最終の着手に使う根の証拠を1つ選ぶ",
+  "処理": [
+    "1: 全体の統合が採用ならその証拠",
+    "2: 尺度が混在する時は、登録順で最初の使える証拠の尺度（主 expert の尺度）の統合結果を使う",
+    "3: それ以外（使える証拠なし・厳密な証拠の矛盾）は選ばない"
+  ],
+  "引数": { "result": "run_experts の結果" },
+  "戻り値": "選んだ証拠。選べない時は nullopt（呼び出し側が合法手の fallback を使う）",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+std::optional<RootEvidence> select_root_evidence(const ExpertRunResult& result);
 
 /* {
   "責務": "run_experts: 残量を expert へ割り当て、各 expert を順に呼び、根の証拠を記録して統合する",
   "処理": [
     "1: 入力を検証する（expert が空、呼び出し口が空なら例外）",
     "2: input.expert_count を expert の数にして plan_budget で割り当てる",
-    "3: 各 expert に to_search_limits の結果を渡して呼ぶ。例外は expert_id を持つ Failed の証拠に変える",
-    "4: 記録した証拠を fuse_root_evidence で統合する"
+    "3: 取消し済みなら呼ばずに Cancelled、割当が 0 か全体の期限（残量 - 予約）を過ぎたら呼ばずに Deadline の証拠を記録する",
+    "4: それ以外は to_search_limits の結果と stop_token を渡して呼ぶ。例外は Failed の証拠に変える。証拠の expert_id は登録の識別子にする",
+    "5: 完了を申告しても割当時間 + kOverrunGraceMs を超えた証拠は Deadline にする",
+    "6: 記録した証拠を全体と尺度ごとに統合する"
   ],
-  "引数": { "input": "残量（expert 数は experts の要素数で置き換える）", "experts": "呼び出す expert の一覧" },
+  "引数": { "input": "残量（expert 数は experts の要素数で置き換える）", "experts": "呼び出す expert の一覧（先頭が主 expert）", "options": "取消しと時計" },
   "戻り値": "ExpertRunResult",
-  "副作用": "各 expert の呼び出し口を1回ずつ呼ぶ（探索の実行は呼び出し口の中で行う）",
+  "副作用": "呼ぶと決めた expert の呼び出し口を1回ずつ呼ぶ",
   "エラー": "expert が空、呼び出し口が空、expert_id が空、または呼び出し口が返した証拠が不正な時は std::invalid_argument",
-  "補足": [
-    "予算の時間は呼び出し順に配る。途中の expert が時間を使い切っても、後続の expert は 0 ms の割当を受けることがある（ExpertRunner 側の方針で決める）",
-    "統合の結果が Adopted でなくても records は返す（理由を残すため）"
-  ]
+  "補足": ["統合の結果が Adopted でなくても records は返す（理由を残すため）"]
 } */
-ExpertRunResult run_experts(const BudgetInput& input, std::span<const ExpertEntry> experts);
+ExpertRunResult run_experts(const BudgetInput& input, std::span<const ExpertEntry> experts,
+                            const RunOptions& options = {});
 
 } /* namespace kadoka::expert_connection */

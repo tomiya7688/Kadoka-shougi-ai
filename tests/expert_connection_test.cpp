@@ -419,7 +419,7 @@ void test_run_experts() {
 
     /* 1: 予算の受け渡し。 */
     std::vector<std::int64_t> seen_ms;
-    auto recorder = [&seen_ms](const SearchLimits& limits) {
+    auto recorder = [&seen_ms](const SearchLimits& limits, std::stop_token) {
         seen_ms.push_back(limits.time_limit ? limits.time_limit->count() : -1);
         return make_evidence("rec", "7g7f", Bound::Exact, 10, StopReason::Completed);
     };
@@ -432,12 +432,14 @@ void test_run_experts() {
 
     /* 2: 例外の失敗化と採用。 */
     const std::vector<ExpertEntry> mixed{
-        ExpertEntry{"thrower", [](const SearchLimits&) -> RootEvidence { throw std::runtime_error("boom"); }},
-        ExpertEntry{
-            "good",
-            [](const SearchLimits&) { return make_evidence("good", "2g2f", Bound::Exact, 12, StopReason::Completed); }},
+        ExpertEntry{"thrower",
+                    [](const SearchLimits&, std::stop_token) -> RootEvidence { throw std::runtime_error("boom"); }},
+        ExpertEntry{"good",
+                    [](const SearchLimits&, std::stop_token) {
+                        return make_evidence("good", "2g2f", Bound::Exact, 12, StopReason::Completed);
+                    }},
         ExpertEntry{"late",
-                    [](const SearchLimits&) {
+                    [](const SearchLimits&, std::stop_token) {
                         return make_evidence("late", "7g7f", Bound::Estimate, 5, StopReason::Deadline);
                     }},
     };
@@ -451,19 +453,20 @@ void test_run_experts() {
 
     /* 3: 全 expert 失敗。 */
     const std::vector<ExpertEntry> all_failed{
-        ExpertEntry{"x", [](const SearchLimits&) -> RootEvidence { throw std::runtime_error("x"); }},
-        ExpertEntry{"y", [](const SearchLimits&) -> RootEvidence { throw std::runtime_error("y"); }},
+        ExpertEntry{"x", [](const SearchLimits&, std::stop_token) -> RootEvidence { throw std::runtime_error("x"); }},
+        ExpertEntry{"y", [](const SearchLimits&, std::stop_token) -> RootEvidence { throw std::runtime_error("y"); }},
     };
     const auto failed = run_experts(BudgetInput{std::chrono::milliseconds(2000), std::nullopt, 1}, all_failed);
     require(failed.fusion.status == FusionStatus::AllFailed, "全 expert 失敗が AllFailed にならなかった");
 
     /* 4: 異尺度の混在。 */
     const std::vector<ExpertEntry> scales{
-        ExpertEntry{
-            "cp",
-            [](const SearchLimits&) { return make_evidence("cp", "7g7f", Bound::Exact, 8, StopReason::Completed); }},
+        ExpertEntry{"cp",
+                    [](const SearchLimits&, std::stop_token) {
+                        return make_evidence("cp", "7g7f", Bound::Exact, 8, StopReason::Completed);
+                    }},
         ExpertEntry{"wr",
-                    [](const SearchLimits&) {
+                    [](const SearchLimits&, std::stop_token) {
                         auto evidence = make_evidence("wr", "7g7f", Bound::Exact, 8, StopReason::Completed);
                         evidence.scale = ScoreScale::WinRate;
                         evidence.score = 0.5;

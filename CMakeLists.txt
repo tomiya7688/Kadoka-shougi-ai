@@ -653,6 +653,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_expert_connection_test COMMAND kadoka_expert_connection_test)
 endif()
 
+# { 責務: [kadoka_shogi_expert_engine: 経路を選んで Expert を予算内で呼び、根の証拠を記録して着手を返す Engine を提供する（#518）], 依存: [kadoka_shogi_expert_connection] [kadoka_shogi_core] }
+add_library(kadoka_shogi_expert_engine tools/expert_connection/src/connected_engine.cpp)
+
+target_link_libraries(kadoka_shogi_expert_engine PUBLIC kadoka_shogi_expert_connection kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_expert_connection_game_test: 対局中の経路・根の証拠の記録・取消し・期限切れ・全失敗・異尺度を検証する], 依存: [kadoka_shogi_expert_engine] [kadoka_shogi_alpha_beta] }
+  add_executable(kadoka_expert_connection_game_test tests/expert_connection_game_test.cpp)
+  target_link_libraries(kadoka_expert_connection_game_test PRIVATE kadoka_shogi_expert_engine kadoka_shogi_alpha_beta)
+  add_test(NAME kadoka_expert_connection_game_test COMMAND kadoka_expert_connection_game_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
