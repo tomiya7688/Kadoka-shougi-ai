@@ -2,7 +2,7 @@
 
 - 目的: 学習器の共通インターフェース（`Trainer`）と、その基準となる線形モデルの確率的勾配降下（reference trainer）の仕様を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-08
+- 最終確認日: 2026-12-28
 - 親ページ: [Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)
 
 > **この文書は日本語正本（canonical document）です。**
@@ -69,8 +69,8 @@ CTest の `reference_trainer_test` で実行します。
 
 - 引数は `kadoka_training_smoke <fixture-dir> <work-dir>` です。終了コードは、成功0、失敗1、引数誤り2です。
 - CI（`ci.yml` と `windows-build.yml`）は、インストール済みの `share/kadoka/training_smoke` と `bin/kadoka_training_smoke` で実行します。ビルド成果物に対する検査の原則に従います。
-- Linux の CI は、失敗時に出力ディレクトリ（`build/training-smoke`）を artifact として保存します。
-- 通常の CTest にも `training_smoke_test` として登録しています（`tests/training_smoke_test.cmake`）。ビルドしたバイナリに同梱データを与えて実行し、終了コード0、完了表示、checkpoint の出力を検査します。制限時間は120秒です。`ctest --test-dir build -R training_smoke_test` で単独に実行できます。
+- Linux の CI は、失敗時に出力ディレクトリ（`build/training-smoke` と CTest の `build/training-smoke-ctest`）を artifact として保存します。
+- 通常の CTest にも `training_smoke_test` として登録しています（`tests/training_smoke_test.cmake`）。ビルドしたバイナリに同梱データを与えて実行し、終了コード0、完了表示、checkpoint の出力を検査します。さらにもう一度実行し、固定 seed で checkpoint がバイト単位で一致することを検査します。制限時間は120秒です。`ctest --test-dir build -R training_smoke_test` で単独に実行できます。
 
 ## 関連
 

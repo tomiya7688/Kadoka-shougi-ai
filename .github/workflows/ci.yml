@@ -74,7 +74,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: training-smoke-output
-          path: build/training-smoke
+          path: |
+            build/training-smoke
+            build/training-smoke-ctest
           if-no-files-found: ignore
 
       - name: Installed user model e2e
