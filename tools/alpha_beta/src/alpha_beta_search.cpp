@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -115,10 +116,67 @@ void order_moves(const Position& position, std::vector<Move>& moves, const std::
     });
 }
 
+// 詰みの値として扱う範囲の下限（これより絶対値が大きい評価値は詰みの値とみなす）。詰み点から探索手数1000手以内を詰みとする。
+constexpr int kMateBand = kMateScore - 1000;
+
 // {
-//   責務: [SearchState: 1回の探索で共有するノード数と打ち切りの状態を保持する],
+//   責務: [TtBound: 置換表の値の種類（正確な値・下限・上限）を表す],
+//   補足: [Exact: 窓の中で求めた正確な値] [Lower: 真の値はこの値以上（βで打ち切った）] [Upper: 真の値はこの値以下（αを超えなかった）]
+// }
+enum class TtBound : std::uint8_t { Exact, Lower, Upper };
+
+// {
+//   責務: [TtEntry: 置換表の1枠。局面の鍵・残り深さ・値・種類・最善手を保持する],
+//   フィールド: [key: 局面の鍵（Position::hash）] [score: 手番側の視点の値（詰みは節点からの手数に正規化済み）]
+//   [depth: 値を求めた時の残り深さ] [bound: 値の種類] [used: 枠に値が入っているか] [has_move: 最善手があるか] [move: 最善手]
+// }
+struct TtEntry {
+    std::uint64_t key = 0;
+    int score = 0;
+    int depth = 0;
+    TtBound bound = TtBound::Exact;
+    bool used = false;
+    bool has_move = false;
+    Move move{};
+};
+
+// {
+//   責務: [to_tt_score: 根からの手数で決まる詰みの値を、節点からの手数に正規化して置換表へ入れる値にする],
+//   処理: [1: 勝ちの詰みなら手数を足す] [2: 負けの詰みなら手数を引く] [3: 詰み以外はそのまま返す],
+//   引数: [score: 節点で求めた値] [ply: 根からの手数],
+//   戻り値: [stored: 置換表に入れる値],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+int to_tt_score(const int score, const int ply) {
+    if (score >= kMateBand)
+        return score + ply;
+    if (score <= -kMateBand)
+        return score - ply;
+    return score;
+}
+
+// {
+//   責務: [from_tt_score: 置換表の詰みの値を、現在の節点の根からの手数に戻す],
+//   処理: [1: 勝ちの詰みなら手数を引く] [2: 負けの詰みなら手数を足す] [3: 詰み以外はそのまま返す],
+//   引数: [stored: 置換表の値] [ply: 根からの手数],
+//   戻り値: [score: 現在の節点での値],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+int from_tt_score(const int stored, const int ply) {
+    if (stored >= kMateBand)
+        return stored - ply;
+    if (stored <= -kMateBand)
+        return stored + ply;
+    return stored;
+}
+
+// {
+//   責務: [SearchState: 1回の探索で共有するノード数・打ち切りの状態・置換表を保持する],
 //   フィールド: [evaluator: 葉の評価関数] [nodes: 訪問したノード数の合計] [node_limit: ノード数の上限]
 //   [aborted: 上限に達して結果を捨てる状態になったか] [deadline: 時間上限の期限（空なら時間制限なし）]
+//   [table: 置換表（空なら使わない。探索1回ごとに作る）]
 // }
 struct SearchState {
     const Evaluator& evaluator;
@@ -126,6 +184,7 @@ struct SearchState {
     std::uint64_t node_limit = 0;
     bool aborted = false;
     std::optional<std::chrono::steady_clock::time_point> deadline{};
+    std::vector<TtEntry> table{};
 };
 
 // 時刻を確認するノード数の間隔（2の冪）。確認の頻度を抑える。
@@ -156,13 +215,15 @@ bool enter_node(SearchState& state) {
 }
 
 // {
-//   責務: [negamax: fail-hardのネガマックスαβ探索で、手番側の視点の評価値を返す],
+//   責務: [negamax: fail-hardのネガマックスαβ探索で、手番側の視点の評価値を返す。置換表があれば結果を再利用する],
 //   処理: [1: ノードを数える] [2: 合法手を1回だけ生成する] [3: 合法手が無ければ詰み点を返す]
-//   [4: 深さ0なら評価関数の値を返す] [5: 手を並べて子を探索し、βを超えたら打ち切る],
+//   [4: 深さ0なら評価関数の値を返す] [5: 置換表を引き、残り深さが足りる値なら使い、最善手を先頭にする]
+//   [6: 手を並べて子を探索し、βを超えたら打ち切る] [7: 打ち切られていなければ置換表へ入れる],
 //   引数: [position: 局面] [depth: 残りの深さ] [alpha: 下限] [beta: 上限] [ply: 根からの手数] [state: 探索の状態],
 //   戻り値: [score: 評価値（窓の外なら窓の端）],
-//   副作用: [探索状態のノード数や打ち切りの状態が変わる],
-//   エラー: [なし]
+//   副作用: [探索状態のノード数や打ち切りの状態が変わる] [置換表の枠が書き換わる],
+//   エラー: [なし],
+//   補足: [置換表を使う時だけ局面の鍵を計算する] [打ち切られた探索の結果は置換表へ入れない]
 // }
 int negamax(const Position& position, const int depth, const int alpha, const int beta, const int ply,
             SearchState& state) {
@@ -175,8 +236,31 @@ int negamax(const Position& position, const int depth, const int alpha, const in
     if (depth == 0)
         return state.evaluator.evaluate(position);
 
-    order_moves(position, moves, std::nullopt);
+    const bool use_table = !state.table.empty();
+    std::uint64_t key = 0;
+    std::optional<Move> hint{};
+    if (use_table) {
+        key = position.hash();
+        const TtEntry& entry = state.table[key % state.table.size()];
+        if (entry.used && entry.key == key) {
+            if (entry.has_move)
+                hint = entry.move;
+            // 残り深さが足りる値だけを使う。範囲外の値は窓の端として扱う（fail-hard と同じ戻り値）。
+            if (entry.depth >= depth) {
+                const int score = from_tt_score(entry.score, ply);
+                if (entry.bound == TtBound::Exact)
+                    return std::min(std::max(score, alpha), beta);
+                if (entry.bound == TtBound::Lower && score >= beta)
+                    return beta;
+                if (entry.bound == TtBound::Upper && score <= alpha)
+                    return alpha;
+            }
+        }
+    }
+
+    order_moves(position, moves, hint);
     int best = alpha;
+    std::optional<Move> best_move{};
     for (const auto& move : moves) {
         const Position child = position.after_move(move);
         const int score = -negamax(child, depth - 1, -beta, -best, ply + 1, state);
@@ -184,9 +268,26 @@ int negamax(const Position& position, const int depth, const int alpha, const in
             return alpha;
         if (score > best) {
             best = score;
-            if (best >= beta)
+            best_move = move;
+            if (best >= beta) {
+                if (use_table)
+                    state.table[key % state.table.size()] =
+                        TtEntry{key, to_tt_score(beta, ply), depth, TtBound::Lower, true, true, move};
                 return beta;
+            }
         }
+    }
+
+    if (use_table) {
+        // αを超えなかった場合は値の上限（最善手は無い）。超えた場合は正確な値。
+        const bool fail_low = best <= alpha;
+        state.table[key % state.table.size()] = TtEntry{key,
+                                                        to_tt_score(best, ply),
+                                                        depth,
+                                                        fail_low ? TtBound::Upper : TtBound::Exact,
+                                                        true,
+                                                        best_move.has_value(),
+                                                        best_move.value_or(Move{})};
     }
     return best;
 }
@@ -327,6 +428,7 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
         throw std::invalid_argument("time_limit_ms must be 1 or more");
 
     SearchState state{evaluator_, 0, static_cast<std::uint64_t>(options.node_limit), false};
+    state.table.assign(options.transposition_entries, TtEntry{});
     if (options.time_limit_ms)
         state.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(*options.time_limit_ms);
     SearchResult result;

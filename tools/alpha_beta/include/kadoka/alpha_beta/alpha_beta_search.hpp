@@ -8,6 +8,7 @@
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -79,13 +80,16 @@ class KingSafetyEvaluator final : public Evaluator {
 //   [time_limit_ms: 探索の時間の上限（ミリ秒、1以上。空なら時間制限なし。既定は空）]
 //   [root_extension: 根の各合法手に与える追加の延長手数を返す関数。空なら延長0（従来動作）。負値は0として扱う。
 //   延長量は呼び出し側が計算し、探索は評価関数や specialty に依存しない。例外を投げないこと],
-//   補足: [時刻は一定のノード数ごとに確認するので、上限を少し超えることがある。延長しても ply・ノード上限・時間上限の扱いは変わらない]
+//   [transposition_entries: 置換表の枠の数（0なら置換表を使わない。既定0は従来動作を保つため）。探索1回ごとに作り直す。
+//   局面の鍵は Position::hash を使い、衝突の可能性は残る],
+//   補足: [時刻は一定のノード数ごとに確認するので、上限を少し超えることがある。延長しても ply・ノード上限・時間上限の扱いは変わらない] [置換表を使うと、同じ局面が別の経路で同じ残り深さに現れた時の結果が再利用される。同点の手の選び方や探索ノード数が変わりうる]
 // }
 struct SearchOptions {
     int max_depth = 3;
     std::int64_t node_limit = 1000000;
     std::optional<std::int64_t> time_limit_ms{};
     std::function<int(const shogi::Move&)> root_extension{};
+    std::size_t transposition_entries = 0;
 };
 
 // {

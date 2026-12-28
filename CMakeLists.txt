@@ -556,6 +556,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_position_color_flip_test tests/position_color_flip_test.cpp)
   target_link_libraries(kadoka_position_color_flip_test PRIVATE kadoka_shogi_core)
   add_test(NAME kadoka_position_color_flip_test COMMAND kadoka_position_color_flip_test)
+
+  # { 責務: [kadoka_position_hash_test: Position::hash が手数を除き、手番・持駒・盤・先後反転の違いを反映し、初期局面の子の鍵が互いに違うことを検証する（Issue #16）], 依存: [kadoka_shogi_core] }
+  add_executable(kadoka_position_hash_test tests/position_hash_test.cpp)
+  target_link_libraries(kadoka_position_hash_test PRIVATE kadoka_shogi_core)
+  add_test(NAME kadoka_position_hash_test COMMAND kadoka_position_hash_test)
 endif()
 
 if(BUILD_TESTING)
@@ -573,6 +578,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_alpha_beta_search_test COMMAND kadoka_alpha_beta_search_test)
+
+  # { 責務: [kadoka_alpha_beta_transposition_test: 置換表があっても評価値・詰みの手数・最善手の合法性が変わらず、ノード数が減ることを検証する（Issue #16）], 依存: [kadoka_shogi_alpha_beta] }
+  add_executable(kadoka_alpha_beta_transposition_test tests/alpha_beta_transposition_test.cpp)
+  target_link_libraries(kadoka_alpha_beta_transposition_test PRIVATE kadoka_shogi_alpha_beta)
+  add_test(NAME kadoka_alpha_beta_transposition_test COMMAND kadoka_alpha_beta_transposition_test)
 
   # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)

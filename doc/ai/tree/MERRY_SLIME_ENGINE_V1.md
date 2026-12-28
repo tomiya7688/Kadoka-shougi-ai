@@ -104,7 +104,7 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 - 確信度の根拠は現状「深さ」と「最善・次点差」だけです。政策エントロピー・engine disagreement・結果整合度などの根拠は、利用側の算出器が揃った後段で追加します（#16）。
 - NNUE重みの学習と配布（#16）。
-- TT・静止探索（#16）。
+- 置換表（TT）は αβ 探索の任意機能として実装済みです（`doc/ai/tree/ALPHA_BETA_SEARCH_V1.md`）。メリースライムの探索への接続と、静止探索は未達です（#16）。
 - 探索木内部（alpha-beta の子ノード）の千日手の扱い。履歴つき探索は根の候補だけを裁定しています（#16）。
 - MLモデル接続・定跡実体（PriorProvider の実体）・Expert/Novelty/Scout の差替え部品（#16）。
 - Dataset Registry 連携・ベンチ昇格ゲート（#16）。

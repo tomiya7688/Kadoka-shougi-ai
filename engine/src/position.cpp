@@ -95,6 +95,60 @@ std::size_t hand_index(PieceType type) {
     }
 }
 
+// Zobrist 方式の乱数表を作るための固定の種（同じbuildで同じ鍵になるように固定する）。
+constexpr std::uint64_t kZobristSeed = 0x4B41444F4B41ULL;
+
+// {
+//   責務: [splitmix64: 整数を撹拌して64ビットの擬似乱数にする（定数式で使える）],
+//   処理: [1: 入力に黄金比の定数を足す] [2: 2回の乗算と右シフトの混合で撹拌する] [3: 結果を返す],
+//   引数: [x: 撹拌する整数],
+//   戻り値: [value: 撹拌後の64ビット整数],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+constexpr std::uint64_t splitmix64(std::uint64_t x) {
+    x += 0x9E3779B97F4A7C15ULL;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
+    return x ^ (x >> 31);
+}
+
+// 盤の駒の鍵の数: 81マス × 色2 × 駒種15（0は空）。
+constexpr std::size_t kZobristPieceKeys = 81U * 2U * 15U;
+// 持ち駒の鍵の数: 色2 × 持ち駒にできる駒種7 × 枚数256（uint8 の全範囲）。
+constexpr std::size_t kZobristHandKeys = 2U * 7U * 256U;
+
+// {
+//   責務: [ZobristTable: 局面の鍵を作る乱数表（盤の駒・持ち駒・手番）を保持する],
+//   フィールド: [piece: 盤の添字・色・駒種ごとの鍵] [hand: 色・持ち駒の種類・枚数ごとの鍵] [side_to_move_white: 手番が後手のときに掛ける鍵]
+// }
+struct ZobristTable {
+    std::array<std::uint64_t, kZobristPieceKeys> piece{};
+    std::array<std::uint64_t, kZobristHandKeys> hand{};
+    std::uint64_t side_to_move_white = 0;
+};
+
+// {
+//   責務: [make_zobrist_table: 固定の種から乱数表を作る（定数式として評価される）],
+//   処理: [1: 盤の鍵を順に作る] [2: 持ち駒の鍵を順に作る] [3: 手番の鍵を作る],
+//   引数: [なし],
+//   戻り値: [table: 作った乱数表],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+constexpr ZobristTable make_zobrist_table() {
+    ZobristTable table{};
+    std::uint64_t counter = kZobristSeed;
+    for (auto& key : table.piece)
+        key = splitmix64(counter++);
+    for (auto& key : table.hand)
+        key = splitmix64(counter++);
+    table.side_to_move_white = splitmix64(counter++);
+    return table;
+}
+
+constexpr ZobristTable kZobrist = make_zobrist_table();
+
 void place(Board& board, std::uint8_t file, std::uint8_t rank, PieceType type, Color color) {
     board[(static_cast<std::size_t>(rank) - 1U) * 9U + (static_cast<std::size_t>(file) - 1U)] = Piece{type, color};
 }
@@ -270,6 +324,40 @@ Position Position::color_flipped() const {
     flipped.side_to_move_ = opposite(side_to_move_);
     flipped.ply_ = ply_;
     return flipped;
+}
+
+// {
+//   責務: [Position::hash: 盤・双方の持駒・手番から局面の鍵を作る（Zobrist方式、手数は含まない）],
+//   処理: [1: 空でない各マスの駒の鍵を排他的論理和で足す] [2: 枚数が1以上の持ち駒の鍵を足す] [3: 後手番なら手番の鍵を足す],
+//   引数: [なし],
+//   戻り値: [key: 局面の鍵],
+//   副作用: [なし],
+//   エラー: [なし],
+//   補足: [衝突は起こり得る。置換表などの性能用で、合法性や規則判定の正本ではない] [乱数表は固定の種で作るため同じbuildで同じ値]
+// }
+std::uint64_t Position::hash() const {
+    std::uint64_t key = 0;
+    for (std::size_t index = 0; index < board_.size(); ++index) {
+        const Piece& piece = board_[index];
+        if (piece.empty())
+            continue;
+        const std::size_t color = static_cast<std::size_t>(piece.color);
+        const std::size_t type = static_cast<std::size_t>(piece.type);
+        key ^= kZobrist.piece[(index * 2U + color) * 15U + type];
+    }
+
+    const std::array<const std::array<std::uint8_t, 7>*, 2> hands{&hands_.black, &hands_.white};
+    for (std::size_t color = 0; color < hands.size(); ++color) {
+        for (std::size_t type = 0; type < 7; ++type) {
+            const std::size_t count = (*hands[color])[type];
+            if (count > 0)
+                key ^= kZobrist.hand[(color * 7U + type) * 256U + count];
+        }
+    }
+
+    if (side_to_move_ == Color::White)
+        key ^= kZobrist.side_to_move_white;
+    return key;
 }
 
 std::string Position::to_sfen() const {
