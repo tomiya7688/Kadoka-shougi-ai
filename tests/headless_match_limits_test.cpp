@@ -272,6 +272,52 @@ int main() {
     }
 
     {
+        // 停止要求が出る時点と同じ着手で千日手が成立した時は、Cancelled より千日手を優先する（#543）。
+        // 白の6回目の探索の後（12手目、同一局面の4回目の出現）にだけ停止要求が真になる。
+        const Position initial = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+        CyclingEngine black({
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+            Move{Square{4, 9}, Square{5, 9}, PieceType::None, false},
+        });
+        CyclingEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+            Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = std::nullopt;
+        limits.max_engine_attempts_per_turn = std::nullopt;
+        limits.cancel_requested = [&white] { return white.calls() >= 6; };
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+
+        assert(result.accepted_moves.size() == 12);
+        assert(result.outcome.result == GameResult::ReplayRequired);
+        assert(result.outcome.reason == GameEndReason::Repetition);
+        assert(!result.stopped_side.has_value());
+    }
+
+    {
+        // 正式終局の無い合法手は、停止要求が出ると確定せず破棄される。停止したのはその手番の側。
+        const Position initial = Position::startpos();
+        ScriptedEngine black({legal_black_pawn()});
+        ScriptedEngine white({legal_white_pawn()});
+
+        MatchLimits limits;
+        limits.max_plies = std::nullopt;
+        limits.max_engine_attempts_per_turn = std::nullopt;
+        limits.cancel_requested = [&black] { return black.calls() >= 1; };
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+
+        assert(result.outcome.result == GameResult::Unresolved);
+        assert(result.outcome.reason == GameEndReason::Cancelled);
+        assert(result.accepted_moves.empty());
+        assert(result.stopped_side == Color::Black);
+        assert(white.calls() == 0);
+    }
+
+    {
         // 無制限の再試行は、停止要求が出た時点で Unresolved（Cancelled）として止まる。
         const Position initial = Position::startpos();
         ScriptedEngine black({illegal_black_pawn()});

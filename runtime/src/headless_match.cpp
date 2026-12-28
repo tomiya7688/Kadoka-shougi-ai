@@ -262,15 +262,23 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
                 continue;
             }
 
-            // 正式終局の判定の後で、確定前の合法手だけを停止要求で破棄する。
-            if (cancellation_requested(limits, started)) {
+            // 着手を確定する前に、その着手で起きる正式終局を仮の履歴で判定する（#543）。
+            // 正式終局があれば停止要求より優先し、無ければ停止要求で合法手を破棄する。
+            // 履歴への追加は一時的に行い、停止する時だけ取り除く（履歴の複製をしない）。
+            history.push_back(*turn.next_position);
+            const RepetitionResult next_repetition = adjudicate_repetition(history);
+            const bool repetition_ended = next_repetition.status == RepetitionStatus::Draw ||
+                                          repetition_loser(next_repetition.status).has_value();
+            const bool impasse_ended = limits.automatic_impasse_rule != AutomaticImpasseRule::Disabled &&
+                                       adjudicate_500_move_impasse(history) == Move500ImpasseStatus::Replay;
+            if (!repetition_ended && !impasse_ended && cancellation_requested(limits, started)) {
+                history.pop_back();
                 mark_cancelled(side, result);
                 return result;
             }
 
             result.accepted_moves.push_back(turn.search_result->best_move);
             result.final_position = *turn.next_position;
-            history.push_back(result.final_position);
             move_applied = true;
             break;
         }

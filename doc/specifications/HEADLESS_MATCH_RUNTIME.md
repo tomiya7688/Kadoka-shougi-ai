@@ -129,7 +129,7 @@ reason = PlyLimit
 
 ## Cancellation (Cancelled)
 
-`MatchLimits::cancel_requested` is an optional administrative stop request, checked after each engine output and before it is accepted or retried. When it returns true, the result is `Unresolved` with `reason = Cancelled`. It is not a draw or a loss. Official terminal results (checkmate, resignation, time forfeit, repetition, impasse, and so on) are decided before the request is checked. Illegal outputs saturate their counter and do not overflow.
+`MatchLimits::cancel_requested` is an optional administrative stop request. It is checked after an illegal output (before a retry), and for a legal move after its official result (repetition, perpetual check, 500-move impasse) has been judged, before the move is confirmed (#543). When it returns true, the result is `Unresolved` with `reason = Cancelled` and `stopped_side` is the side that was to move. It is not a draw or a loss. Official terminal results (checkmate, resignation, time forfeit, repetition, impasse, and so on) take precedence over the request. A legal move discarded by the stop is not added to `accepted_moves`, although its clock is charged. Illegal outputs saturate their counter and do not overflow.
 
 ## Administrative time limit (#548)
 
