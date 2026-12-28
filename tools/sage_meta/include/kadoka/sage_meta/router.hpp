@@ -61,7 +61,7 @@ class FixedRuleRouter final : public Router {
     double gap_threshold_;
 };
 
-/* {"責務": {"Counterfactual": "同一局面で expert を変えた反実仮想の1件"}, "フィールド": {"position_id": "局面", "context": "区分", "expert_id": "expert", "gain": "独立教師で測った改善", "cost_ms": "費用"}} */
+/* {"責務": {"Counterfactual": "同一局面で expert を変えた反実仮想の1件（#443）"}, "フィールド": {"position_id": "局面", "context": "区分", "expert_id": "expert", "gain": "独立教師で測った改善", "cost_ms": "費用"}} */
 struct Counterfactual {
     std::string position_id;
     std::string context;
@@ -71,7 +71,7 @@ struct Counterfactual {
 };
 
 /*
-{"責務": {"ContextualRouter": "offline の反実仮想から区分ごとの期待改善を学習し、費用の上限内で選ぶ"},
+{"責務": {"ContextualRouter": "offline の反実仮想（#443）から区分ごとの期待改善を学習し、費用の上限内で選ぶ"},
  "フィールド": {"budget_ms_": "追加費用の上限（0以下なら費用制約なし）", "gains_": "区分→expert→平均改善"}}
 */
 class ContextualRouter final : public Router {
@@ -95,7 +95,7 @@ class ContextualRouter final : public Router {
 };
 
 /*
-{"責務": {"router_regret": "holdout の反実仮想で router の選択損失を求める"},
+{"責務": {"router_regret": "holdout の反実仮想（#443）で router の選択損失を求める"},
  "処理": ["局面ごとに最良 expert の改善と、選んだ expert の最良改善の差を平均する"],
  "引数": {"router": "比較対象", "holdout": "独立の評価データ", "diagnoses": "局面ごとの診断"},
  "戻り値": ["平均の損失。対象なしは0"]}

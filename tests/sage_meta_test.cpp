@@ -109,7 +109,7 @@ void test_engine() {
     check(engine->search(mated, {}).action == shogi::EngineAction::Resign, "no legal move resigns");
 }
 
-/* {"責務": {"test_router": "反実仮想の学習・費用制約・regret・ablation・校正を検証する"}} */
+/* {"責務": {"test_router": "反実仮想の学習（#443）・費用制約・regret・ablation・校正を検証する"}} */
 void test_router() {
     const std::vector<Counterfactual> samples{{"p1", "quiet.calm.close", "mcts", 0.2, 80},
                                               {"p1", "quiet.calm.close", "mate_solver", 0.1, 10},
