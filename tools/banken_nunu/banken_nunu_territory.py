@@ -8,9 +8,10 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import Enum
-from typing import Sequence
+from typing import Protocol, Sequence
 
 # 縄張りの状態。単純な bool の in_book にしないため、4 状態に分ける。
 # {
@@ -216,6 +217,37 @@ def level_of(score: float, policy: FamiliarityPolicy) -> FamiliarityLevel:
     return FamiliarityLevel.LOW
 
 
+# 信頼度の算出を差し替える I/F。特徴量距離や学習型の判定器は、この I/F を満たせば使える（#202）。
+# {
+#   "責務": {"FamiliarityScorer": "観測と判定しきい値から 0 から 1 の信頼度を返す供給源の I/F"},
+#   "メソッド": {"score": "観測（Observation）と FamiliarityPolicy を受け取り、信頼度を返す"},
+#   "補足": ["実装は Protocol で表し、継承を強制しない", "同じ入力には同じ値を返すこと"]
+# }
+class FamiliarityScorer(Protocol):
+    # {
+    #   "責務": {"score": "観測の信頼度を返す"},
+    #   "引数": {"obs": "1 手後の観測", "policy": "判定しきい値"},
+    #   "戻り値": {"score": "0 以上 1 以下の信頼度"}
+    # }
+    def score(self, obs: Observation, policy: FamiliarityPolicy) -> float:
+        ...
+
+
+# 既定の信頼度。anchor からの距離と visit だけを使う。
+# {
+#   "責務": {"DistanceCoverageScorer": "familiarity_score を FamiliarityScorer の I/F で提供する"}
+# }
+class DistanceCoverageScorer:
+    # {
+    #   "責務": {"score": "観測の距離と visit から信頼度を求める"},
+    #   "引数": {"obs": "1 手後の観測", "policy": "判定しきい値"},
+    #   "戻り値": {"score": "0 以上 1 以下の信頼度"},
+    #   "エラー": {"ValueError": "距離または visit が負の時"}
+    # }
+    def score(self, obs: Observation, policy: FamiliarityPolicy) -> float:
+        return familiarity_score(obs.anchor_distance, obs.coverage_visits, policy)
+
+
 # 経路が縄張りの正規経路（または許される変化）の接頭辞かを判定する。
 # {
 #   "責務": {"is_route_prefix": "経路が canonical route か allowed variation の接頭辞かを判定する"},
@@ -235,12 +267,14 @@ def is_route_prefix(territory: OpeningTerritory, route: Sequence[str]) -> bool:
 # 1 手後の観測から縄張りの状態を決める（記憶を持たない判定）。
 # {
 #   "責務": {"classify": "観測から ROUTE / IN / NEAR / OUT のいずれかを決める"},
-#   "処理": ["経路が正規の接頭辞で、手数が上限以内かを見る", "anchor への一致の種類を求める", "familiarity を求めて段階を決める", "正規経路上なら ROUTE か IN を、逸脱後なら段階と一致から状態を選ぶ"],
+#   "処理": ["経路が正規の接頭辞で、手数が上限以内かを見る", "anchor への一致の種類を求める", "scorer で familiarity を求めて範囲を検査し、段階を決める", "正規経路上なら ROUTE か IN を、逸脱後なら段階と一致から状態を選ぶ"],
 #   "引数": {
 #     "territory": "縄張りの定義",
 #     "obs": "1 手後の観測",
-#     "policy": "信頼度のしきい値"
+#     "policy": "信頼度のしきい値",
+#     "scorer": "信頼度の供給源（None の時は DistanceCoverageScorer）"
 #   },
+#   "エラー": {"ValueError": "scorer が 0 から 1 の外の値や非有限の値を返した時"},
 #   "戻り値": {"decision": "状態・一致の種類・信頼度の段階・比較の要否・理由・正規経路上かどうか"},
 #   "補足": [
 #     "定跡から外れた後は、盤面の類似だけで定跡へ戻す判定をしない",
@@ -248,7 +282,12 @@ def is_route_prefix(territory: OpeningTerritory, route: Sequence[str]) -> bool:
 #     "正規経路上の判定（on_route=True）と逸脱後の判定（on_route=False）を区別し、逸脱の判定は tracker が使う"
 #   ]
 # }
-def classify(territory: OpeningTerritory, obs: Observation, policy: FamiliarityPolicy) -> TerritoryDecision:
+def classify(
+    territory: OpeningTerritory,
+    obs: Observation,
+    policy: FamiliarityPolicy,
+    scorer: FamiliarityScorer | None = None,
+) -> TerritoryDecision:
     # 経路が正規で、手数が上限以内か
     on_route = is_route_prefix(territory, obs.route) and len(obs.route) <= territory.max_opening_ply
     # anchor への一致の種類
@@ -259,7 +298,10 @@ def classify(territory: OpeningTerritory, obs: Observation, policy: FamiliarityP
     else:
         anchor_kind = MatchKind.NONE
     # 信頼度の段階
-    score = familiarity_score(obs.anchor_distance, obs.coverage_visits, policy)
+    score = (scorer or DistanceCoverageScorer()).score(obs, policy)
+    # 差し替えた scorer の異常値は段階へ丸めずに失敗にする
+    if not (math.isfinite(score) and 0.0 <= score <= 1.0):
+        raise ValueError("scorer の信頼度は 0 以上 1 以下の有限値が必要です")
     level = level_of(score, policy)
 
     # 正規経路の上で anchor に届いていない
@@ -286,6 +328,7 @@ def classify(territory: OpeningTerritory, obs: Observation, policy: FamiliarityP
 #   "フィールド": {
 #     "territory": "縄張りの定義",
 #     "policy": "信頼度のしきい値",
+#     "scorer": "信頼度の供給源",
 #     "history": "判定結果の時系列"
 #   },
 #   "エラー": {"RuntimeError": "逸脱後に ROUTE へ戻る判定が出た時（内部の不変条件違反）"},
@@ -293,12 +336,18 @@ def classify(territory: OpeningTerritory, obs: Observation, policy: FamiliarityP
 # }
 class TerritoryTracker:
     # {
-    #   "責務": {"__init__": "縄張りと信頼度のしきい値を受け取り、履歴を空で始める"},
-    #   "引数": {"territory": "縄張りの定義", "policy": "信頼度のしきい値"}
+    #   "責務": {"__init__": "縄張り・しきい値・信頼度の供給源を受け取り、履歴を空で始める"},
+    #   "引数": {"territory": "縄張りの定義", "policy": "信頼度のしきい値", "scorer": "信頼度の供給源（None の時は既定）"}
     # }
-    def __init__(self, territory: OpeningTerritory, policy: FamiliarityPolicy | None = None) -> None:
+    def __init__(
+        self,
+        territory: OpeningTerritory,
+        policy: FamiliarityPolicy | None = None,
+        scorer: FamiliarityScorer | None = None,
+    ) -> None:
         self.territory = territory
         self.policy = policy or FamiliarityPolicy()
+        self.scorer: FamiliarityScorer = scorer or DistanceCoverageScorer()
         self.history: list[TerritoryDecision] = []
 
     # {
@@ -310,7 +359,7 @@ class TerritoryTracker:
     #   "補足": ["正規経路上で anchor に到達した後の ROUTE は逸脱ではないため拒否しない"]
     # }
     def observe(self, obs: Observation) -> TerritoryDecision:
-        decision = classify(self.territory, obs, self.policy)
+        decision = classify(self.territory, obs, self.policy, self.scorer)
         # 過去に正規経路から外れた判定があった後で ROUTE に戻るのは禁止
         deviated = any(not item.on_route for item in self.history)
         if deviated and decision.state is TerritoryState.ROUTE:

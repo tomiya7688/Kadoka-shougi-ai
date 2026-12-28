@@ -777,6 +777,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_fallback_select_test
            COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/fallback_select_test.py)
 
+  # 番犬ヌーヌーの Territory Dataset Recipe と信頼度の差し替えの検査（#202 の分割 4・6）
+  add_test(NAME banken_nunu_territory_recipe_test
+           COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/territory_recipe_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)

@@ -2,12 +2,12 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（未確定の値は #202 の実測後に定義します）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-28
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
 
-番犬ヌーヌーは、定跡の形を「縄張り」として決め、その内部と境界を深く学習する専門 AI です。縄張りは `OpeningTerritory`（正規経路・anchor・許される変化・手数の上限）で表します。対局中の局面は `TerritoryState`（ROUTE / IN_TERRITORY / NEAR_TERRITORY / OUT_OF_TERRITORY）に分類します。相手が定跡から外れても、familiarity（信頼度）の段階で専門モデルの継続・比較・fallback を決めます。定跡へ盤面を戻す判定はしません。学習データには provenance（出所）タグを付けます。縄張りと状態遷移は `tools/banken_nunu/banken_nunu_territory.py`、出所タグの schema と採用判定は `tools/banken_nunu/provenance.py` にあり、どちらもゲーム非依存（局面と着手は文字列）です。
+番犬ヌーヌーは、定跡の形を「縄張り」として決め、その内部と境界を深く学習する専門 AI です。縄張りは `OpeningTerritory`（正規経路・anchor・許される変化・手数の上限）で表します。対局中の局面は `TerritoryState`（ROUTE / IN_TERRITORY / NEAR_TERRITORY / OUT_OF_TERRITORY）に分類します。相手が定跡から外れても、familiarity（信頼度）の段階で専門モデルの継続・比較・fallback を決めます。定跡へ盤面を戻す判定はしません。学習データには provenance（出所）タグを付けます。縄張りと状態遷移は `tools/banken_nunu/banken_nunu_territory.py`、出所タグの schema と採用判定は `tools/banken_nunu/provenance.py` にあり、学習記録を bucket に分ける Recipe は `tools/banken_nunu/territory_recipe.py` にあります。いずれもゲーム非依存（局面と着手は文字列）です。
 
 ## 基本思想
 
@@ -40,6 +40,8 @@
 coverage の分 = min(1, visits / min_coverage)
 score      = 距離の分 × coverage の分（小数 6 桁）
 ```
+
+信頼度の算出は `FamiliarityScorer`（`score(obs, policy)`）の I/F で差し替えられます。既定は上の式の `DistanceCoverageScorer` で、`classify` と `TerritoryTracker` の `scorer` 引数で交換します。0 から 1 の外の値と非有限の値は、段階へ丸めずに失敗にします。専門モデルと fallback は `MoveSource` で交換します。案は「呼び出し側が段階を直接渡す」と「score を返す I/F」の 2 つで、後者を採りました。閾値の判定が 1 か所に残り、方式を同じ閾値で比べられるためです。
 
 段階は `score >= high_threshold` で HIGH、`score >= low_threshold` で MEDIUM、それ未満で LOW です。既定値（high 0.8、low 0.4、max_distance 4、min_coverage 10）は未確定の値で、#202 の実測後に定義します。
 
@@ -81,24 +83,34 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 
 ## anchor-start 学習
 
-本節は方式の定義です。生成の実装は未実装です（依存: 分割 3）。
+本節は方式の定義です。生成の実装は本書の対象の版にありません（分割 3）。
 
 - anchor の局面のスナップショットから self-play を大量に生成します（第一級の方式）。
-- 実対局には経路の走査があるため、一定割合は初期局面から通しで生成します。配分は `split_generation_counts` で決めます（anchor 起点の既定は 70%、未確定の値（#202））。
+- 実対局には経路の走査があるため、一定割合は初期局面から通しで生成します。anchor 起点の既定の割合は 70% です（仮の値: #202）。
 - 分岐は学習時だけ探索に揺らぎを入れます（root randomization、top-k、opponent diversity、seed、branch depth）。評価時は決定的な profile を使います。
-- 分岐の seed は `derive_branch_seed`（基準 seed・縄張り・anchor・分岐番号の sha256）で決めます。
+- 分岐の seed は、基準 seed・縄張り・anchor・分岐番号の sha256 から決定的に導出します。
 
 ## 逸脱の mining と bucket
 
-分類は `tools/banken_nunu/deviation.py` の `classify_deviation` に実装済みです（咎めたかどうかは呼び出し側が与えます）。Recipe への登録は未実装です（依存: 分割 4）。
+分類は `tools/banken_nunu/deviation.py` の `classify_deviation`、Recipe は `tools/banken_nunu/territory_recipe.py` にあります。
 
-相手が定跡から外れた局面を、専用の Dataset として集めます。`classify_deviation` で次の 3 つに分けます（定義は未確定で、#202 で決めます）。
+相手が定跡から外れた局面を、専用の Dataset として集めます。`classify_deviation` で次の 3 つに分けます。
 
 - `canonical`: 許される変化の中にある逸脱
 - `counter`: 許される変化の外で、専門側が咎めた逸脱
 - `weird`: 許される変化の外で、咎められなかった逸脱
 
-対象は、逸脱した局面、咎められた・咎められなかった局面、縄張りの境界付近、fallback へ移った局面です。
+対象は、逸脱した局面、咎められた・咎められなかった局面、縄張りの境界付近、fallback へ移った局面です。生成開始時の状態は出所タグの `territory_state_at_start` に残ります。対局の途中の境界付近と fallback への移行を記録する処理は未実装です（分割 7、#202）。
+
+## Territory Dataset Recipe
+
+`TerritoryRecipe` は、定跡上（`on_route`）と逸脱 3 種の 4 bucket を持ちます。全 bucket の重みに正の値が必要なので、deviation mining を外した Recipe は作れません。重みの既定は均等です（仮の値: #202）。学習の実測が無く、合成データでは棋力への影響を推定できないため、中立な値にしました。
+
+- `deviation_ply` は、逸脱した手の 0 始まりの位置です。その手までの経路を分類します。
+- 「咎めた」は、専門側がその対局に勝ったことです。案は評価値の下落幅の閾値と勝敗の 2 つで、勝敗を採りました。校正した評価器と閾値が要らず、ゲームに依存しないためです。勝敗は逸脱以外の要因も含むので、評価器の校正後に見直します（#202）。
+- 別の縄張り、対象より後の世代、未承認の外部データは除きます。同じ着手列の棋譜は 1 件だけ採用します。
+- `resolve_recipe` は記録の順序に依存せず、bucket ごとの `dataset_id`・`expected_digest`・`role`・`weight` と記録 ID を返します。空の bucket は `missing` に出します。
+- 項目名は C++ の `DatasetRecipeSource` に合わせています。Dataset の登録と解決器への接続は未接続です（#48、#202）。
 
 ## provenance（出所タグ）
 
@@ -117,7 +129,7 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
   - `familiarity`: `FamiliarityLevel`（HIGH / MEDIUM / LOW）。score ではなく段階を保存します。閾値の版は `config_hash` に含めます。
   - `config_hash`: 小文字の 16 進 64 桁。`config_hash` 関数が、キー順に依存しない JSON の sha256 を返します。
 - 専門 Dataset への採用は `is_admissible_for_specialist` で決めます。自己対局とリーグのデータは採用します。外部データは承認があった時だけ採用します。
-- 共有 Dataset Pool を使っても、番犬の Recipe は独立させます。Recipe への登録は未実装です（依存: 分割 4）。
+- 共有 Dataset Pool を使っても、番犬の Recipe は独立させます。
 
 ## #74 OpeningProvider との境界
 
@@ -169,12 +181,27 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 1   | OpeningTerritory / TerritoryTracker の I/F     | 実装済み: `tools/banken_nunu/banken_nunu_territory.py`（テスト: `tests/banken_nunu/banken_nunu_territory_test.py`）                                                       |
 | 2   | anchor / route の取り込みと OpeningProvider adapter | 未実装（依存: #217 の履歴付き局面・合法手、SFEN と USI の変換）。C++ の `OpeningProvider` は `tools/opening_provider` に既存です。                                                               |
 | 3   | anchor-start / deviation self-play 生成計画       | 未実装（依存: 対局 runner への開始局面の受け渡し。`tools/usi_match` は既存）                                                                                                             |
-| 4   | Territory Dataset Recipe / provenance         | 一部実装: provenance の schema と採用判定（`tools/banken_nunu/provenance.py`、テスト: `tests/banken_nunu/provenance_test.py`）、逸脱の分類（`tools/banken_nunu/deviation.py`）。Recipe の登録は未実装（依存: `tools/dataset_registry` の登録口） |
+| 4   | Territory Dataset Recipe / provenance | 実装済み: `provenance.py`、`deviation.py`、`territory_recipe.py`（テスト: `provenance_test.py`、`territory_recipe_test.py`）。Dataset の登録口への接続は未接続（#48） |
 | 5   | SpecialistModel の学習                           | 未実装（依存: 分割 3 の生成データ）                                                                                                                                             |
-| 6   | familiarity / OOD 境界                          | 一部実装: 決定的な scorer と段階（`banken_nunu_territory.py` の `familiarity_score`・`level_of`）。学習データの coverage 集計は未実装（依存: 分割 4）                                              |
+| 6   | familiarity / OOD 境界 | 一部実装: 交換できる scorer の I/F と決定的な既定の scorer。学習データの coverage 集計は未実装 |
 | 7   | Full Engine / fallback 統合                     | 一部実装: 着手選択と fallback 境界（`tools/banken_nunu/fallback_select.py`、テスト: `tests/banken_nunu/fallback_select_test.py`）。Full Engine への組み込みは未実装（依存: 分割 2・5・6）                                                                    |
 | 8   | BankenNunu Package                            | 未実装（依存: 分割 5・7、`tools/model_registry` の登録口）                                                                                                                      |
 | 9   | 専用 benchmark / Champion gate                  | 未実装（依存: 分割 7）。比較方法と指標の一覧は本書で定義のみ                                                                                                                                 |
+
+分割の起票案です。各行を 1 件の Issue にします。起票は未実施です（#202）。
+
+| 分割 | 起票する Issue の完了条件 |
+| --- | --- |
+| 2 | anchor と route を取り込み、合法手を確かめて OpeningProvider へ渡せる |
+| 3 | anchor 起点と通しの生成計画を seed から再現でき、対局 runner へ開始局面を渡せる |
+| 4 | Recipe の source を Dataset の登録口と解決器へ接続できる |
+| 5 | Recipe の記録から専門モデルを学習し、`MoveSource` として使える |
+| 6 | 学習データの visit を集計し、scorer の閾値を実測で決められる |
+| 7 | 縄張り判定・専門モデル・fallback を 1 局通して実行し、使用率を記録できる |
+| 8 | 構成一式を Package にして Model Registry へ登録できる |
+| 9 | 比較方法の 4 条件を同じ設定で対局し、指標を出力できる |
+
+分割 1 は実装済みのため起票しません。分割 2 から 9 の一部は、枝 `claude/w8000-i202-1798202723` と PR #901 に未取り込みの実装があります。起票の前に取り込みを判断します（#202）。
 
 ## 完了条件の状況（main 時点）
 
@@ -184,18 +211,18 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | ROUTE / IN / NEAR / OUT の状態遷移を定義               | 済（「状態遷移」節と `classify`・`TerritoryTracker`）             |
 | 相手の定跡逸脱時の継続・fallback 境界を定義                     | 済（境界の定義と判定、`select_move`）。Full Engine への組み込みは未実装（依存: 分割 2・5）             |
 | anchor-start 学習方式を定義                           | 済（定義）。生成は未実装（依存: 分割 3）                                |
-| deviation mining を Dataset Recipe に含める         | 分類は実装済み（`classify_deviation`）。Recipe への組み込みは未実装（依存: 分割 4）                      |
+| deviation mining を Dataset Recipe に含める | 済（「Territory Dataset Recipe」節と `territory_recipe.py`）。登録口への接続は未接続（#48） |
 | provenance schema を定義                          | 済（`provenance.py` と `provenance_test.py`）             |
-| specialist / familiarity / fallback を交換可能にする   | 一部実装: `MoveSource` の I/F と familiarity の入力。専門モデルの学習は未実装（依存: 分割 5）        |
+| specialist / familiarity / fallback を交換可能にする | 済（`MoveSource` と `FamiliarityScorer`）。専門モデルの学習は分割 5 |
 | #74 OpeningProvider との責務境界・再利用方法を文書化           | 済（「#74 OpeningProvider との境界」節）。adapter は未実装（依存: #217） |
 | 通常学習 / OpeningProvider-only baseline との比較方法を定義 | 定義済み（「比較方法」節）。実行は未実装（依存: 分割 9）                        |
 | 将棋以外へ転用可能なゲーム非依存境界を維持                          | 済（コアは不透明な文字列。provenance も文字列の識別子）                     |
 | `doc/ai/banken_nunu/` に日本語正本を作成                | 済（本書）                                                 |
-| 後続実装 Issue へ分割                                 | 分割表で定義済み。各分割の Issue 番号は未付与                            |
+| 後続実装 Issue へ分割 | 未達。分割表と起票案は定義済みで、Issue の起票と番号の付与が残っています（#202） |
 
 ## 本 v1 の制約
 
-- 分割 2 から 9 の実装は main に無く、依存先が揃ってから作ります。
+- 分割 2・3・5・8・9 の実装と、分割 7 の Full Engine への組み込みは、本書の対象の版にありません。
 - 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は未実装です。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - `classify` は同型の判定をせず、`equivalent_anchor_ids` を caller から受け取ります（同型の判定は分割 2 の依存先）。
