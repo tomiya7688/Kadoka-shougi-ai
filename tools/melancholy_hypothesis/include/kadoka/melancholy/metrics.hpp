@@ -7,6 +7,7 @@
 }
 */
 
+#include "kadoka/melancholy/falsification.hpp"
 #include "kadoka/melancholy/hypothesis.hpp"
 
 #include <optional>
@@ -74,6 +75,37 @@ std::optional<double> falsification_rate(const HypothesisSet& set);
 }
 */
 std::optional<double> revision_coverage_rate(const HypothesisSet& set);
+
+/*
+{
+  "責務": { "tested_hypothesis_rate": "全仮説（#418）のうち、検査済み予測を1つ以上持つ仮説の割合を求める（TestedHypothesisRate）" },
+  "処理": [
+    "集合内の全仮説（#418）を分母に数える",
+    "tested が true の予測を1つ以上持つ仮説（#418）を分子に数える",
+    "分母が 0 なら未定義を返す"
+  ],
+  "引数": { "set": "仮説（#418）集合" },
+  "戻り値": { "rate": "検査済み予測を持つ仮説（#418）の割合（0以上1以下）。集合が空なら nullopt" },
+  "副作用": ["なし（集合は変更しない）"],
+  "補足": ["終了した仮説も分母に含める。標本が少ない時は過信されやすい（閾値は実測後に定義する (#418)）"]
+}
+*/
+std::optional<double> tested_hypothesis_rate(const HypothesisSet& set);
+
+/*
+{
+  "責務": { "falsification_compute_ratio": "計算予算の配分のうち、反証の検査に割り当てた割合を求める（FalsificationComputeRatio）" },
+  "処理": [
+    "budget.falsification を budget.total で割る",
+    "total が 0 なら未定義を返す"
+  ],
+  "引数": { "budget": "配分された計算予算（#418）" },
+  "戻り値": { "ratio": "反証の検査に割り当てた計算量の割合（0以上1以下）。total が 0 なら nullopt" },
+  "副作用": ["なし"],
+  "補足": ["これは配分計画の割合であり、実際に消費した計算量の測定（探索の接続が要る）ではない"]
+}
+*/
+std::optional<double> falsification_compute_ratio(const ComputeBudget& budget);
 
 /*
 {

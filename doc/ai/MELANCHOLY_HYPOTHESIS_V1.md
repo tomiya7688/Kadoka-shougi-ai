@@ -23,6 +23,7 @@
 | 決定合成（DecisionScore）                     | 実装（候補の評価値は入力）                    | Issue #418 の Decision                                     |
 | 仮説ジャーナル（終了した仮説の記録）                  | 実装（メモリ内のみ）                         | Issue #418 の Persistent Hypothesis Journal               |
 | 同一性指標（予測精度・反証率・改訂カバー率）              | 実装                                 | Issue #418 の Metrics のうち3指標                            |
+| 検査済み仮説の割合・反証の計算割合（配分計画の値）          | 実装                                 | Issue #418 の TestedHypothesisRate と FalsificationComputeRatio。後者は配分計画の割合で、実消費の測定は探索接続（後続）|
 | 盤面・Core の履歴から仮説を作る生成器                | 対象外（後続。下の「依存」を参照）                 | 盤面の特徴抽出が要る                                           |
 | 探索による予測の検査（Search as experiment）         | 対象外（後続。Search Request の接続が要る）       | Issue #418 の Search as experiment                       |
 | Ablation の対局比較・League 登録・GUI             | 対象外（後続。runner・Registry・#323 が要る）    | Issue #418 の Ablation・League registration・GUI          |

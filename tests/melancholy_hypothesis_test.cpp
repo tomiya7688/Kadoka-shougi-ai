@@ -517,6 +517,27 @@ void test_identity_metrics() {
     // 終了（Falsified/Revised）は A・D。改訂後継があるのは A だけ → 1/2
     const std::optional<double> coverage = revision_coverage_rate(set);
     expect(coverage.has_value() && *coverage == 0.5, "改訂カバー率が手計算の 1/2 と一致しない（#418）");
+
+    // 検査済み予測を持つのは A・B・D の3件。全4件（A・B・D・A'）のうち 3/4
+    const std::optional<double> tested = tested_hypothesis_rate(set);
+    expect(tested.has_value() && *tested == 0.75, "検査済み仮説の割合が手計算の 3/4 と一致しない（#418）");
+    expect(!tested_hypothesis_rate(HypothesisSet(4)).has_value(), "空の集合の検査済み仮説の割合が未定義にならない（#418）");
+}
+
+/*
+{
+  "責務": { "test_compute_ratio": "反証の計算割合が total 0 を未定義にし、配分の値と一致することを確かめる" },
+  "処理": [
+    "total が 0 の予算は nullopt を返す",
+    "既定比率で配分した100の予算では反証の割合が 35/100 になる"
+  ]
+}
+*/
+void test_compute_ratio() {
+    expect(!falsification_compute_ratio(ComputeBudget{}).has_value(), "総量0の反証計算割合が未定義にならない（#418）");
+    const ComputeBudget even = split_compute_budget(100, ComputeSplitRatios{});
+    const std::optional<double> ratio = falsification_compute_ratio(even);
+    expect(ratio.has_value() && *ratio == 0.35, "反証の計算割合が 35/100 と一致しない（#418）");
 }
 
 } /* namespace */
@@ -536,6 +557,7 @@ int main() {
         test_compute_split();
         test_journal();
         test_identity_metrics();
+        test_compute_ratio();
     } catch (const std::exception& error) {
         std::cerr << "melancholy_hypothesis_test failed: " << error.what() << '\n';
         return 1;

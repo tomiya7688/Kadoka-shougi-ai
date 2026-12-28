@@ -146,6 +146,53 @@ std::optional<double> revision_coverage_rate(const HypothesisSet& set) {
 
 /*
 {
+  "責務": { "tested_hypothesis_rate": "全仮説（#418）のうち、検査済み予測を1つ以上持つ仮説の割合を求める" },
+  "処理": [
+    "集合内の全仮説（#418）を分母に数える",
+    "has_tested_prediction が真の仮説（#418）を分子に数える",
+    "分母が 0 なら未定義を返す"
+  ],
+  "引数": { "set": "仮説（#418）集合" },
+  "戻り値": { "rate": "検査済み予測を持つ仮説（#418）の割合（0以上1以下）。集合が空なら nullopt" },
+  "副作用": ["なし（集合は変更しない）"]
+}
+*/
+std::optional<double> tested_hypothesis_rate(const HypothesisSet& set) {
+    std::size_t total = 0;
+    std::size_t tested = 0;
+    for (const Hypothesis& h : set.entries()) {
+        ++total;
+        if (has_tested_prediction(h)) {
+            ++tested;
+        }
+    }
+    if (total == 0) {
+        return std::nullopt;
+    }
+    return static_cast<double>(tested) / static_cast<double>(total);
+}
+
+/*
+{
+  "責務": { "falsification_compute_ratio": "計算予算の配分のうち、反証の検査に割り当てた割合を求める" },
+  "処理": [
+    "budget.falsification を budget.total で割る",
+    "total が 0 なら未定義を返す"
+  ],
+  "引数": { "budget": "配分された計算予算（#418）" },
+  "戻り値": { "ratio": "反証の検査に割り当てた計算量の割合（0以上1以下）。total が 0 なら nullopt" },
+  "副作用": ["なし"]
+}
+*/
+std::optional<double> falsification_compute_ratio(const ComputeBudget& budget) {
+    if (budget.total == 0) {
+        return std::nullopt;
+    }
+    return static_cast<double>(budget.falsification) / static_cast<double>(budget.total);
+}
+
+/*
+{
   "責務": { "compute_metrics": "仮説集合（#418）の同一性指標の組を一度に計算する" },
   "引数": { "set": "仮説（#418）集合" },
   "戻り値": { "metrics": "3つの指標の組" },
