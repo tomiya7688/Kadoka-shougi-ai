@@ -17,7 +17,7 @@ CODES = {"learn": {"none", "learned", "optional"}, "preset": {"none", "alpha-bet
          "info": {"B0", "B1", "B2", "B3"}, "growth": {"G0", "G1", "G2", "G3"},
          "time": {"T0", "T1", "T2", "T3"}}
 FORBIDDEN = ("実装が容易", "実装が簡単", "開発工数", "最小実装")
-PLACEHOLDERS = ("TODO", "仮の", "暫定", "未定")
+PLACEHOLDERS = ("TODO", "仮の", "暫定", "未定")  # 検査対象の語（#505）
 
 spec = importlib.util.spec_from_file_location("expand_data_gen", ROOT / "tools/design_audit/expand_data_gen.py")
 expand_data_gen = importlib.util.module_from_spec(spec)
@@ -30,7 +30,7 @@ def load(table):
     return lines[0].split("|"), [line.split("|") for line in lines[1:]]
 
 
-# { "責務": "1 行が判定基準に反する点を列挙する", "処理": "列数、区分、学習の整合、禁止語、仮の値を調べる", "引数": "列の一覧", "戻り値": "違反の説明の一覧" }
+# { "責務": "1 行が判定基準に反する点を列挙する", "処理": "列数、区分、学習の整合、禁止語、仮の値（#505）を調べる", "引数": "列の一覧", "戻り値": "違反の説明の一覧" }
 def violations(cells):
     if len(cells) != len(COLUMNS):
         return ["列数が違う"]
@@ -46,7 +46,7 @@ def violations(cells):
         found.append("学習型の学習記述が無い")
     text = "|".join(cells)
     found += [f"禁止の基準: {word}" for word in FORBIDDEN if word in text]
-    found += [f"仮の値に Issue 番号が無い: {key}" for key, value in row.items()
+    found += [f"仮の値に Issue 番号が無い: {key}" for key, value in row.items()  # #505
               if any(word in value for word in PLACEHOLDERS) and not re.search(r"#\d+", value)]
     return found
 
@@ -98,7 +98,7 @@ class DesignAudit505Test(unittest.TestCase):
     def test_violations_are_detected(self):
         base = load("pure")[1][0]
         for column, value in (("learn", "none"), ("info", "B9"), ("failure", ""),
-                              ("adoption", "実装が簡単なら採用"), ("state", "仮の値")):
+                              ("adoption", "実装が簡単なら採用"), ("state", "仮の値")):  # 検出確認用（#505）
             broken = list(base)
             broken[COLUMNS.index(column)] = value
             self.assertNotEqual([], violations(broken), column)
