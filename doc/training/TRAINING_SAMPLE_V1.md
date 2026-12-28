@@ -2,7 +2,7 @@
 
 - 目的: 経路履歴（PathHistory）を失わずに、1局面の学習sampleを保存する形式と JSON Lines の書き出しを定義します。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 - 関連: [経路履歴 v1](../ai/mine_learning/PATH_HISTORY_V1.md)、[Dataset Registry v1](DATASET_REGISTRY_V1.md)
 
 ## 要約
@@ -103,7 +103,7 @@ JSON の項目は上の順に書きます。未知の項目は拒否します。
 | exporter        | `training_sample.hpp` の `export_json_lines`（読み直しの一致確認と置き換え）          | `test_exporter`（バイト単位の再現を含む）                |
 | round-trip tests | `to_json_line` / `parse_json_line`、`from_path_history` と `load_json_lines` | `test_round_trip`、`test_path_history_identity`、`test_json_lines_stream` |
 
-#58 の採用条件のうち、経路再現性は、保存した着手列から作り直した履歴が元の `identity()` と一致することと、同じ sample の書き出しがバイト単位で一致することで確かめます。下流効果（学習後の棋力や固有目的の改善）は、学習器の実装（#75）と runner の完成後に、同一条件の未学習評価で測ります。この実測は本Issueでは行っていません。依存先は #75 と runner（`tools/heavy_job/run_heavy_slot.sh`）で、runner は現時点で main に入っていません（runner 未着）。閾値は実測後に定義します。
+#58 の採用条件のうち、経路再現性は、保存した着手列から作り直した履歴が元の `identity()` と一致することと、同じ sample の書き出しがバイト単位で一致することで確かめます。下流効果（学習後の棋力や固有目的の改善）は、同一条件の未学習評価で測ります。学習器の [Trainer v1](TRAINER_V1.md)（#75）は `load_json_lines` で本形式を読み込みます。未学習評価を実行する runner（`tools/heavy_job/run_heavy_slot.sh`）は main に入っていないため、この実測は本Issueでは行っていません。閾値は実測後に定義します。
 
 ## Dataset Pool への保存の範囲（#58）
 
