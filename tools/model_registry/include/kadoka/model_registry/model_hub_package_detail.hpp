@@ -1,11 +1,13 @@
 #pragma once
 
 // Model Hub のパッケージ詳細画面が表示する情報の純粋な view model。
-// 識別情報・権限（#64 の表示 API）・署名状態・計算資源の比較を、機械可読な構造体と日本語テキストの両方で返す。
+// 識別情報・権限（#64 の表示 API）・信頼状態・ハッシュ状態・署名状態・計算資源の比較を、
+// 機械可読な構造体と日本語テキストの両方で返す。
 // ファイル入出力・時刻・乱数には依存せず、同じ入力には常に同じ結果を返す。
 
 #include "kadoka/ai_package/integrity_checker.hpp"
 #include "kadoka/ai_package/manifest_permissions.hpp"
+#include "kadoka/model_registry/model_hub_trust_store.hpp"
 #include "kadoka/model_registry/security_view.hpp"
 
 #include <cstdint>
@@ -80,6 +82,49 @@ enum class ResourceFit : std::uint8_t {
 /*
 {
   "責務": {
+    "TrustMatch": "信頼状態の記録が、表示中のパッケージに対応するかを表す"
+  },
+  "処理": [
+    "matched: パッケージID・版・内容ハッシュがすべて一致する",
+    "unregistered: 記録が渡されていない",
+    "other_package: 記録のパッケージIDまたは版が違う",
+    "hash_mismatch: IDと版は一致するが、内容ハッシュが違う"
+  ]
+}
+*/
+enum class TrustMatch : std::uint8_t {
+    matched,
+    unregistered,
+    other_package,
+    hash_mismatch,
+};
+
+/*
+{
+  "責務": {
+    "HashStatus": "詳細画面に表示する内容ハッシュの状態を表す"
+  },
+  "処理": [
+    "malformed: SHA-256 の形式が不正",
+    "content_mismatch: 整合性検査がハッシュの不一致または不正なダイジェストを指摘した",
+    "trust_mismatch: 信頼状態の記録のハッシュと異なる",
+    "no_mismatch: 上のいずれの不一致も指摘されていない"
+  ],
+  "補足": [
+    "整合性検査の未実施は区別できないため、検証済みとは表示しない"
+  ]
+}
+*/
+enum class HashStatus : std::uint8_t {
+    malformed,
+    content_mismatch,
+    trust_mismatch,
+    no_mismatch,
+};
+
+/*
+{
+  "責務": {
     "SignatureEvidence": "パッケージに付いていた署名の記録と、その検証結果を保持する"
   },
   "フィールド": {
@@ -126,7 +171,8 @@ struct MachineSpec {
     "content_sha256": "配布物の内容のSHA-256（16進64桁の文字列）",
     "manifest": "権限と計算資源の宣言",
     "integrity": "整合性検査の結果",
-    "signature": "署名の記録。付いていなければ空（missing として扱う）"
+    "signature": "署名の記録。付いていなければ空（missing として扱う）",
+    "trust": "信頼状態の記録。呼び出し側が #78 の信頼ストアから引いて渡す。無ければ空"
   },
   "補足": [
     "値として完結し、レジストリやファイルを参照しない"
@@ -140,6 +186,7 @@ struct PackageRecord {
     ai_pkg::ManifestPermissions manifest{};
     ai_pkg::IntegrityReport integrity{};
     std::optional<SignatureEvidence> signature{};
+    std::optional<TrustRecord> trust{};
 };
 
 /*
@@ -184,6 +231,54 @@ struct DetailSignature {
     std::string note{};
 
     friend bool operator==(const DetailSignature&, const DetailSignature&) = default;
+};
+
+/*
+{
+  "責務": {
+    "DetailTrust": "信頼状態の表示内容を保持する"
+  },
+  "フィールド": {
+    "level": "表示に適用する信頼レベル",
+    "level_label": "信頼レベルの日本語ラベル",
+    "match": "記録とパッケージの対応",
+    "publisher_ref": "発行者の参照（適用する記録が無ければ空）",
+    "signature_ref": "署名の参照（適用する記録が無ければ空）",
+    "reason": "記録の理由（適用する記録が無ければ空）",
+    "updated_at": "記録の更新日時（適用する記録が無ければ空）",
+    "note": "利用者への補足の日本語の説明"
+  }
+}
+*/
+struct DetailTrust {
+    TrustLevel level{TrustLevel::unverified};
+    std::string level_label{};
+    TrustMatch match{TrustMatch::unregistered};
+    std::string publisher_ref{};
+    std::string signature_ref{};
+    std::string reason{};
+    std::string updated_at{};
+    std::string note{};
+
+    friend bool operator==(const DetailTrust&, const DetailTrust&) = default;
+};
+
+/*
+{
+  "責務": {
+    "DetailHash": "内容ハッシュの状態の表示内容を保持する"
+  },
+  "フィールド": {
+    "status": "ハッシュの状態",
+    "status_label": "状態の日本語ラベル"
+  }
+}
+*/
+struct DetailHash {
+    HashStatus status{HashStatus::malformed};
+    std::string status_label{};
+
+    friend bool operator==(const DetailHash&, const DetailHash&) = default;
 };
 
 /*
@@ -246,10 +341,13 @@ struct RecommendedProfile {
     "signature": "署名の状態",
     "resources": "計算資源の比較（CPU・RAM・VRAM・実行環境の固定順）",
     "recommended": "権限要求から推奨する組み込みプロファイル（名前と理由）",
-    "machine_stated": "利用者の機器情報が入力されていればtrue"
+    "machine_stated": "利用者の機器情報が入力されていればtrue",
+    "trust": "信頼状態",
+    "hash": "内容ハッシュの状態",
+    "install_allowed": "#64 の判定が許可で、信頼レベルが blocked でなければtrue。画面の拒否状態はこれを使う"
   },
   "補足": [
-    "判定（allowed）は #64 の判定と同じで、署名の状態は表示のみに使い判定を変えない"
+    "security.decision は #64 の判定のまま。署名とハッシュの状態は表示のみに使う"
   ]
 }
 */
@@ -260,7 +358,46 @@ struct PackageDetailView {
     std::vector<DetailResource> resources{};
     RecommendedProfile recommended{};
     bool machine_stated{false};
+    DetailTrust trust{};
+    DetailHash hash{};
+    bool install_allowed{false};
 };
+
+/*
+{
+  "責務": {
+    "trust_level_label": "信頼レベルを日本語のラベルへ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する日本語ラベルを返す"
+  ],
+  "引数": {
+    "level": "変換する信頼レベル"
+  },
+  "戻り値": {
+    "label": "例: 公式。未知の値では空文字列"
+  }
+}
+*/
+[[nodiscard]] std::string_view trust_level_label(TrustLevel level) noexcept;
+
+/*
+{
+  "責務": {
+    "hash_status_label": "ハッシュの状態を日本語のラベルへ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する日本語ラベルを返す"
+  ],
+  "引数": {
+    "status": "変換する状態"
+  },
+  "戻り値": {
+    "label": "例: ハッシュの不一致なし。未知の値では空文字列"
+  }
+}
+*/
+[[nodiscard]] std::string_view hash_status_label(HashStatus status) noexcept;
 
 /*
 {
@@ -347,7 +484,8 @@ struct PackageDetailView {
     "2: build_security_view で #64 の判定・権限一覧・資源の合計を作る",
     "3: 署名の記録から署名の状態と補足を決める",
     "4: CPU・RAM・VRAM・実行環境の順に、要求と申告値を比較する",
-    "5: 権限要求から推奨プロファイルを決める"
+    "5: 権限要求から推奨プロファイルを決める",
+    "6: 信頼状態の記録を照合し、ハッシュの状態と、拒否状態（install_allowed）を決める"
   ],
   "引数": {
     "record": "パッケージの記録一式",
@@ -407,12 +545,13 @@ struct PackageDetailView {
   },
   "処理": [
     "1: 識別情報を並べ、SHA-256 の形式不備があれば注記する",
-    "2: 判定（許可・拒否）と拒否理由を、コードと対応の案内つきで並べる",
-    "3: 権限要求を理由つきで並べ、許可の有無を付ける",
-    "4: 署名の状態を日本語ラベルで示す",
-    "5: 資源の比較を固定順に並べる",
-    "6: 推奨プロファイルを名前と理由つきで示す",
-    "7: 警告を最後に並べる"
+    "2: 判定（許可・拒否）と拒否理由を、信頼状態のブロックも含めて並べる",
+    "3: 信頼状態とハッシュの状態をセキュリティ欄に並べる",
+    "4: 権限要求を理由つきで並べ、許可の有無を付ける",
+    "5: 署名の状態を日本語ラベルで示す",
+    "6: 資源の比較を固定順に並べる",
+    "7: 推奨プロファイルを名前と理由つきで示す",
+    "8: 警告を最後に並べる"
   ],
   "引数": {
     "view": "整形する詳細画面の view model"

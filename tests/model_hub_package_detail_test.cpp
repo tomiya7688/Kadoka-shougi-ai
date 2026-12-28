@@ -474,6 +474,64 @@ int main() {
         EXPECT(contains_text(format_package_detail(denied_view), "- 推奨: standard"));
     }
 
+    // 信頼状態: 一致・登録なし・別の版・ハッシュ不一致・ブロックの拒否表示
+    {
+        const auto view_with = [](TrustLevel level, const std::string& version, char hash) {
+            PackageRecord record = make_record(std::nullopt);
+            record.trust = TrustRecord{record.package_id, version, valid_hash(hash), level,
+                                       "pub:x",           "sig:x", "テスト用の理由", "2026-12-01T00:00:00Z"};
+            return build_package_detail(record, make_profile(), make_machine());
+        };
+
+        const PackageDetailView official = view_with(TrustLevel::official, "1.2.0", 'a');
+        EXPECT(official.trust.match == TrustMatch::matched);
+        EXPECT(official.trust.level == TrustLevel::official);
+        EXPECT(official.trust.level_label == "公式");
+        EXPECT(official.hash.status == HashStatus::no_mismatch);
+        EXPECT(official.install_allowed);
+        EXPECT(contains_text(format_package_detail(official), "- 信頼状態: 公式"));
+
+        const PackageDetailView none = build_package_detail(make_record(std::nullopt), make_profile(), std::nullopt);
+        EXPECT(none.trust.match == TrustMatch::unregistered);
+        EXPECT(none.trust.level == TrustLevel::unverified);
+        EXPECT(none.install_allowed);
+
+        const PackageDetailView other = view_with(TrustLevel::blocked, "9.9.9", 'a');
+        EXPECT(other.trust.match == TrustMatch::other_package);
+        EXPECT(other.trust.level == TrustLevel::unverified);
+        EXPECT(other.trust.reason.empty());
+        EXPECT(other.install_allowed);
+
+        const PackageDetailView changed = view_with(TrustLevel::verified, "1.2.0", 'b');
+        EXPECT(changed.trust.match == TrustMatch::hash_mismatch);
+        EXPECT(changed.trust.level == TrustLevel::unverified);
+        EXPECT(changed.hash.status == HashStatus::trust_mismatch);
+
+        EXPECT(!view_with(TrustLevel::blocked, "1.2.0", 'b').install_allowed);
+
+        const PackageDetailView blocked = view_with(TrustLevel::blocked, "1.2.0", 'a');
+        EXPECT(!blocked.install_allowed);
+        EXPECT(blocked.security.decision.allowed); // #64 の判定は変えない
+        const std::string text = format_package_detail(blocked);
+        EXPECT(contains_text(text, "結果: 拒否"));
+        EXPECT(!contains_text(text, "結果: 許可"));
+        EXPECT(contains_text(text, "[trust_blocked]"));
+        EXPECT(contains_text(text, "テスト用の理由"));
+        EXPECT(contains_text(text, "■ セキュリティ"));
+    }
+
+    // ハッシュの状態: 配布物の不一致と形式不正。整合性のErrorでは install_allowed も false
+    {
+        PackageRecord record = make_record(std::nullopt);
+        record.integrity.findings = {make_error_finding()};
+        const PackageDetailView view = build_package_detail(record, make_profile(), std::nullopt);
+        EXPECT(view.hash.status == HashStatus::content_mismatch);
+        EXPECT(!view.install_allowed);
+        EXPECT(contains_text(format_package_detail(view), "配布物のハッシュが不一致"));
+        record.content_sha256 = "abc";
+        EXPECT(build_package_detail(record, make_profile(), std::nullopt).hash.status == HashStatus::malformed);
+    }
+
     if (g_failures == 0) {
         std::cout << "PASS model_hub_package_detail_test: " << g_assertions << " checks\n";
         return 0;

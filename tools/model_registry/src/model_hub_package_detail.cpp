@@ -273,7 +273,153 @@ std::string format_resource_line(const DetailResource& row) {
     return line;
 }
 
+/*
+{
+  "責務": {
+    "make_trust": "信頼状態の記録をパッケージと照合し、表示内容を作る"
+  },
+  "処理": [
+    "1: 記録が無い、または別のパッケージ・版なら unverified とし、記録の内容は使わない",
+    "2: ハッシュが違えば、blocked の記録は blocked のまま、それ以外は unverified に下げる",
+    "3: すべて一致すれば記録のレベルを使う"
+  ],
+  "引数": {
+    "record": "パッケージの記録一式"
+  },
+  "戻り値": {
+    "trust": "信頼状態の表示内容"
+  },
+  "補足": [
+    "ブロックは安全側に残し、信頼の付与は内容が一致する場合だけにする"
+  ]
+}
+*/
+DetailTrust make_trust(const PackageRecord& record) {
+    DetailTrust trust;
+    if (!record.trust.has_value()) {
+        trust.note = "信頼状態の登録がありません。";
+    } else if (record.trust->package_id != record.package_id ||
+               record.trust->package_version != record.package_version) {
+        trust.match = TrustMatch::other_package;
+        trust.note = "渡された記録は別のパッケージまたは版のものなので、適用しません。";
+    } else {
+        const TrustRecord& found = *record.trust;
+        trust.publisher_ref = found.publisher_ref;
+        trust.signature_ref = found.signature_ref;
+        trust.reason = found.reason;
+        trust.updated_at = found.updated_at;
+        if (found.content_sha256 == record.content_sha256) {
+            trust.match = TrustMatch::matched;
+            trust.level = found.level;
+            trust.note = found.level == TrustLevel::blocked ? "この版はブロックされています。"
+                                                            : "登録内容とパッケージが一致しています。";
+        } else {
+            trust.match = TrustMatch::hash_mismatch;
+            if (found.level == TrustLevel::blocked) {
+                trust.level = TrustLevel::blocked;
+                trust.note = "内容のハッシュは登録と異なりますが、この版のブロックは維持します。";
+            } else {
+                trust.note = "内容のハッシュが登録と異なるため、未検証として扱います。";
+            }
+        }
+    }
+    trust.level_label = std::string(trust_level_label(trust.level));
+    return trust;
+}
+
+/*
+{
+  "責務": {
+    "classify_hash": "形式、整合性検査の指摘、信頼状態の照合からハッシュの状態を決める"
+  },
+  "処理": [
+    "1: 形式が不正なら malformed とする",
+    "2: 整合性検査に HashMismatch か InvalidDigest があれば content_mismatch とする",
+    "3: 信頼状態の照合がハッシュ不一致なら trust_mismatch とする",
+    "4: それ以外は no_mismatch とする"
+  ],
+  "引数": {
+    "well_formed": "SHA-256の形式が正しいか",
+    "integrity": "整合性検査の結果",
+    "match": "信頼状態の照合結果"
+  },
+  "戻り値": {
+    "status": "ハッシュの状態"
+  }
+}
+*/
+HashStatus classify_hash(bool well_formed, const ai_pkg::IntegrityReport& integrity, TrustMatch match) noexcept {
+    if (!well_formed)
+        return HashStatus::malformed;
+    if (integrity.contains(ai_pkg::IntegrityFindingCode::HashMismatch) ||
+        integrity.contains(ai_pkg::IntegrityFindingCode::InvalidDigest))
+        return HashStatus::content_mismatch;
+    if (match == TrustMatch::hash_mismatch)
+        return HashStatus::trust_mismatch;
+    return HashStatus::no_mismatch;
+}
+
 } // namespace
+
+/*
+{
+  "責務": {
+    "trust_level_label": "信頼レベルを日本語のラベルへ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する日本語ラベルを返す"
+  ],
+  "引数": {
+    "level": "変換する信頼レベル"
+  },
+  "戻り値": {
+    "label": "例: 公式。未知の値では空文字列"
+  }
+}
+*/
+std::string_view trust_level_label(TrustLevel level) noexcept {
+    switch (level) {
+    case TrustLevel::official:
+        return "公式";
+    case TrustLevel::verified:
+        return "検証済み";
+    case TrustLevel::unverified:
+        return "未検証";
+    case TrustLevel::blocked:
+        return "ブロック";
+    }
+    return "";
+}
+
+/*
+{
+  "責務": {
+    "hash_status_label": "ハッシュの状態を日本語のラベルへ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する日本語ラベルを返す"
+  ],
+  "引数": {
+    "status": "変換する状態"
+  },
+  "戻り値": {
+    "label": "例: ハッシュの不一致なし。未知の値では空文字列"
+  }
+}
+*/
+std::string_view hash_status_label(HashStatus status) noexcept {
+    switch (status) {
+    case HashStatus::malformed:
+        return "ハッシュの形式が不正";
+    case HashStatus::content_mismatch:
+        return "配布物のハッシュが不一致";
+    case HashStatus::trust_mismatch:
+        return "信頼状態の登録とハッシュが不一致";
+    case HashStatus::no_mismatch:
+        return "ハッシュの不一致なし";
+    }
+    return "";
+}
 
 /*
 {
@@ -395,7 +541,8 @@ SignatureStatus classify_signature(const std::optional<SignatureEvidence>& signa
     "2: build_security_view で #64 の判定・権限一覧・資源の合計を作る",
     "3: 署名の記録から署名の状態と補足を決める",
     "4: CPU・RAM・VRAM・実行環境の順に、要求と申告値を比較する",
-    "5: 権限要求から推奨プロファイルを決める"
+    "5: 権限要求から推奨プロファイルを決める",
+    "6: 信頼状態の記録を照合し、ハッシュの状態と、拒否状態（install_allowed）を決める"
   ],
   "引数": {
     "record": "パッケージの記録一式",
@@ -443,6 +590,11 @@ PackageDetailView build_package_detail(const PackageRecord& record, const UserSe
     view.recommended = recommend_security_profile(record.manifest);
 
     view.machine_stated = machine.has_value();
+
+    view.trust = make_trust(record);
+    view.hash.status = classify_hash(view.identity.hash_well_formed, record.integrity, view.trust.match);
+    view.hash.status_label = std::string(hash_status_label(view.hash.status));
+    view.install_allowed = view.security.decision.allowed && view.trust.level != TrustLevel::blocked;
     return view;
 }
 
@@ -453,12 +605,13 @@ PackageDetailView build_package_detail(const PackageRecord& record, const UserSe
   },
   "処理": [
     "1: 識別情報を並べ、SHA-256 の形式不備があれば注記する",
-    "2: 判定（許可・拒否）と拒否理由を、コードと対応の案内つきで並べる",
-    "3: 権限要求を理由つきで並べ、許可の有無を付ける",
-    "4: 署名の状態を日本語ラベルで示す",
-    "5: 資源の比較を固定順に並べる",
-    "6: 推奨プロファイルを名前と理由つきで示す",
-    "7: 警告を最後に並べる"
+    "2: 判定（許可・拒否）と拒否理由を、信頼状態のブロックも含めて並べる",
+    "3: 信頼状態とハッシュの状態をセキュリティ欄に並べる",
+    "4: 権限要求を理由つきで並べ、許可の有無を付ける",
+    "5: 署名の状態を日本語ラベルで示す",
+    "6: 資源の比較を固定順に並べる",
+    "7: 推奨プロファイルを名前と理由つきで示す",
+    "8: 警告を最後に並べる"
   ],
   "引数": {
     "view": "整形する詳細画面の view model"
@@ -491,10 +644,15 @@ std::string format_package_detail(const PackageDetailView& view) {
     // 2: 判定。拒否の場合は拒否理由を全件、コードと案内つきで並べる。
     append_line(text, "");
     append_line(text, "■ 判定");
-    if (view.security.decision.allowed) {
+    if (view.install_allowed) {
         append_line(text, "- 結果: 許可（インストール・起動できます）");
     } else {
         append_line(text, "- 結果: 拒否（インストール・起動できません）");
+        if (view.trust.level == TrustLevel::blocked) {
+            append_line(text, "- 拒否理由 [trust_blocked] " + view.identity.package_id + "@" +
+                                  view.identity.package_version + ": " + view.trust.reason);
+            append_line(text, "  対応: この版は使わず、ブロックされていない版を選んでください。");
+        }
         for (const Denial& denial : view.security.decision.denials) {
             append_line(text, "- 拒否理由 [" + std::string(denial_code_name(denial.code)) + "] " + denial.subject +
                                   ": " + denial.message);
@@ -502,6 +660,21 @@ std::string format_package_detail(const PackageDetailView& view) {
                 append_line(text, "  対応: " + denial.hint);
         }
     }
+
+    // 信頼状態とハッシュ。適用する記録が無い項目は行を出さない。
+    append_line(text, "");
+    append_line(text, "■ セキュリティ");
+    append_line(text, "- 信頼状態: " + view.trust.level_label);
+    if (!view.trust.publisher_ref.empty())
+        append_line(text, "- 発行者: " + view.trust.publisher_ref);
+    if (!view.trust.signature_ref.empty())
+        append_line(text, "- 署名の参照: " + view.trust.signature_ref);
+    if (!view.trust.reason.empty())
+        append_line(text, "- 理由: " + view.trust.reason);
+    if (!view.trust.updated_at.empty())
+        append_line(text, "- 更新日時: " + view.trust.updated_at);
+    append_line(text, "- 補足: " + view.trust.note);
+    append_line(text, "- ハッシュの状態: " + view.hash.status_label);
 
     // 3: 権限。要求の理由と、利用者の許可方針での可否を並べる。
     append_line(text, "");
