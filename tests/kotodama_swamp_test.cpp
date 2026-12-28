@@ -8,6 +8,7 @@
 
 #include <cassert>
 #include <chrono>
+#include <cstdio>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -762,9 +763,150 @@ void test_rule_record_json() {
     assert(rejected);
 }
 
+/*
+{ "責務": "test_forall_and_498_fixtures: 全称量化と #498 の固有 fixture（例外・矛盾・欠損・循環・全応手未検証の強制主張拒否・replay）を確かめる（Issue #445）" }
+*/
+void test_forall_and_498_fixtures() {
+    const RuleBundle forced = parse_rules(
+        "rule F prio=90 truth=exact : supports(M) :- legal_move(M), forall(reply(M,R) => answered(M,R)).", "f");
+    assert(forced.rules.size() == 2);
+    assert(bundle_hash(parse_rules(bundle_to_text(forced), "f")) == bundle_hash(forced));
+    const std::vector<Atom> facts{{"legal_move", {"a"}}, {"legal_move", {"b"}},    {"reply", {"a", "x"}},
+                                  {"reply", {"a", "y"}}, {"answered", {"a", "x"}}, {"answered", {"a", "y"}},
+                                  {"reply", {"b", "x"}}};
+    FactBase complete = base_with(facts, {"legal_move", "reply", "answered"});
+    (void)infer(complete, forced);
+    assert(has_atom(complete, "supports(a)", Truth::Exact));
+    assert(complete.index.count("supports(b)") == 0);
+    // 全応手を確認していない（reply が閉世界でない）場合は成立を主張しない
+    FactBase open = base_with(facts, {"legal_move", "answered"});
+    (void)infer(open, forced);
+    assert(has_atom(open, "supports(a)", Truth::Unknown));
+    // 欠損: 未検討の着手は未確認になる
+    FactBase missing = base_with({{"legal_move", {"c"}}}, {"legal_move", "reply", "answered"});
+    missing.unexamined_keys.insert("c");
+    (void)infer(missing, forced);
+    assert(has_atom(missing, "supports(c)", Truth::Unknown));
+    // 補助規則が欠けた束と forall の誤用は拒否する
+    RuleBundle broken = forced;
+    broken.rules.pop_back();
+    expect_throws([&] { (void)validate_bundle(broken); });
+    expect_throws(
+        [] { (void)parse_rules("rule F prio=1 truth=exact : supports(M) :- a(M), forall(b(R) => c(R)).", "v"); });
+    expect_throws([] {
+        (void)parse_rules("rule F prio=1 truth=exact : supports(M) :- a(M) unless forall(b(M,R) => c(R)).", "v");
+    });
+    // 例外と矛盾（同順位の支持と反対は未確定）、時間切れ
+    const RuleBundle conflict =
+        parse_rules("rule S prio=5 truth=exact : supports(M) :- legal_move(M) unless is_drop(M).\n"
+                    "rule O prio=5 truth=exact : opposes(M) :- legal_move(M).",
+                    "c");
+    const DecisionTrace contested = run(kCaptureSfen, conflict);
+    assert(contested.candidates.front().verdict == "contested");
+    assert(replay_trace(contested, true).ok);
+    DecisionOptions expired;
+    expired.extraction.time_limit = std::chrono::milliseconds(0);
+    const DecisionTrace late = run(kCaptureSfen, conflict, expired);
+    assert(late.stop_reason == "fallback_budget" && !late.selected.empty() && replay_trace(late, true).ok);
+    // forall を含む束の実局面の trace は replay と忠実性検査を通る
+    const RuleBundle live = parse_rules(
+        "rule G prio=10 truth=exact : supports(M) :- is_capture(M), forall(dest_square(M,S) => dest_square(M,S)).",
+        "g");
+    const DecisionTrace trace = run(kCaptureSfen, live);
+    assert(replay_trace(trace, true).ok);
+    assert(check_explanation_fidelity(trace).ok);
+    assert(replay_trace(trace_from_json(trace_to_json(trace)), true).ok);
+}
+
+/*
+{ "責務": "test_types_records_retraction: 既定の型宣言・規則記録の保存・隔離と旧版再現・撤回の影響（代替証明・循環・否定）を確かめる（Issue #445）" }
+*/
+void test_types_records_retraction() {
+    const DecisionTrace opening =
+        run("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1", default_bundle());
+    for (const Fact& fact : opening.facts) {
+        check_atom_types(fact.atom, default_type_env());
+    }
+    RuleRecord record;
+    record.rule = parse_rules("rule L1 prio=35 truth=heuristic : supports(M) :- is_promotion(M).", "r").rules[0];
+    record.adopted = true;
+    const std::string path = "kotodama_rule_records_test.jsonl";
+    save_rule_records(path, {record});
+    const std::vector<RuleRecord> loaded = load_rule_records(path);
+    std::remove(path.c_str());
+    assert(loaded.size() == 1 && rule_record_to_json(loaded[0]) == rule_record_to_json(record));
+    RuleStore store;
+    store.publish(bundle_from_records(default_bundle(), loaded, "v2"));
+    const auto old = store.current();
+    const DecisionTrace before = run(kCaptureSfen, *old);
+    store.quarantine("L1", "v3");
+    assert(store.current()->rules.back().state == RuleState::Quarantine);
+    assert(old->rules.back().state == RuleState::Active);
+    assert(replay_trace(before, true).ok);
+    expect_throws([&] { store.quarantine("nothing", "v4"); });
+    const RuleBundle graph = parse_rules("rule A prio=1 truth=exact : p(M) :- is_capture(M).\n"
+                                         "rule B prio=1 truth=exact : p(M) :- q(M).\n"
+                                         "rule C prio=1 truth=exact : q(M) :- p(M).\n"
+                                         "rule D prio=1 truth=exact : r(M) :- is_capture(M), not q(M).",
+                                         "g");
+    const DecisionTrace trace = run(kCaptureSfen, graph);
+    const PropagationReport report = propagate_retraction(trace, "A");
+    assert(report.retained.empty() && !report.invalidated.empty() && !report.newly_derived.empty());
+    assert(propagate_retraction(trace, "B").invalidated.empty());
+}
+
+/*
+{ "責務": "test_comparison: 固定規則・合成規則・ILP・例外推論・対立解決を同予算で比較し、指標を出力する（Issue #445。小標本の実測で昇格判断には使わない）" }
+*/
+void test_comparison() {
+    const std::vector<std::string> openings{"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+                                            "lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL b - 1",
+                                            kCaptureSfen, kMateSfen};
+    const RuleBundle fixed = default_bundle();
+    RuleBundle composed = fixed;
+    composed.version = "composed";
+    Rule joined =
+        compose(parse_rules("rule X prio=45 truth=heuristic : supports(M) :- gives_check(M).", "x").rules[0],
+                parse_rules("rule Y prio=45 truth=heuristic : supports(M) :- dest_defended(M).", "y").rules[0], "C1");
+    composed.rules.push_back(joined);
+    RuleBundle no_exception = fixed;
+    no_exception.version = "no-exception";
+    for (Rule& rule : no_exception.rules) {
+        rule.exceptions.clear();
+    }
+    std::vector<PreparedExample> examples;
+    for (const auto& [move, positive] :
+         std::vector<std::pair<std::string, bool>>{{"G*9b", true}, {"G*5b", false}, {"G*1h", false}}) {
+        examples.push_back(
+            prepare_example(Example{move, move, kMateSfen, move, positive, "independent_search"}, fixed));
+    }
+    LearnConfig config;
+    config.min_support = 1;
+    const RuleBundle learned = bundle_from_records(fixed, learn_rules(examples, config), "ilp");
+    for (const RuleBundle* bundle :
+         {&fixed, &static_cast<const RuleBundle&>(composed), &learned, &static_cast<const RuleBundle&>(no_exception)}) {
+        const BundleMetrics metrics = evaluate_bundle(bundle->version, *bundle, openings, 2000, 1, false);
+        const MatchSummary match = play_bundle_match(*bundle, fixed, {openings[0], openings[1]}, 60, 2000, 1);
+        assert(metrics.replay_mismatch == 0 && metrics.unverified_assertions == 0 && match.games == 4);
+        std::cout << bundle->version << " rules=" << metrics.rule_count << " nodes=" << metrics.total_nodes
+                  << " explain=" << metrics.explanation_chars << " unresolved=" << metrics.unresolved << "/"
+                  << metrics.positions << " mismatch=" << metrics.replay_mismatch << " W/L/D/U=" << match.wins << "/"
+                  << match.losses << "/" << match.draws << "/" << match.unfinished << " elo=" << match.elo_difference
+                  << "\n";
+        // 同じ束どうしや小標本では昇格させない
+        assert(!decide_promotion(metrics, holdout_from_match(match, true, 100)).allowed);
+    }
+    const ResolutionComparison resolution = compare_resolution(fixed, openings, 2000, 1);
+    assert(resolution.positions == openings.size());
+    std::cout << "grounded_vs_priority_only agreed=" << resolution.agreed << "/" << resolution.positions << "\n";
+}
+
 } // namespace
 
 int main() {
+    test_forall_and_498_fixtures();
+    test_types_records_retraction();
+    test_comparison();
     test_dsl_and_validation();
     test_typed_signatures();
     test_inference_three_valued();

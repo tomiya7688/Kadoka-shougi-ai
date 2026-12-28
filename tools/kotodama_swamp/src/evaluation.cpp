@@ -2,8 +2,13 @@
 
 #include "kadoka/kotodama_swamp/replay_checker.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/repetition.hpp"
+#include "kadoka/terminal.hpp"
+#include "kadoka/usi.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
 
 namespace kadoka::shogi::kotodama {
 
@@ -77,6 +82,115 @@ PromotionDecision decide_promotion(const BundleMetrics& metrics, const HoldoutRe
     require(holdout.score_delta_percent > 0.0, "独立 holdout で棋力が改善していない(規則数の増加は成功とみなさない)");
     decision.allowed = decision.reasons.empty();
     return decision;
+}
+
+MatchSummary play_bundle_match(const RuleBundle& challenger, const RuleBundle& champion,
+                               const std::vector<std::string>& openings, std::size_t max_plies,
+                               std::uint64_t node_limit, std::uint64_t seed) {
+    MatchSummary summary;
+    DecisionOptions options;
+    options.seed = seed;
+    options.extraction.node_limit = node_limit;
+    for (const std::string& opening : openings) {
+        for (const Color side : {Color::Black, Color::White}) {
+            std::vector<Position> history{Position::from_sfen(opening)};
+            std::optional<Color> winner;
+            bool finished = false;
+            for (std::size_t ply = 0; ply < max_plies && !finished; ++ply) {
+                const Position position = history.back();
+                const RuleBundle& bundle = position.side_to_move() == side ? challenger : champion;
+                const DecisionTrace trace = decide(position, history, bundle, options);
+                if (trace.selected.empty()) {
+                    winner = opposite(position.side_to_move());
+                    finished = true;
+                    break;
+                }
+                history.push_back(position.after_move(*move_from_usi(position, trace.selected)));
+                const TerminalPositionResult terminal = adjudicate_terminal_position(history.back());
+                const RepetitionStatus repetition = adjudicate_repetition(history).status;
+                if (terminal.winner) {
+                    winner = terminal.winner;
+                    finished = true;
+                } else if (repetition != RepetitionStatus::None) {
+                    if (repetition == RepetitionStatus::BlackLosesPerpetualCheck) {
+                        winner = Color::White;
+                    } else if (repetition == RepetitionStatus::WhiteLosesPerpetualCheck) {
+                        winner = Color::Black;
+                    }
+                    finished = true;
+                }
+            }
+            ++summary.games;
+            if (!finished) {
+                ++summary.unfinished;
+            } else if (!winner) {
+                ++summary.draws;
+            } else {
+                ++(*winner == side ? summary.wins : summary.losses);
+            }
+        }
+    }
+    if (summary.games != 0) {
+        const double games = static_cast<double>(summary.games);
+        const double score =
+            (static_cast<double>(summary.wins) + 0.5 * static_cast<double>(summary.draws + summary.unfinished)) / games;
+        const double bounded = std::clamp(score, 0.5 / games, 1.0 - 0.5 / games);
+        summary.score_percent = 100.0 * score;
+        summary.elo_difference = -400.0 * std::log10(1.0 / bounded - 1.0);
+    }
+    return summary;
+}
+
+HoldoutResult holdout_from_match(const MatchSummary& match, bool independent, std::size_t min_games) {
+    return HoldoutResult{independent, match.games, match.games == 0 ? 0.0 : match.score_percent - 50.0, min_games};
+}
+
+std::string priority_only_choice(const DecisionTrace& trace) {
+    std::string best;
+    std::pair<bool, std::vector<int>> best_key;
+    std::uint64_t best_hash = 0;
+    for (const CandidateRecord& candidate : trace.candidates) {
+        std::vector<int> supports;
+        int oppose = -1;
+        bool opposed = false;
+        for (const ArgumentRecord& argument : trace.arguments) {
+            if (argument.move != candidate.usi || argument.truth == Truth::Unknown) {
+                continue;
+            }
+            if (argument.support) {
+                supports.push_back(argument.priority);
+            } else {
+                oppose = opposed ? std::max(oppose, argument.priority) : argument.priority;
+                opposed = true;
+            }
+        }
+        std::sort(supports.begin(), supports.end(), std::greater<int>());
+        const bool survives = !opposed || (!supports.empty() && supports.front() > oppose);
+        const std::pair<bool, std::vector<int>> key{survives, std::move(supports)};
+        const std::uint64_t hash = tiebreak_hash(trace.seed, candidate.usi);
+        if (best.empty() || key > best_key || (key == best_key && hash < best_hash)) {
+            best = candidate.usi;
+            best_key = key;
+            best_hash = hash;
+        }
+    }
+    return best;
+}
+
+ResolutionComparison compare_resolution(const RuleBundle& bundle, const std::vector<std::string>& sfens,
+                                        std::uint64_t node_limit, std::uint64_t seed) {
+    ResolutionComparison comparison;
+    DecisionOptions options;
+    options.seed = seed;
+    options.extraction.node_limit = node_limit;
+    for (const std::string& sfen : sfens) {
+        const Position position = Position::from_sfen(sfen);
+        const Position history[1] = {position};
+        const DecisionTrace trace = decide(position, history, bundle, options);
+        ++comparison.positions;
+        comparison.agreed += priority_only_choice(trace) == trace.selected ? 1 : 0;
+    }
+    return comparison;
 }
 
 } // namespace kadoka::shogi::kotodama

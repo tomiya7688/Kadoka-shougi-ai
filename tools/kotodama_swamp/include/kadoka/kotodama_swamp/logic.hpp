@@ -27,6 +27,9 @@ enum class Truth : std::uint8_t { Unknown = 0, Hypothesis = 1, Heuristic = 2, Ex
 */
 enum class RuleState : std::uint8_t { Active, Quarantine, Retired };
 
+// forall 展開で作る違反述語の接頭辞（Issue #445 の有限量化）。
+inline constexpr std::string_view kForallPrefix = "forall_viol__";
+
 /*
 {
   "責務": "Term: 述語の引数1つ。変数(先頭が英大文字か下線)または定数",
@@ -228,7 +231,7 @@ struct InferenceReport {
 /*
 {
   "責務": "parse_rules: DSL の文字列から規則束を作り、検証する",
-  "処理": "1行1規則。形式は rule ID prio=N truth=T state=S : head :- body unless 例外, ... 。# 以降は注釈",
+  "処理": "1行1規則。形式は rule ID prio=N truth=T state=S : head :- body unless 例外, ... 。本体の要素には forall(ガード & ... => 結論) も書け、補助規則へ展開する。# 以降は注釈",
   "引数": { "text": "DSL の文字列", "version": "束の版名" },
   "戻り値": "検証済みの規則束",
   "エラー": "構文違反・範囲制限違反・否定を含む循環(層化不能)は std::invalid_argument"

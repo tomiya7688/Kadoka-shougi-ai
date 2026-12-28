@@ -118,6 +118,15 @@ struct DecisionTrace {
 
 /*
 {
+  "責務": "default_type_env: 初期規則とCore事実の述語の型宣言を返す（Issue #445 の型付き述語の既定）",
+  "処理": "着手・駒・升・応手数の有限領域をコードで列挙し、Core述語と supports/opposes/hangs_piece の引数型を宣言する",
+  "戻り値": "型環境"
+}
+*/
+[[nodiscard]] const TypeEnv& default_type_env();
+
+/*
+{
   "責務": "default_bundle: 同梱の初期規則束を返す",
   "戻り値": "版名 kotodama-rules-v1 の規則束"
 }

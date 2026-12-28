@@ -102,6 +102,37 @@ struct RuleRecord {
 
 /*
 {
+  "責務": "save_rule_records: 規則記録を1行1件のJSONでファイルへ保存する（Issue #445）",
+  "引数": { "path": "保存先", "records": "規則記録" },
+  "副作用": "一時ファイルへ書いてから改名し、途中の状態を公開しない",
+  "エラー": "書き込み・改名の失敗は std::runtime_error"
+}
+*/
+void save_rule_records(const std::string& path, const std::vector<RuleRecord>& records);
+
+/*
+{
+  "責務": "load_rule_records: save_rule_records の保存内容を読み戻す",
+  "引数": { "path": "保存先" },
+  "戻り値": "規則記録の列",
+  "エラー": "開けなければ std::runtime_error、内容が不正なら std::invalid_argument"
+}
+*/
+[[nodiscard]] std::vector<RuleRecord> load_rule_records(const std::string& path);
+
+/*
+{
+  "責務": "bundle_from_records: 基の束へ採用済みの規則記録を加えた新しい版の束を作る",
+  "引数": { "base": "基の束", "records": "規則記録（adopted のものだけ加える）", "version": "新しい版名" },
+  "戻り値": "検証済みの束",
+  "エラー": "規則IDの重複などは std::invalid_argument"
+}
+*/
+[[nodiscard]] RuleBundle bundle_from_records(const RuleBundle& base, const std::vector<RuleRecord>& records,
+                                             const std::string& version);
+
+/*
+{
   "責務": "LearnConfig: 規則学習の設定(いずれも設定で変えられる初期値)",
   "フィールド": { "max_body": "本体の長さ上限", "max_rules": "生成する規則数の上限", "min_support": "最小の支持例数", "min_strong_support": "最小の強い出典の支持例数", "precision_percent": "採用に必要な適合率", "base_priority": "学習規則の優先度", "id_prefix": "規則IDの接頭辞" }
 }
@@ -286,6 +317,15 @@ class RuleStore {
     */
     [[nodiscard]] std::vector<std::string> versions() const;
 
+    /*
+    {
+      "責務": "quarantine: 現行版の1規則（量化の補助規則を含む）を隔離した新版を atomic に公開する",
+      "引数": { "rule_id": "隔離する規則", "version": "新しい版名" },
+      "エラー": "未公開・規則なし・版名の重複は std::invalid_argument。失敗時は現行版を変えない"
+    }
+    */
+    void quarantine(const std::string& rule_id, const std::string& version);
+
   private:
     mutable std::mutex mutex_;
     std::map<std::string, std::shared_ptr<const RuleBundle>> bundles_;
@@ -295,18 +335,19 @@ class RuleStore {
 /*
 {
   "責務": "PropagationReport: 規則の撤回が結論へ及ぼす影響",
-  "フィールド": { "invalidated": "代替の根拠が無く無効になる事実", "retained": "代替導出が残り有効なままの事実" }
+  "フィールド": { "invalidated": "代替の根拠が無く無効になる事実", "retained": "代替導出が残り有効なままの事実", "newly_derived": "撤回で否定・例外が変わり新しく成立する事実" }
 }
 */
 struct PropagationReport {
     std::vector<std::string> invalidated;
     std::vector<std::string> retained;
+    std::vector<std::string> newly_derived;
 };
 
 /*
 {
   "責務": "propagate_retraction: 規則を撤回した時に、導出DAGの影響範囲だけを逆引きして無効化する",
-  "処理": "Core事実から最小不動点で有効な事実を再計算する。循環した導出は自己支持にならず、代替導出が残る事実は有効のまま",
+  "処理": "Core事実から最小不動点で有効な事実を再計算する。循環した導出は自己支持にならず、代替導出が残る事実は有効のまま。trace の規則全文に対象があれば再推論し、否定を介して消える事実と新しく成立する事実も反映する",
   "引数": { "trace": "導出を持つ trace", "rule_id": "撤回する規則" },
   "戻り値": "無効になる事実と代替で残る事実"
 }

@@ -1,11 +1,14 @@
 #include "kadoka/kotodama_swamp/learning.hpp"
 
-#include "kadoka/kotodama_swamp/core_facts.hpp"
 #include "kadoka/json/json_document.hpp"
+#include "kadoka/kotodama_swamp/core_facts.hpp"
+#include "kadoka/kotodama_swamp/replay_checker.hpp"
 #include "kadoka/position.hpp"
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 
@@ -463,6 +466,26 @@ std::vector<std::string> RuleStore::versions() const {
     return order_;
 }
 
+void RuleStore::quarantine(const std::string& rule_id, const std::string& version) {
+    const std::shared_ptr<const RuleBundle> now = current();
+    if (!now) {
+        throw std::invalid_argument("no published bundle");
+    }
+    RuleBundle next = *now;
+    next.version = version;
+    bool found = false;
+    for (Rule& rule : next.rules) {
+        if (rule.id == rule_id || rule.id.rfind(rule_id + "__forall", 0) == 0) {
+            rule.state = RuleState::Quarantine;
+            found = true;
+        }
+    }
+    if (!found) {
+        throw std::invalid_argument("rule not found: " + rule_id);
+    }
+    publish(std::move(next));
+}
+
 PropagationReport propagate_retraction(const DecisionTrace& trace, const std::string& rule_id) {
     PropagationReport report;
     std::vector<bool> valid(trace.facts.size(), false);
@@ -499,6 +522,35 @@ PropagationReport propagate_retraction(const DecisionTrace& trace, const std::st
             report.invalidated.push_back(atom_key(fact.atom));
         } else if (used_rule) {
             report.retained.push_back(atom_key(fact.atom));
+        }
+    }
+    // 否定・例外を介した影響は、規則を撤回した再推論との差で求める
+    const RuleBundle bundle = parse_rules(trace.rules_text, trace.bundle_version);
+    if (std::any_of(bundle.rules.begin(), bundle.rules.end(), [&](const Rule& r) { return r.id == rule_id; })) {
+        const DecisionTrace after = counterfactual_without_rule(trace, rule_id);
+        std::set<std::string> after_keys;
+        std::set<std::string> before_keys;
+        for (const Fact& fact : after.facts) {
+            after_keys.insert(atom_key(fact.atom));
+        }
+        for (const Fact& fact : trace.facts) {
+            before_keys.insert(atom_key(fact.atom));
+        }
+        std::vector<std::string> still;
+        for (const std::string& key : report.retained) {
+            (after_keys.count(key) != 0 ? still : report.invalidated).push_back(key);
+        }
+        report.retained = std::move(still);
+        for (const std::string& key : before_keys) {
+            if (after_keys.count(key) == 0 &&
+                std::find(report.invalidated.begin(), report.invalidated.end(), key) == report.invalidated.end()) {
+                report.invalidated.push_back(key);
+            }
+        }
+        for (const std::string& key : after_keys) {
+            if (before_keys.count(key) == 0) {
+                report.newly_derived.push_back(key);
+            }
         }
     }
     return report;
@@ -647,8 +699,7 @@ RuleRecord rule_record_from_json(const std::string& text) {
     record.parents = record_strings(record_member(root, "parents"));
     record.support_examples = record_strings(record_member(root, "support_examples"));
     record.counterexamples = record_strings(record_member(root, "counterexamples"));
-    record.empirical_precision_percent =
-        std::stoi(record_number(root, "empirical_precision_percent"));
+    record.empirical_precision_percent = std::stoi(record_number(root, "empirical_precision_percent"));
     record.logical_status = record_text(root, "logical_status");
     const json::Node& adopted = record_member(root, "adopted");
     if (adopted.kind != json::Kind::Boolean) {
@@ -658,6 +709,49 @@ RuleRecord rule_record_from_json(const std::string& text) {
     record.decision_reason = record_member(root, "decision_reason").text;
     record.version = static_cast<std::uint32_t>(std::stoul(record_number(root, "version")));
     return record;
+}
+
+void save_rule_records(const std::string& path, const std::vector<RuleRecord>& records) {
+    const std::string temporary = path + ".tmp";
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        for (const RuleRecord& record : records) {
+            out << rule_record_to_json(record) << '\n';
+        }
+        out.flush();
+        if (!out) {
+            throw std::runtime_error("cannot write rule records: " + temporary);
+        }
+    }
+    std::filesystem::rename(temporary, path);
+}
+
+std::vector<RuleRecord> load_rule_records(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("cannot open rule records: " + path);
+    }
+    std::vector<RuleRecord> records;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty()) {
+            records.push_back(rule_record_from_json(line));
+        }
+    }
+    return records;
+}
+
+RuleBundle bundle_from_records(const RuleBundle& base, const std::vector<RuleRecord>& records,
+                               const std::string& version) {
+    RuleBundle bundle = base;
+    bundle.version = version;
+    for (const RuleRecord& record : records) {
+        if (record.adopted) {
+            bundle.rules.push_back(record.rule);
+        }
+    }
+    (void)validate_bundle(bundle);
+    return bundle;
 }
 
 } // namespace kadoka::shogi::kotodama

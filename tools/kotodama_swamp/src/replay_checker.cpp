@@ -480,6 +480,12 @@ DecisionTrace counterfactual_without_rule(const DecisionTrace& trace, const std:
         throw std::invalid_argument("rule not found: " + rule_id);
     }
     found->state = RuleState::Retired;
+    // 量化の補助規則は親と一体で撤回する
+    for (Rule& rule : bundle.rules) {
+        if (rule.id.rfind(rule_id + "__forall", 0) == 0) {
+            rule.state = RuleState::Retired;
+        }
+    }
     return recompute_trace(trace, bundle);
 }
 
@@ -525,8 +531,8 @@ FidelityReport check_explanation_fidelity(const DecisionTrace& trace) {
     };
     const auto baseline = record_of(recompute_trace(trace, bundle));
     for (const Rule& rule : bundle.rules) {
-        if (rule.state != RuleState::Active) {
-            continue;
+        if (rule.state != RuleState::Active || rule.head.predicate.rfind(kForallPrefix, 0) == 0) {
+            continue; // 量化の補助規則は親規則の撤回で一緒に検査する
         }
         const bool changed = record_of(counterfactual_without_rule(trace, rule.id)) != baseline;
         if (cited.count(rule.id) != 0) {

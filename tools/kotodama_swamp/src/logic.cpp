@@ -84,6 +84,9 @@ Literal parse_literal(const std::string& raw) {
             }
         }
     }
+    if (literal.predicate == "forall") {
+        throw std::invalid_argument("forall is allowed only as a whole body element: " + raw);
+    }
     if (literal.predicate.empty()) {
         throw std::invalid_argument("literal has no predicate: " + raw);
     }
@@ -93,6 +96,26 @@ Literal parse_literal(const std::string& raw) {
         }
     }
     return literal;
+}
+
+/*
+{ "責務": "split_and: 括弧の外の & で分割する", "引数": { "text": "文字列" }, "戻り値": "分割して trim した列" }
+*/
+std::vector<std::string> split_and(const std::string& text) {
+    std::vector<std::string> parts;
+    int depth = 0;
+    std::string current;
+    for (const char ch : text) {
+        depth += ch == '(' ? 1 : (ch == ')' ? -1 : 0);
+        if (ch == '&' && depth == 0) {
+            parts.push_back(trim(current));
+            current.clear();
+        } else {
+            current.push_back(ch);
+        }
+    }
+    parts.push_back(trim(current));
+    return parts;
 }
 
 /*
@@ -130,6 +153,77 @@ void collect_vars(const Literal& literal, std::set<std::string>& vars) {
         if (term.variable) {
             vars.insert(term.text);
         }
+    }
+}
+
+/*
+{
+  "責務": "expand_forall: 本体の forall(ガード & ... => 結論) を違反述語の否定へ展開する（Issue #445 の有限量化）",
+  "処理": "外側の正リテラルとガードがすべて成り立ち結論が成り立たない束縛を違反述語にする補助規則を作り、本体へその否定を置く。推論器と replay checker は通常の層化否定として扱う",
+  "引数": { "rule": "親規則（本体を書き換える）", "foralls": "forall の括弧内の文字列", "aux": "補助規則の追加先" },
+  "エラー": "規則IDが英数字と下線でない、=> が無い、ガードが正リテラルでない、外側の変数を共有しない場合は std::invalid_argument"
+}
+*/
+void expand_forall(Rule& rule, const std::vector<std::string>& foralls, std::vector<Rule>& aux) {
+    const std::vector<Literal> outer = rule.body;
+    std::set<std::string> outer_vars;
+    for (const Literal& literal : outer) {
+        if (!literal.negated) {
+            collect_vars(literal, outer_vars);
+        }
+    }
+    for (std::size_t n = 0; n < foralls.size(); ++n) {
+        for (const char ch : rule.id) {
+            if (std::isalnum(static_cast<unsigned char>(ch)) == 0 && ch != '_') {
+                throw std::invalid_argument("rule id with forall must be alphanumeric: " + rule.id);
+            }
+        }
+        const std::size_t arrow = foralls[n].find("=>");
+        if (arrow == std::string::npos) {
+            throw std::invalid_argument("forall needs '=>': " + rule.id);
+        }
+        Rule violation;
+        violation.id = rule.id + "__forall" + std::to_string(n);
+        violation.truth = Truth::Exact;
+        violation.state = rule.state;
+        violation.version = rule.version;
+        std::set<std::string> vars;
+        for (const Literal& literal : outer) {
+            if (!literal.negated) {
+                violation.body.push_back(literal);
+            }
+        }
+        for (const std::string& part : split_and(foralls[n].substr(0, arrow))) {
+            const Literal guard = parse_literal(part);
+            if (guard.negated) {
+                throw std::invalid_argument("forall guard must be positive: " + rule.id);
+            }
+            collect_vars(guard, vars);
+            violation.body.push_back(guard);
+        }
+        Literal conclusion = parse_literal(foralls[n].substr(arrow + 2));
+        collect_vars(conclusion, vars);
+        conclusion.negated = !conclusion.negated;
+        violation.body.push_back(conclusion);
+        violation.head.predicate = std::string(kForallPrefix) + rule.id + "_" + std::to_string(n);
+        // 第1引数は対象の着手にする（未検討の対象の判定が第1引数を使うため）
+        if (!rule.head.args.empty() && rule.head.args[0].variable && vars.count(rule.head.args[0].text) != 0 &&
+            outer_vars.count(rule.head.args[0].text) != 0) {
+            violation.head.args.push_back(rule.head.args[0]);
+            vars.erase(rule.head.args[0].text);
+        }
+        for (const std::string& var : vars) {
+            if (outer_vars.count(var) != 0) {
+                violation.head.args.push_back(Term{true, var});
+            }
+        }
+        if (violation.head.args.empty()) {
+            throw std::invalid_argument("forall must share a variable with the outer body: " + rule.id);
+        }
+        Literal negation = violation.head;
+        negation.negated = true;
+        rule.body.push_back(std::move(negation));
+        aux.push_back(std::move(violation));
     }
 }
 
@@ -338,6 +432,17 @@ std::map<std::string, int> validate_bundle(const RuleBundle& bundle) {
             }
         }
     }
+    // 量化の補助規則が欠けると全称条件が空虚に真になるため、有効な親規則には有効な補助規則を要求する
+    for (const Rule& rule : bundle.rules) {
+        for (const Literal& literal : rule.body) {
+            if (rule.state == RuleState::Active && literal.predicate.rfind(kForallPrefix, 0) == 0 &&
+                std::none_of(bundle.rules.begin(), bundle.rules.end(), [&](const Rule& other) {
+                    return other.state == RuleState::Active && other.head.predicate == literal.predicate;
+                })) {
+                throw std::invalid_argument("forall helper rule is missing for " + rule.id);
+            }
+        }
+    }
     const std::size_t limit = strata.size() + 1;
     for (std::size_t round = 0; round <= limit; ++round) {
         bool changed = false;
@@ -432,8 +537,13 @@ RuleBundle parse_rules(std::string_view text, const std::string& version) {
             segments.push_back(body_text.substr(position, next - position));
             position = next + 8;
         }
+        std::vector<std::string> foralls;
         for (const std::string& part : split_top(segments[0])) {
-            rule.body.push_back(parse_literal(part));
+            if (part.rfind("forall(", 0) == 0 && part.back() == ')') {
+                foralls.push_back(part.substr(7, part.size() - 8));
+            } else {
+                rule.body.push_back(parse_literal(part));
+            }
         }
         for (std::size_t i = 1; i < segments.size(); ++i) {
             std::vector<Literal> exception;
@@ -442,7 +552,12 @@ RuleBundle parse_rules(std::string_view text, const std::string& version) {
             }
             rule.exceptions.push_back(std::move(exception));
         }
+        std::vector<Rule> aux;
+        expand_forall(rule, foralls, aux);
         bundle.rules.push_back(std::move(rule));
+        for (Rule& violation : aux) {
+            bundle.rules.push_back(std::move(violation));
+        }
     }
     (void)validate_bundle(bundle);
     return bundle;
@@ -492,6 +607,9 @@ std::vector<std::string> split_comma(const std::string& text) {
 */
 void check_literal_types(const Literal& literal, const TypeEnv& env, std::map<std::string, std::string>& var_types,
                          const std::string& where) {
+    if (literal.predicate.rfind(kForallPrefix, 0) == 0) {
+        return; // 量化の補助述語は展開で作るため宣言を要求しない
+    }
     const auto declared = env.predicates.find(literal.predicate);
     if (declared == env.predicates.end()) {
         throw std::invalid_argument("undeclared predicate " + literal.predicate + " in " + where);
@@ -648,6 +766,15 @@ InferenceReport infer(FactBase& base, const RuleBundle& bundle, const InferenceL
         if (rule.state == RuleState::Active) {
             active.push_back(&rule);
             base.closed_predicates.insert(rule.head.predicate);
+        }
+    }
+    // ガードが閉世界でない量化は、違反の不在を偽にできない（全件を確認していない）
+    for (const Rule* rule : active) {
+        if (rule->head.predicate.rfind(kForallPrefix, 0) == 0 &&
+            std::any_of(rule->body.begin(), rule->body.end(), [&](const Literal& l) {
+                return !l.negated && base.closed_predicates.count(l.predicate) == 0;
+            })) {
+            base.closed_predicates.erase(rule->head.predicate);
         }
     }
     int max_stratum = 0;

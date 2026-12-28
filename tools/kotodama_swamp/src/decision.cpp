@@ -158,8 +158,50 @@ rule R015_draw_repeat prio=15 truth=hypothesis : opposes(M) :- repeats_draw(M).
     return text;
 }
 
+const TypeEnv& default_type_env() {
+    static const TypeEnv env = [] {
+        TypeEnv built;
+        std::set<std::string>& squares = built.domains["square"];
+        for (int file = 1; file <= 9; ++file) {
+            for (char rank = 'a'; rank <= 'i'; ++rank) {
+                squares.insert(std::to_string(file) + rank);
+            }
+        }
+        std::set<std::string>& moves = built.domains["move"];
+        for (const std::string& to : squares) {
+            for (const std::string& from : squares) {
+                moves.insert(from + to);
+                moves.insert(from + to + "+");
+            }
+            for (const char piece : std::string("PLNSGBR")) {
+                moves.insert(std::string(1, piece) + "*" + to);
+            }
+        }
+        built.domains["piece"] = {"pawn", "lance",    "knight",    "silver",     "gold",       "bishop", "rook",
+                                  "king", "pro_pawn", "pro_lance", "pro_knight", "pro_silver", "horse",  "dragon"};
+        // 将棋の合法手数の上限（593）を超える値まで
+        for (int count = 0; count <= 600; ++count) {
+            built.domains["count"].insert(std::to_string(count));
+        }
+        for (const std::string& name : core_predicate_names()) {
+            built.predicates[name] = {"move"};
+        }
+        built.predicates["piece_moved"] = {"move", "piece"};
+        built.predicates["captured_piece"] = {"move", "piece"};
+        built.predicates["dest_square"] = {"move", "square"};
+        built.predicates["opp_reply_count"] = {"move", "count"};
+        for (const char* name : {"supports", "opposes", "hangs_piece"}) {
+            built.predicates[name] = {"move"};
+        }
+        return built;
+    }();
+    return env;
+}
+
 RuleBundle default_bundle() {
-    return parse_rules(default_rules_text(), "kotodama-rules-v1");
+    RuleBundle bundle = parse_rules(default_rules_text(), "kotodama-rules-v1");
+    check_bundle_types(bundle, default_type_env());
+    return bundle;
 }
 
 std::uint64_t tiebreak_hash(std::uint64_t seed, const std::string& usi) {
