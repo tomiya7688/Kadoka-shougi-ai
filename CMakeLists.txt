@@ -191,15 +191,6 @@ add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
 
-# { 責務: [kadoka_shogi_data_generation_league: データ生成リーグの60参加者設定・重み・候補選択（R0〜R3）・選択確率、Registry登録、先後入替込みの生成ジョブ計画と完了台帳、生成局の記録検査と安全状態による候補の絞り込み、品質レポートと cell エントロピーを提供する（Issue #500）], 依存: [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
-add_library(kadoka_shogi_data_generation_league tools/data_generation_league/src/league_config.cpp
-                                              tools/data_generation_league/src/game_job_plan.cpp
-                                              tools/data_generation_league/src/game_record.cpp
-                                              tools/data_generation_league/src/league_quality_report.cpp)
-target_include_directories(kadoka_shogi_data_generation_league
-                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/data_generation_league/include)
-target_link_libraries(kadoka_shogi_data_generation_league PUBLIC kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
-
 # { 責務: [kadoka_shogi_dataset_registry: 出自と用途を検証してDataset recordを保存する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_dataset_registry tools/dataset_registry/src/dataset_registry.cpp)
 add_dependencies(kadoka_shogi_dataset_registry kadoka_rule_check)
@@ -493,6 +484,21 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_data_generation_league: データ生成リーグの60参加者設定・重み・候補選択（R0〜R3）・選択確率、Registry登録、先後入替込みの生成ジョブ計画と完了台帳、生成局の記録検査と安全状態による候補の絞り込み、品質レポートと cell エントロピー、10特徴の軽量評価・応手検査・特殊規則・ヘッドレス対局生成・履歴復元・出所別の棋譜選択を提供する（Issue #500）], 依存: [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] [kadoka_shogi_runtime] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_data_generation_league tools/data_generation_league/src/league_config.cpp
+                                              tools/data_generation_league/src/game_job_plan.cpp
+                                              tools/data_generation_league/src/game_record.cpp
+                                              tools/data_generation_league/src/league_quality_report.cpp
+                                              tools/data_generation_league/src/game_restore.cpp
+                                              tools/data_generation_league/src/light_features.cpp
+                                              tools/data_generation_league/src/move_decision.cpp
+                                              tools/data_generation_league/src/generation_game.cpp
+                                              tools/data_generation_league/src/source_recipe.cpp)
+target_include_directories(kadoka_shogi_data_generation_league
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/data_generation_league/include)
+target_link_libraries(kadoka_shogi_data_generation_league PUBLIC kadoka_shogi_best_manifest kadoka_shogi_league_scheduler
+                      kadoka_shogi_runtime kadoka_shogi_alpha_beta)
+
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
 
@@ -748,6 +754,10 @@ if(BUILD_TESTING)
   add_executable(data_generation_quality_report_test tests/data_generation_quality_report_test.cpp)
   target_link_libraries(data_generation_quality_report_test PRIVATE kadoka_shogi_data_generation_league)
   add_test(NAME data_generation_quality_report_test COMMAND data_generation_quality_report_test)
+  # { 責務: [data_generation_agent_test: 軽量評価・60設定の合法性と再現性・family の分布・特殊規則・対局生成と復元・出所別選択を検証する（Issue #500）], 依存: [kadoka_shogi_data_generation_league] }
+  add_executable(data_generation_agent_test tests/data_generation_agent_test.cpp)
+  target_link_libraries(data_generation_agent_test PRIVATE kadoka_shogi_data_generation_league)
+  add_test(NAME data_generation_agent_test COMMAND data_generation_agent_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)

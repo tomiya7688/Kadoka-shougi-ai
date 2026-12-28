@@ -1,8 +1,8 @@
 # データ生成リーグ v1
 
 - 目的: 公式リーグとは別に、軽量な評価関数・ランダマイザー・特殊な生成方針の60参加者で、有用な棋譜を大量に作るデータ生成リーグの全体設計を定めます。
-- 状態: 提案（設計のみ。実装と実測は未実施です）
-- 最終確認日: 2026-12-23
+- 状態: 実装中（接続部分と pilot は未実施です）
+- 最終確認日: 2026-12-28
 - 親ページ: [教師データの出所と過学習の防止 v1](TRAINING_DATA_SOURCES_V1.md)
 - 関連: [参加者仕様](DATA_GENERATION_PARTICIPANTS_V1.md)、[生成ジョブと品質](DATA_GENERATION_QUALITY_V1.md)、[専門戦型と分岐の生成](DATA_GENERATION_SPECIALTY_V1.md)、Issue #500
 
@@ -75,43 +75,43 @@
 
 ## 依存と実装状況
 
-| 部品 | 状態 | 依存と備考 |
+単独で作れる部品は `tools/data_generation_league` に実装しました（#500）。未接続なのは、他 Issue の実装やリーグへつなぐ口だけです。
+
+| 部品 | 状態 | 備考 |
 | --- | --- | --- |
-| 競技個体 Registry | 実装済み（[PARTICIPANT_REGISTRY_V1](../ai/PARTICIPANT_REGISTRY_V1.md)） | 60 個体の登録と ID 生成に使う |
-| 着手選択器（argmax、top-k、randomizer） | 実装済み（[MOVE_SELECTOR_V1](MOVE_SELECTOR_V1.md)） | R1〜R3 の softmax と一様抽出は未実装（依存: 選択器の拡張、#500） |
-| 軽量特徴 M、K、U、C、T、A、P、D、H、E | 未実装（依存: 既存評価器の照合と尺度校正 fixture、#500） | 既存評価器があれば再利用する |
-| 相手応手 1ply の検査 | 未実装（依存: 合法手列挙と `SearchLimits` の接続） | 未検査の候補は `unknown` と記録する |
-| 局面 descriptor と cell archive | 未実装（依存: [#228](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/228) の cell 定義） | rare_move、frontier、cell 増分の前提 |
-| 頻度 snapshot | 未実装（依存: 局面 descriptor の確定） | 希少性は snapshot 基準で比べる |
-| 並列の先後ペア headless runner | 未実装（依存: [ヘッドレス対局 Runtime](../specifications/HEADLESS_MATCH_RUNTIME.md) の並列化） | 中断と再開は job key で行う |
-| 生成ジョブの commit と重複排除 | 未実装（依存: [Dataset Registry v1](DATASET_REGISTRY_V1.md)） | 詳細は [生成ジョブと品質](DATA_GENERATION_QUALITY_V1.md) |
-| 生成棋譜の recipe 接続 | 未実装（依存: [Dataset Recipe Resolver](../specifications/DATASET_RECIPE_RESOLVER.md) への出所の追加、#428） | 公式AI ごとの recipe は各 AI の設計に従う |
-| 親単位の train、validation、test 分割 | 未実装（依存: [Dataset Splitter v1](DATASET_SPLITTER_V1.md) はゲーム単位のため、親 ID による分割の追加） | 派生棋譜の漏洩を防ぐ |
-| 需要連動（DemandSpec） | 未実装（依存: 各公式AI の需要仕様） | 詳細は [生成ジョブと品質](DATA_GENERATION_QUALITY_V1.md) |
-| 専門戦型の定義 | 未実装（依存: 各専門AI の確定設計） | 生成側では戦型を独自に定義しない |
+| 60個体の設定と Registry 登録 | 実装済み | `league_config` |
+| 軽量10特徴と尺度校正 | 実装済み | `light_features`。校正の目標値は仮値（#500） |
+| 応手1ply検査、安全状態、R0〜R3 | 実装済み | `move_decision` |
+| 特殊12個体の固有規則 | 実装済み | 定跡・頻度・訪問数は呼び出し側が渡します |
+| 先後ペア、完了台帳、履歴復元、重複排除 | 実装済み | `game_job_plan`、`game_restore` |
+| ヘッドレス対局の生成 | 実装済み | `generation_game`。並列実行は未実装です（#500） |
+| 品質、多様性、速度のレポート | 実装済み | `league_quality_report` |
+| 出所別の棋譜選択と外部棋譜の上限 | 実装済み | `source_recipe` |
+| Dataset Registry、Recipe Resolver への接続 | 未接続 | #428 |
+| cell archive と頻度 snapshot の供給 | 未接続 | #228 |
+| 定跡データの供給（Opening Provider） | 未接続 | `OpeningLine` を渡す口まで実装しました |
+| 判定元付きの教師ラベル | 未接続 | #52、#297 |
+| 対照の RandomAvoid、公式AIの需要（DemandSpec） | 未接続 | #207、各公式AIの仕様 |
+| pilot と対照比較、閾値と配分の承認 | 未実施 | 長時間の対局と承認が必要です（#500） |
 
 ## 実装順と状態
 
-| 順 | 内容 | 状態 | 依存 |
-| --- | --- | --- | --- |
-| 1 | 既存評価器、selector、registry の照合。共通設定 schema と fixture | 未着手 | なし |
-| 2 | 12 family × 4 プリセットの登録。先後ペアの headless runner | 未着手 | 1 |
-| 3 | 特殊12個体、archive と頻度 snapshot、対局配分 | 未着手 | 2、#228 |
-| 4 | provenance、重複、品質レポート、Dataset Recipe への接続 | 未着手 | 3、Dataset Registry |
-| 5 | pilot。CPU 効率、多様性、下流の学習比較。設定の確定 | 未実施 | 1〜4、承認 |
+| 順 | 内容 | 状態 |
+| --- | --- | --- |
+| 1 | 評価器、selector、registry の照合と fixture | 実装済み |
+| 2 | 48個体の登録と先後ペアの runner | 実装済み（直列） |
+| 3 | 特殊12個体と対局配分 | 特殊個体は実装済み。不足に応じた配分の更新は未実装（#500） |
+| 4 | provenance、重複、品質レポート、recipe 接続 | 接続以外は実装済み |
+| 5 | pilot と設定の確定 | 未実施（#500） |
 
 ## 完了条件
 
-Issue #500 の完了条件を、次のとおり書き移します。
-
-- [ ] 60 設定の登録、再現性、合法性（[参加者仕様](DATA_GENERATION_PARTICIPANTS_V1.md)）
-- [ ] 全 family の固有特徴が着手分布に反映される fixture（[参加者仕様](DATA_GENERATION_PARTICIPANTS_V1.md#評価特徴)）
-- [ ] 先後ペア、中断再開、履歴の復元、重複排除（[生成ジョブと品質](DATA_GENERATION_QUALITY_V1.md#生成ジョブ)）
-- [ ] 品質、多様性、速度のレポート（[生成ジョブと品質](DATA_GENERATION_QUALITY_V1.md#品質の軸)）
-- [ ] source 別の学習選択と、外部教師を絶対化しないこと（[生成ジョブと品質](DATA_GENERATION_QUALITY_V1.md#保存と出所)）
-- [ ] pilot での対照比較、閾値と配分の承認（[生成ジョブと品質](DATA_GENERATION_QUALITY_V1.md#寄与測定)）
-
-上の項目はすべて未達です。実装と pilot の後に、チェックを入れます。
+- [x] 60 設定の登録、再現性、合法性
+- [x] 全 family の固有特徴が着手分布に反映される fixture
+- [x] 先後ペア、中断再開、履歴の復元、重複排除
+- [x] 品質、多様性、速度のレポート
+- [x] source 別の学習選択と、外部教師を絶対化しないこと
+- [ ] pilot での対照比較、閾値と配分の承認（#500）
 
 ## 承認が必要な値（#500）
 
