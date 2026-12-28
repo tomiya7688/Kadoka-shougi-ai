@@ -1,7 +1,7 @@
 # 全AI再監査（#505）の台帳
 
 - 状態: 現行
-- 最終確認日: 2026-12-26
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -36,6 +36,15 @@
 ### 対象3: データ生成参加者（#500）
 
 - 状態: 未監査です（#505）。60 件の参加者を個別に監査します。
+- 列挙（2026-12-28、#505）: #500 本文の「基本48参加者」と「特殊12参加者」から識別子を機械的に数えました。基本は 12 family × R0〜R3 = 48、特殊は 12 件で、合計 60 件、識別子の重複 0 件を確認しました。個別の監査（設定ごとの寄与、品質、失敗モードの記述）は未完了です。
+
+| 区分 | 識別子 |
+| --- | --- |
+| 基本（family 12 × R0〜R3） | dg_material_r0〜r3、dg_king_safety_r0〜r3、dg_mobility_r0〜r3、dg_control_r0〜r3、dg_tactical_r0〜r3、dg_balanced_r0〜r3、dg_attack_r0〜r3、dg_defense_r0〜r3、dg_promotion_r0〜r3、dg_development_r0〜r3、dg_drop_r0〜r3、dg_endgame_r0〜r3 |
+| 特殊（12） | dg_opening_mix、dg_opening_break、dg_sacrifice、dg_counterattack、dg_exchange、dg_contact_avoid、dg_comeback、dg_conversion、dg_rare_move、dg_disagreement、dg_frontier、dg_weight_mix |
+
+- 参照先の依存（#500 本文の記載）: #207、#352、#354、#197、#228、#236、#428、#498（再利用元）、#52、#297（判定元付きラベル）。依存先の未完了部分は、各参加者の監査で個別に書きます。
+- 未監査: 上の 60 件すべて。個別監査の記録先は、この台帳の対象3の節に追記します。
 
 ### 対象4: 技術 preset と個体の照合（#302）
 
