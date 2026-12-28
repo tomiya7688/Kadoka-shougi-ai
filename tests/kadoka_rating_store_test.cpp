@@ -151,7 +151,7 @@ std::vector<kadoka::league::GameOutcome> fixed_match_log(const kadoka::best::Par
 } // namespace
 
 // {
-//   責務: [main: 対局IDの冪等commit、競合拒否、並列結果の決定的順序、クラッシュ後の再送、v1移行、入力拒否、固定ログの再構築と破損検出を検証する]
+//   責務: [main: 対局IDの冪等commit、競合拒否、並列結果の決定的順序、クラッシュ後の再送、v1移行、入力拒否、固定ログの再構築と破損検出、行境界の末尾切断からの復旧、参加者版の保持を検証する]
 //   戻り値: [全検証成功時0]
 // }
 int main() {
@@ -390,5 +390,45 @@ int main() {
             (void)kadoka::league::deserialize_rating_store(complete_document.substr(0, complete_document.size() - 10));
         },
         "a document truncated in the middle of its last record should be rejected");
+
+    // 連番を振り直した順序の入替も、保存済みの更新値と再計算値の不一致で拒否する（#562）
+    std::vector<std::string> renumbered_rows = swapped_rows;
+    renumbered_rows[first_game_row].replace(2, 1, "1");
+    renumbered_rows[first_game_row + 1].replace(2, 1, "2");
+    expect_throw<std::runtime_error>(
+        [&] { (void)kadoka::league::deserialize_rating_store(join_document_lines(renumbered_rows)); },
+        "swapped and renumbered game rows should be rejected by the replayed values");
+
+    // 行境界の末尾切断は正しい前半部分と区別できない。正本の再送で欠けた1局だけを適用して復旧する（#562）
+    std::vector<std::string> shortened_rows = split_document_lines(complete_document);
+    shortened_rows.pop_back();
+    RatingStore recovered = kadoka::league::deserialize_rating_store(join_document_lines(shortened_rows));
+    expect(recovered.history().size() == log.size() - 1, "a line boundary truncation should load as a prefix");
+    std::size_t reapplied = 0;
+    for (const auto& game : log)
+        reapplied += recovered.record_result(game) == CommitStatus::applied ? 1 : 0;
+    expect(reapplied == 1, "re-sending the source log should apply only the lost game");
+    expect(kadoka::league::serialize_rating_store(recovered) == complete_document,
+           "tail recovery from the source log should match the uninterrupted document");
+
+    // 参加者版の保持（#562）: 版だけが違う参加者は別のIDとして再構築後も区別される
+    auto versioned_registry = make_registry();
+    kadoka::best::Participant next_version = versioned_registry.participants().begin()->second;
+    const auto old_id = next_version.id;
+    next_version.model_version = "2.0.0";
+    next_version.id = kadoka::best::participant_id(next_version);
+    const auto new_id = next_version.id;
+    versioned_registry.register_participant(std::move(next_version));
+    RatingStore versioned(versioned_registry);
+    expect(versioned.record_result(outcome("version-0001", old_id, new_id, GameResult::white_win)) ==
+               CommitStatus::applied,
+           "two versions of one model should be rated as different participants");
+    const RatingStore versioned_rebuilt =
+        kadoka::league::deserialize_rating_store(kadoka::league::serialize_rating_store(versioned));
+    expect(versioned_rebuilt.participants().size() == 4 &&
+               versioned_rebuilt.history().front().black.value == old_id.value &&
+               versioned_rebuilt.history().front().white.value == new_id.value &&
+               versioned_rebuilt.find(new_id)->rating > versioned_rebuilt.find(old_id)->rating,
+           "rebuilding should keep each participant version separately");
     return 0;
 }
