@@ -493,11 +493,15 @@ add_library(kadoka_shogi_data_generation_league tools/data_generation_league/src
                                               tools/data_generation_league/src/light_features.cpp
                                               tools/data_generation_league/src/move_decision.cpp
                                               tools/data_generation_league/src/generation_game.cpp
-                                              tools/data_generation_league/src/source_recipe.cpp)
+                                              tools/data_generation_league/src/source_recipe.cpp
+                                              tools/data_generation_league/src/pilot.cpp)
 target_include_directories(kadoka_shogi_data_generation_league
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/data_generation_league/include)
 target_link_libraries(kadoka_shogi_data_generation_league PUBLIC kadoka_shogi_best_manifest kadoka_shogi_league_scheduler
                       kadoka_shogi_runtime kadoka_shogi_alpha_beta)
+# { 責務: [data_generation_pilot: データ生成リーグの pilot を実行し、対照比較と閾値判定を標準出力へ出す（Issue #500）], 依存: [kadoka_shogi_data_generation_league] }
+add_executable(data_generation_pilot tools/data_generation_league/src/pilot_main.cpp)
+target_link_libraries(data_generation_pilot PRIVATE kadoka_shogi_data_generation_league)
 
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
@@ -758,6 +762,10 @@ if(BUILD_TESTING)
   add_executable(data_generation_agent_test tests/data_generation_agent_test.cpp)
   target_link_libraries(data_generation_agent_test PRIVATE kadoka_shogi_data_generation_league)
   add_test(NAME data_generation_agent_test COMMAND data_generation_agent_test)
+  # { 責務: [data_generation_pilot_test: 独立した悪手判定・対照比較の指標・閾値判定・family 最低 quota 付き配分を検証する（Issue #500）], 依存: [kadoka_shogi_data_generation_league] }
+  add_executable(data_generation_pilot_test tests/data_generation_pilot_test.cpp)
+  target_link_libraries(data_generation_pilot_test PRIVATE kadoka_shogi_data_generation_league)
+  add_test(NAME data_generation_pilot_test COMMAND data_generation_pilot_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
