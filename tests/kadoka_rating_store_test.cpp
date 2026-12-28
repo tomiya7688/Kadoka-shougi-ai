@@ -56,18 +56,18 @@ kadoka::best::ParticipantRegistry make_registry() {
 // {
 //   責務: [outcome: 対局IDと確定結果からテスト用の結果を作る]
 //   引数: [match_id: 対局ID] [black: 先手ID] [white: 後手ID] [result: 結果]
-//   戻り値: [GameOutcome]
+//   戻り値: [試行IDをattempt-1、Poolを未指定にしたGameOutcome]
 // }
 kadoka::league::GameOutcome outcome(const std::string& match_id, const kadoka::best::ParticipantId& black,
                                     const kadoka::best::ParticipantId& white, kadoka::league::GameResult result) {
-    return kadoka::league::GameOutcome{match_id, black, white, result};
+    return kadoka::league::GameOutcome{match_id, "attempt-1", black, white, result};
 }
 
 // {
 //   責務: [to_legacy_v1: v2文書をv1形式（対局IDの列なし）へ変換する]
 //   引数: [v2: 変換元のv2文書]
 //   戻り値: [v1文書]
-//   補足: [G行の3番目のfield（対局ID）を取り除き、headerをv1に書き換える]
+//   補足: [Pool行と、G行の対局ID・試行IDのfieldを取り除き、headerをv1に書き換える]
 // }
 std::string to_legacy_v1(const std::string& v2) {
     std::string output = "kadoka.rating_store.v1\n";
@@ -76,6 +76,8 @@ std::string to_legacy_v1(const std::string& v2) {
         const std::size_t end = v2.find('\n', start);
         const std::string line = v2.substr(start, end - start);
         start = end + 1;
+        if (line.rfind("C\t", 0) == 0)
+            continue;
         if (line.rfind("G\t", 0) != 0) {
             output += line + "\n";
             continue;
@@ -90,7 +92,7 @@ std::string to_legacy_v1(const std::string& v2) {
                 break;
             field_start = tab + 1;
         }
-        fields.erase(fields.begin() + 2);
+        fields.erase(fields.begin() + 2, fields.begin() + 4);
         std::string rebuilt;
         for (const std::string& field : fields)
             rebuilt += field + "\t";
@@ -220,6 +222,34 @@ int main() {
            "identical duplicates inside one batch should apply once");
     expect(duplicate_in_batch.history().size() == 1, "identical duplicates should not add history");
 
+    // 同じ対局IDでも別の試行が確定させた結果は競合として拒否する
+    auto other_attempt = outcome("game-0001", first, second, GameResult::black_win);
+    other_attempt.attempt_id = "attempt-2";
+    expect_throw<std::invalid_argument>([&] { store.record_result(other_attempt); },
+                                        "a second attempt finalizing a committed match should be rejected");
+    auto bad_attempt = outcome("game-0100", first, second, GameResult::draw);
+    bad_attempt.attempt_id.clear();
+    expect_throw<std::invalid_argument>([&] { store.record_result(bad_attempt); }, "attempt ID is required");
+
+    // Poolは対局条件で識別し、別Poolの結果は混ぜない。保存と復元でPoolが保たれる
+    const std::string fast = kadoka::league::rating_pool_id({{"byoyomi_ms", "1000"}, {"rules", "standard"}});
+    const std::string slow = kadoka::league::rating_pool_id({{"byoyomi_ms", "10000"}, {"rules", "standard"}});
+    expect(fast != slow, "different conditions should identify different pools");
+    expect_throw<std::invalid_argument>([] { (void)kadoka::league::rating_pool_id({}); },
+                                        "empty pool conditions should be rejected");
+    expect_throw<std::invalid_argument>([&] { (void)RatingStore(registry, "fast"); }, "invalid pool IDs are rejected");
+    RatingStore fast_store(registry, fast);
+    auto pooled = outcome("game-0001", first, second, GameResult::black_win);
+    pooled.pool_id = slow;
+    expect_throw<std::invalid_argument>([&] { fast_store.record_result(pooled); },
+                                        "a result from another pool should be rejected");
+    expect(fast_store.history().empty(), "a rejected pool mismatch must not change the store");
+    pooled.pool_id = fast;
+    expect(fast_store.record_result(pooled) == CommitStatus::applied, "a result from the same pool should apply");
+    expect(kadoka::league::deserialize_rating_store(kadoka::league::serialize_rating_store(fast_store)).pool_id() ==
+               fast,
+           "the pool ID should survive persistence");
+
     // 保存と復元の往復
     const std::string serialized = kadoka::league::serialize_rating_store(store);
     expect(serialized.rfind("kadoka.rating_store.v2\n", 0) == 0, "serialization should write the v2 format");
@@ -254,20 +284,20 @@ int main() {
                                      "a stored document repeating a match ID should be rejected");
 
     expect_throw<std::runtime_error>(
-        [&] { (void)kadoka::league::deserialize_rating_store(serialized + "G\t2\tx\t1\t2\t3\t4\t5\t6\t7\t8\n"); },
+        [&] { (void)kadoka::league::deserialize_rating_store(serialized + "G\t2\tx\ty\t1\t2\t3\t4\t5\t6\t7\t8\n"); },
         "excessive fields should be rejected");
 
-    const std::string header = "kadoka.rating_store.v2\n";
+    const std::string header = "kadoka.rating_store.v2\nC\tunspecified\n";
     const std::string first_record = "P\t" + first.value + "\n";
     const std::string second_record = "P\t" + second.value + "\n";
     const std::string unknown_id = "sha256:" + std::string(64, '0');
     for (const auto& invalid : {header + first_record + first_record,
-                                header + first_record + second_record + "G\t1\tgame-0001\t" + first.value + "\t" +
-                                    unknown_id + "\tdraw\t1500\t350\t1500\t350\n",
-                                header + first_record + "G\t1\tgame-0001\t" + first.value + "\t" + first.value +
-                                    "\tdraw\t1500\t350\t1500\t350\n",
-                                header + first_record + second_record + "G\t1\tbad id\t" + first.value + "\t" +
-                                    second.value + "\tdraw\t1500\t350\t1500\t350\n"}) {
+                                header + first_record + second_record + "G\t1\tgame-0001\tattempt-1\t" + first.value +
+                                    "\t" + unknown_id + "\tdraw\t1500\t350\t1500\t350\n",
+                                header + first_record + "G\t1\tgame-0001\tattempt-1\t" + first.value + "\t" +
+                                    first.value + "\tdraw\t1500\t350\t1500\t350\n",
+                                header + first_record + second_record + "G\t1\tbad id\tattempt-1\t" + first.value +
+                                    "\t" + second.value + "\tdraw\t1500\t350\t1500\t350\n"}) {
         expect_throw<std::runtime_error>([&] { (void)kadoka::league::deserialize_rating_store(invalid); },
                                          "invalid stored participants or games should throw runtime_error");
     }
@@ -278,8 +308,10 @@ int main() {
     record_crlf.insert(first_record_end, 1, '\r');
     expect(kadoka::league::deserialize_rating_store(record_crlf).history().size() == 1,
            "record CRLF should be accepted");
-    for (const auto& invalid : {serialized.substr(0, serialized.size() - 1), serialized + "\n",
-                                std::string("kadoka.rating_store.v2\r\n"), std::string("kadoka.rating_store.v3\n")}) {
+    for (const auto& invalid :
+         {serialized.substr(0, serialized.size() - 1), serialized + "\n", std::string("kadoka.rating_store.v2\r\n"),
+          std::string("kadoka.rating_store.v3\n"), std::string("kadoka.rating_store.v2\n"),
+          std::string("kadoka.rating_store.v2\nC\tbad\n")}) {
         expect_throw<std::runtime_error>([&] { (void)kadoka::league::deserialize_rating_store(invalid); },
                                          "invalid line endings, empty records, or unknown versions should be rejected");
     }

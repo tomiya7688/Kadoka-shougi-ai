@@ -1163,10 +1163,21 @@ target_include_directories(kadoka_shogi_match_result_store
 
 target_link_libraries(kadoka_shogi_match_result_store PUBLIC kadoka_shogi_json kadoka_shogi_runtime)
 
+# { 責務: [kadoka_shogi_rating_adapter: 対局記録と実行結果から確定結果だけをRatingStoreの入力へ変換する], 依存: [kadoka_shogi_rating_store] [kadoka_shogi_match_result_store] }
+add_library(kadoka_shogi_rating_adapter tools/ai_league/src/rating_adapter.cpp)
+
+add_dependencies(kadoka_shogi_rating_adapter kadoka_rule_check)
+
+target_link_libraries(kadoka_shogi_rating_adapter PUBLIC kadoka_shogi_rating_store kadoka_shogi_match_result_store)
+
 if(BUILD_TESTING)
   add_executable(match_result_store_test tests/match_result_store_test.cpp)
   target_link_libraries(match_result_store_test PRIVATE kadoka_shogi_match_result_store)
   add_test(NAME match_result_store_test COMMAND match_result_store_test)
+  # { 責務: [kadoka_rating_adapter_test: 未決着の除外とPool条件の識別を検証する], 依存: [kadoka_shogi_rating_adapter] }
+  add_executable(kadoka_rating_adapter_test tests/kadoka_rating_adapter_test.cpp)
+  target_link_libraries(kadoka_rating_adapter_test PRIVATE kadoka_shogi_rating_adapter)
+  add_test(NAME kadoka_rating_adapter_test COMMAND kadoka_rating_adapter_test)
 endif()
 
 # { 責務: [kadoka_shogi_bad_move_label: 評価急落・駒損・玉の安全度低下から悪手の教師候補を生成する], 依存: [なし（独立）] }
