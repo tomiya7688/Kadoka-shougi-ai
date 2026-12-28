@@ -561,7 +561,7 @@ ClaimStatus aggregate_claim_status(const std::vector<ClaimCheck>& checks) {
 
 /* {
   "責務": "validate_explanation: Explanation の共通形の不整合を列挙する",
-  "処理": "信頼度の範囲、claim の識別子の空と重複、根拠を作れた説明の claim 不足を調べ、見つけた問題を文にして集める",
+  "処理": "信頼度の範囲、claim の識別子の空と重複、根拠を作れた説明の必須claim不足、必須claimの predicate 欠落を調べ、見つけた問題を文にして集める",
   "引数": { "explanation": "検査する説明" },
   "戻り値": "問題の文の列",
   "副作用": "なし",
@@ -573,15 +573,22 @@ std::vector<std::string> validate_explanation(const Explanation& explanation) {
     if (!std::isfinite(explanation.confidence) || explanation.confidence < 0.0 || explanation.confidence > 1.0)
         problems.push_back("confidence は 0 以上 1 以下の有限値であるべきです");
     std::set<std::string> seen_ids;
+    bool has_load_bearing = false;
     for (const Claim& claim : explanation.claims) {
+        // 必須claimは、検証道具が読める条件を持たなければ立証の対象にならない。
+        if (claim.load_bearing) {
+            has_load_bearing = true;
+            if (!explanation.cannot_justify && claim.predicate.empty())
+                problems.push_back("必須claimに predicate がありません: " + claim.id);
+        }
         if (claim.id.empty())
             problems.push_back("claim の識別子が空です");
         else if (!seen_ids.insert(claim.id).second)
             problems.push_back("claim の識別子が重複しています: " + claim.id);
     }
-    // 根拠を作れたと申告しながら claim が無い説明は、検証すべき主張を持たない。
-    if (!explanation.cannot_justify && explanation.claims.empty())
-        problems.push_back("根拠を作れた説明には claim が1つ以上必要です");
+    // 根拠を作れたと申告しながら必須claimが無い説明は、何も立証せずに採用されるため拒否する。
+    if (!explanation.cannot_justify && !has_load_bearing)
+        problems.push_back("根拠を作れた説明には必須claimが1つ以上必要です");
     return problems;
 }
 
@@ -727,13 +734,13 @@ DebateResult DebateController::decide(const std::string& position_key, const std
         }
     }
 
-    // 期限切れや提案切れの時の best-so-far（合法手の中で評価が最も高かった提案）。
-    std::optional<Proposal> best_so_far;
+    // 手そのものが反証された手。説明だけが弱かった手はここに入れない。
+    std::set<std::string> refuted = excluded;
+    // 期限切れや提案切れの時に best-so-far を選ぶための、合法な提案の記録。
+    std::vector<Proposal> seen;
     auto consider = [&](const Proposal& proposal) {
-        if (!contains(legal_moves, proposal.move))
-            return;
-        if (!best_so_far || proposal.value > best_so_far->value)
-            best_so_far = proposal;
+        if (contains(legal_moves, proposal.move))
+            seen.push_back(proposal);
     };
 
     // Explanation Reject / Move Reject / 説明不能 の3通りの結果。
@@ -778,6 +785,20 @@ DebateResult DebateController::decide(const std::string& position_key, const std
             CriticReport report = critic_->attack(proposal, explanation, checks);
             ++trace.rounds;
 
+            // 反証の筋も反例も無い手の否定は、手が危険だと示していないので説明の欠陥に格下げする。
+            if (report.verdict == CriticVerdict::MoveFlaw && report.refutation_line.empty() &&
+                report.counterexample.empty()) {
+                report.verdict = CriticVerdict::ExplanationFlaw;
+                report.refutation_line = "反証の根拠が無い手の否定です";
+            }
+
+            const std::vector<std::string> problems = validate_explanation(explanation);
+            if (report.verdict == CriticVerdict::Accept && !problems.empty()) {
+                // 共通形が崩れた説明は、Criticが通しても採用しない。
+                report.verdict = CriticVerdict::ExplanationFlaw;
+                report.refutation_line = problems.front();
+            }
+
             if (report.verdict == CriticVerdict::Accept && !failing_ids.empty()) {
                 // 反証が見つからなくても、検証で支持されない必須の claim は説明の欠陥として扱う。
                 report.verdict = CriticVerdict::ExplanationFlaw;
@@ -796,6 +817,7 @@ DebateResult DebateController::decide(const std::string& position_key, const std
             if (report.verdict == CriticVerdict::MoveFlaw) {
                 // 手そのものの危険は Move Reject。説明を直しても手は救えないので Worker へ戻し、反例を記憶する。
                 ++trace.move_rejects;
+                refuted.insert(proposal.move);
                 trace.failures.push_back(FailureKind::WrongMovePersuasiveReason);
                 if (memory_ != nullptr) {
                     FailureRecord record;
@@ -830,20 +852,28 @@ DebateResult DebateController::decide(const std::string& position_key, const std
         }
     };
 
-    // 期限・提案切れの時の決め方。best-so-far があればそれ、無ければ既知の反証を除いた先頭の合法手。
+    // 期限・提案切れの時の決め方。反証されていない提案の最善、次に未除外の合法手、次に未反証の合法手を選ぶ。
     auto fallback = [&]() {
-        if (best_so_far) {
+        const Proposal* best = nullptr;
+        for (const Proposal& proposal : seen) {
+            if (refuted.count(proposal.move) == 0 && (best == nullptr || proposal.value > best->value))
+                best = &proposal;
+        }
+        if (best != nullptr) {
             result.decision = DecisionKind::FallbackBestSoFar;
-            result.move = best_so_far->move;
+            result.move = best->move;
             return;
         }
         result.decision = DecisionKind::FallbackFirstLegal;
-        for (const std::string& move : legal_moves) {
-            if (excluded.count(move) == 0) {
-                result.move = move;
-                return;
+        for (const std::set<std::string>* avoided : {&excluded, &refuted}) {
+            for (const std::string& move : legal_moves) {
+                if (avoided->count(move) == 0) {
+                    result.move = move;
+                    return;
+                }
             }
         }
+        // 全ての合法手が反証済みでも、合法手は必ず返す。
         result.move = legal_moves.front();
     };
 

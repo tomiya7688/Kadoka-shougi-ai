@@ -151,7 +151,7 @@ class ScriptedVerifier final : public ClaimVerifier {
 Explanation make_explanation(const ClaimKind kind = ClaimKind::Tactical) {
     Explanation explanation;
     explanation.representation = RepresentationKind::StructuredClaims;
-    explanation.claims.push_back(Claim{"c1", "相手は駒Xを取れない", kind, true});
+    explanation.claims.push_back(Claim{"c1", "相手は駒Xを取れない", kind, true, "cannot_capture", {"X"}});
     return explanation;
 }
 
@@ -652,7 +652,7 @@ void test_claim_tools_and_json() {
 } */
 void test_validate_explanation() {
     Explanation good;
-    good.claims = {Claim{"c1", "主張", ClaimKind::Tactical, true}};
+    good.claims = {Claim{"c1", "主張", ClaimKind::Tactical, true, "cannot_capture", {}}};
     good.confidence = 0.5;
     require(validate_explanation(good).empty(), "整合した説明は問題が無いはず");
 
@@ -662,6 +662,12 @@ void test_validate_explanation() {
 
     Explanation no_claim;
     require(validate_explanation(no_claim).size() == 1, "claim の無い根拠は問題とするはず");
+    no_claim.claims = {Claim{"c1", "補足", ClaimKind::Other, false, "", {}}};
+    require(validate_explanation(no_claim).size() == 1, "必須claimの無い根拠は問題とするはず");
+
+    Explanation no_predicate = good;
+    no_predicate.claims.front().predicate.clear();
+    require(validate_explanation(no_predicate).size() == 1, "predicate の無い必須claimは問題とするはず");
 
     Explanation bad_confidence = good;
     bad_confidence.confidence = 1.5;
@@ -670,9 +676,156 @@ void test_validate_explanation() {
     require(validate_explanation(bad_confidence).size() == 1, "NaN の信頼度は問題とするはず");
 
     Explanation duplicated = good;
-    duplicated.claims.push_back(Claim{"c1", "別の主張", ClaimKind::Other, false});
-    duplicated.claims.push_back(Claim{"", "識別子なし", ClaimKind::Other, true});
+    duplicated.claims.push_back(Claim{"c1", "別の主張", ClaimKind::Other, false, "", {}});
+    duplicated.claims.push_back(Claim{"", "識別子なし", ClaimKind::Other, true, "cannot_capture", {}});
     require(validate_explanation(duplicated).size() == 2, "重複と空の識別子を問題とするはず");
+}
+
+/* {
+  "責務": "test_unverifiable_explanation_is_not_accepted: 必須claimを持たない説明は、Criticが通しても採用しないことを確かめる",
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_unverifiable_explanation_is_not_accepted() {
+    DebateController controller(
+        DebateConfig{}, std::make_unique<ScriptedWorker>(std::vector<Proposal>{{"7g7f", 1.0, 0.5, {}}}),
+        std::make_unique<ScriptedExplainer>([](const Proposal&, const std::vector<CriticReport>&) {
+            Explanation explanation;
+            explanation.text = "良い手です";
+            return explanation;
+        }),
+        std::make_unique<ScriptedCritic>(accept_all), std::make_unique<ScriptedVerifier>(all_verified), nullptr);
+    const DebateResult result = controller.decide("synthetic:empty", {"7g7f"}, {});
+    require(result.decision != DecisionKind::Accepted, "何も立証しない説明は採用しないはず");
+    require(result.trace.explanation_rejects > 0 && result.trace.move_rejects == 0, "説明の突き返しのはず");
+}
+
+/* {
+  "責務": "test_move_flaw_without_evidence_is_explanation_flaw: 反証の筋も反例も無い手の否定は、説明の突き返しにして反例記憶に残さないことを確かめる",
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_move_flaw_without_evidence_is_explanation_flaw() {
+    CounterexampleMemory memory;
+    DebateController controller(
+        DebateConfig{}, std::make_unique<ScriptedWorker>(std::vector<Proposal>{{"7g7f", 1.0, 0.5, {}}}),
+        std::make_unique<ScriptedExplainer>(
+            [](const Proposal&, const std::vector<CriticReport>&) { return make_explanation(); }),
+        std::make_unique<ScriptedCritic>([](const Proposal&, const Explanation&, const std::vector<ClaimCheck>&) {
+            CriticReport report;
+            report.verdict = CriticVerdict::MoveFlaw;
+            return report;
+        }),
+        std::make_unique<ScriptedVerifier>(all_verified), &memory);
+    const DebateResult result = controller.decide("synthetic:blind", {"7g7f"}, {});
+    require(result.trace.move_rejects == 0 && result.trace.explanation_rejects > 0, "説明の突き返しのはず");
+    require(memory.size() == 0, "根拠の無い否定は記憶しないはず");
+}
+
+/* {
+  "責務": "test_fallback_avoids_refuted_move: 評価が最も高くても手が反証された提案は fallback に選ばないことを確かめる",
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_fallback_avoids_refuted_move() {
+    DebateController controller(
+        DebateConfig{},
+        std::make_unique<ScriptedWorker>(std::vector<Proposal>{{"bad", 9.0, 0.9, {}}, {"weak", 1.0, 0.1, {}}}),
+        std::make_unique<ScriptedExplainer>([](const Proposal& proposal, const std::vector<CriticReport>&) {
+            Explanation explanation = make_explanation();
+            explanation.cannot_justify = proposal.move == "weak";
+            return explanation;
+        }),
+        std::make_unique<ScriptedCritic>([](const Proposal&, const Explanation&, const std::vector<ClaimCheck>&) {
+            CriticReport report;
+            report.verdict = CriticVerdict::MoveFlaw;
+            report.refutation_line = "reply";
+            return report;
+        }),
+        std::make_unique<ScriptedVerifier>(all_verified), nullptr);
+    const DebateResult result = controller.decide("synthetic:fallback", {"bad", "weak"}, {});
+    require(result.decision == DecisionKind::FallbackBestSoFar, "提案尽きの fallback のはず");
+    require(result.move == std::optional<std::string>("weak"), "反証された手は選ばないはず");
+}
+
+/* {
+  "責務": "NimWorker: 合成局面（石取り。1回に1〜3個取り、最後の石を取れば勝ち）で、多く取る手から順に提案する Worker",
+  "フィールド": {}
+} */
+class NimWorker final : public WorkerPolicy {
+  public:
+    /* {
+      "責務": "propose: 除外されていない合法手のうち、取る数が最も多い手を提案する",
+      "引数": { "position_key": "残りの石の数", "legal_moves": "取る数の一覧", "excluded": "突き返された手" },
+      "戻り値": "提案。候補が無ければ nullopt",
+      "副作用": "なし"
+    } */
+    std::optional<Proposal> propose(const std::string& /*position_key*/, const std::vector<std::string>& legal_moves,
+                                    const std::set<std::string>& excluded) override {
+        std::optional<Proposal> best;
+        for (const std::string& move : legal_moves) {
+            const double value = std::stod(move);
+            if (excluded.count(move) == 0 && (!best || value > best->value))
+                best = Proposal{move, value, 0.5, {}};
+        }
+        return best;
+    }
+};
+
+/* {
+  "責務": "test_synthetic_position_debate: 合成局面で、局面から計算する検証道具と反証により悪手が訂正されることを確かめる",
+  "処理": "残り6個では3個取りを反証して2個取りを採用し、残り4個（必敗）では全ての手を反証して合法手へ fallback する",
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_synthetic_position_debate() {
+    for (const int stones : {6, 4}) {
+        CounterexampleMemory memory;
+        DebateController controller(
+            DebateConfig{}, std::make_unique<NimWorker>(),
+            std::make_unique<ScriptedExplainer>([](const Proposal&, const std::vector<CriticReport>&) {
+                Explanation explanation;
+                explanation.representation = RepresentationKind::StructuredClaims;
+                explanation.claims = {
+                    Claim{"c1", "4の倍数を残す", ClaimKind::RuleCheck, true, "leaves_multiple_of", {"4"}}};
+                return explanation;
+            }),
+            std::make_unique<ScriptedCritic>(
+                [stones](const Proposal& proposal, const Explanation&, const std::vector<ClaimCheck>&) {
+                    CriticReport report;
+                    const int reply = (stones - std::stoi(proposal.move)) % 4;
+                    if (reply != 0) {
+                        report.verdict = CriticVerdict::MoveFlaw;
+                        report.refutation_line = "相手が" + std::to_string(reply) + "個取る";
+                        report.counterexample = std::to_string(reply);
+                    }
+                    return report;
+                }),
+            std::make_unique<ScriptedVerifier>([stones](const std::string& move, const Claim& claim, VerificationTool) {
+                const int divisor = std::stoi(claim.arguments.at(0));
+                return (stones - std::stoi(move)) % divisor == 0 ? ClaimStatus::Verified : ClaimStatus::Refuted;
+            }),
+            &memory);
+        const DebateResult result = controller.decide("nim:" + std::to_string(stones), {"1", "2", "3"}, {});
+        if (stones == 6) {
+            require(result.decision == DecisionKind::Accepted && result.move == std::optional<std::string>("2"),
+                    "2個取りを採用するはず");
+            require(result.trace.move_rejects == 1 && result.trace.corrections == 1, "1回の訂正のはず");
+            require(memory.count("nim:6", "3") == 1, "反例を記憶するはず");
+        } else {
+            require(result.decision == DecisionKind::FallbackFirstLegal && result.move.has_value(),
+                    "必敗局面でも合法手を返すはず");
+            require(result.trace.move_rejects == 3, "全ての手を反証するはず");
+        }
+    }
 }
 
 /* {
@@ -715,6 +868,10 @@ int main() {
         {"claim_tools_and_json", test_claim_tools_and_json},
         {"invalid_construction_is_rejected", test_invalid_construction_is_rejected},
         {"validate_explanation", test_validate_explanation},
+        {"unverifiable_explanation_is_not_accepted", test_unverifiable_explanation_is_not_accepted},
+        {"move_flaw_without_evidence_is_explanation_flaw", test_move_flaw_without_evidence_is_explanation_flaw},
+        {"fallback_avoids_refuted_move", test_fallback_avoids_refuted_move},
+        {"synthetic_position_debate", test_synthetic_position_debate},
     };
     int failed = 0;
     for (const auto& [name, test] : tests) {

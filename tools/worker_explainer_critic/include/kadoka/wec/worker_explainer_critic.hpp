@@ -130,13 +130,22 @@ std::string_view to_string(DecisionKind value);
 
 /* {
   "責務": "Claim: 説明を検証可能な主張へ分解した1件",
-  "フィールド": { "id": "説明内で一意な識別子", "text": "主張の文（表示用。真偽判定には使わない）", "kind": "主張の種類", "load_bearing": "着手の採用に必須かどうか" }
+  "フィールド": {
+    "id": "説明内で一意な識別子",
+    "text": "主張の文（表示用。真偽判定には使わない）",
+    "kind": "主張の種類",
+    "load_bearing": "着手の採用に必須かどうか",
+    "predicate": "検証道具が読む予測結果・検証可能条件の名前（語彙はゲーム側が定める。必須claimでは空にしない）",
+    "arguments": "predicate の引数（局面上の対象・相手の応手・期待値など）"
+  }
 } */
 struct Claim {
     std::string id;
     std::string text;
     ClaimKind kind = ClaimKind::Other;
     bool load_bearing = true;
+    std::string predicate;
+    std::vector<std::string> arguments;
 };
 
 /* {
@@ -310,7 +319,7 @@ ClaimStatus aggregate_claim_status(const std::vector<ClaimCheck>& checks);
 
 /* {
   "責務": "validate_explanation: Explanation の表現形式に依らない共通形の不整合を検出する（言語の真偽は判定しない）",
-  "処理": "信頼度が有限で0以上1以下か、claim の識別子が空でなく一意か、根拠を作れた（cannot_justify が偽）説明に claim が1つ以上あるかを確かめる",
+  "処理": "信頼度が有限で0以上1以下か、claim の識別子が空でなく一意か、根拠を作れた（cannot_justify が偽）説明に必須claimが1つ以上あるか、必須claimに predicate があるかを確かめる",
   "引数": { "explanation": "検査する説明" },
   "戻り値": "問題の説明文の列。空なら共通形として整合している",
   "副作用": "なし",
@@ -416,11 +425,11 @@ class CounterexampleMemory {
 } */
 struct DebateConfig {
     DebateMode mode = DebateMode::Full;
-    std::size_t max_rounds = 3;
-    std::size_t max_worker_attempts = 8;
-    std::uint64_t budget_units = 1000;
-    std::uint64_t cost_per_call = 1;
-    std::size_t fast_path_min_count = 2;
+    std::size_t max_rounds = 3;          // 暫定値 #332
+    std::size_t max_worker_attempts = 8; // 暫定値 #332
+    std::uint64_t budget_units = 1000;   // 暫定値 #332
+    std::uint64_t cost_per_call = 1;     // 暫定値 #332
+    std::size_t fast_path_min_count = 2; // 暫定値 #332
 };
 
 /* {
@@ -462,7 +471,7 @@ struct DebateResult {
 
 /* {
   "責務": "DebateController: Propose→Justify→Attack→Revise の討論を、上限と予算の中で進めて1手を決める",
-  "処理": "Worker提案ごとに説明と反証を行い、採用・突き返し・期限fallbackのどれかで必ず終える",
+  "処理": "Worker提案ごとに説明と反証を行い、採用・突き返し・期限fallbackのどれかで必ず終える。共通形の不整合は説明の欠陥、根拠の無い手の否定は説明の欠陥に格下げする",
   "フィールド": { "config_": "討論の上限", "worker_": "Worker", "explainer_": "Explainer", "critic_": "Critic", "verifier_": "検証道具", "memory_": "反例記憶（任意）" }
 } */
 class DebateController {
@@ -479,7 +488,7 @@ class DebateController {
 
     /* {
       "責務": "decide: 局面の合法手から討論を行い、1手を決める",
-      "処理": "1 再利用: 反例記憶の既知の反証手を除外する（DistilledFastPath は件数が閾値以上のもの）。2 提案ごとに説明・検証・反証を行う。3 採用、突き返し、期限切れ（best-so-far）、提案尽きの順で終える",
+      "処理": "1 再利用: 反例記憶の既知の反証手を除外する（DistilledFastPath は件数が閾値以上のもの）。2 提案ごとに説明・検証・反証を行う。3 採用、突き返し、期限切れ（best-so-far）、提案尽きの順で終える。fallback は手が反証された提案を避ける",
       "引数": { "position_key": "局面", "legal_moves": "合法手の一覧", "checkpoint_ids": "役割の checkpoint 識別子" },
       "戻り値": "討論の結果",
       "副作用": "反例記憶に失敗を追加する",
