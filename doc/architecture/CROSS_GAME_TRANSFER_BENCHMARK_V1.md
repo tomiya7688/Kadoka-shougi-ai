@@ -19,34 +19,34 @@
 
 Issue #214 の初期マトリクスを、対象ゲームの game_id（`shogi`・`chess`・`othello`・`mahjong`・`tetris`）で書き直します。「Shougi」は `shogi` です。
 
-| 手法（technique_id 候補）                    | 対象ゲーム                                               | 状態                             |
-| -------------------------------------------- | -------------------------------------------------------- | -------------------------------- |
-| Alpha-Beta（`alpha_beta`）                   | shogi、chess、othello                                    | 未実装（依存: #208、#209、#210） |
-| MCTS（`mcts`）                               | shogi、othello、chess、mahjong                           | 未実装（依存: #208、#209、#210） |
-| TD/Value（`td_value`）                       | 全ゲーム候補（shogi、chess、othello、mahjong、tetris）   | 未実装（依存: #208、#209、#210） |
-| Uncertainty routing（`uncertainty_routing`） | 全ゲーム候補                                             | 未実装（依存: #208、#209、#210） |
-| Beam+Value（`beam_value`）                   | tetris が中心。他ゲームへの応用は実験候補（未定）        | 未実装（依存: #208、#209、#210） |
-| Opponent modeling（`opponent_modeling`）     | mahjong が中心。shogi、chess、othello への応用は検討候補 | 未実装（依存: #208、#209、#210） |
+| 手法（technique_id 候補）                        | 対象ゲーム                                      | 状態                      |
+| ------------------------------------------ | ------------------------------------------ | ----------------------- |
+| Alpha-Beta（`alpha_beta`）                   | shogi、chess、othello                        | 未実装（依存: #208、#209、#210） |
+| MCTS（`mcts`）                               | shogi、othello、chess、mahjong                | 未実装（依存: #208、#209、#210） |
+| TD/Value（`td_value`）                       | 全ゲーム候補（shogi、chess、othello、mahjong、tetris） | 未実装（依存: #208、#209、#210） |
+| Uncertainty routing（`uncertainty_routing`） | 全ゲーム候補                                     | 未実装（依存: #208、#209、#210） |
+| Beam+Value（`beam_value`）                   | tetris が中心。他ゲームへの応用は実験候補（未定）               | 未実装（依存: #208、#209、#210） |
+| Opponent modeling（`opponent_modeling`）     | mahjong が中心。shogi、chess、othello への応用は検討候補  | 未実装（依存: #208、#209、#210） |
 
 ## 実験 manifest
 
 1回の実験は、1つの手法を、1つの移植先ゲームで比べる単位です。manifest は次の項目を持ちます。項目の名前と形式は検査スクリプトが決めます。
 
-| 項目             | 内容                                                                                                                                            |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`         | `kadoka.transfer_experiment.v1` 固定                                                                                                            |
-| `experiment_id`  | 実験の識別子（英数字で始まり、`_` `-` `.` を使える）                                                                                            |
-| `game_id`        | 移植先ゲーム（`shogi`・`chess`・`othello`・`mahjong`・`tetris` のいずれか）                                                                     |
-| `technique`      | `technique_id`（小文字の識別子）と `technique_version`（空でない文字列）                                                                        |
-| `code_revision`  | 実験に使ったコードの commit SHA（40桁）                                                                                                         |
-| `metric`         | 比べる指標の `name` と `higher_is_better`。差分の向きを決めます                                                                                 |
-| `compute_budget` | 計算量の `unit`（`nodes`・`playouts`・`milliseconds` のいずれか）と `limit`（1以上の整数）。両腕で同じ値です                                    |
-| `seeds`          | 評価に使う seed の並び。重複なし、5件以上                                                                                                       |
+| 項目               | 内容                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `format`         | `kadoka.transfer_experiment.v1` 固定                                                    |
+| `experiment_id`  | 実験の識別子（英数字で始まり、`_` `-` `.` を使える）                                                      |
+| `game_id`        | 移植先ゲーム（`shogi`・`chess`・`othello`・`mahjong`・`tetris` のいずれか）                            |
+| `technique`      | `technique_id`（小文字の識別子）と `technique_version`（空でない文字列）                                 |
+| `code_revision`  | 実験に使ったコードの commit SHA（40桁）                                                            |
+| `metric`         | 比べる指標の `name` と `higher_is_better`。差分の向きを決めます                                         |
+| `compute_budget` | 計算量の `unit`（`nodes`・`playouts`・`milliseconds` のいずれか）と `limit`（1以上の整数）。両腕で同じ値です        |
+| `seeds`          | 評価に使う seed の並び。重複なし、5件以上                                                              |
 | `positions`      | 両腕で共通に使う固定局面（1件以上、重複なし）。表記はゲームごと（将棋は SFEN など）で、局面の合法性は各 Game Adapter が確かめます（依存: #208） |
-| `arms`           | `baseline` と `technique` の各腕の `name` と `config`（オブジェクト）                                                                           |
-| `learning`       | 学習の有無（下の節を参照）                                                                                                                      |
-| `porting_record` | 移植記録（[手法移植の出典・ライセンス記録](METHOD_PORTING_PROVENANCE.md)）の識別子。自作で無ければ `null`                                       |
-| `failure_policy` | `keep_failed` 固定。失敗した移植を捨てない方針です                                                                                              |
+| `arms`           | `baseline` と `technique` の各腕の `name` と `config`（オブジェクト）                               |
+| `learning`       | 学習の有無（下の節を参照）                                                                         |
+| `porting_record` | 移植記録（[手法移植の出典・ライセンス記録](METHOD_PORTING_PROVENANCE.md)）の識別子。自作で無ければ `null`              |
+| `failure_policy` | `keep_failed` 固定。失敗した移植を捨てない方針です                                                      |
 
 manifest の正規化ハッシュ（キー順と区切りを固定した JSON の SHA-256）を、結果と review 記録に書きます。例は [alpha_beta_othello_manifest.json](../../tools/transfer_benchmark/examples/alpha_beta_othello_manifest.json) にあります。
 
@@ -63,13 +63,13 @@ TD/Value、Uncertainty routing、Opponent modeling は、対局の経験や結�
 
 結果は `kadoka.transfer_result.v1` の JSON です。
 
-| 項目                                                     | 内容                                                                                                                                                                                                                                        |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `manifest_sha256`                                        | 元の manifest の正規化ハッシュ                                                                                                                                                                                                              |
-| `experiment_id`、`game_id`、`technique`、`code_revision` | manifest と同じ値でなければなりません                                                                                                                                                                                                       |
-| `runs`                                                   | manifest の `seeds` と同じ順に、seed ごとの `baseline` と `technique` を持ちます                                                                                                                                                            |
-| 各腕                                                     | `status`（`ok` または `failed`）、`value`（ok の時の数値、failed の時は `null`）、`budget_used`（使った計算量。上限以下）、`error`（failed の時の理由。ok の時は `null`）                                                                   |
-| `summary`                                                | `comparison_scope`（`per_game_delta` 固定）、`n_seeds`、`n_complete`（両腕が ok の seed 数）、`n_failed`（どちらかが failed の seed 数）、`mean_delta`（完了した seed の `technique.value - baseline.value` の平均。完了が無ければ `null`） |
+| 項目                                                    | 内容                                                                                                                                                                                                |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manifest_sha256`                                     | 元の manifest の正規化ハッシュ                                                                                                                                                                              |
+| `experiment_id`、`game_id`、`technique`、`code_revision` | manifest と同じ値でなければなりません                                                                                                                                                                           |
+| `runs`                                                | manifest の `seeds` と同じ順に、seed ごとの `baseline` と `technique` を持ちます                                                                                                                                  |
+| 各腕                                                    | `status`（`ok` または `failed`）、`value`（ok の時の数値、failed の時は `null`）、`budget_used`（使った計算量。上限以下）、`error`（failed の時の理由。ok の時は `null`）                                                                    |
+| `summary`                                             | `comparison_scope`（`per_game_delta` 固定）、`n_seeds`、`n_complete`（両腕が ok の seed 数）、`n_failed`（どちらかが failed の seed 数）、`mean_delta`（完了した seed の `technique.value - baseline.value` の平均。完了が無ければ `null`） |
 
 結果は rating、elo、score をトップレベルに持ちません。採否は結果の中に書かず、review 記録で書きます。
 
@@ -107,11 +107,11 @@ TD/Value、Uncertainty routing、Opponent modeling は、対局の経験や結�
 
 ## 案の比較
 
-| 案                                                            | 内容                                                              | 判断                                                                     |
-| ------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| JSON の記録形式と検査 CLI（Python）                           | manifest・結果・review 記録を JSON で固定し、ハッシュで紐付けます | 採用。どのゲームの言語の実行器からも出力でき、記録を保存して照合できます |
-| C++ の型と集計ライブラリ（枝 `claude/w8000-i214-1798202723`） | 型・集計・Adapter の口を C++ で持ちます                           | 不採用。記録の保存形式がなく、Adapter の口は #208 の契約と二重になります |
-| 両方を取り込む                                                | 同じ schema を2言語で持ちます                                     | 不採用。項目の食い違いが起きます                                         |
+| 案                                                | 内容                                          | 判断                                          |
+| ------------------------------------------------ | ------------------------------------------- | ------------------------------------------- |
+| JSON の記録形式と検査 CLI（Python）                        | manifest・結果・review 記録を JSON で固定し、ハッシュで紐付けます | 採用。どのゲームの言語の実行器からも出力でき、記録を保存して照合できます        |
+| C++ の型と集計ライブラリ（枝 `claude/w8000-i214-1798202723`） | 型・集計・Adapter の口を C++ で持ちます                  | 不採用。記録の保存形式がなく、Adapter の口は #208 の契約と二重になります |
+| 両方を取り込む                                          | 同じ schema を2言語で持ちます                         | 不採用。項目の食い違いが起きます                            |
 
 採否の下書きを閾値で自動判定する案は、閾値の根拠になる実験がまだ無いため採りません。完了した seed が無い結果だけは `hold` に固定します。
 
@@ -119,12 +119,12 @@ TD/Value、Uncertainty routing、Opponent modeling は、対局の経験や結�
 
 次の依存先は main に未取込です。取り込まれるまで、該当する部分はここで止めます。
 
-| 依存先                                         | 止めている部分                                                                                    |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 依存先                                        | 止めている部分                                                     |
+| ------------------------------------------ | ----------------------------------------------------------- |
 | #208（Strategy / Trainer / Game Adapter 契約） | 実験の実行器（manifest の固定局面と seed で両腕を動かし、結果 JSON を作る部分）、局面の表記の検査 |
-| #209（AI Technique Manifest v1）               | `technique_id`・`technique_version` と手法 manifest の照合                                        |
-| #210（探索ファミリの共通 Searcher）            | Alpha-Beta・MCTS・Expectimax・Beam の腕の実装、計算量の数え方の統一                               |
-| #77（横展開 Review テンプレート）              | review 記録の保存場所と正式な項目。取込後に項目名と対象ゲームを合わせます                         |
-| #205（手法カタログ）                           | 手法 ID とカタログの対応付け                                                                      |
+| #209（AI Technique Manifest v1）             | `technique_id`・`technique_version` と手法 manifest の照合         |
+| #210（探索ファミリの共通 Searcher）                   | Alpha-Beta・MCTS・Expectimax・Beam の腕の実装、計算量の数え方の統一            |
+| #77（横展開 Review テンプレート）                     | review 記録の保存場所と正式な項目。取込後に項目名と対象ゲームを合わせます                    |
+| #205（手法カタログ）                               | 手法 ID とカタログの対応付け                                            |
 
 学習を伴う手法の学習実行と checkpoint の管理も、#208 の Trainer 契約の取込後です。初期マトリクスの各セルの実験は、実行器が入ってから行います。
