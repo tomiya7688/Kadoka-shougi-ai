@@ -307,6 +307,18 @@ def propeller_spec(
 
 
 # {
+#   "責務": {"count_parameters": "ModelSpec のモデルの学習可能な重みの総数を数える。matched-param 比較の前提（Issue #399）"},
+#   "処理": ["build_model で作る", "requires_grad の重みの要素数を足す"],
+#   "引数": {"spec": "ModelSpec"},
+#   "戻り値": {"count": "学習可能な重みの総数（整数）"},
+#   "エラー": {"ValueError": "モデルの種類が未知"}
+# }
+def count_parameters(spec: ModelSpec) -> int:
+    model = build_model(spec)
+    return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+# {
 #   "責務": {"build_model": "ModelSpec からモデルを作る"},
 #   "処理": ["種類を検査する", "対応するクラスを作る"],
 #   "引数": {"spec": "ModelSpec"},

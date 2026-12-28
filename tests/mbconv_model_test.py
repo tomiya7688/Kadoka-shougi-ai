@@ -23,6 +23,7 @@ from learning_core.models import (  # noqa: E402
     _MBConvBlock,
     _SqueezeExcite,
     build_model,
+    count_parameters,
     propeller_spec,
 )
 
@@ -151,6 +152,21 @@ class MBConvModelTest(unittest.TestCase):
         for key in ("expansion", "kernel", "se_ratio", "block"):
             self.assertIn(key, record)
         self.assertEqual(record["in_shape"], list(IN_SHAPE))
+
+    # {"責務": {"test_parameter_count_matches_model": "count_parameters が実モデルの重み総数と一致することを確かめる"}, "処理": ["小さな ModelSpec で数を比べる"], "引数": {}, "戻り値": []}
+    def test_parameter_count_matches_model(self) -> None:
+        spec = self._spec()
+        expected = sum(p.numel() for p in build_model(spec).parameters())
+        self.assertEqual(count_parameters(spec), expected)
+
+    # {"責務": {"test_parameter_count_grows_with_size": "大きさ・拡張率を上げると重み総数が増えることを確かめる"}, "処理": ["S/M/L/XL と拡張率 2/4/6 の重み総数が単調増加することを見る"], "引数": {}, "戻り値": []}
+    def test_parameter_count_grows_with_size(self) -> None:
+        sizes = [count_parameters(propeller_spec(s, IN_SHAPE, POLICY_DIM)) for s in ("S", "M", "L", "XL")]
+        self.assertEqual(sizes, sorted(set(sizes)))
+        ratios = [
+            count_parameters(propeller_spec("S", IN_SHAPE, POLICY_DIM, expansion=r)) for r in (2, 4, 6)
+        ]
+        self.assertEqual(ratios, sorted(set(ratios)))
 
     # {"責務": {"test_existing_kinds_unchanged": "既存の種類の振り分けが変わらないことを確かめる"}, "処理": ["resnet の振り分けを見る"], "引数": {}, "戻り値": []}
     def test_existing_kinds_unchanged(self) -> None:
