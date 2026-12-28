@@ -458,6 +458,10 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
   add_test(NAME kadoka_move_selector_test COMMAND kadoka_move_selector_test)
 
+  # { 責務: [near_best_threshold_test: 近似候補の既定閾値が合成データの推定値と一致することを検証する], 依存: [python3] }
+  add_test(NAME near_best_threshold_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/near_best_threshold_test.py)
+
   # { 責務: [bad_move_evaluator_test: 悪手評価の検証・安全手選択・least-bad fallback・参照評価器の決定性を検証する], 依存: [kadoka_shogi_bad_move_evaluator] }
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)

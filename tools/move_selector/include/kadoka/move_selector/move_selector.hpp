@@ -158,10 +158,10 @@ enum class NearBestWeighting {
 };
 
 // {
-//   責務: [kNearBestDefaultThreshold: 近似候補とみなす既定の差。仮の値（#55）で、閾値は実測後に定義する],
-//   補足: [スコアと同じ単位。実測前の値]
+//   責務: [kNearBestDefaultThreshold: 近似候補とみなす既定の差],
+//   補足: [スコアは勝率相当（0から1）を仮定する] [合成データの推定値（estimate_near_best_threshold.py）で、実対局の測定値ではない]
 // }
-inline constexpr double kNearBestDefaultThreshold = 0.05; // 仮の値 #55
+inline constexpr double kNearBestDefaultThreshold = 0.007;
 
 // {
 //   責務: [kNearBestDefaultRate: 散らす既定の確率。0は zero mode（常に最高点）で、既定では散らさない],

@@ -428,7 +428,7 @@ void test_randomizer_defaults_are_zero_mode() {
             "default threshold must be finite and non-negative");
     kadoka::move_selector::NearBestRandomizer randomizer(kadoka::move_selector::kNearBestDefaultThreshold,
                                                          kadoka::move_selector::kNearBestDefaultRate, 1);
-    const std::vector<ScoredMove> candidates{{make_move(1, 1), 0.90}, {make_move(2, 2), 0.91}};
+    const std::vector<ScoredMove> candidates{{make_move(1, 1), 0.908}, {make_move(2, 2), 0.91}};
     for (int trial = 0; trial < 20; ++trial) {
         const auto move = randomizer.select(candidates);
         require(move.has_value() && same_move(*move, make_move(2, 2)), "default zero mode must return the best move");
