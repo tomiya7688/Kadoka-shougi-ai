@@ -1272,3 +1272,24 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_memo_notebook: 誰かのメモ帳の archive・探索・方策学習・昇格接続を提供する（Issue #441）], 依存: [kadoka_shogi_core] [kadoka_shogi_ai_package] [kadoka_shogi_checkpoint_store] [kadoka_shogi_champion_gate] [kadoka_shogi_best_manifest] [kadoka_shogi_model_registry] [kadoka_shogi_dataset_transformer] }
+add_library(
+  kadoka_shogi_memo_notebook STATIC tools/memo_notebook/src/archive.cpp tools/memo_notebook/src/policy.cpp
+                                    tools/memo_notebook/src/training.cpp tools/memo_notebook/src/release.cpp)
+target_include_directories(kadoka_shogi_memo_notebook PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/memo_notebook/include)
+target_link_libraries(
+  kadoka_shogi_memo_notebook
+  PUBLIC kadoka_shogi_core kadoka_shogi_ai_package kadoka_shogi_checkpoint_store kadoka_shogi_champion_gate
+         kadoka_shogi_best_manifest kadoka_shogi_model_registry kadoka_shogi_dataset_transformer)
+
+# { 責務: [kadoka_memo_usi: 誰かのメモ帳の固定方策を USI エンジンとして実行する], 依存: [kadoka_shogi_memo_notebook] }
+add_executable(kadoka_memo_usi tools/memo_notebook/src/usi_main.cpp)
+target_link_libraries(kadoka_memo_usi PRIVATE kadoka_shogi_memo_notebook)
+
+if(BUILD_TESTING)
+  # { 責務: [memo_notebook_test: 復元・archive・探索・頑健化・比較・checkpoint・昇格・登録を検証する], 依存: [kadoka_shogi_memo_notebook] }
+  add_executable(memo_notebook_test tests/memo_notebook_test.cpp)
+  target_link_libraries(memo_notebook_test PRIVATE kadoka_shogi_memo_notebook)
+  add_test(NAME memo_notebook_test COMMAND memo_notebook_test)
+endif()
