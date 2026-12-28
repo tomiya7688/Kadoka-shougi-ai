@@ -1,8 +1,8 @@
 # 泉のクリスタルスライム v0 設計
 
 - 目的: ResNet 系の Policy/Value モデルを正面から鍛える公式AIの v0 として、特徴量・行動符号化・モデルサイズ・学習・チェックポイントの系譜・Raw 着手を定める。
-- 状態: v0 初期実装（Issue #397 の一部）。特徴量 v1・行動符号化 v1・Crystal-S/M/L の構成・WDL 価値の学習・系譜付き保存・Raw 着手・学習データの混合（manifest）を実装済み。Core からの合法手取得、自己対局、再評価、Integrated/Full、Pure/Reference 登録、Dashboard、GPU 計測は後続単位（下の未実装事項）。
-- 最終確認日: 2026-12-23
+- 状態: v0 初期実装（Issue #397 の一部）。特徴量 v1・行動符号化 v1・Crystal-S/M/L の構成・WDL 価値の学習・系譜付き保存・Raw 着手・学習データの混合（manifest）を実装済み。Core からの合法手取得、自己対局、再評価、Integrated/Full、Pure/Reference 登録、Dashboard、GPU 計測は後続単位（下の未実装事項）。CPU の積和数と遅延の計測は実装済み。
+- 最終確認日: 2026-12-28
 - 承認: 未承認（主担当の判断待ち）
 - 関連文書: [ROM（接触回避 v0）](ROM_DISENGAGEMENT_V0.md)、[公式モデル昇格ゲート](../specifications/CHAMPION_GATE.md)、[学習基盤（learning_core）](../../tools/learning_core/models.py)
 
@@ -50,7 +50,10 @@
 | `crystal_m_v1` | 128      | 6        | 標準（#397）    |
 | `crystal_l_v1` | 128      | 12       | 強さ優先（#397）  |
 
-- 記録する値: 幅・深さ・パラメータ数。FLOPs・遅延・VRAM は未計測です。
+- 記録する値: 幅・深さ・パラメータ数・積和数（畳み込みと全結合の乗算と加算。BN と ReLU は含まない）・CPU の推論遅延（1 件、中央値と最小値）。
+- 計測: `tools/crystal_slime/benchmark.py`。記録の形式は `crystal_size_benchmark_v1`。既定の捨て回数 2・計測回数 10 は仮の値です（#397）。
+  - 実行: `PYTHONPATH=tools python3 -m crystal_slime.benchmark [--model-id 名前] [--warmup 回数] [--iters 回数] [--out 保存先]`
+- VRAM と GTX1080 の速度は未計測です（この環境に GPU が無いため。#397）。
 - 試験は、同じ構成で S < M < L の順にパラメータ数が増えることを確認します。
 
 ## 学習
@@ -123,5 +126,6 @@
 ## 試験
 
 - `tests/crystal_slime_test.py`（`unittest`、CMake の `crystal_slime_test`）。混合の試験は件数の割り振り・同点・同じ種の再現・母集団不足の拒否・不正な混合比・内容の改変の拒否・混合の記録の学習への反映を確かめる。
+- 計測の試験（`BenchmarkTests`）: 積和数が層ごとの式と一致すること、S < M < L の積和数、記録の項目、不正な名前と回数の拒否、JSON の書き出し。
 - 確認すること: 特徴量の形と駒の位置、手番の反転、持ち駒の枚数、行動符号化の往復と不正な USI の拒否、Crystal-S/M/L の大小関係、合法手マスクの効き、教師に非合法手があるとエラーになること、少数の学習で損失が下がること、同じ種で同じ重みになること、系譜の不一致を拒否すること、Raw 着手の空候補・同点・先後反転。
 - 学習の試験は CPU の小さな設定だけを使う（重い学習を同時に起動しない）。

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 
 from crystal_slime import action as ca  # noqa: E402
+from crystal_slime import benchmark as cb  # noqa: E402
 from crystal_slime import checkpoint as cc  # noqa: E402
 from crystal_slime import features as cf  # noqa: E402
 from crystal_slime import model as cm  # noqa: E402
@@ -377,6 +379,65 @@ class ValidationTests(unittest.TestCase):
         code = cv.main(["--ckpt", str(self.root), "--data", str(data), "--out", str(out)])
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["schema"], cv.VALIDATION_SCHEMA)
+
+
+class BenchmarkTests(unittest.TestCase):
+    # {"責務": {"test_macs_match_formula": "積和数のフックの数え方が層ごとの式と一致することを検査する"}, "処理": ["幅 8・深さ 1 のモデルの各層の式を足す", "フックの結果と比べる"], "引数": {}, "戻り値": []}
+    def test_macs_match_formula(self) -> None:
+        expected = (
+            8 * 81 * 43 * 9  # 入力の畳み込み
+            + 2 * 8 * 81 * 8 * 9  # 残差ブロックの 2 つの 3x3 畳み込み
+            + 8 * 81 * 8  # 方策の 1x1 畳み込み
+            + 8 * 81 * ca.POLICY_DIM  # 方策の全結合
+            + 4 * 81 * 8  # 価値の 1x1 畳み込み
+            + 4 * 81 * 64  # 価値の隠れ層
+            + 64 * 3  # 価値の出力
+        )
+        self.assertEqual(cb.count_macs(cm.build_model(**TINY)), expected)
+
+    # {"責務": {"test_macs_grow": "Crystal-S/M/L の積和数が S < M < L になることを検査する"}, "処理": ["3 階級の積和数を数える"], "引数": {}, "戻り値": []}
+    def test_macs_grow(self) -> None:
+        macs = []
+        for name in ("crystal_s_v1", "crystal_m_v1", "crystal_l_v1"):
+            size = cm.CRYSTAL_SIZES[name]
+            macs.append(cb.count_macs(cm.build_model(size["width"], size["depth"])))
+        self.assertLess(macs[0], macs[1])
+        self.assertLess(macs[1], macs[2])
+
+    # {"責務": {"test_record_fields": "計測記録の項目と値を検査する"}, "処理": ["Crystal-S を回数 1 で計測する", "パラメータ数と積和数が構成から得た値と一致するか確かめる"], "引数": {}, "戻り値": []}
+    def test_record_fields(self) -> None:
+        record = cb.benchmark_size("crystal_s_v1", warmup=0, iters=1)
+        size = cm.CRYSTAL_SIZES["crystal_s_v1"]
+        model = cm.build_model(size["width"], size["depth"])
+        self.assertEqual(record["schema"], cb.BENCHMARK_SCHEMA)
+        self.assertEqual((record["width"], record["depth"]), (size["width"], size["depth"]))
+        self.assertEqual(record["params"], cm.param_count(model))
+        self.assertEqual(record["macs_per_sample"], cb.count_macs(model))
+        self.assertEqual(record["device"], "cpu")
+        self.assertTrue(math.isfinite(record["latency"]["median_ms"]))
+        self.assertGreater(record["latency"]["median_ms"], 0.0)
+        self.assertEqual(record["latency"]["iters"], 1)
+
+    # {"責務": {"test_rejects_bad_inputs": "不正な大きさ・回数を拒否することを検査する"}, "処理": ["未知の名前と範囲外の回数を渡す"], "引数": {}, "戻り値": []}
+    def test_rejects_bad_inputs(self) -> None:
+        with self.assertRaises(ValueError):
+            cb.benchmark_size("crystal_xl_v1", warmup=0, iters=1)
+        with self.assertRaises(ValueError):
+            cb.benchmark_size("crystal_s_v1", warmup=-1, iters=1)
+        with self.assertRaises(ValueError):
+            cb.benchmark_size("crystal_s_v1", warmup=0, iters=0)
+        with self.assertRaises(ValueError):
+            cb.measure_latency(cm.build_model(**TINY), warmup=0, iters=True)
+
+    # {"責務": {"test_main_writes_json": "計測の JSON をファイルへ書けることを検査する"}, "処理": ["Crystal-S を回数 1 で計測して一時ファイルへ書く", "schema と記録の数を確かめる"], "引数": {}, "戻り値": []}
+    def test_main_writes_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "bench.json"
+            status = cb.main(["--model-id", "crystal_s_v1", "--warmup", "0", "--iters", "1", "--out", str(out)])
+            data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(status, 0)
+        self.assertEqual(data["schema"], cb.BENCHMARK_SCHEMA)
+        self.assertEqual([r["model_id"] for r in data["records"]], ["crystal_s_v1"])
 
 
 if __name__ == "__main__":
