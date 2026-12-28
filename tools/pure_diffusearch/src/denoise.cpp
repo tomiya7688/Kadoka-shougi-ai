@@ -205,7 +205,8 @@ std::vector<Token> build_legal_plan(const DiffusionModel& model, const ForwardCa
 }
 */
 DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position, std::span<const Position> history,
-                           const SearchLimits& limits, const InferenceConfig& config, const std::atomic<bool>& cancel) {
+                           const SearchLimits& limits, const InferenceConfig& config, const std::atomic<bool>& cancel,
+                           std::span<const Token> history_tokens) {
     if (history.empty() || !detail::same_position(history.back(), position)) {
         throw std::invalid_argument("search request history must end at the searched position");
     }
@@ -228,6 +229,15 @@ DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position
     const std::size_t root_slots = kMoveTokens;
     const std::size_t future_slots = slots - root_slots;
     const std::array<Token, kStateTokens> root = encode_state(position);
+    HistoryTokens past{};
+    if (!history_tokens.empty()) {
+        if (history_tokens.size() != kHistoryTokens) {
+            throw std::invalid_argument("diffusearch history tokens have the wrong length");
+        }
+        std::copy(history_tokens.begin(), history_tokens.end(), past.begin());
+    } else if (model.config().history_moves > 0) {
+        past = encode_history(history);
+    }
     std::vector<std::array<Token, kMoveTokens>> move_tokens;
     for (const Move& move : outcome.legal_moves) {
         move_tokens.push_back(encode_move(move));
@@ -285,7 +295,7 @@ DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position
                     }
                 }
             }
-            model.forward(root, input, cache);
+            model.forward(root, input, cache, past);
             current = root_distribution(model, cache, move_tokens);
             have_current = true;
             ++outcome.passes_done;
@@ -431,8 +441,8 @@ EvalMetrics evaluate_records(const DiffusionModel& model, std::span<const Sequen
         const Position position = decode_state(record.root);
         const Position single[1] = {position};
         const auto begin = std::chrono::steady_clock::now();
-        const DenoiseOutcome outcome =
-            run_denoise(model, position, std::span<const Position>(single, 1), SearchLimits{}, config, never);
+        const DenoiseOutcome outcome = run_denoise(model, position, std::span<const Position>(single, 1),
+                                                   SearchLimits{}, config, never, record.history);
         const auto end = std::chrono::steady_clock::now();
         if (outcome.legal_moves.empty()) {
             continue;

@@ -84,6 +84,29 @@ struct FutureReplay {
 [[nodiscard]] FutureReplay replay_future(const Position& root, std::span<const Position> history,
                                          std::span<const Token> future, const FutureLayout& layout);
 
+// {
+//   "責務": { "kMaxHistoryMoves": "系列に残し、モデルが参照できる直前の手数の上限（暫定値、#444）" }
+// }
+inline constexpr std::size_t kMaxHistoryMoves = 8;
+// {
+//   "責務": { "kHistoryTokens": "履歴のトークン数（新しい順の着手 3 トークン × 上限手数と、同一局面の出現回数 1 個）" }
+// }
+inline constexpr std::size_t kHistoryTokens = kMaxHistoryMoves * kMoveTokens + 1;
+// {
+//   "責務": { "HistoryTokens": "履歴のトークン列。値初期化は全て PAD（履歴不明）を表す" }
+// }
+using HistoryTokens = std::array<Token, kHistoryTokens>;
+
+/*
+{
+  "責務": { "encode_history": "局面の履歴を、直前の着手（新しい順）と現在局面の出現回数のトークン列へ符号化する" },
+  "処理": ["現在局面と一致する局面を数える（18 で打ち切る）", "隣り合う局面を結ぶ合法手を新しい順に復元する。結べなければ以降は PAD"],
+  "引数": { "history": "古い順の局面。末尾が現在局面" },
+  "戻り値": { "tokens": "履歴トークン。history が空なら全て PAD" }
+}
+*/
+[[nodiscard]] HistoryTokens encode_history(std::span<const Position> history);
+
 /*
 {
   "責務": { "DataSource": "学習系列の出典を表す。観測棋譜と教師 PV は区別する" },
@@ -113,7 +136,7 @@ enum class DataSource : std::uint8_t { ObservedGame, TeacherPv, SelfPlay, OtherA
     "teacher_id": "教師の識別子（観測棋譜では空）", "teacher_budget": "教師の探索予算（観測棋譜では空）",
     "synthetic": "生成した架空棋譜か。実対局と混同しないための印",
     "root": "現在局面 s0 の 96 トークン", "future": "未来系列のトークン", "root_move": "系列の最初の着手（正解）",
-    "teacher_score_cp": "教師の評価値（s-asv の価値に使う）"
+    "history": "root に至る履歴トークン", "teacher_score_cp": "教師の評価値（s-asv の価値に使う）"
   }
 }
 */
@@ -129,6 +152,7 @@ struct SequenceRecord {
     std::vector<Token> future;
     Move root_move{};
     std::int32_t teacher_score_cp{0};
+    HistoryTokens history{};
 };
 
 /*

@@ -71,6 +71,64 @@ std::string read_file(const std::filesystem::path& path) {
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+/*
+{
+  "責務": { "DeadlineCountingEngine": "Engine を包み、1 手の期限を超えた探索の回数を数える" },
+  "処理": ["元の Engine の探索をそのまま呼び、経過時間が期限と許容幅の和を超えたら数える"],
+  "フィールド": { "inner_": "元の Engine", "grace_": "許容幅", "overruns_": "超過した回数" }
+}
+*/
+class DeadlineCountingEngine final : public Engine {
+  public:
+    // { "責務": { "DeadlineCountingEngine::DeadlineCountingEngine": "包む Engine と許容幅を受け取る" } }
+    DeadlineCountingEngine(Engine& inner, std::chrono::milliseconds grace) : inner_(inner), grace_(grace) {}
+
+    // { "責務": { "DeadlineCountingEngine::name": "元の名前を返す" } }
+    [[nodiscard]] std::string name() const override {
+        return inner_.name();
+    }
+    // { "責務": { "DeadlineCountingEngine::history_aware": "元の Engine の値を返す" } }
+    [[nodiscard]] bool history_aware() const override {
+        return inner_.history_aware();
+    }
+
+    // { "責務": { "DeadlineCountingEngine::search": "局面の探索を計時して呼ぶ" } }
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override {
+        return timed(limits, [&] { return inner_.search(position, limits); });
+    }
+
+    // { "責務": { "DeadlineCountingEngine::search": "履歴つき探索を計時して呼ぶ" } }
+    [[nodiscard]] SearchResult search(const SearchRequest& request) override {
+        return timed(request.limits, [&] { return inner_.search(request); });
+    }
+
+    // { "責務": { "DeadlineCountingEngine::overruns": "超過した回数を返す" } }
+    [[nodiscard]] std::uint64_t overruns() const noexcept {
+        return overruns_;
+    }
+
+  private:
+    /*
+    {
+      "責務": { "DeadlineCountingEngine::timed": "探索を計時し、期限超過を数える" },
+      "引数": { "limits": "探索の制限", "run": "探索の呼び出し" },
+      "戻り値": { "result": "探索結果" }
+    }
+    */
+    template <typename Run> SearchResult timed(const SearchLimits& limits, const Run& run) {
+        const auto started = std::chrono::steady_clock::now();
+        SearchResult result = run();
+        if (limits.time_limit && std::chrono::steady_clock::now() - started > *limits.time_limit + grace_) {
+            ++overruns_;
+        }
+        return result;
+    }
+
+    Engine& inner_;
+    std::chrono::milliseconds grace_;
+    std::uint64_t overruns_{0};
+};
+
 } // namespace
 
 /*
@@ -84,11 +142,14 @@ std::vector<SequenceRecord> records_from_game(const Position& start, std::span<c
                                               const FutureLayout& layout, const SequenceRecord& meta) {
     std::vector<SequenceRecord> records;
     Position position = start;
+    std::vector<Position> path{start};
     for (std::size_t ply = 0; ply < moves.size(); ++ply) {
         SequenceRecord record = build_record_from_moves(position, moves.subspan(ply), layout, meta);
+        record.history = encode_history(path);
         record.ply = static_cast<std::uint32_t>(ply);
         records.push_back(std::move(record));
         position = position.after_move(moves[ply]);
+        path.push_back(position);
     }
     return records;
 }
@@ -103,13 +164,16 @@ std::vector<SequenceRecord> records_from_game(const Position& start, std::span<c
 */
 CycleResult run_self_play_cycle(const DiffusionModel& champion, std::span<const SequenceRecord> extra,
                                 const CycleConfig& config) {
-    if (config.self_play_games == 0 || config.gate_openings == 0 || config.max_plies == 0) {
+    if (config.self_play_games == 0 || config.gate_openings == 0 || config.max_plies == 0 ||
+        config.deadline_grace.count() < 0 || (config.move_time_limit && config.move_time_limit->count() < 0)) {
         throw std::invalid_argument("diffusearch cycle needs self-play games, gate openings and plies");
     }
     const auto champion_model = std::make_shared<const DiffusionModel>(champion);
     DiffuSearchEngine champion_engine(champion_model, config.inference);
     runtime::MatchLimits limits;
     limits.max_plies = config.max_plies;
+    limits.black_search.time_limit = config.move_time_limit;
+    limits.white_search.time_limit = config.move_time_limit;
     CycleResult result{{}, champion, {}, false};
 
     const std::vector<Position> self_openings =
@@ -137,6 +201,8 @@ CycleResult run_self_play_cycle(const DiffusionModel& champion, std::span<const 
     (void)train_model(result.candidate, training, indices, config.train);
 
     DiffuSearchEngine candidate_engine(std::make_shared<const DiffusionModel>(result.candidate), config.inference);
+    DeadlineCountingEngine timed_candidate(candidate_engine, config.deadline_grace);
+    DeadlineCountingEngine timed_champion(champion_engine, config.deadline_grace);
     std::vector<best::MatchOutcome> candidate_outcomes;
     std::vector<best::MatchOutcome> champion_outcomes;
     double candidate_illegal = 0.0;
@@ -144,8 +210,8 @@ CycleResult run_self_play_cycle(const DiffusionModel& champion, std::span<const 
     // 学習に使った開始局面と重ならないよう、判定は別の seed で開始局面を作る
     for (const Position& opening : make_openings(config.gate_openings, config.opening_plies, ~config.seed)) {
         for (const bool candidate_black : {true, false}) {
-            Engine& black = candidate_black ? candidate_engine : champion_engine;
-            Engine& white = candidate_black ? champion_engine : candidate_engine;
+            Engine& black = candidate_black ? timed_candidate : timed_champion;
+            Engine& white = candidate_black ? timed_champion : timed_candidate;
             const runtime::MatchResult played = runtime::run_headless_match(black, white, opening, limits);
             const league::GameResult outcome =
                 played.outcome.result == runtime::GameResult::BlackWin   ? league::GameResult::black_win
@@ -158,24 +224,33 @@ CycleResult run_self_play_cycle(const DiffusionModel& champion, std::span<const 
         }
     }
 
+    result.candidate_deadline_overruns = timed_candidate.overruns();
+    result.champion_deadline_overruns = timed_champion.overruns();
     best::GateInput gate;
     // gate は公式と候補のモデル ID が同じ入力を拒否するため、役割を付けて区別する
     const std::string id(kDiffuSearchRegistryId);
-    gate.champion = best::tally_match_results({id + "-champion", champion.fingerprint()}, champion_outcomes, 1500.0,
-                                              {{"illegal_outputs", champion_illegal}});
-    gate.candidate = best::tally_match_results({id + "-candidate", result.candidate.fingerprint()}, candidate_outcomes,
-                                               1500.0, {{"illegal_outputs", candidate_illegal}});
+    gate.champion =
+        best::tally_match_results({id + "-champion", champion.fingerprint()}, champion_outcomes, 1500.0,
+                                  {{"illegal_outputs", champion_illegal},
+                                   {"deadline_overruns", static_cast<double>(result.champion_deadline_overruns)}});
+    gate.candidate =
+        best::tally_match_results({id + "-candidate", result.candidate.fingerprint()}, candidate_outcomes, 1500.0,
+                                  {{"illegal_outputs", candidate_illegal},
+                                   {"deadline_overruns", static_cast<double>(result.candidate_deadline_overruns)}});
     gate.thresholds.min_games_champion = static_cast<std::uint64_t>(config.gate_openings) * 2U;
     gate.thresholds.min_games_candidate = gate.thresholds.min_games_champion;
     gate.thresholds.min_score_rate = config.min_score_rate;
     gate.thresholds.safety_rules.push_back({"illegal_outputs", best::MetricDirection::lower_is_better, 0.0});
+    gate.thresholds.safety_rules.push_back({"deadline_overruns", best::MetricDirection::lower_is_better, 0.0});
     gate.policy.rule = best::PromotionRule::score_rate;
     const best::GateEvaluation evaluation = best::evaluate_champion_gate(gate);
     if (!evaluation.decision) {
         throw std::invalid_argument("diffusearch champion gate rejected its input");
     }
     result.decision = *evaluation.decision;
-    result.promoted = result.decision.decision == best::GateDecisionKind::promote;
+    // 期限遵守は相対比較ではなく絶対条件とし、候補が 1 手でも超過したら昇格させない
+    result.promoted =
+        result.decision.decision == best::GateDecisionKind::promote && result.candidate_deadline_overruns == 0;
     return result;
 }
 
@@ -219,14 +294,28 @@ std::vector<SweepRow> run_ablation_sweep(const MoveTeacher& teacher, const Sweep
             throw std::invalid_argument("diffusearch sweep split has an empty side");
         }
         for (const std::uint32_t hidden : config.hidden_widths) {
-            DiffusionModel model({options.layout, hidden, options.seed, config.mixing});
+            DiffusionModel model({options.layout, hidden, options.seed, config.mixing, config.history_moves});
             (void)train_model(model, records, split.train, config.train);
+            std::optional<DiffusionModel> legality_model;
+            if (config.legality_weight > 0.0F) {
+                legality_model.emplace(
+                    DiffusionModelConfig{options.layout, hidden, options.seed, config.mixing, config.history_moves});
+                TrainConfig train = config.train;
+                train.legality_weight = config.legality_weight;
+                (void)train_model(*legality_model, records, split.train, train);
+            }
             for (const std::uint32_t passes : config.passes) {
                 for (const Arm& arm : arms) {
                     InferenceConfig inference = arm.inference;
                     inference.passes = passes;
                     rows.push_back({horizon, hidden, passes, arm.name,
                                     evaluate_records(model, records, split.holdout, inference)});
+                }
+                if (legality_model) {
+                    InferenceConfig inference;
+                    inference.passes = passes;
+                    rows.push_back({horizon, hidden, passes, "legality_loss",
+                                    evaluate_records(*legality_model, records, split.holdout, inference)});
                 }
             }
         }

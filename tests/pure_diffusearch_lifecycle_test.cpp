@@ -69,6 +69,112 @@ void test_attention_gradient() {
 }
 
 // {
+//   責務: [test_history_tokens: 履歴の符号化、履歴つきモデルの勾配・保存・推論、既定（履歴なし）の不変を確かめる]
+// }
+void test_history_tokens() {
+    const Position root = Position::startpos();
+    const Move first = *move_from_usi(root, "7g7f");
+    const Position next = root.after_move(first);
+    const Position path[2] = {root, next};
+    const HistoryTokens tokens = encode_history(path);
+    const std::array<Token, kMoveTokens> encoded = encode_move(first);
+    assert(std::equal(encoded.begin(), encoded.end(), tokens.begin()));
+    assert(tokens[kMoveTokens] == kPadToken && tokens.back() == kCountBase + 1);
+    // 往復して開始局面へ戻ると出現回数が増える
+    std::vector<Position> loop{root};
+    for (const char* text : {"2h3h", "8b7b", "3h2h", "7b8b"}) {
+        loop.push_back(loop.back().after_move(*move_from_usi(loop.back(), text)));
+    }
+    assert(encode_history(loop).back() == kCountBase + 2);
+
+    DiffusionModel model({FutureLayout{SequenceVariant::ActionOnly, 2}, 4, 3, MixingKind::Mean, 2});
+    const FutureLayout layout = model.config().layout;
+    const std::vector<Move> moves = {*move_from_usi(next, "3c3d")};
+    SequenceRecord meta;
+    meta.history = tokens;
+    const SequenceRecord record = build_record_from_moves(next, moves, layout, meta);
+    std::vector<Token> noisy(record.future.size(), kMaskToken);
+    const std::vector<float> weight(noisy.size(), 1.0F);
+    ForwardCache cache;
+    ForwardCache other;
+    model.forward(record.root, noisy, cache, record.history);
+    model.forward(record.root, noisy, other);
+    assert(cache.context != other.context);
+    std::vector<float> grad(model.parameters().size(), 0.0F);
+    (void)model.accumulate_gradient(record.root, noisy, record.future, weight, cache, grad, record.history);
+    // 直前の着手の出発トークンの行（履歴の表は末尾にある）の勾配を数値微分と比べる
+    const std::size_t rows = 2 * kMoveTokens + 1;
+    const std::size_t p = grad.size() - rows * kVocabSize * 4 + static_cast<std::size_t>(tokens[0]) * 4;
+    const auto loss = [&] {
+        std::vector<float> scratch(grad.size(), 0.0F);
+        return model.accumulate_gradient(record.root, noisy, record.future, weight, cache, scratch, record.history);
+    };
+    const float kept = model.parameters()[p];
+    model.parameters()[p] = kept + 0.002F;
+    const double up = loss();
+    model.parameters()[p] = kept - 0.002F;
+    const double down = loss();
+    model.parameters()[p] = kept;
+    assert(std::fabs((up - down) / 0.004 - grad[p]) < 0.02 + 0.05 * std::fabs(grad[p]));
+
+    const DiffusionModel restored = DiffusionModel::deserialize(model.serialize());
+    assert(restored.config().history_moves == 2 && restored.fingerprint() == model.fingerprint());
+    const std::atomic<bool> never{false};
+    const DenoiseOutcome outcome = run_denoise(model, next, path, SearchLimits{}, InferenceConfig{}, never);
+    assert(!outcome.legal_moves.empty() && outcome.passes_done > 0);
+}
+
+// {
+//   責務: [test_legality_loss: 整合性 loss の勾配が数値微分と一致し、学習で合法手の確率の和が増えることを確かめる]
+// }
+void test_legality_loss() {
+    DiffusionModel model({FutureLayout{SequenceVariant::ActionOnly, 2}, 4, 3});
+    const FutureLayout layout = model.config().layout;
+    const Position root = Position::startpos();
+    const std::vector<Move> moves = {*move_from_usi(root, "7g7f")};
+    const SequenceRecord record = build_record_from_moves(root, moves, layout, SequenceRecord{});
+    LegalityTarget target = build_legality_target(record, layout);
+    target.weight = 1.0F;
+    assert(target.plies.size() == 2 && target.plies[0].size() == 30 && target.plies[1].empty());
+    // 復元損失の重みを 0 にして整合性 loss だけを取り出す。成りは見せて条件つきの和も通す
+    std::vector<Token> noisy(record.future.size(), kMaskToken);
+    noisy[2] = record.future[2];
+    const std::vector<float> weight(noisy.size(), 0.0F);
+    ForwardCache cache;
+    std::vector<float> grad(model.parameters().size(), 0.0F);
+    const double before =
+        model.accumulate_gradient(record.root, noisy, record.future, weight, cache, grad, {}, &target);
+    assert(before > 0.0);
+    const auto loss = [&] {
+        std::vector<float> scratch(grad.size(), 0.0F);
+        return model.accumulate_gradient(record.root, noisy, record.future, weight, cache, scratch, {}, &target);
+    };
+    std::size_t checked = 0;
+    for (std::size_t p = 0; p < grad.size(); ++p) {
+        if (std::fabs(grad[p]) < 0.02F) {
+            continue;
+        }
+        const float kept = model.parameters()[p];
+        model.parameters()[p] = kept + 0.002F;
+        const double up = loss();
+        model.parameters()[p] = kept - 0.002F;
+        const double down = loss();
+        model.parameters()[p] = kept;
+        assert(std::fabs((up - down) / 0.004 - grad[p]) < 0.02 + 0.05 * std::fabs(grad[p]));
+        ++checked;
+    }
+    assert(checked > 10);
+    TrainConfig train;
+    train.epochs = 40;
+    train.workers = 1;
+    train.legality_weight = 8.0F;
+    const std::vector<SequenceRecord> records{record};
+    const std::size_t index[1] = {0};
+    (void)train_model(model, records, index, train);
+    assert(loss() < before);
+}
+
+// {
 //   責務: [test_consistency_arms: 制約つき復元が不整合を出さず、再順位付けと左から右の確定も合法な分布を返すことを確かめる]
 // }
 void test_consistency_arms() {
@@ -118,7 +224,16 @@ void test_records_and_cycle() {
     assert(!result.records.empty() && result.records.front().source == DataSource::SelfPlay);
     assert(result.records.front().synthetic && champion.fingerprint() == before);
     assert(result.candidate.fingerprint() != before && result.decision.candidate.games == 2);
+    assert(result.candidate_deadline_overruns == 0 && result.champion_deadline_overruns == 0);
     assert(result.promoted == (result.decision.decision == kadoka::best::GateDecisionKind::promote));
+
+    // 期限 0・許容 0 では全ての手が超過になり、得点に依らず昇格しない
+    CycleConfig strict = config;
+    strict.move_time_limit = std::chrono::milliseconds{0};
+    strict.deadline_grace = std::chrono::milliseconds{0};
+    strict.min_score_rate = 0.0;
+    const CycleResult late = run_self_play_cycle(champion, records, strict);
+    assert(late.candidate_deadline_overruns > 0 && late.champion_deadline_overruns > 0 && !late.promoted);
 
     const std::filesystem::path directory = std::filesystem::current_path() / "diffusearch_package_test";
     save_model_package(directory, result.candidate);
@@ -166,7 +281,8 @@ void test_sweep() {
     config.train.epochs = 1;
     config.train.workers = 1;
     const std::vector<SweepRow> rows = run_ablation_sweep(teacher, config);
-    assert(rows.size() == 6 && rows.front().metrics.samples > 0);
+    assert(rows.size() == 7 && rows.front().metrics.samples > 0);
+    assert(format_sweep(rows).find("legality_loss") != std::string::npos);
     assert(format_sweep(rows).find("replay_constrained") != std::string::npos);
 }
 
@@ -178,6 +294,8 @@ void test_sweep() {
 // }
 int main() {
     test_attention_gradient();
+    test_history_tokens();
+    test_legality_loss();
     test_consistency_arms();
     test_records_and_cycle();
     test_usi_session();

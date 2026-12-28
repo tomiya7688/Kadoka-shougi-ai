@@ -91,7 +91,7 @@ enum class MixingKind : std::uint8_t { Mean, Attention };
 /*
 {
   "責務": { "DiffusionModelConfig": "拡散モデルの構成（未来系列の配置と幅）を保持する" },
-  "フィールド": { "layout": "未来系列の配置", "hidden": "隠れ幅 d（4 以上）", "seed": "重み初期化の seed", "mixing": "スロット間の混ぜ方" },
+  "フィールド": { "layout": "未来系列の配置", "hidden": "隠れ幅 d（4 以上）", "seed": "重み初期化の seed", "history_moves": "現在局面の文脈へ加える直前の手数（0 は履歴を使わない。上限 kMaxHistoryMoves）", "mixing": "スロット間の混ぜ方" },
   "補足": ["幅・horizon は同予算比較のために設定化している（既定値は暫定、#444）"]
 }
 */
@@ -100,6 +100,7 @@ struct DiffusionModelConfig {
     std::uint32_t hidden{16};
     std::uint64_t seed{1};
     MixingKind mixing{MixingKind::Mean};
+    std::uint32_t history_moves{0};
 };
 
 /*
@@ -120,6 +121,26 @@ struct ForwardCache {
     std::vector<float> value;
     std::vector<float> attention;
 };
+
+/*
+{
+  "責務": { "LegalityTarget": "整合性 loss で使う、各手の教師局面の合法手トークンと重みを保持する" },
+  "フィールド": { "plies": "手ごとの合法手トークン列。空の手は対象外", "weight": "整合性 loss の重み" }
+}
+*/
+struct LegalityTarget {
+    std::vector<std::vector<std::array<Token, kMoveTokens>>> plies;
+    float weight{0.0F};
+};
+
+/*
+{
+  "責務": { "build_legality_target": "教師系列を Core で順に再生し、各手の局面の合法手トークンを集める" },
+  "引数": { "record": "教師系列", "layout": "系列の配置" },
+  "戻り値": { "target": "合法手トークン。終局・不合法な手以降は空。重みは 0（呼び出し側が設定）" }
+}
+*/
+[[nodiscard]] LegalityTarget build_legality_target(const SequenceRecord& record, const FutureLayout& layout);
 
 /*
 {
@@ -167,12 +188,13 @@ class DiffusionModel {
     /*
     {
       "責務": { "forward": "現在局面と（部分的に MASK の）未来系列から、各スロットの中間値を計算する" },
-      "引数": { "root": "現在局面の 96 トークン", "tokens": "未来系列（スロット数ぶん。MASK 可）", "cache": "結果の格納先" },
+      "引数": { "root": "現在局面の 96 トークン", "tokens": "未来系列（スロット数ぶん。MASK 可）", "history": "履歴トークン（空は全て PAD 扱い。history_moves が 0 なら無視）", "cache": "結果の格納先" },
       "副作用": { "cache": "上書きされる" },
       "エラー": { "std::invalid_argument": "個数が違う、または範囲外のトークンを含む" }
     }
     */
-    void forward(std::span<const Token> root, std::span<const Token> tokens, ForwardCache& cache) const;
+    void forward(std::span<const Token> root, std::span<const Token> tokens, ForwardCache& cache,
+                 std::span<const Token> history = {}) const;
 
     /*
     {
@@ -187,13 +209,14 @@ class DiffusionModel {
     {
       "責務": { "accumulate_gradient": "MASK を復元する損失とパラメータの勾配を加算する" },
       "処理": ["noisy が MASK で slot_weight が正のスロットだけ、target との交差エントロピーを重み付きで足す", "逆伝播で勾配を grad へ加算する"],
-      "引数": { "root": "現在局面", "noisy": "破損した未来系列", "target": "正解の未来系列", "slot_weight": "スロットごとの損失の重み", "cache": "作業領域", "grad": "勾配の加算先（パラメータと同じ長さ）" },
+      "引数": { "root": "現在局面", "noisy": "破損した未来系列", "target": "正解の未来系列", "slot_weight": "スロットごとの損失の重み", "cache": "作業領域", "history": "履歴トークン", "legality": "整合性 loss の対象（無ければ nullptr）。MASK の着手スロットで合法手の確率の和を高める", "grad": "勾配の加算先（パラメータと同じ長さ）" },
       "戻り値": { "loss": "重み付き損失の合計" },
       "エラー": { "std::invalid_argument": "長さが違う、または target が種類の語彙に無い" }
     }
     */
     double accumulate_gradient(std::span<const Token> root, std::span<const Token> noisy, std::span<const Token> target,
-                               std::span<const float> slot_weight, ForwardCache& cache, std::vector<float>& grad) const;
+                               std::span<const float> slot_weight, ForwardCache& cache, std::vector<float>& grad,
+                               std::span<const Token> history = {}, const LegalityTarget* legality = nullptr) const;
 
     /*
     {
@@ -232,6 +255,7 @@ class DiffusionModel {
     std::size_t off_mix_{0};
     std::size_t off_out_{0};
     std::size_t off_bias_{0};
+    std::size_t off_history_{0};
 };
 
 /*
@@ -242,7 +266,7 @@ class DiffusionModel {
     "min_mask_ratio": "破損率 t の下限（t は [min, 1] の一様）", "inverse_t_weight": "損失を 1/t で重み付けるか（吸収型 ELBO の重み）",
     "action_weight": "着手スロットの損失の重み（現在手の精度を優先する、暫定、#444）", "compute": "計算装置の希望",
     "workers": "CPU 並列のスレッド数（0 は自動）", "chunk_size": "勾配の和を取る固定の塊の大きさ（スレッド数に依らず結果を同じにする）",
-    "gradient_clip": "勾配のノルム上限（0 以下は無効）"
+    "legality_weight": "整合性 loss の重み（0 は無効、比較用の拡張）", "gradient_clip": "勾配のノルム上限（0 以下は無効）"
   }
 }
 */
@@ -258,6 +282,7 @@ struct TrainConfig {
     unsigned workers{0};
     std::uint32_t chunk_size{4};
     float gradient_clip{5.0F};
+    float legality_weight{0.0F};
 };
 
 /*

@@ -3,8 +3,10 @@
 #include "kadoka/best/champion_gate.hpp"
 #include "kadoka/diffusearch/diffusearch_engine.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -28,7 +30,7 @@ namespace kadoka::shogi::diffusearch {
   "フィールド": {
     "self_play_games": "学習用の自己対局数", "gate_openings": "昇格判定の開始局面数（先後を入れ替えて 2 局ずつ指す）",
     "opening_plies": "開始局面を作る無作為な手数", "max_plies": "1 局の最大手数（超えたら引分扱い）", "seed": "開始局面の seed",
-    "min_score_rate": "昇格に必要な得点率", "train": "候補の学習設定", "inference": "対局の推論設定"
+    "move_time_limit": "自己対局と判定対局の 1 手の期限（無しは無制限）", "deadline_grace": "期限超過と数えない余裕", "min_score_rate": "昇格に必要な得点率", "train": "候補の学習設定", "inference": "対局の推論設定"
   },
   "補足": ["対局数・得点率の下限は pilot 前の暫定値（#444）"]
 }
@@ -40,6 +42,9 @@ struct CycleConfig {
     std::uint32_t max_plies{128};
     std::uint64_t seed{1};
     double min_score_rate{0.55};
+    // 1 手の期限と超過の許容幅（暫定値、#444）。順伝播の途中では打ち切れないため許容幅を持つ
+    std::optional<std::chrono::milliseconds> move_time_limit{std::chrono::milliseconds{10000}};
+    std::chrono::milliseconds deadline_grace{1000};
     TrainConfig train{};
     InferenceConfig inference{};
 };
@@ -47,7 +52,7 @@ struct CycleConfig {
 /*
 {
   "責務": { "CycleResult": "改善 1 周の結果を保持する" },
-  "フィールド": { "records": "自己対局から作った系列", "candidate": "学習した候補", "decision": "昇格ゲートの決定", "promoted": "候補が昇格したか" }
+  "フィールド": { "records": "自己対局から作った系列", "candidate": "学習した候補", "decision": "昇格ゲートの決定", "candidate_deadline_overruns・champion_deadline_overruns": "判定対局で期限を超えた手の数。候補が 1 以上なら昇格しない", "promoted": "候補が昇格したか" }
 }
 */
 struct CycleResult {
@@ -55,6 +60,8 @@ struct CycleResult {
     DiffusionModel candidate;
     best::GateDecision decision;
     bool promoted{false};
+    std::uint64_t candidate_deadline_overruns{0};
+    std::uint64_t champion_deadline_overruns{0};
 };
 
 /*
@@ -77,7 +84,7 @@ struct CycleResult {
 /*
 {
   "責務": { "SweepConfig": "推論 step・horizon・幅・整合性の ablation の範囲を保持する" },
-  "フィールド": { "horizons": "H の候補", "hidden_widths": "隠れ幅の候補", "passes": "順伝播回数の候補", "variant": "系列の構成", "mixing": "混ぜ方", "teacher": "データ生成の設定（layout は上書き）", "train": "学習設定", "holdout_percent": "保留の割合" },
+  "フィールド": { "horizons": "H の候補", "hidden_widths": "隠れ幅の候補", "passes": "順伝播回数の候補", "variant": "系列の構成", "mixing": "混ぜ方", "teacher": "データ生成の設定（layout は上書き）", "train": "学習設定", "history_moves": "モデルが参照する直前の手数", "legality_weight": "整合性 loss の条件で使う重み", "holdout_percent": "保留の割合" },
   "補足": ["既定の範囲は暫定（#444）"]
 }
 */
@@ -90,6 +97,9 @@ struct SweepConfig {
     TeacherDatasetOptions teacher{};
     TrainConfig train{};
     unsigned holdout_percent{20};
+    std::uint32_t history_moves{0};
+    // 整合性 loss の比較条件の重み（暫定値、#444）。0 なら比較しない
+    float legality_weight{1.0F};
 };
 
 /*

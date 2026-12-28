@@ -2,6 +2,7 @@
 
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/attack.hpp"
+#include "kadoka/engine.hpp"
 #include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
 
@@ -196,6 +197,37 @@ std::vector<Move> teacher_pv(const MoveTeacher& teacher, const Position& root, s
 }
 
 } // namespace
+
+/*
+{
+  "責務": { "encode_history": "局面の履歴を、直前の着手と出現回数のトークン列へ符号化する" },
+  "引数": { "history": "古い順の局面。末尾が現在局面" },
+  "戻り値": { "tokens": "履歴トークン" }
+}
+*/
+HistoryTokens encode_history(std::span<const Position> history) {
+    HistoryTokens tokens{};
+    if (history.empty()) {
+        return tokens;
+    }
+    const std::size_t repeats = static_cast<std::size_t>(std::count_if(
+        history.begin(), history.end(), [&](const Position& p) { return detail::same_position(p, history.back()); }));
+    tokens.back() = static_cast<Token>(kCountBase + std::min(repeats, kCountKinds - 1));
+    for (std::size_t back = 0; back < kMaxHistoryMoves && back + 1 < history.size(); ++back) {
+        const Position& previous = history[history.size() - 2 - back];
+        const Position& next = history[history.size() - 1 - back];
+        const std::vector<Move> legal = generate_legal_moves(previous);
+        const auto found = std::find_if(legal.begin(), legal.end(), [&](const Move& move) {
+            return detail::same_position(previous.after_move(move), next);
+        });
+        if (found == legal.end()) {
+            break;
+        }
+        const std::array<Token, kMoveTokens> encoded = encode_move(*found);
+        std::copy(encoded.begin(), encoded.end(), tokens.begin() + static_cast<std::ptrdiff_t>(back * kMoveTokens));
+    }
+    return tokens;
+}
 
 /*
 {
@@ -427,6 +459,7 @@ std::vector<SequenceRecord> generate_teacher_dataset(const MoveTeacher& teacher,
     for (std::uint32_t game = 0; game < options.games; ++game) {
         std::uint64_t rng = options.seed * 1000003ULL + game;
         Position position = Position::startpos();
+        std::vector<Position> path{position};
         const std::string game_id =
             options.game_prefix + "-" + std::to_string(options.seed) + "-" + std::to_string(game);
         for (std::uint32_t ply = 0; ply < options.plies_per_game; ++ply) {
@@ -440,6 +473,7 @@ std::vector<SequenceRecord> generate_teacher_dataset(const MoveTeacher& teacher,
             SequenceRecord meta;
             meta.game_id = game_id;
             meta.ply = ply;
+            meta.history = encode_history(path);
             meta.source = DataSource::TeacherPv;
             meta.teacher_id = teacher.id();
             meta.teacher_budget = teacher.budget();
@@ -458,6 +492,7 @@ std::vector<SequenceRecord> generate_teacher_dataset(const MoveTeacher& teacher,
             // 局面を進める手は上位から seed 付き乱数で選ぶ
             const std::size_t pick = static_cast<std::size_t>(splitmix(rng) % ranked.size());
             position = position.after_move(ranked[pick].move);
+            path.push_back(position);
         }
     }
     return records;

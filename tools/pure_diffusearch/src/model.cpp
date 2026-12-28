@@ -1,5 +1,7 @@
 #include "kadoka/diffusearch/model.hpp"
 
+#include "kadoka/movegen.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -187,7 +189,13 @@ DiffusionModel::DiffusionModel(DiffusionModelConfig config) : config_(config) {
     // attention は query・key・value の 3 行列、平均混合は 1 行列
     off_out_ = off_mix_ + (config_.mixing == MixingKind::Attention ? 3U : 1U) * d * d;
     off_bias_ = off_out_ + kVocabSize * d;
-    params_.assign(off_bias_ + kVocabSize, 0.0F);
+    if (config_.history_moves > kMaxHistoryMoves) {
+        throw std::invalid_argument("diffusearch history_moves is too large");
+    }
+    // 履歴の表は末尾に置き、履歴なしのモデルの配置と初期値を変えない
+    off_history_ = off_bias_ + kVocabSize;
+    const std::size_t history_rows = config_.history_moves > 0 ? config_.history_moves * kMoveTokens + 1 : 0;
+    params_.assign(off_history_ + history_rows * kVocabSize * d, 0.0F);
     std::uint64_t state = config_.seed * 0x2545F4914F6CDD1DULL + 12345ULL;
     const auto fill = [&](std::size_t begin, std::size_t end, float scale) {
         for (std::size_t index = begin; index < end; ++index) {
@@ -197,6 +205,7 @@ DiffusionModel::DiffusionModel(DiffusionModelConfig config) : config_(config) {
     fill(off_state_, off_pos_ + slots * d, 0.1F);
     fill(off_mix_, off_out_, 0.1F / std::sqrt(static_cast<float>(d)));
     fill(off_out_, off_bias_, 0.1F);
+    fill(off_history_, params_.size(), 0.1F);
 }
 
 /*
@@ -229,15 +238,73 @@ const std::vector<float>& DiffusionModel::parameters() const noexcept {
     return params_;
 }
 
+namespace {
+
+/*
+{
+  "責務": { "history_token": "モデルが参照する履歴の行番号に対応するトークンを返す" },
+  "引数": { "history": "履歴トークン（空は全て PAD）", "row": "行番号", "rows": "行数。最後の行は出現回数" },
+  "戻り値": { "token": "トークン" },
+  "エラー": { "std::invalid_argument": "履歴の長さかトークンが不正" }
+}
+*/
+Token history_token(std::span<const Token> history, std::size_t row, std::size_t rows) {
+    if (history.empty()) {
+        return kPadToken;
+    }
+    if (history.size() != kHistoryTokens) {
+        throw std::invalid_argument("diffusearch history has the wrong length");
+    }
+    const Token token = row + 1 == rows ? history.back() : history[row];
+    if (token >= kVocabSize) {
+        throw std::invalid_argument("diffusearch history has an out-of-vocabulary token");
+    }
+    return token;
+}
+
+} // namespace
+
+/*
+{
+  "責務": { "build_legality_target": "教師系列を Core で順に再生し、各手の局面の合法手トークンを集める" },
+  "引数": { "record": "教師系列", "layout": "系列の配置" },
+  "戻り値": { "target": "合法手トークン" }
+}
+*/
+LegalityTarget build_legality_target(const SequenceRecord& record, const FutureLayout& layout) {
+    LegalityTarget target;
+    target.plies.resize(layout.horizon);
+    Position current = decode_state(record.root);
+    for (std::size_t ply = 0; ply < layout.horizon; ++ply) {
+        const std::size_t offset = layout.action_offset(ply);
+        const std::optional<Move> move =
+            decode_move(std::span<const Token>(record.future).subspan(offset, kMoveTokens));
+        if (!move) {
+            break;
+        }
+        std::vector<std::array<Token, kMoveTokens>> legal;
+        for (const Move& candidate : generate_legal_moves(current)) {
+            legal.push_back(encode_move(candidate));
+        }
+        if (std::find(legal.begin(), legal.end(), encode_move(*move)) == legal.end()) {
+            break;
+        }
+        target.plies[ply] = std::move(legal);
+        current = current.after_move(*move);
+    }
+    return target;
+}
+
 /*
 {
   "責務": { "DiffusionModel::forward": "現在局面と未来系列から各スロットの中間値を計算する" },
-  "引数": { "root": "現在局面の 96 トークン", "tokens": "未来系列", "cache": "結果の格納先" },
+  "引数": { "root": "現在局面の 96 トークン", "tokens": "未来系列", "cache": "結果の格納先", "history": "履歴トークン" },
   "副作用": { "cache": "上書きされる" },
   "エラー": { "std::invalid_argument": "個数が違う、または範囲外のトークンを含む" }
 }
 */
-void DiffusionModel::forward(std::span<const Token> root, std::span<const Token> tokens, ForwardCache& cache) const {
+void DiffusionModel::forward(std::span<const Token> root, std::span<const Token> tokens, ForwardCache& cache,
+                             std::span<const Token> history) const {
     const std::size_t d = config_.hidden;
     const std::size_t n = config_.layout.slot_count();
     if (root.size() != kStateTokens || tokens.size() != n) {
@@ -269,6 +336,10 @@ void DiffusionModel::forward(std::span<const Token> root, std::span<const Token>
         throw std::invalid_argument("diffusearch root has an invalid turn token");
     }
     add_row(off_turn_ + static_cast<std::size_t>(root[95] - kTurnBase) * d);
+    const std::size_t history_rows = config_.history_moves > 0 ? config_.history_moves * kMoveTokens + 1 : 0;
+    for (std::size_t row = 0; row < history_rows; ++row) {
+        add_row(off_history_ + (row * kVocabSize + history_token(history, row, history_rows)) * d);
+    }
 
     cache.sum_embedding.assign(d, 0.0F);
     for (std::size_t slot = 0; slot < n; ++slot) {
@@ -390,25 +461,27 @@ void DiffusionModel::slot_probabilities(const ForwardCache& cache, std::size_t s
 /*
 {
   "責務": { "DiffusionModel::accumulate_gradient": "MASK を復元する損失とパラメータの勾配を加算する" },
-  "処理": ["順伝播する", "MASK かつ重みが正のスロットで重み付き交差エントロピーを足し、出力層から文脈・位置・埋め込み・混合行列へ逆伝播する"],
-  "引数": { "root": "現在局面", "noisy": "破損した系列", "target": "正解の系列", "slot_weight": "スロットの重み", "cache": "作業領域", "grad": "勾配の加算先" },
+  "処理": ["順伝播する", "整合性 loss が指定されたら、手ごとの MASK スロットで合法手の確率の和の負の対数を足す", "MASK かつ重みが正のスロットで重み付き交差エントロピーを足し、出力層から文脈・位置・埋め込み・混合行列へ逆伝播する"],
+  "引数": { "root": "現在局面", "noisy": "破損した系列", "target": "正解の系列", "slot_weight": "スロットの重み", "cache": "作業領域", "grad": "勾配の加算先", "history": "履歴トークン", "legality": "整合性 loss の対象" },
   "戻り値": { "loss": "重み付き損失の合計" },
   "エラー": { "std::invalid_argument": "長さが違う、または target が種類の語彙に無い" }
 }
 */
 double DiffusionModel::accumulate_gradient(std::span<const Token> root, std::span<const Token> noisy,
                                            std::span<const Token> target, std::span<const float> slot_weight,
-                                           ForwardCache& cache, std::vector<float>& grad) const {
+                                           ForwardCache& cache, std::vector<float>& grad,
+                                           std::span<const Token> history, const LegalityTarget* legality) const {
     const std::size_t d = config_.hidden;
     const std::size_t n = config_.layout.slot_count();
     if (target.size() != n || slot_weight.size() != n || grad.size() != params_.size()) {
         throw std::invalid_argument("diffusearch gradient input has the wrong length");
     }
-    forward(root, noisy, cache);
+    forward(root, noisy, cache, history);
     std::vector<float> dz(n * d, 0.0F);
     std::vector<std::uint8_t> active(n, 0);
     std::vector<float> probs;
-    std::vector<float> dh(d);
+    // スロットごとの出力 logit への勾配。復元損失と整合性 loss をここへ足し合わせる
+    std::vector<std::vector<float>> deltas(n);
     double loss = 0.0;
     for (std::size_t slot = 0; slot < n; ++slot) {
         if (noisy[slot] != kMaskToken || slot_weight[slot] <= 0.0F) {
@@ -420,14 +493,84 @@ double DiffusionModel::accumulate_gradient(std::span<const Token> root, std::spa
             throw std::invalid_argument("diffusearch target token is not allowed in its slot");
         }
         slot_probabilities(cache, slot, probs);
-        const std::span<const Token> allowed = allowed_tokens(kind);
         loss -= static_cast<double>(slot_weight[slot]) *
                 std::log(std::max(probs[static_cast<std::size_t>(expected)], 1e-12F));
+        deltas[slot].assign(probs.size(), 0.0F);
+        for (std::size_t k = 0; k < probs.size(); ++k) {
+            deltas[slot][k] = slot_weight[slot] * (probs[k] - (static_cast<int>(k) == expected ? 1.0F : 0.0F));
+        }
+    }
+    const std::size_t plies = legality != nullptr && legality->weight > 0.0F
+                                  ? std::min<std::size_t>(legality->plies.size(), config_.layout.horizon)
+                                  : 0;
+    for (std::size_t ply = 0; ply < plies; ++ply) {
+        const std::size_t offset = config_.layout.action_offset(ply);
+        std::array<std::vector<float>, kMoveTokens> part_probs;
+        std::vector<const std::array<Token, kMoveTokens>*> consistent;
+        for (const std::array<Token, kMoveTokens>& move : legality->plies[ply]) {
+            bool visible_match = true;
+            for (std::size_t part = 0; part < kMoveTokens; ++part) {
+                visible_match =
+                    visible_match && (noisy[offset + part] == kMaskToken || noisy[offset + part] == move[part]);
+            }
+            if (visible_match) {
+                consistent.push_back(&move);
+            }
+        }
+        bool any_masked = false;
+        for (std::size_t part = 0; part < kMoveTokens; ++part) {
+            if (noisy[offset + part] == kMaskToken) {
+                any_masked = true;
+                slot_probabilities(cache, offset + part, part_probs[part]);
+            }
+        }
+        if (!any_masked || consistent.empty()) {
+            continue;
+        }
+        // M = 見えているトークンに合う合法手の確率の和。-log M の logit 勾配は p - q（q は合法手に限った分布の周辺）
+        std::vector<double> mass(consistent.size(), 1.0);
+        double total = 0.0;
+        for (std::size_t index = 0; index < consistent.size(); ++index) {
+            for (std::size_t part = 0; part < kMoveTokens; ++part) {
+                if (noisy[offset + part] == kMaskToken) {
+                    const TokenKind kind = config_.layout.slot_kind(offset + part);
+                    mass[index] *=
+                        part_probs[part][static_cast<std::size_t>(allowed_index(kind, (*consistent[index])[part]))];
+                }
+            }
+            total += mass[index];
+        }
+        if (!(total > 1e-30)) {
+            continue;
+        }
+        loss -= static_cast<double>(legality->weight) * std::log(total);
+        for (std::size_t part = 0; part < kMoveTokens; ++part) {
+            const std::size_t slot = offset + part;
+            if (noisy[slot] != kMaskToken) {
+                continue;
+            }
+            deltas[slot].resize(part_probs[part].size(), 0.0F);
+            for (std::size_t k = 0; k < part_probs[part].size(); ++k) {
+                deltas[slot][k] += legality->weight * part_probs[part][k];
+            }
+            const TokenKind kind = config_.layout.slot_kind(slot);
+            for (std::size_t index = 0; index < consistent.size(); ++index) {
+                deltas[slot][static_cast<std::size_t>(allowed_index(kind, (*consistent[index])[part]))] -=
+                    legality->weight * static_cast<float>(mass[index] / total);
+            }
+        }
+    }
+    std::vector<float> dh(d);
+    for (std::size_t slot = 0; slot < n; ++slot) {
+        if (deltas[slot].empty()) {
+            continue;
+        }
+        const std::span<const Token> allowed = allowed_tokens(config_.layout.slot_kind(slot));
         std::fill(dh.begin(), dh.end(), 0.0F);
         const float* hidden = &cache.hidden[slot * d];
         for (std::size_t k = 0; k < allowed.size(); ++k) {
             const std::size_t token = allowed[k];
-            const float delta = slot_weight[slot] * (probs[k] - (static_cast<int>(k) == expected ? 1.0F : 0.0F));
+            const float delta = deltas[slot][k];
             grad[off_bias_ + token] += delta;
             for (std::size_t a = 0; a < d; ++a) {
                 grad[off_out_ + token * d + a] += delta * hidden[a];
@@ -547,6 +690,13 @@ double DiffusionModel::accumulate_gradient(std::span<const Token> root, std::spa
     for (std::size_t a = 0; a < d; ++a) {
         grad[turn_row + a] += dcontext[a];
     }
+    const std::size_t history_rows = config_.history_moves > 0 ? config_.history_moves * kMoveTokens + 1 : 0;
+    for (std::size_t row = 0; row < history_rows; ++row) {
+        const std::size_t begin = off_history_ + (row * kVocabSize + history_token(history, row, history_rows)) * d;
+        for (std::size_t a = 0; a < d; ++a) {
+            grad[begin + a] += dcontext[a];
+        }
+    }
     return loss;
 }
 
@@ -558,8 +708,14 @@ double DiffusionModel::accumulate_gradient(std::span<const Token> root, std::spa
 */
 std::string DiffusionModel::serialize() const {
     std::string out = "KDSM";
-    // 版 1 は平均混合（従来の形式のまま）、版 2 は attention
-    write_u64(out, config_.mixing == MixingKind::Attention ? 2 : 1);
+    // 版 1 は平均混合（従来の形式のまま）、版 2 は attention、版 3 は履歴つき（混合方式と手数を続けて持つ）
+    if (config_.history_moves > 0) {
+        write_u64(out, 3);
+        write_u64(out, static_cast<std::uint64_t>(config_.mixing));
+        write_u64(out, config_.history_moves);
+    } else {
+        write_u64(out, config_.mixing == MixingKind::Attention ? 2 : 1);
+    }
     write_u64(out, static_cast<std::uint64_t>(config_.layout.variant));
     write_u64(out, config_.layout.horizon);
     write_u64(out, config_.hidden);
@@ -589,11 +745,20 @@ DiffusionModel DiffusionModel::deserialize(std::string_view bytes) {
     }
     std::size_t offset = 4;
     const std::uint64_t version = read_u64(bytes, offset);
-    if (version != 1 && version != 2) {
+    if (version < 1 || version > 3) {
         throw std::invalid_argument("diffusearch model bytes have an unknown version");
     }
     DiffusionModelConfig config;
     config.mixing = version == 2 ? MixingKind::Attention : MixingKind::Mean;
+    if (version == 3) {
+        const std::uint64_t mixing = read_u64(bytes, offset);
+        const std::uint64_t history_moves = read_u64(bytes, offset);
+        if (mixing > 1 || history_moves == 0 || history_moves > kMaxHistoryMoves) {
+            throw std::invalid_argument("diffusearch model bytes have a bad history header");
+        }
+        config.mixing = static_cast<MixingKind>(mixing);
+        config.history_moves = static_cast<std::uint32_t>(history_moves);
+    }
     const std::uint64_t variant = read_u64(bytes, offset);
     if (variant > 2) {
         throw std::invalid_argument("diffusearch model bytes have an unknown variant");
@@ -649,7 +814,8 @@ std::string DiffusionModel::fingerprint() const {
 TrainReport train_model(DiffusionModel& model, std::span<const SequenceRecord> records,
                         std::span<const std::size_t> indices, const TrainConfig& config) {
     if (indices.empty() || config.epochs == 0 || config.batch_size == 0 || config.chunk_size == 0 ||
-        !(config.learning_rate > 0.0F) || !(config.min_mask_ratio > 0.0) || config.min_mask_ratio > 1.0) {
+        !(config.learning_rate > 0.0F) || !(config.min_mask_ratio > 0.0) || config.min_mask_ratio > 1.0 ||
+        !(config.legality_weight >= 0.0F)) {
         throw std::invalid_argument("diffusearch train config or indices are invalid");
     }
     const FutureLayout layout = model.config().layout;
@@ -681,6 +847,13 @@ TrainReport train_model(DiffusionModel& model, std::span<const SequenceRecord> r
     std::vector<double> chunk_loss(max_chunks);
     std::vector<std::size_t> order(indices.begin(), indices.end());
     std::uint64_t adam_step = 0;
+    // 整合性 loss の合法手は系列ごとに一度だけ求める
+    std::vector<LegalityTarget> legality(config.legality_weight > 0.0F ? records.size() : 0);
+    if (!legality.empty()) {
+        for (const std::size_t index : indices) {
+            legality[index] = build_legality_target(records[index], layout);
+        }
+    }
 
     for (std::uint32_t epoch = 0; epoch < config.epochs; ++epoch) {
         // エポックごとに seed 付きで並べ替える（Fisher-Yates）
@@ -699,6 +872,7 @@ TrainReport train_model(DiffusionModel& model, std::span<const SequenceRecord> r
                 std::fill(grad.begin(), grad.end(), 0.0F);
                 double loss = 0.0;
                 ForwardCache cache;
+                LegalityTarget legal_target;
                 std::vector<Token> noisy(slots);
                 std::vector<float> weight(slots);
                 const std::size_t first = start + chunk * config.chunk_size;
@@ -728,7 +902,14 @@ TrainReport train_model(DiffusionModel& model, std::span<const SequenceRecord> r
                     for (std::size_t slot = 0; slot < slots; ++slot) {
                         weight[slot] = base_weight[slot] * scale;
                     }
-                    loss += model.accumulate_gradient(record.root, noisy, record.future, weight, cache, grad);
+                    const LegalityTarget* target = nullptr;
+                    if (!legality.empty()) {
+                        legal_target = legality[record_index];
+                        legal_target.weight = config.legality_weight * scale;
+                        target = &legal_target;
+                    }
+                    loss += model.accumulate_gradient(record.root, noisy, record.future, weight, cache, grad,
+                                                      record.history, target);
                 }
                 chunk_loss[chunk] = loss;
             };

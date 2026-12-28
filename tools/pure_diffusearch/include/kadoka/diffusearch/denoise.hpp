@@ -120,7 +120,7 @@ struct DenoiseOutcome {
     "sample が複数なら、完了した sample の現在手の分布を平均する",
     "sample 0 が完了したら、復元した未来を Core で再生して診断する"
   ],
-  "引数": { "model": "モデル", "position": "根局面", "history": "履歴（末尾は position）", "limits": "time_limit は時間上限、node_limit は順伝播の総回数の上限", "config": "推論の設定", "cancel": "中断旗" },
+  "引数": { "model": "モデル", "position": "根局面", "history": "履歴（末尾は position）", "limits": "time_limit は時間上限、node_limit は順伝播の総回数の上限", "config": "推論の設定", "history_tokens": "モデルへ渡す履歴トークン（空なら history から作る）", "cancel": "中断旗" },
   "戻り値": { "outcome": "推論結果" },
   "副作用": { "なし": "引数は変更しない。乱数は呼び出しごとに seed から作り直す（同じ入力と seed と step 数なら同じ結果）" },
   "エラー": { "std::invalid_argument": "履歴が空・末尾が不一致、passes または samples が 0" },
@@ -129,7 +129,8 @@ struct DenoiseOutcome {
 */
 [[nodiscard]] DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position,
                                          std::span<const Position> history, const SearchLimits& limits,
-                                         const InferenceConfig& config, const std::atomic<bool>& cancel);
+                                         const InferenceConfig& config, const std::atomic<bool>& cancel,
+                                         std::span<const Token> history_tokens = {});
 
 /*
 {
