@@ -434,7 +434,8 @@ void test_incremental_repetition_equivalence_on_several_histories() {
     SearchLimits small;
     small.node_limit = 20;
     for (int ply = 0; ply < 40; ++ply) {
-        const SearchRequest request{full_history.back(), small, SearchHistoryView{std::span<const Position>(full_history)}};
+        const SearchRequest request{full_history.back(), small,
+                                    SearchHistoryView{std::span<const Position>(full_history)}};
         full_history.push_back(full_history.back().after_move(builder.search(request).best_move));
     }
     for (const int plies : {8, 24, 40}) {
@@ -448,10 +449,12 @@ void test_incremental_repetition_equivalence_on_several_histories() {
                 PureBestFirstConfig config;
                 config.incremental_repetition = mode == 0;
                 PureBestFirstSearchEngine engine(config);
-                const SearchRequest request{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}};
+                const SearchRequest request{history.back(), limits,
+                                            SearchHistoryView{std::span<const Position>(history)}};
                 results[mode] = engine.search(request);
             }
-            require(kadoka::shogi::move_to_usi(results[0].best_move) == kadoka::shogi::move_to_usi(results[1].best_move),
+            require(kadoka::shogi::move_to_usi(results[0].best_move) ==
+                        kadoka::shogi::move_to_usi(results[1].best_move),
                     "incremental and full repetition checks must choose the same move on every history");
             require(results[0].score_cp == results[1].score_cp,
                     "incremental and full repetition checks must score the same on every history");
@@ -459,6 +462,47 @@ void test_incremental_repetition_equivalence_on_several_histories() {
                     "incremental and full repetition checks must expand the same nodes on every history");
         }
     }
+}
+
+/*
+{
+  "責務": { "test_repetition_draw_and_identity": "通常の千日手を引き分けとして扱うことと、判定方式の違いが参加者の識別に反映されることを確かめる" },
+  "処理": [
+    "王の往復を3周させ、飛車を持たれて劣勢の後手が4回目の同一局面を作る直前の履歴を作る",
+    "差分判定と履歴全体の判定の両方で、後手が千日手を完成させる手を評価値0で選び、展開回数も一致することを確かめる",
+    "判定方式だけが違う設定で、設定 hash と参加者 ID が変わることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_repetition_draw_and_identity() {
+    const auto history = cycle_history("8k/9/9/9/9/9/4R4/9/K8 b - 1", {"9i8i", "1a2a", "8i9i", "2a1a"});
+    SearchLimits limits;
+    limits.node_limit = 200;
+    limits.depth_limit = 1;
+    SearchResult results[2];
+    for (int mode = 0; mode < 2; ++mode) {
+        PureBestFirstConfig config;
+        config.incremental_repetition = mode == 0;
+        PureBestFirstSearchEngine engine(config);
+        const SearchRequest request{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}};
+        results[mode] = engine.search(request);
+        require(kadoka::shogi::move_to_usi(results[mode].best_move) == "2a1a",
+                "the losing side must complete the fourth occurrence to draw");
+        require(results[mode].score_cp == 0, "repetition draw must score zero");
+        require(info_count(results[mode].info, "terminal_nodes") >= 1, "the draw child must be terminal");
+    }
+    require(results[0].nodes == results[1].nodes, "both repetition checks must expand the same nodes");
+
+    PureBestFirstConfig full_check;
+    full_check.incremental_repetition = false;
+    const auto incremental = make_registry_participant(PureBestFirstConfig{});
+    const auto full = make_registry_participant(full_check);
+    require(incremental.search_config_hash != full.search_config_hash,
+            "repetition check mode must change the search config hash");
+    require(incremental.id != full.id, "repetition check mode must change the participant id");
 }
 
 } // namespace
@@ -474,6 +518,7 @@ int main() {
         test_perpetual_check_loser_is_avoided();
         test_incremental_repetition_reduces_full_checks();
         test_incremental_repetition_equivalence_on_several_histories();
+        test_repetition_draw_and_identity();
     } catch (const std::exception& error) {
         std::cerr << "pure best first core test failed: " << error.what() << '\n';
         return 1;
