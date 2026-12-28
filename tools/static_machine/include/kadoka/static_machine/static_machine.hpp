@@ -5,7 +5,7 @@
   "責務": { "static_machine": "合法手の中から着手前後の盤面特徴の変化量（StaticFootprint）が最小の手をargminで選ぶ公式AIの最初の単位と、累積変化量・強制変化量・Pure/Reference の識別名を提供する" },
   "補足": [
     "依存: 標準ライブラリのみ（Core には依存しない）",
-    "BoardDelta は #359 の契約（10成分）ではなく、本単位用の4成分の最小契約。#359 の BoardDeltaEvaluator と Core の盤面 adapter への接続は未実装（依存: kadoka_shogi_dynamic_machine の extract_features と Core の Position）"
+    "ここの BoardDelta は #359 の契約（10成分）ではなく、参照用の4成分の最小契約。#359 の契約と Core への接続は static_machine_engine.hpp が担う"
   ]
 }
 */
@@ -347,7 +347,7 @@ enum class TransitionTag { low, middle, high };
 /*
 {
   "責務": { "kPureName": "公式Pure（強さガードなし）の識別名を保持する。Dynamic 側の kPureName と対になる名前" },
-  "補足": ["対応する Engine は Core 接続の後続単位（依存: Core の Engine・合法手）"]
+  "補足": ["対応する Engine は StaticMachine（static_machine_engine.hpp）"]
 }
 */
 inline constexpr std::string_view kPureName = "pure_static_position_v1";

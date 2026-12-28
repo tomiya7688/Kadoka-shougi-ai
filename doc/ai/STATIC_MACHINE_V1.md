@@ -2,7 +2,7 @@
 
 - 目的: 着手前後の盤面変化量を最小化する手を選ぶ公式AIを、#359 の BoardDelta の契約を共有して作る。
 - 状態: 実装中（Core 接続の公式Pureまで実装。残りは後続単位で、依存先を各項目に明記）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2026-12-28
 - 関連: [Issue #360 スタティックマシン](../ai_catalog/ISSUES_428-357.md)、[ダイナミックマシン v1（#359）](tree/DYNAMIC_MACHINE_V1.md)（BoardDelta の正本）、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)
 - 範囲: BoardDelta の契約の共有、Core の合法手からの argmin 選択（公式Pure と強さガード変種）、StaticFootprint、累積変化量（CumulativeFootprint）、強制変化量（ForcedChange）、Pure/Reference の識別名、Core 非依存の参照実装（4成分）。
 - 対象外（未実装、依存を明記）: 下の「後続単位」を参照。
@@ -24,12 +24,12 @@ StaticMachine::choose(position)
   -> 各手: after_move -> extract_features(after) -> BoardDeltaEvaluator::evaluate(before, after)
                                                  StaticFootprint = signature.total（#359 と同じ）
   -> 強さガードがあれば 最良の材料差 - epsilon 以上の手に絞る
-  -> argmin（同点は手の鍵の昇順）               StaticChoice
+  -> argmin（同点は駒配置の変化量、手の鍵の順） StaticChoice
 StaticMachine::search(position, limits)         Engine 結果（depth 1、score_cp は材料差の100倍）
 ```
 
 - 実装: `tools/static_machine/include/kadoka/static_machine/static_machine_engine.hpp` と `tools/static_machine/src/static_machine_engine.cpp`（CMake の `kadoka_shogi_static_machine_engine`）
-- 検証: `tests/static_machine_engine_test.cpp`（CMake の `kadoka_static_machine_engine_test`、8件）
+- 検証: `tests/static_machine_engine_test.cpp`（CMake の `kadoka_static_machine_engine_test`、12件）
 - 依存: `kadoka_shogi_core`（合法手・局面）、`kadoka_shogi_dynamic_machine`（BoardDeltaEvaluator・extract_features）
 
 Core 非依存の参照（4成分）:
@@ -66,12 +66,31 @@ CumulativeFootprint::add(footprint)         対局全体の Σ StaticFootprint �
 ## 既定値（固定の初期値）
 
 - 重み: 全成分 `1.0`（#359 の既定を共有）。理由: 同じ尺度に正規化された特徴量を前提にし、どの成分も優先しない初期値とするため。実測後に見直す（実測の Issue: #360）。
-- 同点処理（公式経路）: 1. 手の鍵（移動元の有無・移動元の筋・段・行先の筋・段・打つ駒・成り）の昇順。理由: #359 の同点処理と同じ鍵を使い、順序に依らず決まるようにするため。
+- 同点処理（公式経路、Issue #360 の17節）: 1. BoardDelta の総量、2. 駒配置の生の変化量、3. 手の鍵（移動元の有無・移動元の筋・段・行先の筋・段・打つ駒・成り）の昇順。理由: Issue の指定順に従い、最後の鍵は #359 と同じものにして順序に依らず決まるようにするため。退けた案: 手の鍵だけ（Issue の2番目の基準が抜ける）、合法手の生成順（生成器の変更で結果が変わる）、乱数と評価値による同点処理（公式は決定的とする指定に反するため、研究用に残す）。
 - 同点処理（参照実装）: 1. StaticFootprint の昇順、2. 駒配置の変化量の昇順、3. `move_key`（USI表記など）の昇順、4. 候補列の位置の昇順。
 - 強さガード（公式経路）: 既定は空（公式Pure）。epsilon の値は持たず、実測後に定義する（実測の Issue: #360）。評価値は #359 と同じく着手した側から見た材料差を使う。理由: #359 の強さガードと同じ評価の代理を使い、両者の比較を揃えるため。
 - 候補が空: 公式経路は例外（`invalid_argument`）。参照実装は `nullopt`。理由: 手を作らず、呼び出し側が停止理由を決められるようにするため。
 - 不正入力（NaN・無限大・負の値・負の重み・負の epsilon）: `invalid_argument` を送出する。理由: 不正な値で選択を黙って進めないため。
 - 正規化: #359 の `kComponentScales` を使う（本単位で別の尺度を作らない）。
+
+## 可逆性と相手応手の変化量（盤面の入力だけで完結）
+
+強い評価器や学習モデルは使いません。どちらも telemetry で、選択規則には使いません（公式の目的は BoardDelta の最小化だけです）。
+
+可逆性（`is_reversible_move`）は「相手が何もしないと仮定して、次の1手で着手前の盤面と持駒へ戻せるか」の真偽値です。打つ手・成る手・駒を取る手と、着手前に王手を受けていた手は不可です。それ以外は、手番を戻した着手後の局面に逆向きの擬似合法手があれば可です。
+
+| 案 | 判定 |
+| --- | --- |
+| 1手で同じ局面へ戻せるかの真偽値 | 採用。駒の動きの規則だけで決まり、仮の重みが要らない |
+| 戻す手の候補との特徴量の距離の最小値（連続値） | 退けた。全逆手の特徴量の計算が要り、距離の定義も Issue に無い |
+| 駒の種類だけによる判定（歩・香・桂は不可） | 退けた。成り駒や王手回避を正しく扱えない |
+
+相手応手の変化量（`opponent_reply_delta`）は、着手後の全合法応手の BoardDelta を同じ評価器で求めます。`OpponentInducedDelta` に渡す期待値には平均を使います。相手のモデルを持たないため、応手を一様とみなします。退けた案は、最大（最悪の場合であり期待値ではない）、最小（楽観的すぎる）、評価器による最善応手（強い評価器が必要。依存: #210・#208）です。最小と最大は参考値として返します。
+
+## 依存する後続の Issue
+
+- #210（探索ファミリの共通 Strategy）と #208（共通の AI Strategy・Trainer・Game Adapter 契約）: 強さガードの Eval を材料差から強い評価器へ置き換える接続と、AI 作成ツールの部品化に必要です。本単位は盤面の入力だけで完結させます。
+- #359（BoardDelta の正本）: #359 が Threat 成分などの定義を変えると、本AIの選択も同じ定義に追従します（定義を複製していないためです）。
 
 ## 累積変化量・強制変化量・識別名
 
@@ -91,7 +110,7 @@ CumulativeFootprint::add(footprint)         対局全体の Σ StaticFootprint �
 
 ## 検証
 
-公式経路（`tests/static_machine_engine_test.cpp`、8件）:
+公式経路（`tests/static_machine_engine_test.cpp`、12件）:
 
 - 選ばれた手の総量が、全合法手の #359 評価器による最小値と一致すること（平手と取り合いの局面）。
 - 選択が決定的であり、変化量が #359 の `evaluate(Position, Position)` と一致すること。
@@ -101,6 +120,10 @@ CumulativeFootprint::add(footprint)         対局全体の Σ StaticFootprint �
 - 強さガード（epsilon 0）が最良の材料差の手だけを選ぶこと。
 - 不正な epsilon（負・NaN・無限大）が拒否されること。
 - 識別名（公式Pure・ガード変種・Reference の6件）。
+- 同点処理の順（総量、駒配置の変化量、手の鍵）。
+- 全合法手の変化量（`footprints`）が候補数と一致し、低変化量の件数と閾値の検査が正しいこと。
+- 可逆性の判定（歩の前進・取る手・打つ手・王手回避は不可、飛車の横移動は可）。
+- 相手応手の集計が、全合法応手を独立に計算した件数・平均・最小・最大と一致すること。
 
 参照実装（`tests/static_machine_test.cpp`、12件）:
 
@@ -125,9 +148,9 @@ Issue #360 の完了条件のうち、次は本単位の対象外で、依存先
 - [x] StaticFootprint（公式経路は `signature.total`）
 - [x] CumulativeFootprint（参照実装で実装。Core の対局ループへの接続は後続）
 - [x] ForcedChange（公式経路と参照実装で実装）
-- [ ] StillnessBasin（部分実装: 低変化量の合法手数 `count_low_delta_moves`（参照実装）のみ。閾値は呼び出し側が指定し、既定値は実測後に定義する（実測の Issue: #360）。局面グラフ・循環の特徴は未実装。依存: Core の局面グラフ）
-- [ ] opponent-induced delta（合計式の純粋関数 `expected_total_delta` のみ実装。相手応手の変化量の集計方法は仕様不足で未定義。gamma は既定値を持たず実測後に定義（実測の Issue: #360）。依存: Core の相手手生成）
-- [ ] reversibility telemetry（未実装。依存: Core の局面の取り消し）
+- [ ] StillnessBasin（部分実装: 公式経路の低変化量の合法手数 `count_low_delta_candidates`。閾値は呼び出し側が指定し、既定値は実測後に定義する（実測の Issue: #360）。局面グラフ・循環の特徴は未実装。依存: #217 の Core の局面グラフ）
+- [x] opponent-induced delta（`opponent_reply_delta` が全合法応手の平均・最小・最大を返す。gamma は既定値を持たず実測後に定義（実測の Issue: #360））
+- [x] reversibility telemetry（`is_reversible_move`）
 - [ ] Anti-Static benchmark（未実装。依存: 対局評価の基盤と対戦相手の Engine）
 - [ ] Dynamic vs Static paired benchmark（未実装。依存: #359 の対局評価と Core の対局実行）
 - [x] strength-guard variant（公式経路の `StaticMachine` で epsilon を指定すると有効。epsilon の既定値は持たず、実測後に定義する（実測の Issue: #360））
@@ -144,10 +167,10 @@ Issue #360 の完了条件のうち、次は本単位の対象外で、依存先
 Issue #360 の本文に、次の値・定義がありません。推測で決めず、未定義のまま残します。実測または仕様の確定の後に定義します（実測の Issue: #360）。
 
 - StillnessBasin の閾値と、局面グラフ上の循環・低接触・構造の揺らぎの計算式。現状は低変化量の合法手数のみを参照実装で持ち、閾値は呼び出し側が指定します。
-- 相手応手の変化量（OpponentReplyDelta）の集計方法（相手の全手の平均か、最大か、最良応手か）と、gamma の値。現状は合計式の純粋関数のみです。
+- gamma の値。集計方法は上の節で平均に決めました。
 - 低遷移タグ（low-transition dataset tags）の閾値。現状は境界判定の関数のみで、既定値はありません。
 - 強さガードの epsilon の値と、Eval の定義。現状は #359 と同じ材料差（着手した側から見た差）を代理に使い、epsilon は既定で空です。
-- ReversibilityScore の計算式（「元の状態へ戻す容易さ」の定義）と、Core の取り消し操作の仕様。未実装です。
+- ReversibilityScore の連続値の計算式。現状は上の節の真偽値です。
 - Static Horizon の k の値と、k手先の期待累積変化量の期待値の定義（相手の応手分布）。未実装です。
 - Anti-Static exploiter の対戦相手の一覧と、評価指標（強制変化の頻度・反復率など）の閾値。未実装です。
 - AI 作成ツールで重みの版を直列化する形式（ファイル形式と版の付け方）。未実装です。

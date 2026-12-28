@@ -45,7 +45,8 @@ struct StaticMachineOptions {
     "signature": "選んだ手の BoardDelta 内訳（StaticFootprint は signature.total）",
     "material_after": "着手した側から見た着手後の材料差（駒価値）",
     "candidates": "合法手の数",
-    "guarded": "強さガードを通過した候補数（公式Pure では候補数と同じ）"
+    "guarded": "強さガードを通過した候補数（公式Pure では候補数と同じ）",
+    "footprints": "全合法手の StaticFootprint（合法手の生成順。強さガードで絞る前）"
   },
   "副作用": "なし"
 }
@@ -56,7 +57,98 @@ struct StaticChoice {
     int material_after{0};
     std::size_t candidates{0};
     std::size_t guarded{0};
+    std::vector<double> footprints{};
 };
+
+/*
+{
+  "責務": { "OpponentReplySummary": "ある手を指した後の、相手の全合法応手が起こす盤面変化量の集計を保持する（opponent-induced delta）" },
+  "フィールド": {
+    "replies": "相手の合法応手の数",
+    "mean": "応手の BoardDelta の平均（OpponentInducedDelta の opponent_reply_delta に使う値）",
+    "minimum": "応手の BoardDelta の最小",
+    "maximum": "応手の BoardDelta の最大"
+  },
+  "補足": ["応手が無い場合はすべて0"],
+  "副作用": "なし"
+}
+*/
+struct OpponentReplySummary {
+    std::size_t replies{0};
+    double mean{0.0};
+    double minimum{0.0};
+    double maximum{0.0};
+};
+
+/*
+{
+  "責務": { "is_preferred_static_move": "公式の選択順で、左の手が右の手より先に選ばれるかを判定する" },
+  "処理": ["BoardDelta の総量が小さい方を優先する", "同じなら駒配置の生の変化量が小さい方を優先する", "それも同じなら手の鍵（移動元の有無・筋・段・行先・打つ駒・成り）が小さい方を優先する"],
+  "引数": {
+    "left_signature": "左の手の変化量の内訳",
+    "left": "左の手",
+    "right_signature": "右の手の変化量の内訳",
+    "right": "右の手"
+  },
+  "戻り値": { "preferred": "左の手が先なら true（同じ手同士は false）" },
+  "副作用": "なし"
+}
+*/
+[[nodiscard]] bool is_preferred_static_move(const dynamic_machine::DynamicSignature& left_signature,
+                                            const shogi::Move& left,
+                                            const dynamic_machine::DynamicSignature& right_signature,
+                                            const shogi::Move& right);
+
+/*
+{
+  "責務": { "count_low_delta_candidates": "選択結果の全合法手のうち、StaticFootprint が閾値以下の手を数える（StillnessBasin の特徴量の1つ）" },
+  "処理": ["閾値が0以上の有限値かを確かめる", "footprints のうち閾値以下の件数を数える"],
+  "引数": {
+    "choice": "StaticMachine::choose の結果",
+    "threshold": "低遷移とみなす上限（0以上。既定値は持たない。実測の Issue: #360）"
+  },
+  "戻り値": { "count": "閾値以下の合法手の数" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "閾値が負または非有限のとき" }
+}
+*/
+[[nodiscard]] std::size_t count_low_delta_candidates(const StaticChoice& choice, double threshold);
+
+/*
+{
+  "責務": { "is_reversible_move": "相手が何もしないと仮定して、次の1手で着手前の盤面と持駒へ戻せるかを判定する（reversibility telemetry）" },
+  "処理": [
+    "打つ手・成る手・駒を取る手は戻せないとする",
+    "着手前に手番側が王手を受けていた場合は、戻すと王手放置になるため戻せないとする",
+    "着手後の盤面で手番を戻し、逆向きの移動が擬似合法手にあるかを調べる"
+  ],
+  "引数": {
+    "position": "着手前の局面",
+    "move": "position の合法手"
+  },
+  "戻り値": { "reversible": "1手で戻せるなら true" },
+  "副作用": "なし",
+  "補足": ["選択規則には使わない（公式の目的は BoardDelta の最小化だけ）"]
+}
+*/
+[[nodiscard]] bool is_reversible_move(const shogi::Position& position, const shogi::Move& move);
+
+/*
+{
+  "責務": { "opponent_reply_delta": "手を指した後の相手の全合法応手について BoardDelta を計算し、平均・最小・最大を集計する" },
+  "処理": ["手を適用する", "相手の合法手を生成する", "各応手の BoardDelta の総量を同じ評価器で求めて集計する"],
+  "引数": {
+    "position": "着手前の局面",
+    "move": "position の合法手",
+    "evaluator": "BoardDelta の評価器（選択に使うものと同じ）"
+  },
+  "戻り値": { "summary": "応手の変化量の集計" },
+  "副作用": "なし"
+}
+*/
+[[nodiscard]] OpponentReplySummary
+opponent_reply_delta(const shogi::Position& position, const shogi::Move& move,
+                     const dynamic_machine::BoardDeltaEvaluator& evaluator = dynamic_machine::BoardDeltaEvaluator{});
 
 /*
 {
@@ -65,7 +157,7 @@ struct StaticChoice {
     "合法手を生成する",
     "各手の着手後局面の BoardDelta を計算する",
     "強さガードがあれば最良材料差から epsilon 以内の手に絞る",
-    "BoardDelta 最小の手を選ぶ（同点は手の鍵（移動元の有無・筋・段・行先・打つ駒・成り）が小さい方）"
+    "BoardDelta 最小の手を選ぶ（同点は is_preferred_static_move の順）"
   ],
   "フィールド": { "options_": "設定" },
   "補足": ["1手先読みのみで、探索時間・ノード数の制限は参照しない（探索木を作らないため取消点は無い）", "ForcedChange（候補の最小 StaticFootprint）は選ばれた手の signature.total と一致する"]
@@ -137,7 +229,7 @@ class StaticMachine final : public shogi::Engine {
         "前局面の特徴量を1回だけ作る",
         "各手の着手後の特徴量・BoardDelta・材料差を求める",
         "強さガードがあれば最良材料差から epsilon 以内の手に絞る",
-        "BoardDelta 最小の手を選ぶ（同点は手の鍵が小さい方）"
+        "BoardDelta 最小の手を選ぶ（同点は is_preferred_static_move の順）"
       ],
       "引数": {
         "position": "手を選ぶ局面",

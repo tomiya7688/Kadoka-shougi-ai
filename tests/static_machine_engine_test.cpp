@@ -300,6 +300,119 @@ void test_reference_names() {
 
 /*
 {
+  "責務": { "test_tie_break": "総量、駒配置の変化量、手の鍵の順で同点が決まることを確かめる" },
+  "処理": ["合成した内訳と手で各段の順序を調べる", "同じ手同士は先にならないことを調べる"],
+  "引数": {},
+  "戻り値": [],
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "順序が違うとき" }
+}
+*/
+void test_tie_break() {
+    using kadoka::static_machine::is_preferred_static_move;
+    const Move small_key{kadoka::shogi::Square{1, 1}, kadoka::shogi::Square{1, 2}};
+    const Move large_key{kadoka::shogi::Square{9, 9}, kadoka::shogi::Square{9, 8}};
+    kadoka::dynamic_machine::DynamicSignature low;
+    low.total = 1.0;
+    low.raw[0] = 2.0;
+    auto high = low;
+    high.total = 2.0;
+    high.raw[0] = 1.0;
+    require(is_preferred_static_move(low, large_key, high, small_key), "total must come first");
+    auto wider = low;
+    wider.raw[0] = 3.0;
+    require(is_preferred_static_move(low, large_key, wider, small_key), "placement must come second");
+    require(!is_preferred_static_move(wider, small_key, low, large_key), "placement order must be antisymmetric");
+    require(is_preferred_static_move(low, small_key, low, large_key), "move key must come last");
+    require(!is_preferred_static_move(low, small_key, low, small_key), "a move must not precede itself");
+}
+
+/*
+{
+  "責務": { "test_low_delta_candidates": "全合法手の変化量と低変化量の件数が選択と整合することを確かめる" },
+  "処理": ["候補数分の変化量と最小値を調べる", "閾値の境界と不正値を調べる"],
+  "引数": {},
+  "戻り値": [],
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "条件が偽のとき" }
+}
+*/
+void test_low_delta_candidates() {
+    using kadoka::static_machine::count_low_delta_candidates;
+    const StaticChoice choice = StaticMachine{}.choose(Position::startpos());
+    require(choice.footprints.size() == choice.candidates, "one footprint per legal move");
+    require(count_low_delta_candidates(choice, 1.0e9) == choice.candidates, "large threshold counts all");
+    require(count_low_delta_candidates(choice, choice.signature.total) >= 1, "minimum must be counted");
+    for (const double value : choice.footprints)
+        require(value >= choice.signature.total, "selected footprint must be minimal");
+    bool threw = false;
+    try {
+        static_cast<void>(count_low_delta_candidates(choice, -1.0));
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    require(threw, "negative threshold must be rejected");
+}
+
+/*
+{
+  "責務": { "test_reversibility": "戻せる手と戻せない手（歩・取る手・打つ手・王手回避）を区別することを確かめる" },
+  "処理": ["各種の局面と手で is_reversible_move を調べる"],
+  "引数": {},
+  "戻り値": [],
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "判定が違うとき" }
+}
+*/
+void test_reversibility() {
+    using kadoka::shogi::Square;
+    using kadoka::static_machine::is_reversible_move;
+    const Position start = Position::startpos();
+    require(!is_reversible_move(start, Move{Square{7, 7}, Square{7, 6}}), "pawn push is irreversible");
+    require(is_reversible_move(start, Move{Square{2, 8}, Square{3, 8}}), "rook slide is reversible");
+    const Position capture = Position::from_sfen(kCaptureSfen);
+    require(!is_reversible_move(capture, Move{Square{5, 7}, Square{5, 5}}), "capture is irreversible");
+    require(is_reversible_move(capture, Move{Square{5, 7}, Square{4, 7}}), "quiet rook move is reversible");
+    const Position drop = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b G 1");
+    require(!is_reversible_move(drop, Move{{}, Square{5, 5}, kadoka::shogi::PieceType::Gold}), "drop is irreversible");
+    // 王手を受けている局面では、王手を避けた手を戻すと王手放置になる。
+    const Position checked = Position::from_sfen("4k4/9/9/9/4r4/9/9/9/4K4 b - 1");
+    require(!is_reversible_move(checked, Move{Square{5, 9}, Square{4, 9}}), "check evasion is irreversible");
+}
+
+/*
+{
+  "責務": { "test_opponent_reply_delta": "相手応手の集計が全合法応手の平均・最小・最大と一致することを確かめる" },
+  "処理": ["全応手の変化量を独立に計算して比べる"],
+  "引数": {},
+  "戻り値": [],
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "集計が違うとき" }
+}
+*/
+void test_opponent_reply_delta() {
+    const Position position = Position::from_sfen(kCaptureSfen);
+    const Move move{kadoka::shogi::Square{5, 7}, kadoka::shogi::Square{4, 7}};
+    const auto summary = kadoka::static_machine::opponent_reply_delta(position, move);
+    const Position after = position.after_move(move);
+    const kadoka::dynamic_machine::BoardDeltaEvaluator evaluator;
+    const auto replies = kadoka::shogi::generate_legal_moves(after);
+    double sum = 0.0;
+    double minimum = 1.0e9;
+    double maximum = 0.0;
+    for (const auto& reply : replies) {
+        const double total = evaluator.evaluate(after, after.after_move(reply)).total;
+        sum += total;
+        minimum = std::fmin(minimum, total);
+        maximum = std::fmax(maximum, total);
+    }
+    require(summary.replies == replies.size() && !replies.empty(), "reply count must match");
+    require(std::fabs(summary.mean - sum / static_cast<double>(replies.size())) < 1.0e-12, "mean must match");
+    require(summary.minimum == minimum && summary.maximum == maximum, "minimum and maximum must match");
+}
+
+/*
+{
   "責務": { "run_all": "各テストを実行し、失敗を報告する" },
   "処理": ["テストを順に実行して結果を表示する", "失敗が1件でもあれば非0を返す"],
   "引数": {},
@@ -318,6 +431,10 @@ int run_all() {
         {"strength_guard", test_strength_guard},
         {"invalid_options_throw", test_invalid_options_throw},
         {"reference_names", test_reference_names},
+        {"tie_break", test_tie_break},
+        {"low_delta_candidates", test_low_delta_candidates},
+        {"reversibility", test_reversibility},
+        {"opponent_reply_delta", test_opponent_reply_delta},
     };
 
     int failures = 0;
