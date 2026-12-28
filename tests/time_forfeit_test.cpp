@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/runtime/headless_match.hpp"
 
 #include <cassert>
@@ -13,18 +14,14 @@ using namespace kadoka::shogi::runtime;
 namespace {
 
 class TimedMoveEngine final : public Engine {
-public:
-    TimedMoveEngine(Move move, std::chrono::milliseconds delay)
-        : move_(move), delay_(delay) {}
+  public:
+    TimedMoveEngine(Move move, std::chrono::milliseconds delay) : move_(move), delay_(delay) {}
 
     [[nodiscard]] std::string name() const override {
         return "timed-move-test-engine";
     }
 
-    [[nodiscard]] SearchResult search(
-        const Position&,
-        const SearchLimits& limits
-    ) override {
+    [[nodiscard]] SearchResult search(const Position&, const SearchLimits& limits) override {
         ++calls_;
         seen_time_limit_ = limits.time_limit;
         std::this_thread::sleep_for(delay_);
@@ -42,7 +39,7 @@ public:
         return seen_time_limit_;
     }
 
-private:
+  private:
     Move move_{};
     std::chrono::milliseconds delay_{0};
     unsigned calls_{0};
@@ -50,18 +47,14 @@ private:
 };
 
 class TimedActionEngine final : public Engine {
-public:
-    TimedActionEngine(EngineAction action, std::chrono::milliseconds delay)
-        : action_(action), delay_(delay) {}
+  public:
+    TimedActionEngine(EngineAction action, std::chrono::milliseconds delay) : action_(action), delay_(delay) {}
 
     [[nodiscard]] std::string name() const override {
         return "timed-action-test-engine";
     }
 
-    [[nodiscard]] SearchResult search(
-        const Position&,
-        const SearchLimits&
-    ) override {
+    [[nodiscard]] SearchResult search(const Position&, const SearchLimits&) override {
         ++calls_;
         std::this_thread::sleep_for(delay_);
         SearchResult result;
@@ -73,7 +66,7 @@ public:
         return calls_;
     }
 
-private:
+  private:
     EngineAction action_{EngineAction::Move};
     std::chrono::milliseconds delay_{0};
     unsigned calls_{0};

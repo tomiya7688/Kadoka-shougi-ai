@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/position.hpp"
 
 #include <cassert>
@@ -10,8 +11,7 @@ int main() {
 
     {
         const auto position = Position::startpos();
-        const std::string expected =
-            "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+        const std::string expected = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
 
         assert(position.side_to_move() == Color::Black);
         assert(position.ply() == 1);

@@ -1,5 +1,8 @@
 # Recursive Training Data Import v1
 
+- 状態: 現行（v1）
+- 最終確認日: 2026-12-05
+
 ## 目的
 
 ユーザーが学習データの親フォルダを1つ選択するだけで、配下に保存された複数対局の Kadoka Core 標準履歴をAI Toolsへまとめてimportできるようにする。
@@ -17,16 +20,16 @@ ImporterはRecordをvectorで返さず、既存の ParsedRecordSink へ逐次出
 ## 想定ディレクトリ
 
 training-data/
-  game-001/
-    board_state.jsonl
-    game_aux.jsonl
-  game-002/
-    board_state.jsonl
-    game_aux.jsonl
-  tournament-a/
-    game-003/
-      board.json
-      aux-data.jsonl
+game-001/
+board_state.jsonl
+game_aux.jsonl
+game-002/
+board_state.jsonl
+game_aux.jsonl
+tournament-a/
+game-003/
+board.json
+aux-data.jsonl
 
 ファイル名は最終判定に使わない。board_state.jsonl / game_aux.jsonl は推奨名だが、実際の種類は先頭data recordのschemaで判定する。
 
@@ -52,7 +55,7 @@ symlinkは追跡しない。選択root外への意図しない探索、loop、�
 Core pairは relative directory + game_id で作る。
 
 例:
-game-001/board.jsonl  game_id=A
+game-001/board.jsonl game_id=A
 game-001/events.jsonl game_id=A
 
 これは1 pairになる。同じdirectoryでもgame_idが違えばpairにしない。
@@ -136,11 +139,11 @@ GUIはIssue #98で本Importerを呼び出す。
 ## 次の接続
 
 AI作成UI (#98)
-  -> folder select
+-> folder select
 RecursiveTrainingImporter (#109)
-  -> ParserRegistry / Parser (#11)
-  -> ParsedRecord stream
-  -> Preprocess / Split
-  -> Trainer
+-> ParserRegistry / Parser (#11)
+-> ParsedRecord stream
+-> Preprocess / Split
+-> Trainer
 
 これで1.0.0の基本導線を「親フォルダを選択する」から開始できる。

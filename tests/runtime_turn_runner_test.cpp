@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/runtime/turn_runner.hpp"
 
 #include <cassert>
@@ -9,17 +10,14 @@ using namespace kadoka::shogi::runtime;
 namespace {
 
 class FixedMoveEngine final : public Engine {
-public:
+  public:
     explicit FixedMoveEngine(Move move) : move_(move) {}
 
     [[nodiscard]] std::string name() const override {
         return "fixed-move-test-engine";
     }
 
-    [[nodiscard]] SearchResult search(
-        const Position&,
-        const SearchLimits&
-    ) override {
+    [[nodiscard]] SearchResult search(const Position&, const SearchLimits&) override {
         ++calls_;
         SearchResult result;
         result.best_move = move_;
@@ -31,7 +29,7 @@ public:
         return calls_;
     }
 
-private:
+  private:
     Move move_{};
     unsigned calls_{0};
 };
@@ -82,10 +80,7 @@ int main() {
             "script-test",
             [&](const Position&, const SearchLimits&) {
                 ++calls;
-                return fixed_result(
-                    Move{Square{7, 7}, Square{7, 6}, PieceType::None, false},
-                    "script-adapter"
-                );
+                return fixed_result(Move{Square{7, 7}, Square{7, 6}, PieceType::None, false}, "script-adapter");
             },
         };
 
@@ -105,10 +100,7 @@ int main() {
             AIBackendKind::ExternalProcess,
             "process-test",
             [&](const Position&, const SearchLimits&) {
-                return fixed_result(
-                    Move{Square{7, 7}, Square{7, 5}, PieceType::None, false},
-                    "process-adapter"
-                );
+                return fixed_result(Move{Square{7, 7}, Square{7, 5}, PieceType::None, false}, "process-adapter");
             },
         };
 

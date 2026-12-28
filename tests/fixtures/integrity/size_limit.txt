@@ -1,0 +1,7 @@
+# サイズ上限: 1件の上限10、合計の上限20を超える
+limit entry 10
+limit total 20
+manifest 100 @a big.bin
+file 100 @a big.bin
+manifest 15 @b a.txt
+file 15 @b a.txt

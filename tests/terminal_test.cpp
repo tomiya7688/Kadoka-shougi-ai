@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/terminal.hpp"
 
 #include <cassert>

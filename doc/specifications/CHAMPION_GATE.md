@@ -1,0 +1,160 @@
+# 公式モデル昇格ゲート
+
+- 目的: 候補モデルを公式モデル（Champion）と比べ、昇格・据え置き・追加対局のどれにするかを純粋関数で決めます。
+- 状態: 実装済み（CMake に登録済みで、CTest で実行します）
+- 最終確認日: 2026-12-05
+- 親ページ: 設計書の目次（[doc/README.md](../README.md)）
+- 関連: Issue #50（関連 #14）、[マニフェスト](../../tools/kadoka_best/include/kadoka/best/manifest.hpp)、[レーティング](../../tools/ai_league/include/kadoka/league/rating_store.hpp)
+
+## 要約
+
+公式モデルを無条件に更新せず、候補の評価結果が昇格条件を満たす時だけ昇格させます。判定は次の順に行います。
+
+1. 対局数が公式と候補の下限を満たすか確認します。満たさなければ `needs_more_games` です。
+2. 得点率（勝ち1、引き分け0.5、負け0）と、候補から公式を引いた rating 差を、方針に従って昇格条件にします。
+3. 指定した安全指標が許容した悪化幅を超えていないか確認します。
+4. 2と3が揃えば `promote`、揃わなければ `keep_champion` です。
+
+各判定項目は、合否・実測値・閾値・比較記号・理由を持ちます。決定は `kadoka.champion_gate_decision` の version 1 として保存でき、履歴は `kadoka.champion_gate_history` の version 1 として保存できます。
+
+対局の生成、自動チューニング、既存の評価ストアへの書き込みは対象外です。
+
+## 背景と範囲
+
+- 解決する問題: 候補が一時的に強く見えても公式を置き換えてしまうこと、そして判断理由が残らないことを防ぎます。
+- 対象: 評価結果の入力、昇格条件の設定、判定、決定の保存と復元、決定履歴の保存と復元です。
+- 対象外: 対局の実行、対局結果の永続化、パラメータ探索です。
+
+## 要件
+
+- 同じ入力には常に同じ決定を返すこと。
+- 非有限値（NaN・無限大）と不整合な入力は、構造化された問題として拒否すること。
+- 昇格条件（得点率・rating 差・両者の組み合わせ）を設定で変えられること。
+- 決定の文書は形式名と版を持ち、未知の版を読み込まないこと。
+- 決定は入力から再計算できること。保存された決定を書き換えても、読み込み時に検出できること。
+
+## 設計
+
+### 構成要素と責務
+
+| 要素                       | 役割                                                       |
+| ------------------------ | -------------------------------------------------------- |
+| `EvaluationSummary`      | 1モデルの評価結果（モデル識別子、対局内訳、rating、安全指標）                       |
+| `GateThresholds`         | 対局数の下限、得点率の下限、rating 差の下限、安全指標の規則                        |
+| `GatePolicy`             | 昇格条件の組み合わせ（`rule`）と、安全指標欠落時の扱い（`require_safety_metrics`） |
+| `validate_gate_input`    | 入力の検査。問題を `GateIssue`（コード・項目の経路・説明）の一覧で返す                |
+| `evaluate_champion_gate` | 入力を検証し、判定項目を作って決定を返す                                     |
+| `ChampionGateHistory`    | 決定を追加順に保持する追記専用の履歴                                       |
+| `tally_match_results`    | 先後の視点を変換して対局結果を集計する（`league::GameResult` を利用）            |
+
+モデル識別子には既存の `best::ArtifactReference` を、対局結果には既存の `league::GameResult` を使います。既存のヘッダーは読むだけで、変更していません。
+
+### 判定の定義
+
+- 得点率: `(wins + 0.5 * draws) / games`。対局数が0の時は0とします。
+- rating 差: `候補の rating - 公式の rating`。
+- 安全指標の悪化幅: 良い方向が低い指標は `候補 - 公式`、高い指標は `公式 - 候補` です。正の値は悪化を表します。
+
+### 昇格ルール
+
+| ルール                                | 昇格に必要な条件      |
+| ---------------------------------- | ------------- |
+| `score_rate`                       | 得点率が下限以上      |
+| `rating_margin`                    | rating 差が下限以上 |
+| `score_rate_and_rating_margin`（既定） | 両方            |
+| `score_rate_or_rating_margin`      | どちらか          |
+
+安全指標は、ルールに関係なく全て合格する必要があります。
+
+### 決定の優先順位
+
+1. 公式または候補の対局数が下限未満なら `needs_more_games` です。
+2. 昇格ルールと安全指標が揃えば `promote` です。
+3. それ以外は `keep_champion` です。
+
+### 入力検証
+
+次の場合は問題として返し、決定は作りません。
+
+- モデルの id と version、または安全指標名が空、制御文字を含む、または UTF-8 として不正。
+- rating・閾値・指標値が NaN または無限大。
+- rating 差や安全指標の悪化幅が有限値にならない（オーバーフロー）。再計算の段階で `non_finite_value` として拒否する。
+- 勝ち・負け・引き分けの合計が対局数と一致しない。
+- 公式と候補が同じモデル識別子。
+- 得点率の下限が0から1の範囲外、または悪化幅の許容が負。
+- 同じ安全指標の規則が重複。
+- 公式または候補の対局数の下限が0。対局数0の候補が規則次第で昇格しうるため、下限は1以上に限ります。
+
+安全指標の値が欠落している場合は入力エラーにしません。方針の `require_safety_metrics` に従い、判定項目を不合格または合格にします。
+
+### 文書形式
+
+決定の文書は、キー順を固定した JSON です。主な項目は次のとおりです。
+
+- `format`: `kadoka.champion_gate_decision`
+- `version`: `1`（それ以外は読み込みで拒否します）
+- `decision`: `promote`、`keep_champion`、`needs_more_games` のいずれか
+- `primary_passed`・`safety_passed`・`games_sufficient`: 各判定の合否
+- `champion`・`candidate`・`thresholds`・`policy`: 入力そのもの
+- `criteria`: 判定項目の配列（`name`・`kind`・`passed`・`measured`・`threshold`・`comparison`・`reason`）
+
+数値は往復可能な最短表記で出力します。`measured` は実測値が無い時に `null` です。
+
+履歴の文書は `format`・`version`・`entries` を持ち、`entries` に決定を追加順に並べます。
+
+`ChampionGateHistory::append` は追記時にも読み込みと同じ検証を行います。入力の検証に失敗する決定、または入力から再計算した決定と内容が一致しない決定は `std::invalid_argument` を送出し、履歴に残しません。
+
+### 読み込み時の検証
+
+読み込みでは次を確認します。
+
+1. JSON の構文が正しいこと。重複キー、未知のキー、NaN、深すぎる入れ子を拒否します。
+2. 形式名と版が一致すること。
+3. 列挙値が既知の名前であること。
+4. 入力の検証に通ること。
+5. 同じ入力から `evaluate_champion_gate` で再計算した決定と、保存された決定の文書内容が一致すること。
+
+最後の検証により、`decision` だけを書き換えた文書も拒否されます。
+
+## 動作フロー
+
+```mermaid
+flowchart TD
+    A[GateInput] --> B{入力検証}
+    B -- 問題あり --> E[GateIssue一覧を返す]
+    B -- 問題なし --> C{対局数は下限以上か}
+    C -- いいえ --> N[needs_more_games]
+    C -- はい --> D{昇格ルールと安全指標は揃うか}
+    D -- はい --> P[promote]
+    D -- いいえ --> K[keep_champion]
+```
+
+## インターフェース
+
+- 呼び出し元: 将来の公式モデル更新処理（本作業の範囲外）です。
+- 呼び出し先: 既存の `ArtifactReference`、`league::GameResult` です。
+- 永続化: `serialize_champion_gate_decision` と `serialize_champion_gate_history` が文字列を返します。保存先は呼び出し側が決めます。
+- 互換性: 文書の版は1です。項目を変える時は版を上げます。
+
+## 失敗時・運用
+
+- 入力が不正な時: `GateEvaluation::issues` に構造化された問題が入ります。決定は作られません。
+- 文書が壊れている時: `std::runtime_error` を送出します。履歴は途中まで読まず、全体を拒否します。
+- 保存時の不正: `std::invalid_argument` を送出します。
+- 決定の再計算が一致しない時: 改ざんまたは実装の差異とみなし、読み込みを拒否します。
+
+## 検証
+
+- テスト: `tests/champion_gate_test.cpp`（境界値・追記検証・対局数0の拒否を含む）
+- 正常系: 昇格、据え置き、追加対局、各昇格ルール、安全指標の許容内外、欠落時の扱い、履歴の往復。
+- 異常系: NaN・無限大、対局内訳の不整合、同一モデル、範囲外の閾値、重複規則、制御文字、不正な UTF-8、未知の版、形式名の違い、改ざん、壊れた JSON、重複キー、NaN の JSON 値。
+- 境界: 対局数・得点率・rating差・安全指標の悪化幅について、ちょうどの値は合格、わずかに下回る値（または超える値）は不合格。
+- 追記: 改ざんされた決定、対局数の下限0を含む不正な決定の追記は拒否し、履歴を変えない。
+- 読み込み: 外部入力の失敗（JSON の不正、改ざん、対局数の下限0を含む不正な入力）は、単体の読み込みでも履歴の読み込みでも `runtime_error` で拒否します。追記の直接呼び出しの不正は `invalid_argument` です。
+- 確認コマンド: `g++ -std=c++20 -Wall -Wextra -Werror -I tools/kadoka_best/include -I tools/ai_league/include tests/champion_gate_test.cpp tools/kadoka_best/src/champion_gate.cpp`（AddressSanitizer と UBSan でも実行し、問題はありませんでした）
+
+## 関連資料
+
+- 実装: `tools/kadoka_best/include/kadoka/best/champion_gate.hpp`、`tools/kadoka_best/src/champion_gate.cpp`
+- テスト: `tests/champion_gate_test.cpp`
+- 目次への登録: 済みです（doc/README.md から参照しています）

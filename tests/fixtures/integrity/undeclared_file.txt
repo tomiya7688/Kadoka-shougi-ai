@@ -1,0 +1,5 @@
+# 未宣言: マニフェストに無いlib/extra.txtが含まれる
+dir lib
+manifest 3 @a lib/core.txt
+file 3 @a lib/core.txt
+file 9 @c lib/extra.txt

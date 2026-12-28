@@ -1,9 +1,10 @@
+#include "kadoka/runtime/player_api.hpp"
 #include "kadoka/training/preprocessing_pipeline.hpp"
 #include "kadoka/training/sfen_lines_parser.hpp"
 
-#include "kadoka/runtime/player_api.hpp"
-
 #include <cassert>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -15,15 +16,14 @@ using namespace kadoka::shogi::training;
 
 namespace {
 
-constexpr std::string_view kStartSfen =
-    "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
-constexpr std::string_view kMirroredStartSfen =
-    "lnsgkgsnl/1b5r1/ppppppppp/9/9/9/PPPPPPPPP/1R5B1/LNSGKGSNL b - 1";
-ParsedRecord action_record(
-    std::string sfen,
-    Color side,
-    Color actor,
-    Move move) {
+constexpr std::string_view kStartSfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+constexpr std::string_view kMirroredStartSfen = "lnsgkgsnl/1b5r1/ppppppppp/9/9/9/PPPPPPPPP/1R5B1/LNSGKGSNL b - 1";
+/* {
+   "責務": "1手を持つ試験用の記録を作る",
+   "引数": "sfen: 局面、side: 手番、actor: 指した側、move: 指し手",
+   "戻り値": "記録"
+} */
+ParsedRecord action_record(std::string sfen, Color side, Color actor, Move move) {
     ParsedRecord record;
     record.game_id = "game-1";
     record.ply = 0;
@@ -42,12 +42,15 @@ ParsedRecord action_record(
         SourceLocation{"game_aux.jsonl", 1},
     });
     record.provenance.parser_id = "test";
-    record.provenance.locations.push_back(
-        SourceLocation{"board_state.jsonl", 1}
-    );
+    record.provenance.locations.push_back(SourceLocation{"board_state.jsonl", 1});
     return record;
 }
 
+/* {
+   "責務": "不正な設定が拒否されることを確かめる",
+   "引数": "json: 入力",
+   "戻り値": "なし"
+} */
 void assert_invalid_config(std::string_view json) {
     bool rejected = false;
     try {
@@ -58,16 +61,25 @@ void assert_invalid_config(std::string_view json) {
     assert(rejected);
 }
 
+/* {
+   "責務": "利用側が追加する段の試験用実装"
+} */
 class DuplicateStage final : public Preprocessor {
-public:
+  public:
+    /* {
+       "責務": "試験用のIDを返す",
+       "戻り値": "ID"
+    } */
     [[nodiscard]] std::string_view id() const noexcept override {
         return "test_duplicate";
     }
 
-    void apply(
-        const ParsedRecord& input,
-        std::vector<ParsedRecord>& output,
-        PreprocessorContext&) const override {
+    /* {
+       "責務": "入力を2件にする",
+       "引数": "input: 入力、output: 出力先、第3引数: 未使用",
+       "戻り値": "なし"
+    } */
+    void apply(const ParsedRecord& input, std::vector<ParsedRecord>& output, PreprocessorContext&) const override {
         output.push_back(input);
         output.push_back(input);
     }
@@ -75,64 +87,43 @@ public:
 
 } // namespace
 
+/* {
+   "責務": "合成・設定の往復と保存・各段の変換を検証する",
+   "戻り値": "全て成功すれば0"
+} */
 int main() {
-    const PreprocessingPipelineConfig defaults =
-        make_reference_preprocessing_pipeline_config();
+    const PreprocessingPipelineConfig defaults = make_reference_preprocessing_pipeline_config();
     assert(defaults.steps.size() == 4);
     assert(defaults.steps[0] == kExcludeInvalidPreprocessorId);
     assert(defaults.steps[1] == kNormalizeSidePreprocessorId);
     assert(defaults.steps[2] == kExpandFileMirrorPreprocessorId);
     assert(defaults.steps[3] == kDeduplicatePreprocessorId);
 
-    const std::string serialized =
-        serialize_preprocessing_pipeline_config(defaults);
-    const PreprocessingPipelineConfig decoded =
-        deserialize_preprocessing_pipeline_config(serialized);
+    const std::string serialized = serialize_preprocessing_pipeline_config(defaults);
+    const PreprocessingPipelineConfig decoded = deserialize_preprocessing_pipeline_config(serialized);
     assert(decoded.steps == defaults.steps);
-    assert(
-        deserialize_preprocessing_pipeline_config(
-            R"({ "steps" : ["exclude_invalid"], "version":1,"schema":"kadoka.training_preprocessing_pipeline" })"
-        ).steps == std::vector<std::string>{"exclude_invalid"}
-    );
-    assert_invalid_config(
-        R"({"schema":"kadoka.training_preprocessing_pipeline","version":2,"steps":[]})"
-    );
-    assert_invalid_config(
-        R"({"schema":"kadoka.training_preprocessing_pipeline","version":01,"steps":[]})"
-    );
-    assert_invalid_config(
-        R"({"schema":"kadoka.training_preprocessing_pipeline","version":1,"steps":[],})"
-    );
+    assert(deserialize_preprocessing_pipeline_config(
+               R"({ "steps" : ["exclude_invalid"], "version":1,"schema":"kadoka.training_preprocessing_pipeline" })")
+               .steps == std::vector<std::string>{"exclude_invalid"});
+    assert_invalid_config(R"({"schema":"kadoka.training_preprocessing_pipeline","version":2,"steps":[]})");
+    assert_invalid_config(R"({"schema":"kadoka.training_preprocessing_pipeline","version":01,"steps":[]})");
+    assert_invalid_config(R"({"schema":"kadoka.training_preprocessing_pipeline","version":1,"steps":[],})");
 
-    const PreprocessorRegistry registry =
-        make_reference_preprocessor_registry();
+    const PreprocessorRegistry registry = make_reference_preprocessor_registry();
 
     {
         CollectingParsedRecordSink output;
         PreprocessingPipeline pipeline{defaults, registry, output};
         const Move move = runtime::move_from_usi("7g7f");
-        ParsedRecord record = action_record(
-            std::string(kStartSfen),
-            Color::Black,
-            Color::Black,
-            move
-        );
+        ParsedRecord record = action_record(std::string(kStartSfen), Color::Black, Color::Black, move);
         pipeline.on_record(record);
         pipeline.on_record(record);
 
         assert(output.records().size() == 2);
         assert(output.records()[0].sfen == kStartSfen);
         assert(output.records()[1].sfen == kMirroredStartSfen);
-        assert(
-            runtime::move_to_usi(
-                *output.records()[0].events[0].action->move
-            ) == "7g7f"
-        );
-        assert(
-            runtime::move_to_usi(
-                *output.records()[1].events[0].action->move
-            ) == "3g3f"
-        );
+        assert(runtime::move_to_usi(*output.records()[0].events[0].action->move) == "7g7f");
+        assert(runtime::move_to_usi(*output.records()[1].events[0].action->move) == "3g3f");
         assert(pipeline.summary().input_records == 2);
         assert(pipeline.summary().emitted_records == 2);
         assert(pipeline.summary().duplicate_records == 2);
@@ -164,12 +155,8 @@ int main() {
         CollectingParsedRecordSink output;
         PreprocessingPipeline pipeline{config, registry, output};
 
-        ParsedRecord white_to_move = action_record(
-            "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
-            Color::White,
-            Color::White,
-            runtime::move_from_usi("3c3d")
-        );
+        ParsedRecord white_to_move = action_record("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+                                                   Color::White, Color::White, runtime::move_from_usi("3c3d"));
         white_to_move.clock.black_main_ms = 1100;
         white_to_move.clock.white_main_ms = 2200;
         white_to_move.clock.black_byoyomi_ms = 300;
@@ -183,10 +170,7 @@ int main() {
             std::nullopt,
             std::nullopt,
             std::nullopt,
-            runtime::make_win_outcome(
-                Color::Black,
-                runtime::GameEndReason::Resignation
-            ),
+            runtime::make_win_outcome(Color::Black, runtime::GameEndReason::Resignation),
             SourceLocation{"game_aux.jsonl", 2},
         });
 
@@ -203,14 +187,8 @@ int main() {
         assert(normalized.clock.white_increment_ms == 10);
         assert(normalized.clock.per_move_limit_ms == 900);
         assert(normalized.events[0].actor == Color::Black);
-        assert(
-            runtime::move_to_usi(*normalized.events[0].action->move)
-            == "7g7f"
-        );
-        assert(
-            normalized.events[1].terminal->result
-            == runtime::GameResult::WhiteWin
-        );
+        assert(runtime::move_to_usi(*normalized.events[0].action->move) == "7g7f");
+        assert(normalized.events[1].terminal->result == runtime::GameResult::WhiteWin);
         assert(normalized.events[1].terminal->winner == Color::White);
         assert(normalized.events[1].terminal->loser == Color::Black);
 
@@ -230,17 +208,11 @@ int main() {
         }};
         CollectingParsedRecordSink output;
         PreprocessingPipeline pipeline{config, registry, output};
-        pipeline.on_record(action_record(
-            "4k4/9/9/9/9/9/9/9/4K4 w 2R3p 1",
-            Color::White,
-            Color::White,
-            runtime::move_from_usi("5a5b")
-        ));
+        pipeline.on_record(action_record("4k4/9/9/9/9/9/9/9/4K4 w 2R3p 1", Color::White, Color::White,
+                                         runtime::move_from_usi("5a5b")));
 
         assert(output.records().size() == 1);
-        const Position normalized = Position::from_sfen(
-            output.records()[0].sfen
-        );
+        const Position normalized = Position::from_sfen(output.records()[0].sfen);
         assert(normalized.side_to_move() == Color::Black);
         assert(normalized.hand_count(Color::Black, PieceType::Pawn) == 3);
         assert(normalized.hand_count(Color::White, PieceType::Rook) == 2);
@@ -252,28 +224,19 @@ int main() {
         }};
         CollectingParsedRecordSink output;
         PreprocessingPipeline pipeline{config, registry, output};
-        ParsedRecord first = action_record(
-            std::string(kStartSfen),
-            Color::Black,
-            Color::Black,
-            runtime::move_from_usi("7g7f")
-        );
+        ParsedRecord first =
+            action_record(std::string(kStartSfen), Color::Black, Color::Black, runtime::move_from_usi("7g7f"));
         ParsedRecord same_label_different_game = first;
         same_label_different_game.game_id = "game-2";
         same_label_different_game.ply = 25;
-        same_label_different_game.sfen =
-            "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 01";
+        same_label_different_game.sfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 01";
         same_label_different_game.events[0].event_index = 25;
         same_label_different_game.provenance.locations.clear();
         pipeline.on_record(first);
         pipeline.on_record(same_label_different_game);
 
-        ParsedRecord different_label = action_record(
-            std::string(kStartSfen),
-            Color::Black,
-            Color::Black,
-            runtime::move_from_usi("2g2f")
-        );
+        ParsedRecord different_label =
+            action_record(std::string(kStartSfen), Color::Black, Color::Black, runtime::move_from_usi("2g2f"));
         pipeline.on_record(different_label);
 
         ParsedRecord different_clock = first;
@@ -289,50 +252,28 @@ int main() {
         }};
         CollectingParsedRecordSink output;
         PreprocessingPipeline pipeline{config, registry, output};
-        const std::string asymmetric_sfen =
-            "4k4/9/9/9/9/9/2P6/9/4K4 b - 1";
-        pipeline.on_record(action_record(
-            asymmetric_sfen,
-            Color::Black,
-            Color::Black,
-            runtime::move_from_usi("7g7f")
-        ));
+        const std::string asymmetric_sfen = "4k4/9/9/9/9/9/2P6/9/4K4 b - 1";
+        pipeline.on_record(action_record(asymmetric_sfen, Color::Black, Color::Black, runtime::move_from_usi("7g7f")));
 
         assert(output.records().size() == 2);
-        const Position original = Position::from_sfen(
-            output.records()[0].sfen
-        );
-        const Position mirrored = Position::from_sfen(
-            output.records()[1].sfen
-        );
+        const Position original = Position::from_sfen(output.records()[0].sfen);
+        const Position mirrored = Position::from_sfen(output.records()[1].sfen);
         assert(original.at(Square{7, 7}).type == PieceType::Pawn);
         assert(mirrored.at(Square{3, 7}).type == PieceType::Pawn);
         assert(mirrored.at(Square{3, 7}).color == Color::Black);
-        assert(
-            runtime::move_to_usi(*output.records()[1].events[0].action->move)
-            == "3g3f"
-        );
+        assert(runtime::move_to_usi(*output.records()[1].events[0].action->move) == "3g3f");
         assert(output.records()[1].provenance.parser_id == "test");
-        assert(output.records()[1].provenance.locations[0].source_name
-            == "board_state.jsonl");
+        assert(output.records()[1].provenance.locations[0].source_name == "board_state.jsonl");
     }
 
     {
-        PreprocessorRegistry extensible =
-            make_reference_preprocessor_registry();
-        extensible.add(
-            "test_duplicate",
-            [] { return std::make_shared<DuplicateStage>(); }
-        );
+        PreprocessorRegistry extensible = make_reference_preprocessor_registry();
+        extensible.add("test_duplicate", [] { return std::make_shared<DuplicateStage>(); });
         PreprocessingPipelineConfig config{{"test_duplicate"}};
         CollectingParsedRecordSink output;
         PreprocessingPipeline pipeline{config, extensible, output};
-        pipeline.on_record(action_record(
-            std::string(kStartSfen),
-            Color::Black,
-            Color::Black,
-            runtime::move_from_usi("7g7f")
-        ));
+        pipeline.on_record(
+            action_record(std::string(kStartSfen), Color::Black, Color::Black, runtime::move_from_usi("7g7f")));
         assert(output.records().size() == 2);
         assert(pipeline.summary().emitted_records == 2);
     }
@@ -343,9 +284,7 @@ int main() {
         }};
         CollectingParsedRecordSink output;
         PreprocessingPipeline pipeline{config, registry, output};
-        std::istringstream input{
-            std::string(kStartSfen) + "\ninvalid sfen\n"
-        };
+        std::istringstream input{std::string(kStartSfen) + "\ninvalid sfen\n"};
         const std::vector<ParserSource> sources{
             ParserSource{"positions.sfen", &input},
         };
@@ -359,6 +298,65 @@ int main() {
         assert(output.errors().size() == 1);
         assert(pipeline.summary().input_records == 1);
         assert(pipeline.summary().forwarded_errors == 1);
+    }
+
+    // 同じ段を2回置いても、状態は段ごとに独立する。
+    {
+        const std::string dedup{kDeduplicatePreprocessorId};
+        CollectingParsedRecordSink output;
+        PreprocessingPipeline pipeline{
+            PreprocessingPipelineConfig{{dedup, std::string(kExpandFileMirrorPreprocessorId), dedup}}, registry,
+            output};
+        const ParsedRecord record =
+            action_record(std::string(kStartSfen), Color::Black, Color::Black, runtime::move_from_usi("7g7f"));
+        pipeline.on_record(record);
+        assert(output.records().size() == 2);
+        pipeline.on_record(record);
+        assert(output.records().size() == 2);
+        pipeline.reset();
+        pipeline.on_record(record);
+        assert(output.records().size() == 4);
+    }
+
+    // 手番はSFENを正とし、記録の値が違っても先手番の局面は回転しない。
+    {
+        CollectingParsedRecordSink output;
+        PreprocessingPipeline pipeline{PreprocessingPipelineConfig{{std::string(kNormalizeSidePreprocessorId)}},
+                                       registry, output};
+        pipeline.on_record(
+            action_record(std::string(kStartSfen), Color::White, Color::Black, runtime::move_from_usi("7g7f")));
+        assert(output.records().size() == 1);
+        assert(output.records()[0].sfen == kStartSfen);
+    }
+
+    // 設定の往復（エスケープ文字を含む）とファイル保存。
+    {
+        const PreprocessingPipelineConfig config{{"a\"b\\c\n\x01", "前処理", "exclude_invalid"}};
+        assert(deserialize_preprocessing_pipeline_config(serialize_preprocessing_pipeline_config(config)).steps ==
+               config.steps);
+
+        const std::filesystem::path path = "preprocessing_config_test.json";
+        save_preprocessing_pipeline_config(path, defaults);
+        save_preprocessing_pipeline_config(path, config);
+        assert(load_preprocessing_pipeline_config(path).steps == config.steps);
+
+        bool rejected = false;
+        try {
+            save_preprocessing_pipeline_config(path, PreprocessingPipelineConfig{{""}});
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        assert(rejected);
+        assert(load_preprocessing_pipeline_config(path).steps == config.steps);
+        std::filesystem::remove(path);
+
+        rejected = false;
+        try {
+            (void)load_preprocessing_pipeline_config(path);
+        } catch (const std::runtime_error&) {
+            rejected = true;
+        }
+        assert(rejected);
     }
 
     return 0;

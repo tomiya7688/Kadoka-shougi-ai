@@ -1,0 +1,45 @@
+# Python証明書インシデントの確認記録
+
+- 目的: Issue #151（pip・certifi・uv・sigstore の更新）の確認結果を、クラウド環境での時点の記録として残します。
+- 状態: 記録（2026-12-05時点の確認結果。信頼ストアの対応は未確定）
+- 最終確認日: 2026-12-05
+
+Issue #151（pip・certifi・uv・sigstore の更新）の確認結果を記録する。
+この文書は、クラウド環境で確認した時点の結果である。ローカルの各環境は、同じ確認を別途行う必要がある。
+
+## 要約
+
+- クラウド環境では、pip・certifi・uv を対象の版以上に更新した。
+- リポジトリ内に、pip・certifi・uv・sigstore の版を固定した箇所は見つからなかった。
+- sigstore はこの環境に入っておらず、リポジトリでも使っていない。
+- 信頼ストアには、eMudhra 系の `emSign Root CA - G1` が残っている。どの証明書を信頼から外すべきかは、インシデントの詳細（対象の証明書指紋）が必要であり、未確定である。
+
+## 確認したバージョン（クラウド環境）
+
+| 項目       | 必須            | 確認値                                | 結果       |
+| -------- | ------------- | ---------------------------------- | -------- |
+| pip      | >= 26.2.2     | 26.3（`python3 -m pip`）             | 満たす      |
+| certifi  | >= 2026.10.19 | 2026.11.20                         | 満たす      |
+| uv       | >= 0.13.4     | 0.13.12（`<ホーム>/.local/bin/uv` を更新） | 満たす      |
+| sigstore | >= 4.5.1      | 未インストール・リポジトリで未使用                  | 未使用として記録 |
+
+## 参照しているCA bundle
+
+- `certifi.where()`: `<ホーム>/.local/lib/python3.13/site-packages/certifi/cacert.pem`
+- 証明書の数: 113
+- `emSign Root CA - G1`（Issuer・Subject ともに eMudhra Technologies Limited）が含まれている。
+
+## 未完了
+
+- 対象の証明書チェーンが信頼されない状態になっているかは、確認できていない。インシデントの対象証明書（指紋または名称）が必要である。
+- 各ローカルのvenv、配布用Python、Docker image、CI image は、この環境では確認していない。
+- 配布物の再buildと、成果物内のCA bundle確認は未実施である。
+
+## 確認コマンド
+
+```text
+python3 --version
+python3 -m pip --version
+python3 -c "import certifi; print(certifi.__version__); print(certifi.where())"
+uv --version
+```

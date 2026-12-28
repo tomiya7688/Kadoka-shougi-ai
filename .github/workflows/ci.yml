@@ -21,17 +21,38 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
+      - name: Install C++, CMake, and Markdown quality tools
+        run: |
+          python -m pip install --no-deps -r tools/requirements-format.txt
+          sudo apt-get update && sudo apt-get install --yes clang-tidy
+
+      - name: Check C++ formatting
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: git diff --diff-filter=ACMR --name-only -z "$BASE_SHA...$GITHUB_SHA" -- '*.cpp' '*.hpp' '*.h' | xargs -0 --no-run-if-empty clang-format --dry-run --Werror
+
+      - name: Check CMake formatting
+        run: cmake-format --check CMakeLists.txt
+
+      - name: Check Markdown formatting
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: python tools/check_markdown_format.py
+
       - name: Validate family model metadata
         run: python tools/family_metadata/script/validate_metadata.py --game shogi models/examples/family_metadata.json
 
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_CXX_CLANG_TIDY=clang-tidy
 
       - name: Build
         run: cmake --build build --config Release --parallel 2
@@ -44,6 +65,28 @@ jobs:
 
       - name: Installed wire compatibility
         run: ./build/stage/bin/kadoka_wire_compat ./build/stage/share/kadoka/wire_v1
+
+      - name: Installed training smoke
+        run: ./build/stage/bin/kadoka_training_smoke ./build/stage/share/kadoka/training_smoke ./build/training-smoke
+
+      - name: Upload training smoke output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: training-smoke-output
+          path: build/training-smoke
+          if-no-files-found: ignore
+
+      - name: Installed user model e2e
+        run: ./build/stage/bin/kadoka_user_model_e2e ./build/stage/share/kadoka/user_model_e2e ./build/user-model-e2e
+
+      - name: Upload user model e2e output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: user-model-e2e-output
+          path: build/user-model-e2e
+          if-no-files-found: ignore
 
       - name: Installed CLI smoke
         run: ./build/stage/bin/kadoka_shogi

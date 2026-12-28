@@ -1,42 +1,48 @@
-# Impasse and Entering-King Adjudication
+# 持将棋と入玉宣言の裁定
 
-## Scope
+- 目的: 持将棋と入玉宣言の裁定をコアで行うための規則と契約を定めます。
+- 状態: 現行仕様（日本語正本）です。
+- 最終確認日: 2026-12-05
 
-Impasse (`持将棋`) and entering-king declaration (`入玉宣言法`) are authoritative shogi rules and therefore belong in the Core. Runtime/GUI/protocol layers may decide when a player requests a declaration or agrees to a point count, but they must consume Core adjudication rather than reimplement the rules.
+> **この文書は日本語正本（canonical document）です。** 持将棋と入玉宣言の仕様については、この日本語版を正として扱います。
 
-The implementation follows the current Japan Shogi Association `対局規則` Article 9.
+## 要約
 
-Rule reference:
+持将棋（`持将棋`）と入玉宣言（`入玉宣言法`）は、将棋の権威ある規則であるため、コア（Core）に属します。ランタイム、GUI、プロトコル層は、宣言を要求するタイミングや点数への合意を決めてよいものの、規則を再実装せず、コアの裁定を利用しなければなりません。
+
+実装は、現行の日本将棋連盟「対局規則」第 9 条に従います。
+
+規則の参照先:
 https://www.shogi.or.jp/match/taikyoku_rules/
 
-## Point values
+## 点数
 
-For impasse scoring:
+持将棋の点数計算では次のように数えます。
 
-- rook / dragon: 5 points
-- bishop / horse: 5 points
-- gold / silver / knight / lance / pawn and their promoted forms: 1 point
-- king: 0 points
+- 飛車・龍：5 点
+- 角・馬：5 点
+- 金・銀・桂・香・歩、およびその成駒：1 点
+- 玉：0 点
 
-Promoted pieces retain the point value of their original piece family.
+成駒は、元の駒の種類の点数を保持します。
 
-## Core analysis
+## コアの分析
 
 ```cpp
 ImpasseAnalysis analyze_impasse(const Position& position, Color color);
 ```
 
-The analysis exposes:
+分析結果として次を公開します。
 
-- `total_points`: all of the side's non-king board pieces plus hand pieces
-- `declaration_points`: hand pieces plus the side's non-king pieces located in the opponent camp
-- `enemy_camp_piece_count`: non-king own pieces in the opponent camp
-- `king_in_enemy_camp`
-- `in_check`
+- `total_points`：その側の盤上の玉以外のすべての駒と持ち駒
+- `declaration_points`：持ち駒と、相手陣にある自分の玉以外の駒
+- `enemy_camp_piece_count`：相手陣にある自分の玉以外の駒の数
+- `king_in_enemy_camp`：自分の玉が相手陣にあるかどうか
+- `in_check`：王手されているかどうか
 
-The declaration score and ordinary 24/27-point score are deliberately separate because the official declaration rule counts only hand pieces and pieces in the opponent camp.
+宣言の点数と、通常の 24 点・27 点の点数は意図的に分けています。公式の宣言規則では、持ち駒と相手陣にある駒だけを数えるためです。
 
-## Entering-king declaration
+## 入玉宣言
 
 ```cpp
 EnteringKingDeclarationResult adjudicate_entering_king_declaration(
@@ -45,26 +51,26 @@ EnteringKingDeclarationResult adjudicate_entering_king_declaration(
 );
 ```
 
-A declaration attempt is evaluated as an actual declaration, not merely an eligibility query. Under the official rule, failure of any required condition makes the declarer lose.
+宣言は、単なる資格の問い合わせではなく、実際の宣言として評価します。公式の規則では、必要な条件のいずれかを満たさない場合、宣言側の負けになります。
 
-The Core checks:
+コアは次を確認します。
 
-1. the declarer is the side to move
-2. fewer than 500 moves have been completed (`Position::ply() <= 500`)
-3. the declarer's king is in the opponent's three-rank camp
-4. at least 10 declarer pieces other than the king are in that camp
-5. the declarer's king is not in check
-6. declaration points are sufficient
+1. 宣言側が手番であること
+2. 完了している手数が 500 手以下であること（`Position::ply() <= 500`）
+3. 宣言側の玉が相手の三段以内の陣にあること
+4. 玉以外の宣言側の駒が、その陣に 10 枚以上あること
+5. 宣言側の玉が王手されていないこと
+6. 宣言の点数が十分であること
 
-Point result:
+点数による結果は次のとおりです。
 
-- 31 points or more -> declaration win
-- 24 through 30 points -> no-result / replay
-- below 24 -> declaration loss
+- 31 点以上：宣言による勝ち
+- 24 〜 30 点：結果なし（指し直し）
+- 24 点未満：宣言による負け
 
-The runtime helper `entering_king_declaration_outcome()` maps these facts to the canonical `GameOutcome` contract using reason `Impasse`.
+ランタイムのヘルパー `entering_king_declaration_outcome()` は、これらの事実を、理由 `Impasse` を使う正規の `GameOutcome` 契約に対応させます。
 
-## Mutually agreed impasse
+## 相互合意による持将棋
 
 ```cpp
 MutualImpasseResult adjudicate_mutual_impasse_points(
@@ -73,29 +79,29 @@ MutualImpasseResult adjudicate_mutual_impasse_points(
 );
 ```
 
-Runtime must establish that both players explicitly agreed to use the procedure. The Core owns the deterministic positional prerequisite and point calculation.
+ランタイムは、両者がこの手続きの使用に明示的に合意したことを確認しなければなりません。コアは、決定的な局面上の前提条件と点数の計算を担当します。
 
-`is_mutual_impasse_agreement_position()` checks the objective Article 9 context that at least one king has entered the opponent camp. The rule's subjective condition that neither player expects to mate the opponent is represented by both AIs explicitly agreeing rather than by a heuristic auto-detector.
+`is_mutual_impasse_agreement_position()` は、第 9 条の客観的な条件、つまり少なくとも一方の玉が相手陣に入っていることを確認します。両者とも相手を詰ませるつもりがないという主観的な条件は、ヒューリスティックな自動検出ではなく、両 AI が明示的に合意することで表現します。
 
-### JSA 24-point policy
+### 日本将棋連盟の 24 点方針
 
-`Jsa24Point` is the default:
+`Jsa24Point` が既定です。
 
-- both sides at 24 points or more -> replay
-- one side below 24 -> that side loses
+- 両者とも 24 点以上：指し直し
+- 一方が 24 点未満：その側の負け
 
-### Optional tournament 27-point policies
+### 任意のトーナメント用 27 点方針
 
-The JSA rules allow tournament organizers to use a 27-point system. Two explicit policies are supported:
+日本将棋連盟の規則では、大会の主催者が 27 点方式を使えることになっています。サポートする明示的な方針は次の 2 つです。
 
-- `Tournament27PointReplayTie`: 27-27 is replay
-- `Tournament27PointWhiteWinsTie`: 27-27 is a White (後手) win
+- `Tournament27PointReplayTie`：27 対 27 は指し直し
+- `Tournament27PointWhiteWinsTie`：27 対 27 は後手（White）の勝ち
 
-Outside a 27-27 tie, a side meeting 27 while the opponent is below 27 wins. Material combinations that cannot be meaningfully adjudicated by the selected policy are returned as `InvalidMaterial` rather than inventing a result.
+27 対 27 の同点以外で、一方が 27 点に達し、相手が 27 点未満の場合は、27 点に達した側が勝ちます。選択された方針で意味のある裁定ができない駒の組み合わせは、結果を捏造せず、`InvalidMaterial` を返します。
 
-The selected policy must be included in benchmark/league configuration and dataset provenance when it affects a game.
+選択された方針が対局に影響する場合は、ベンチマークやリーグの設定、およびデータセットの来歴に含めなければなりません。
 
-## Automatic 500-move impasse
+## 500 手の自動持将棋
 
 ```cpp
 Move500ImpasseStatus adjudicate_500_move_impasse(
@@ -103,88 +109,87 @@ Move500ImpasseStatus adjudicate_500_move_impasse(
 );
 ```
 
-Under current JSA official rules, when 500 moves have been completed, the game becomes impasse and is replayed regardless of point totals.
+現行の日本将棋連盟の公式規則では、500 手が完了すると、点数の合計にかかわらず対局は持将棋となり、指し直しになります。
 
-Exception: if the position after move 500 is in check, the game continues while that checking side continues the sequence of checks. The impasse becomes effective when that checking side first makes a move that does not continue check.
+例外として、500 手目の後の局面で王手されている場合、王手をかけている側が王手を続ける限り対局は続きます。持将棋は、その王手をかけている側が初めて王手を続けない手を指したときに有効になります。
 
-The Core function always implements the JSA rule semantics. Whether a Headless match applies that automatic rule is a Runtime policy:
+コアの関数は、常に日本将棋連盟の規則の意味を実装します。ヘッドレス対局でこの自動規則を適用するかどうかは、ランタイムの方針です。
 
 ```cpp
-limits.automatic_impasse_rule = AutomaticImpasseRule::Jsa500Moves; // default
-limits.automatic_impasse_rule = AutomaticImpasseRule::Disabled;    // tournament/custom rules
+limits.automatic_impasse_rule = AutomaticImpasseRule::Jsa500Moves; // 既定
+limits.automatic_impasse_rule = AutomaticImpasseRule::Disabled;    // 大会・独自規則
 ```
 
-This distinction matters because computer-shogi events and other tournaments may use their own maximum-move, declaration, or adjudication policy instead of the JSA 500-move fallback. Disabling the automatic rule does not change Core legality; it only prevents Headless Runtime from auto-ending the game at the JSA threshold.
+この区別は重要です。コンピュータ将棋の大会やその他の大会では、日本将棋連盟の 500 手による予備的な規則ではなく、独自の最大手数、宣言、裁定の方針を使う場合があるためです。自動規則を無効にしても、コアの合法性は変わりません。ヘッドレスのランタイムが、JSA の閾値で対局を自動終了しないようにするだけです。
 
-The function consumes canonical position history. It does not infer this from AI annotations.
+この関数は、正規の局面の履歴を入力として使います。AI の注釈から推測することはありません。
 
-For correct deferred-check adjudication, the supplied history must include the exact position immediately after move 500 (`ply == 501`). A later standalone SFEN cannot prove whether a continuous-check sequence began at move 500, so the Core deliberately returns `None` rather than guessing when that threshold position is absent.
+遅延された王手の裁定を正しく行うには、与えられた履歴に、500 手目の直後の正確な局面（`ply == 501`）が含まれていなければなりません。後から単独の SFEN を渡しても、500 手目から連続王手が始まったかどうかは証明できません。そのため、閾値の局面がない場合、コアは推測せず、意図的に `None` を返します。
 
-The Headless Match Runtime naturally satisfies this requirement for matches it runs through move 500 because it retains every accepted canonical position.
+ヘッドレス対局ランタイムは、500 手まで対局を実行する場合、受理されたすべての正規の局面を保持するため、この要件を自然に満たします。
 
-A completed JSA 500-move impasse maps to:
+完了した JSA の 500 手持将棋は次に対応します。
 
 ```text
 GameResult::ReplayRequired
 GameEndReason::Impasse
 ```
 
-## Action boundary
+## 行動の境界
 
-Entering-king declaration and mutually agreed impasse are player actions/agreements, not ordinary board moves.
+入玉宣言と相互合意による持将棋は、通常の盤上の手ではなく、プレイヤーの行動や合意です。
 
-Entering-king declaration uses `EngineAction::DeclareEnteringKing`.
+入玉宣言には `EngineAction::DeclareEnteringKing` を使います。
 
-Mutually agreed impasse uses a two-stage handshake:
+相互合意による持将棋は、2 段階の握手を使います。
 
 ```text
-side to move: EngineAction::OfferMutualImpasse
+手番側: EngineAction::OfferMutualImpasse
                     ↓
-Core: entering-king position prerequisite
+コア: 入玉局面の前提条件の確認
                     ↓
-opponent: MutualImpasseResponse::Accept / Decline
+相手: MutualImpasseResponse::Accept / Decline
                     ↓ Accept
-Core: adjudicate_mutual_impasse_points()
+コア: adjudicate_mutual_impasse_points()
 ```
 
-Runtime never invents mutual agreement and never auto-applies point counting because a position merely looks drawish. Existing engines decline offers by default.
+ランタイムは、相互の合意を捏造することはなく、局面が引き分けに見えるという理由だけで点数計算を自動適用することもありません。既存のエンジンは、既定で申し出を断ります。
 
-The automatic 500-move rule requires no player action. Headless Runtime applies it only when the selected Runtime rule profile enables it.
+500 手の自動規則は、プレイヤーの行動を必要としません。ヘッドレスのランタイムは、選択されたランタイムのルールプロファイルがこれを有効にしている場合にのみ適用します。
 
-## Dataset and league requirements
+## データセットとリーグの要件
 
-Persist enough information to reproduce an impasse result:
+持将棋の結果を再現できるように、次の情報を保存します。
 
 - `GameOutcome.result`
 - `GameOutcome.reason`
-- selected mutual-impasse policy, when used
-- selected automatic-impasse rule/profile
-- declarer color for entering-king declarations
-- declaration analysis/point count when diagnostic detail is retained
-- canonical move count / final SFEN
-- canonical history covering move 500 when deferred-check adjudication matters
+- 使用した場合、選択された相互合意による持将棋の方針
+- 選択された自動持将棋の規則またはプロファイル
+- 入玉宣言の場合、宣言側の色
+- 診断の詳細を保持する場合、宣言の分析や点数
+- 正規の手数と最終局面の SFEN
+- 遅延された王手の裁定が重要な場合、500 手目までを含む正規の履歴
 
-Do not collapse replay-required impasse into a scored draw.
+指し直しとなる持将棋を、採点される引き分けにまとめてはなりません。
 
+## ランタイムの宣言の行動
 
-## Runtime declaration action
-
-The Core adjudicator does not choose to declare for an AI. Declaration is a player decision and therefore enters Runtime through the semantic AI action:
+コアの裁定関数は、AI のために宣言を選ぶことはありません。宣言はプレイヤーの判断であるため、AI の意味的な行動として、次のようにランタイムへ入ります。
 
 ```cpp
 SearchResult result;
 result.action = EngineAction::DeclareEnteringKing;
 ```
 
-The Headless Match Runtime then calls `adjudicate_entering_king_declaration()` for the side to move and maps the result to `GameOutcome`.
+その後、ヘッドレス対局ランタイムは、手番側に対して `adjudicate_entering_king_declaration()` を呼び出し、結果を `GameOutcome` に対応させます。
 
-This distinction is intentional:
+この区別は意図的なものです。
 
-- the AI decides whether to invoke the declaration procedure
-- the Core decides whether the declaration satisfies the official conditions
-- Runtime never auto-declares merely because a winning declaration is available
-- a failed declaration is immediately adjudicated as a loss, rather than retried as an illegal move
+- AI は、宣言の手続きを呼び出すかどうかを決めます。
+- コアは、宣言が公式の条件を満たすかどうかを決めます。
+- ランタイムは、勝てる宣言が可能だからといって、自動的に宣言することはありません。
+- 失敗した宣言は、不正な手として再試行されるのではなく、直ちに負けとして裁定されます。
 
-External process/script AIs use `action declare_entering_king`. Native engines use the same `EngineAction` value directly.
+外部プロセスやスクリプトの AI は `action declare_entering_king` を使います。ネイティブエンジンは、同じ `EngineAction` の値を直接使います。
 
-Resignation uses the sibling semantic action `EngineAction::Resign`; neither action is encoded as a fake board move.
+投了は、姉妹の意味的な行動である `EngineAction::Resign` を使います。どちらの行動も、偽の盤上の手としては符号化しません。

@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/repetition.hpp"
 
 #include <cassert>
@@ -36,9 +37,7 @@ void append_white_check_cycle(std::vector<Position>& history) {
 
 int main() {
     {
-        std::vector<Position> history{
-            Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1")
-        };
+        std::vector<Position> history{Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1")};
 
         append_quiet_king_cycle(history);
         append_quiet_king_cycle(history);
@@ -52,9 +51,7 @@ int main() {
     }
 
     {
-        std::vector<Position> history{
-            Position::from_sfen("4k4/5R3/9/9/9/9/9/9/K8 b - 1")
-        };
+        std::vector<Position> history{Position::from_sfen("4k4/5R3/9/9/9/9/9/9/K8 b - 1")};
 
         append_black_check_cycle(history);
         append_black_check_cycle(history);
@@ -67,9 +64,7 @@ int main() {
     }
 
     {
-        std::vector<Position> history{
-            Position::from_sfen("k8/9/9/9/9/9/9/5r3/4K4 w - 1")
-        };
+        std::vector<Position> history{Position::from_sfen("k8/9/9/9/9/9/9/5r3/4K4 w - 1")};
 
         append_white_check_cycle(history);
         append_white_check_cycle(history);
