@@ -28,6 +28,11 @@ void ExpertRunner::register_expert(ExpertSpec spec, ExpertCall call) {
 }
 
 ExpertRunReport ExpertRunner::run(const BudgetPlan& plan) const {
+    // 1: 実時間の時計で run(plan, clock) に委ねる（Issue #443、#498）
+    return run(plan, SteadyClock{});
+}
+
+ExpertRunReport ExpertRunner::run(const BudgetPlan& plan, const Clock& clock) const {
     ExpertRunReport report;
     for (const ExpertShare& share : plan.shares) {
         ExpertRunRecord record;
@@ -42,9 +47,10 @@ ExpertRunReport ExpertRunner::run(const BudgetPlan& plan) const {
             continue;
         }
 
-        // 2: 実行関数を呼び、例外は失敗として扱う（Issue #443）
+        // 2: 実行関数の呼び出しの前後の時刻を共通時計で読み、例外は失敗として扱う（Issue #443、#498）
         ExpertCallResult result;
         std::string failure;
+        const double started_ms = clock.now_ms();
         try {
             result = target->call(share);
         } catch (const std::exception& error) {
@@ -52,6 +58,7 @@ ExpertRunReport ExpertRunner::run(const BudgetPlan& plan) const {
         } catch (...) {
             failure = "実行中の不明な例外";
         }
+        record.measured_ms = clock.now_ms() - started_ms;
         record.elapsed_ms = result.elapsed_ms;
         record.nodes_used = result.nodes_used;
 

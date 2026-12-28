@@ -1,3 +1,4 @@
+#include "kadoka/merry_slime/common_clock.hpp"
 #include "kadoka/merry_slime/evidence_fusion.hpp"
 #include "kadoka/merry_slime/expert_runner.hpp"
 #include "kadoka/merry_slime/move_selector.hpp"
@@ -405,6 +406,49 @@ void test_selector_rejects_illegal_and_empty() {
             "empty legal moves must return no move");
 }
 
+// {
+//   責務: [test_measured_time_is_recorded_not_judged: 共通時計で計った時間が記録され、判定は自己申告の時間のまま変わらないことを検証する],
+//   処理: [1: 時計を7ミリ秒進める実行を登録し、自己申告は割り当て内の3ミリ秒とする] [2: 完了のままで、measured_ms が7であることを確かめる]
+//         [3: 時計を進めた実行が時間の割り当てを超えると、計測値に関係なく自己申告で判定されることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_measured_time_is_recorded_not_judged() {
+    using kadoka::merry_slime::ManualClock;
+    ManualClock clock(100.0);
+    ExpertRunner runner;
+    runner.register_expert(make_expert("a"), [&clock](const ExpertShare& share) {
+        ExpertCallResult result;
+        result.evidences.push_back(make_point(share.expert_id, "7g7f", 30.0));
+        result.elapsed_ms = 3.0;
+        clock.advance_ms(7.0);
+        return result;
+    });
+    BudgetPlan plan;
+    plan.shares.push_back(ExpertShare{"a", 5.0, 100});
+    const auto report = runner.run(plan, clock);
+    require(report.records.size() == 1, "one record expected");
+    require(report.records[0].status == EvidenceStatus::Completed,
+            "self-reported time within budget must stay Completed");
+    require(report.records[0].measured_ms == 7.0, "measured_ms must be the clock difference");
+    require(report.records[0].elapsed_ms == 3.0, "elapsed_ms must stay the self-report");
+    require(report.evidences.size() == 1, "completed evidence must be collected");
+
+    ExpertRunner slow;
+    slow.register_expert(make_expert("b"), [](const ExpertShare& share) {
+        ExpertCallResult result;
+        result.evidences.push_back(make_point(share.expert_id, "7g7f", 30.0));
+        result.elapsed_ms = 1.0;
+        return result;
+    });
+    BudgetPlan plan_b;
+    plan_b.shares.push_back(ExpertShare{"b", 5.0, 100});
+    const auto report_b = slow.run(plan_b, clock);
+    require(report_b.records[0].measured_ms == 0.0, "a call that does not advance the clock must measure 0");
+}
+
 } // namespace
 
 int main() {
@@ -420,6 +464,7 @@ int main() {
         test_selector_uses_fusion_and_records();
         test_deadline_returns_last_completed();
         test_selector_rejects_illegal_and_empty();
+        test_measured_time_is_recorded_not_judged();
     } catch (const std::exception& error) {
         std::cerr << "merry_slime_runner_test failed: " << error.what() << '\n';
         return 1;

@@ -1,8 +1,8 @@
 # 賢者メリースライムの局面診断・専門AI実行・着手確定 v1
 
 - 目的: 賢者メリースライムの統括頭脳の残りの部品として、局面の診断、専門AIの実行、着手の確定を純粋な規則として定めます。
-- 状態: 実装済み（純粋関数と実行器の基幹のみ）。個々の公式AIの接続、取消の実行、共通時計による時間管理は未実装です。
-- 最終確認日: 2026-12-25
+- 状態: 実装済み（純粋関数と実行器の基幹、共通時計の部品と計測の記録）。個々の公式AIの接続と取消の実行は未実装です。共通時計は部品と計測の記録まで実装し、時間の判定への利用は未実装です。
+- 最終確認日: 2026-12-28
 - 関連: [賢者メリースライムの根評価の統合](MERRY_SLIME_FUSION_V1.md)、[賢者メリースライムの探索予算の配分](MERRY_SLIME_BUDGET_V1.md)、[賢者メリースライムの再設計](SAGE_META_AI_REDESIGN_V1.md)、[#443](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/443)、[#498](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/498)
 
 > 要約: 統括頭脳は、局面診断（PositionDiagnosis）で観測値を作り、予算配分（BudgetPlanner）に従って専門AIを実行器（ExpertRunner）で宣言順に動かし、統合（EvidenceFusion）した結果を着手確定（MoveSelector）で1手に決めます。診断は閾値を持たず、実行器は超過と失敗を記録して完了した評価だけを集めます。期限を過ぎたら、完了済みの最後の手へ戻します。
@@ -68,11 +68,26 @@ flowchart LR
 
 - 個々の専門AIの失敗は例外として送出せず、記録に残して次の専門AIを実行します。
 - 実行関数は、自分の割り当て（時間・ノード数）を守る責任があります。実行器は、返された自己申告の時間とノード数で超過を判定します。
-- 実行器は実行中の専門AIを止めません。取消の実行と共通時計による計測は未実装です（[#498](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/498)）。
+- 実行器は実行中の専門AIを止めません。取消の実行は未実装です（[#498](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/498)）。
+- 実行時間は共通時計（`Clock`）で計り、`ExpertRunRecord::measured_ms` に記録します（3.4 節）。判定には使いません。
 
 ### 3.3 逐次実行の理由
 
 専門AIは宣言順に逐次実行します。並列にすると、CPU・GPU の競合と wall-clock の差により、同じ入力でも結果の順序が変わるためです。並列化は、資源の計測が入った後の設計で扱います。
+
+### 3.4 共通時計（Clock・Deadline）
+
+`common_clock.hpp` は、単調増加のミリ秒を返す `Clock` と、その実装の `SteadyClock`（実時間）と `ManualClock`（試験用の手動時刻）、残り時間と期限切れを判定する `Deadline` を提供します。
+
+| 案 | 内容 | 利点 | 欠点 | 判定 |
+| --- | --- | --- | --- | --- |
+| A 計測値で判定する | 共通時計の差を超過の判定に使う | 自己申告の誤りに依存しない | 負荷による計測のぶれで完了と超過が入れ替わる。取消が無いため、超過を後から判定するだけになる | 今は退ける（判定の切り替えは #498 の時間の契約の後） |
+| B 自己申告のみで判定し、計測は記録する | 判定は現行の自己申告。計測値は `measured_ms` に記録する | 現行の試験と判定の規則を変えない。計測の差を後から比べられる | 自己申告が実際より短いと、超過を見逃す | 採用 |
+| C 計測を記録せず、判定だけ行う | 現行どおり | 変更が無い | 実測と自己申告の差が分からない | 退ける |
+
+- `ExpertRunner::run(plan, clock)` は、実行関数の呼び出しの前後の時刻の差を `measured_ms` に入れます。例外のときも計測します。`run(plan)` は `SteadyClock` を使います。
+- 試験は `ManualClock` で時間の経過を決めて行います（`kadoka_merry_slime_clock_test`、`kadoka_merry_slime_runner_test` の計測の試験）。
+- `Deadline` は、開始時刻と予算（0以上の有限値）から残り時間を返します。残りは0で下限を切り、期限切れは残りが0の時です。
 
 ## 4. 着手の確定（MoveSelector）
 
@@ -89,7 +104,8 @@ flowchart LR
 ## 5. 未実装と依存先
 
 - 個々の公式AIの adapter（接続先が main に無いため未接続）。依存先: [#518](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/518)（ユキムラの Expert 接続）、[#305](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/305)。
-- 取消の実行（実行中の専門AIを止める契約）と、共通時計による時間の計測。依存先: [#498](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/498)。
+- 取消の実行（実行中の専門AIを止める契約）。依存先: [#498](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/498)（取消の契約）、[#518](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/518)（専門AIの adapter が確認を実装すること）。
+- 共通時計で判定する時間管理（期限・緊急余白を計測値で判定すること）。依存先: [#498](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/498)（時間の契約）。部品（`Clock`・`SteadyClock`・`ManualClock`・`Deadline`）は実装済みです（3.4 節）。
 
 ### 5.1 取消の契約の選択（設計の比較）
 
@@ -106,5 +122,6 @@ flowchart LR
 
 ## 6. 試験
 
-- `kadoka_merry_slime_runner_test`（CMake/ctest）: 宣言順の実行と評価の収集、時間とノードの超過、例外、未登録、評価の expert_id の不一致、不正な登録（取消不可・空の識別子・空の実行関数・重複）、全失敗時の合法手への fallback、期限内の記録、期限切れの復帰、clear、合法手外と空の合法手の扱い。
+- `kadoka_merry_slime_clock_test`（CMake/ctest）: 手動時刻の進みと不正な量の拒否、実時間の単調性、期限の残り時間・期限切れ・不正な予算の拒否。
+- `kadoka_merry_slime_runner_test`（CMake/ctest）: 計測の記録（`measured_ms`）が判定を変えないこと（時計を超えても自己申告で判定）を含みます。内容: 宣言順の実行と評価の収集、時間とノードの超過、例外、未登録、評価の expert_id の不一致、不正な登録（取消不可・空の識別子・空の実行関数・重複）、全失敗時の合法手への fallback、期限内の記録、期限切れの復帰、clear、合法手外と空の合法手の扱い。
 - `kadoka_merry_slime_diagnosis_test`（CMake/ctest）: 合法手数と forced、利用可能時間、相手視点の符号反転による上位差、同じ手の最深値、検証済みの証明、異尺度・非有限値・境界の除外、不正な入力（重複・空欄・予約超過・負の時間）の拒否。

@@ -3,10 +3,11 @@
 // {
 //   責務: [賢者メリースライムの専門AI実行器（ExpertRunner）を提供する。予算配分（BudgetPlan）に従って専門AIを宣言順に1つずつ実行し、完了した根の評価だけを集める。時間・ノードの超過、例外、未登録、出力の不整合は失敗として記録する（Issue #443、#498）],
 //   依存: [kadoka/merry_slime/budget_plan.hpp（BudgetPlan・ExpertShare）] [kadoka/merry_slime/evidence_fusion.hpp（ExpertSpec・RootEvidence・EvidenceStatus）] [標準ライブラリのみ],
-//   補足: [取消の実行は含まない。超過は専門AIが返す自己申告の時間とノード数で判定し、実行中の強制停止は行わない（取消契約の実装は未実装。Issue #498）。個々の公式AIの adapter は未接続]
+//   補足: [取消の実行は含まない。超過は専門AIが返す自己申告の時間とノード数で判定し、実行中の強制停止は行わない（取消契約の実装は未実装。Issue #498）。共通時計で実行時間を計測して記録するが、判定には使わない。個々の公式AIの adapter は未接続]
 // }
 
 #include "kadoka/merry_slime/budget_plan.hpp"
+#include "kadoka/merry_slime/common_clock.hpp"
 #include "kadoka/merry_slime/evidence_fusion.hpp"
 
 #include <cstdint>
@@ -36,9 +37,10 @@ struct ExpertCallResult {
 using ExpertCall = std::function<ExpertCallResult(const ExpertShare& share)>;
 
 // {
-//   責務: [ExpertRunRecord: 1つの専門AIの実行結果（完了状態・理由・使った時間とノード数・評価の件数）を保持する],
+//   責務: [ExpertRunRecord: 1つの専門AIの実行結果（完了状態・理由・使った時間とノード数・評価の件数・共通時計で計測した時間）を保持する],
 //   フィールド: [expert_id: 専門AIの識別子] [status: 完了状態（Completed・TimedOut・Failed）] [reason: 超過または失敗の理由（完了時は空）]
-//              [elapsed_ms: 使った時間] [nodes_used: 使ったノード数] [evidence_count: 採用した根の評価の件数（完了時のみ）]
+//              [elapsed_ms: 専門AIが自己申告した使った時間（判定に使う）] [nodes_used: 使ったノード数] [evidence_count: 採用した根の評価の件数（完了時のみ）]
+//              [measured_ms: 共通時計で計った実行関数の呼び出しの前後の差（テレメトリ。判定には使わない）]
 // }
 struct ExpertRunRecord {
     std::string expert_id;
@@ -47,6 +49,7 @@ struct ExpertRunRecord {
     double elapsed_ms = 0.0;
     std::uint64_t nodes_used = 0;
     std::size_t evidence_count = 0;
+    double measured_ms = 0.0;
 };
 
 // {
@@ -76,16 +79,27 @@ class ExpertRunner {
     void register_expert(ExpertSpec spec, ExpertCall call);
 
     // {
-    //   責務: [run: 予算配分の割り当てに従って専門AIを宣言順に実行し、完了した根の評価だけを集める],
-    //   処理: [1: 割り当てごとに登録を探す（無ければ Failed）] [2: 実行関数を呼び、例外は Failed とする]
-    //         [3: 返した時間が無効なら Failed とする] [4: 評価の expert_id が一致しなければ Failed とする]
-    //         [5: 時間超過は TimedOut、ノード超過も TimedOut とし、その評価は採用しない] [6: 完了した評価だけを集める],
+    //   責務: [run: 予算配分の割り当てに従って専門AIを宣言順に実行し、完了した根の評価だけを集める。実時間の計測には実時間の時計（SteadyClock）を使う],
+    //   処理: [1: 実時間の時計を作り、run(plan, clock) に委ねる],
     //   引数: [plan: 予算配分（BudgetPlanner の結果）],
     //   戻り値: [report: 実行記録と、完了した専門AIの根の評価],
     //   副作用: [登録された実行関数を呼ぶ（実行関数の副作用は呼び出し側の責任）],
     //   エラー: [個々の専門AIの失敗は例外にせず記録する。例外は送出しない]
     // }
     [[nodiscard]] ExpertRunReport run(const BudgetPlan& plan) const;
+
+    // {
+    //   責務: [run: 指定した時計で計測しながら、予算配分の割り当てに従って専門AIを宣言順に実行し、完了した根の評価だけを集める],
+    //   処理: [1: 割り当てごとに登録を探す（無ければ Failed）] [2: 実行関数の呼び出しの前後の時刻を時計で読み、measured_ms とする]
+    //         [3: 例外は Failed とする] [4: 返した時間が無効なら Failed とする] [5: 評価の expert_id が一致しなければ Failed とする]
+    //         [6: 時間超過は TimedOut、ノード超過も TimedOut とし、その評価は採用しない] [7: 完了した評価だけを集める],
+    //   引数: [plan: 予算配分（BudgetPlanner の結果）] [clock: 計測に使う共通時計],
+    //   戻り値: [report: 実行記録と、完了した専門AIの根の評価],
+    //   副作用: [登録された実行関数を呼ぶ（実行関数の副作用は呼び出し側の責任）],
+    //   エラー: [個々の専門AIの失敗は例外にせず記録する。例外は送出しない]
+    //   補足: [判定は従来どおり自己申告の elapsed_ms で行う。measured_ms は記録のみ。共通時計による強制停止は取消契約（#498）の後に扱う]
+    // }
+    [[nodiscard]] ExpertRunReport run(const BudgetPlan& plan, const Clock& clock) const;
 
   private:
     // {

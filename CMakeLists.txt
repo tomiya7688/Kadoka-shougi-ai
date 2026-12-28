@@ -649,6 +649,7 @@ add_library(kadoka_shogi_merry_slime
   tools/merry_slime/src/move_selector.cpp
   tools/merry_slime/src/contribution_registry.cpp
   tools/merry_slime/src/fixed_router.cpp
+  tools/merry_slime/src/common_clock.cpp
 )
 
 target_include_directories(kadoka_shogi_merry_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/merry_slime/include)
@@ -688,6 +689,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_merry_slime_ab_contract_test tests/merry_slime_ab_contract_test.cpp)
   target_link_libraries(kadoka_merry_slime_ab_contract_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_merry_slime_ab_contract_test COMMAND kadoka_merry_slime_ab_contract_test)
+
+  # { 責務: [kadoka_merry_slime_clock_test: 共通時計の手動時刻の進み・不正な量の拒否・実時間の単調性・期限の残り時間と期限切れ・不正な予算の拒否を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_clock_test tests/merry_slime_clock_test.cpp)
+  target_link_libraries(kadoka_merry_slime_clock_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_clock_test COMMAND kadoka_merry_slime_clock_test)
 endif()
 
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
