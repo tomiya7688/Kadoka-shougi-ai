@@ -87,7 +87,7 @@ std::vector<CandidateConfig> RandomSearchStrategy::generate(const ParameterSpace
         candidate.index = i;
         candidate.values.reserve(space.parameters.size());
         for (const auto& spec : space.parameters) {
-            // 範囲の端を含めるため、下限と上限の間を一様に写す
+            // [0, 1)の一様な実数を、下限と上限の間に線形に写す（上限そのものは出ない）
             const double value = spec.min + (spec.max - spec.min) * unit_interval(engine);
             candidate.values.push_back(ParameterValue{spec.name, value});
         }
