@@ -20,7 +20,7 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
 ## 範囲
 
 - 対象（実装済み）:
-  - PlanState の契約（識別子・目的・中間目標・進捗・確信度・Commitment・証拠の積算・改訂回数）と検証。
+  - PlanState の契約（識別子・目的・対象の領域・対象の駒または構造・計画に沿う手の型・避ける手の型・中間目標・進捗・確信度・Commitment・証拠の積算・改訂回数）と検証。手の型の要素は空文字を不可とする。
   - 中間目標の重み付き達成率（subgoal progress）。
   - 階層計画（GrandPlan → Plan → 中間目標）の状態と検証、下位の手段（中間目標）だけを入れ替える操作。上位計画と現在の計画は変わらず、改訂回数も増えない。
   - PlanConsistency（前進の和から矛盾を引く）と PlanSwitchCost（費用の4成分の和）。

@@ -102,6 +102,15 @@ void validate_plan(const PlanState& plan) {
     require_finite_nonnegative(plan.evidence_against, "evidence_against");
     if (plan.start_ply < 0 || plan.revision_count < 0)
         throw std::invalid_argument("start_ply と revision_count は0以上が必要です");
+    // 手の型の列は、空の要素を含まないことを確かめる（Issue #375 の PlanState 契約）
+    for (const auto& pattern : plan.preferred_patterns) {
+        if (pattern.empty())
+            throw std::invalid_argument("preferred_patterns の要素は空にできません");
+    }
+    for (const auto& pattern : plan.forbidden_or_avoid_patterns) {
+        if (pattern.empty())
+            throw std::invalid_argument("forbidden_or_avoid_patterns の要素は空にできません");
+    }
     for (const auto& subgoal : plan.subgoals) {
         if (subgoal.id.empty())
             throw std::invalid_argument("subgoal の id は空にできません");

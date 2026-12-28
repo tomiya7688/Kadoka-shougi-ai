@@ -104,7 +104,8 @@ PlanState make_plan() {
   },
   "処理": [
     "妥当な計画を受け入れる",
-    "識別子が空、進捗が範囲外、重みが負、Commitment が非有限の計画を拒否する"
+    "識別子が空、進捗が範囲外、重みが負、Commitment が非有限の計画を拒否する",
+    "手の型の列に空の要素がある計画を拒否し、対象の駒と手の型を持つ妥当な計画を受け入れる"
   ],
   "副作用": [],
   "エラー": [
@@ -129,6 +130,20 @@ void test_plan_contract() {
     PlanState nan_commitment = make_plan();
     nan_commitment.commitment = std::nan("");
     require(throws_invalid([&] { validate_plan(nan_commitment); }), "非有限の Commitment を受理した");
+
+    PlanState empty_preferred = make_plan();
+    empty_preferred.preferred_patterns = {"歩の前進", ""};
+    require(throws_invalid([&] { validate_plan(empty_preferred); }), "空の preferred_patterns の要素を受理した");
+
+    PlanState empty_avoid = make_plan();
+    empty_avoid.forbidden_or_avoid_patterns = {""};
+    require(throws_invalid([&] { validate_plan(empty_avoid); }), "空の forbidden_or_avoid_patterns の要素を受理した");
+
+    PlanState with_patterns = make_plan();
+    with_patterns.target_piece_or_structure = "飛車";
+    with_patterns.preferred_patterns = {"歩の前進"};
+    with_patterns.forbidden_or_avoid_patterns = {"角の交換"};
+    require(!throws_invalid([&] { validate_plan(with_patterns); }), "手の型と対象の駒を持つ妥当な計画を拒否した");
 
     require(near(make_plan().commitment, kReferenceInitialCommitment), "初期 Commitment が中立の値でない");
 }

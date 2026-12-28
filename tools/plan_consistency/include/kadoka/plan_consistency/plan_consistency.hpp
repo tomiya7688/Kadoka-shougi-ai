@@ -77,6 +77,9 @@ struct Subgoal {
     "plan_id": "計画の識別子（空文字は不可）",
     "objective": "計画の目的（例: 右辺から突破する）",
     "target_region": "対象の領域（例: 右辺）",
+    "target_piece_or_structure": "対象の駒または囲い・構造（例: 飛車・美濃囲い。空文字は未指定として許す）",
+    "preferred_patterns": "計画に沿う手の型の列（例: 歩の前進。空文字の要素は不可）",
+    "forbidden_or_avoid_patterns": "計画に反するため避ける手の型の列（空文字の要素は不可）",
     "subgoals": "中間目標の列",
     "start_ply": "計画を採用した手数（0以上）",
     "progress": "進捗（0以上1以下）",
@@ -91,6 +94,9 @@ struct PlanState {
     std::string plan_id;
     std::string objective;
     std::string target_region;
+    std::string target_piece_or_structure;
+    std::vector<std::string> preferred_patterns;
+    std::vector<std::string> forbidden_or_avoid_patterns;
     std::vector<Subgoal> subgoals;
     std::int32_t start_ply = 0;
     double progress = 0.0;
@@ -109,7 +115,8 @@ struct PlanState {
     "識別子が空でないかを確かめる",
     "進捗・確信度・Commitment が0以上1以下の有限値かを確かめる",
     "証拠の積算・中間目標の重みが0以上の有限値かを確かめる",
-    "手数と改訂回数が0以上かを確かめる"
+    "手数と改訂回数が0以上かを確かめる",
+    "手の型の列の要素が空でないかを確かめる"
   ],
   "引数": {
     "plan": "検証する計画の状態"
