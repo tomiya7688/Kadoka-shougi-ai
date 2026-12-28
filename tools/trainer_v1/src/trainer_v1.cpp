@@ -277,10 +277,17 @@ std::size_t add_json_lines(TrainerV1& trainer, const std::filesystem::path& path
 }
 
 // {
-//   責務: [save_trainer_checkpoint: 学習器の統計をcheckpointとして latest に保存する]
+//   責務: [training_config_hash: keyの作り方に対応する training_config_hash を返す]
 // }
-std::filesystem::path save_trainer_checkpoint(kadoka::training::CheckpointManager& manager, const TrainerV1& trainer,
-                                              const std::string& dataset_version) {
+std::string training_config_hash(KeyMode mode) {
+    return config_hash(mode);
+}
+
+// {
+//   責務: [build_trainer_checkpoint_state: 学習器の統計から checkpoint の学習状態を作る]
+// }
+kadoka::training::CheckpointState build_trainer_checkpoint_state(const TrainerV1& trainer,
+                                                                 const std::string& dataset_version) {
     if (dataset_version.empty())
         throw std::invalid_argument("dataset version must not be empty");
 
@@ -292,7 +299,15 @@ std::filesystem::path save_trainer_checkpoint(kadoka::training::CheckpointManage
     state.dataset_version = dataset_version;
     state.metrics["samples"] = static_cast<double>(trainer.accepted_count());
     state.metrics["keys"] = static_cast<double>(trainer.stats().size());
-    return manager.save_latest(state);
+    return state;
+}
+
+// {
+//   責務: [save_trainer_checkpoint: 学習器の統計をcheckpointとして latest に保存する]
+// }
+std::filesystem::path save_trainer_checkpoint(kadoka::training::CheckpointManager& manager, const TrainerV1& trainer,
+                                              const std::string& dataset_version) {
+    return manager.save_latest(build_trainer_checkpoint_state(trainer, dataset_version));
 }
 
 // {
