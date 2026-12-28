@@ -2,7 +2,7 @@
 
 - 目的: 設計書・仕様書・開発文書の入口として、読みたい内容から該当文書へ辿れるようにします。
 - 状態: 現行
-- 最終確認日: 2026-12-16
+- 最終確認日: 2026-12-20
 - 関連: [文書言語方針](architecture/DOCUMENTATION_POLICY.md)、[ARCHITECTURE](architecture/ARCHITECTURE.md)、[設計書ルール](../.claude/cloud-rules/DESIGN_DOCS_RULES.md)
 
 ## このページの使い方
@@ -36,7 +36,7 @@
 
 | 文書                                                                           | 何が分かるか                                      |
 | ---------------------------------------------------------------------------- | ------------------------------------------- |
-| [Engine Runtime Contract](specifications/ENGINE_RUNTIME.md)                  | player・runtime・Shogi core の間の1手API と契約      |
+| [エンジン実行時の契約（Engine Runtime Contract）](specifications/ENGINE_RUNTIME.ja.md)   | player・runtime・Shogi core の間の1手API と契約      |
 | [探索要求 Search Request v1](specifications/SEARCH_REQUEST_V1.md)                | 履歴を読み取り専用で渡す探索要求と互換アダプタ                     |
 | [指し手生成の仕様](specifications/MOVE_GENERATION.md)                                | 擬似合法手生成の責務と打ちの制限                            |
 | [合法手生成](specifications/LEGAL_MOVE_GENERATION.md)                             | 玉の安全性を扱う合法手生成層と打ち歩詰め                        |
@@ -45,7 +45,7 @@
 | [持将棋と入玉宣言の裁定](specifications/IMPASSE_ADJUDICATION.md)                        | 入玉宣言、点数による裁定、500手の持将棋                       |
 | [対局結果契約](specifications/GAME_OUTCOME.md)                                     | 結果（result）と理由（reason）を分けた `GameOutcome` の値  |
 | [対局時計と時間切れ負け](specifications/MATCH_CLOCK.md)                                 | 公式の対局時計と時間切れの扱い                             |
-| [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.md)                  | GUIなしで2つのエンジンを対戦させる仕様                       |
+| [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.ja.md)               | GUIなしで2つのエンジンを対戦させる仕様                       |
 | [USI 対局ランナー](specifications/USI_MATCH_RUNNER.md)                             | 外部 USI エンジン同士の勝率と信頼区間を測る仕様                  |
 | [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                     | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件       |
 | [ユーザー登録 AI とユーザーのリーグ](specifications/USER_REGISTERED_LEAGUE_V1.md)           | ユーザーが AI を登録し、リーグを作って対局と Rating を見る流れ       |

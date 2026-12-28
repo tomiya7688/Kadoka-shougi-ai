@@ -322,7 +322,8 @@ add_dependencies(kadoka_shogi_relabeler kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_relabeler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/relabeler/include)
 
-target_link_libraries(kadoka_shogi_relabeler PUBLIC kadoka_shogi_runtime kadoka_shogi_best_manifest)
+target_link_libraries(kadoka_shogi_relabeler PUBLIC kadoka_shogi_runtime kadoka_shogi_best_manifest
+                                                    kadoka_shogi_rating_store)
 
 # { 責務: [kadoka_shogi_priority_sampler: 再評価候補を重み付きで選ぶ], 依存: [kadoka_shogi_confidence_scorer] [kadoka_shogi_relabeler] }
 add_library(kadoka_shogi_priority_sampler tools/priority_sampler/src/priority_sampler.cpp)
@@ -380,6 +381,18 @@ install(DIRECTORY tests/fixtures/user_model_e2e/ DESTINATION share/kadoka/user_m
 install(DIRECTORY tests/fixtures/wire_v1/ DESTINATION share/kadoka/wire_v1)
 
 enable_testing()
+
+if(BUILD_TESTING)
+  # { 責務: [training_smoke_test: 学習煙試験を通常CTestで完走させ、終了コード・完了表示・checkpoint出力を検査する（Issue #100）], 依存: [kadoka_training_smoke] [tests/training_smoke_test.cmake] }
+  add_test(
+    NAME training_smoke_test
+    COMMAND
+      ${CMAKE_COMMAND} -DSMOKE_EXE=$<TARGET_FILE:kadoka_training_smoke>
+      -DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/training_smoke
+      -DWORK_DIR=${CMAKE_BINARY_DIR}/training-smoke-ctest -P
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/training_smoke_test.cmake)
+  set_tests_properties(training_smoke_test PROPERTIES TIMEOUT 120)
+endif()
 
 if(BUILD_TESTING)
   add_executable(kadoka_relabel_batch_test tests/kadoka_relabel_batch_test.cpp)
