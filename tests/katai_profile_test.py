@@ -37,6 +37,7 @@ class KataiProfileTest(unittest.TestCase):
             "thresholds": {"major_cp": 300, "catastrophic_cp": 1000},
             "min_games": 2,
             "safety_rules": [
+                {"metric": "loss_rate", "max_worsening": 0.0},
                 {"metric": "major_blunder_rate", "max_worsening": 0.0},
                 {"metric": "catastrophic_rate", "max_worsening": 0.0},
             ],
@@ -80,6 +81,7 @@ class KataiProfileTest(unittest.TestCase):
         return {
             "n_games": n_games,
             "win_rate": win_rate,
+            "loss_rate": 0.0,
             "major_blunder_rate": major,
             "catastrophic_rate": catastrophic,
             "survival_length": survival,

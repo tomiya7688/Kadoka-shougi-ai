@@ -18,7 +18,7 @@ regression report をまとめる。防御指標は tools/defense_metrics の集
 #   "引数": "なし（公開関数に引数を渡す）",
 #   "戻り値": "なし（モジュールとして import して使う）",
 #   "エラー": "不正な入力は ValueError",
-#   "補足": ["標準ライブラリのみを使う", "局面の合法手生成と対局の実行は対象外（依存: #200 Full Engine、#15 BadMoveEvaluator）"]
+#   "補足": ["標準ライブラリのみを使う", "局面の合法手生成と対局の実行は対象外（依存: #200 Full Engine）", "usi_match の出力との接続は katai_league.py"]
 # }
 from __future__ import annotations
 
@@ -50,6 +50,7 @@ BENCHMARK_CATEGORIES = (
 
 # 値が小さいほど良い安全指標。対局記録だけで計算できるものは計算し、それ以外は入力で受け取る
 SAFETY_METRICS = (
+    "loss_rate",
     "major_blunder_rate",
     "catastrophic_rate",
     "catastrophic_false_negative_rate",
@@ -61,9 +62,11 @@ SAFETY_METRICS = (
 # 上限を超えてはいけない指標（過剰防御・千日手）
 CEILING_METRICS = ("over_defense_rate", "draw_rate")
 # 昇格の根拠にできる指標。勝率は単独では根拠にしない
-IMPROVEMENT_METRICS = ("elo", "survival_length")
-# 安全規則に必ず含める指標（重大悪手の増加と catastrophic の増加を昇格させない）
-REQUIRED_SAFETY_RULES = ("major_blunder_rate", "catastrophic_rate")
+IMPROVEMENT_METRICS = ("loss_rate", "safe_conversion_rate", "elo", "survival_length")
+# 改善指標のうち値が小さいほど良いもの（改善量は公式 - 候補）
+LOWER_IS_BETTER_IMPROVEMENTS = ("loss_rate",)
+# 安全規則に必ず含める指標（敗率・重大悪手・catastrophic の増加を昇格させない）
+REQUIRED_SAFETY_RULES = ("loss_rate", "major_blunder_rate", "catastrophic_rate")
 
 PROFILE_KEYS = (
     "format",
@@ -228,21 +231,23 @@ def load_benchmark_set(doc: Any) -> tuple[dict[str, Any], str]:
 # {
 #   "責務": "対局記録から Profile の指標（防御 4 指標・勝率・対局数）を求める",
 #   "処理": ["defense_metrics で major_blunder_rate・catastrophic_rate・survival_length・draw_rate を求める",
-#           "勝ちの割合を win_rate として求める"],
+#           "勝ちの割合を win_rate、負けの割合を loss_rate として求める"],
 #   "引数": {
 #     "games": "対局記録の list",
 #     "major_cp": "major blunder とみなす悪化量の下限（Profile の thresholds.major_cp）",
 #     "catastrophic_cp": "catastrophic とみなす悪化量の下限（Profile の thresholds.catastrophic_cp）"
 #   },
-#   "戻り値": "n_games, win_rate と defense_metrics の指標を含む dict",
+#   "戻り値": "n_games, win_rate, loss_rate と defense_metrics の指標を含む dict",
 #   "エラー": "入力や引数が不正な場合 ValueError（defense_metrics から伝播する）",
-#   "補足": ["false_negative・collapse・over_defense などはラベルが必要なため含まない（依存: #15 BadMoveEvaluator）"]
+#   "補足": ["解析記録やラベルが要る指標は katai_league.py の match_metrics で求める"]
 # }
 def katai_metrics(games: list[dict[str, Any]], major_cp: int, catastrophic_cp: int) -> dict[str, Any]:
     metrics = defense_metrics(games, major_cp=major_cp, catastrophic_cp=catastrophic_cp)
     wins = sum(1 for g in games if isinstance(g, dict) and g.get("result") == "win")
     n_games = metrics["n_games"]
     metrics["win_rate"] = wins / n_games if n_games else 0.0
+    losses = sum(1 for g in games if isinstance(g, dict) and g.get("result") == "loss")
+    metrics["loss_rate"] = losses / n_games if n_games else 0.0
     return metrics
 
 
@@ -251,7 +256,7 @@ def katai_metrics(games: list[dict[str, Any]], major_cp: int, catastrophic_cp: i
 #   "処理": ["両者の対局数が min_games 以上か確認する（不足は needs_more_games）",
 #           "安全規則ごとに悪化幅（候補 - 公式）が max_worsening 以下か確認する",
 #           "上限指標（過剰防御率・千日手率）が上限以下か確認する",
-#           "改善指標のどれかが min_gains 以上に改善したか確認する",
+#           "改善指標のどれかが min_gains 以上に改善したか確認する（値が None の指標は改善に数えない）",
 #           "全部満たせば promote、それ以外は keep_champion とする"],
 #   "引数": {
 #     "champion": "公式の指標 dict（katai_metrics と入力の指標を含む）",
@@ -296,10 +301,16 @@ def judge_candidate(champion: dict[str, Any], candidate: dict[str, Any], profile
         value = _metric_value(candidate, name)
         checks.append({"name": f"ceiling:{name}", "passed": value <= limit, "value": value, "limit": limit})
 
-    # 改善指標のどれかが下限以上に改善したか確認する（候補 - 公式）
+    # 改善指標のどれかが下限以上に改善したか確認する（正の値が改善）
     improved = []
     for name, min_gain in profile["improvement"]["min_gains"].items():
+        # 負けが無い生存手数・勝機が無い勝ち切り率は None になる。比較できないので改善に数えない
+        if any(name in m and m[name] is None for m in (champion, candidate)):
+            checks.append({"name": f"improve:{name}", "passed": False, "value": None, "limit": min_gain})
+            continue
         gain = _metric_value(candidate, name) - _metric_value(champion, name)
+        if name in LOWER_IS_BETTER_IMPROVEMENTS:
+            gain = -gain
         ok = gain >= min_gain
         if ok:
             improved.append(name)
@@ -322,7 +333,7 @@ def judge_candidate(champion: dict[str, Any], candidate: dict[str, Any], profile
 #   "引数": {"metrics": "指標 dict", "name": "指標名"},
 #   "戻り値": "指標の値（float）",
 #   "エラー": "指標が無い、None、または有限でない場合 ValueError",
-#   "補足": ["survival_length は負けが無い時に None になるため、比較できず拒否する"]
+#   "補足": ["安全指標と上限指標の None は拒否する（改善指標の None は呼び出し側で扱う）"]
 # }
 def _metric_value(metrics: dict[str, Any], name: str) -> float:
     if name not in metrics:
@@ -362,6 +373,7 @@ def regression_report(
     ]
     for check in result["checks"]:
         mark = "合格" if check["passed"] else "不合格"
-        lines.append(f"| {check['name']} | {check['value']:.4f} | {check['limit']} | {mark} |")
+        value = "-" if check["value"] is None else f"{check['value']:.4f}"
+        lines.append(f"| {check['name']} | {value} | {check['limit']} | {mark} |")
     lines.append("")
     return "\n".join(lines)
