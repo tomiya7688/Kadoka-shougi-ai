@@ -43,7 +43,7 @@ Issue #359 本文の完了条件（20項目）ごとの状態です。達成は�
 | MobilityDelta                   | 達成  | 両色の擬似合法手数の差の絶対値の合計                                                          | 擬似合法手で数えます。                                                                         |
 | ContactGraphDelta               | 部分  | 攻撃の辺（敵駒を取れる擬似合法手の移動元と行先の組）の数の差                                              | 攻撃の辺だけを数えます。防御の辺・pin・skewer・開き王手・交換関係は未実装です（#359）。玉への攻撃は辺に含めます。                     |
 | StructureDelta                  | 部分  | 歩の無い筋数の差                                                                    | 歩形・玉囲い・守りの連結・ブロックは未実装です（#359）。                                                      |
-| ThreatMapDelta                  | 部分  | 敵の利きに入る非玉駒数の差                                                               | 取られる脅威だけを数えます。王手・詰みの脅威・成りの脅威・戦術目標は未実装です（#359）。                                      |
+| ThreatMapDelta                  | 部分  | 敵の利きに入る非玉駒数と王手になる擬似合法手数の差                                                   | 取られる脅威と王手の手数を数えます。詰みの脅威・成りの脅威・戦術目標は未実装です（#359）。                                      |
 | KingSafetyDelta                 | 部分  | 玉周囲8升のうち敵の利きに入る升数と王手の有無（両色の差の絶対値の合計）                                        | Issue は玉の安全度の式を定めていないため、隣接升の利きと王手で定義しました。玉囲いの評価は未実装です（#359）。                        |
 | PromotionDelta reuse            | 部分  | 成り駒数の差（本モジュール内の成分）                                                          | #357 の PromotionDelta と PromotedActivity は、作業場に無く未接続です（#357）。                       |
 | DynamicSignature                | 達成  | `DynamicSignature`（raw・normalized・weighted・total）                           | 成分内訳を保存します。                                                                         |
@@ -107,9 +107,9 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 
 ## テストと検証
 
-テストは `tests/dynamic_machine_test.cpp` にあり、次の15関数を実行します。
+テストは `tests/dynamic_machine_test.cpp` にあり、次の16関数を実行します。
 
-- `start_position_features`、`side_flip_has_no_delta`（手番反転だけでは変化量が増えないこと）、`capture_components`、`attack_edges_fixture`（攻撃の辺の手計算との一致）、`promotion_component`、`adapter_matches_feature_path`（Core 入力の接続）、`choice_is_argmax_and_deterministic`、`search_result_matches_choice`、`empty_candidates_throw`（`choose` の例外）、`search_without_legal_moves`（`search` が例外なしで投了を返すこと）、`strength_guard_restricts_candidates`、`reference_names`、`invalid_options_throw`、`dataset_tags`、`component_helpers`。
+- `start_position_features`、`side_flip_has_no_delta`（手番反転だけでは変化量が増えないこと）、`capture_components`、`attack_edges_fixture`（攻撃の辺の手計算との一致）、`check_threat`（王手になる手数と脅威成分への加算）、`promotion_component`、`adapter_matches_feature_path`（Core 入力の接続）、`choice_is_argmax_and_deterministic`、`search_result_matches_choice`、`empty_candidates_throw`（`choose` の例外）、`search_without_legal_moves`（`search` が例外なしで投了を返すこと）、`strength_guard_restricts_candidates`、`reference_names`、`invalid_options_throw`、`dataset_tags`、`component_helpers`。
 
 確認の手順は次のとおりです。
 
