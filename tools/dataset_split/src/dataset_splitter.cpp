@@ -142,7 +142,8 @@ SplitResult split_by_game(const std::span<const SplitRecord> records, const std:
         cumulative += shares[k];
         std::size_t end = games.size();
         if (k != last_nonzero)
-            end = static_cast<std::size_t>(std::floor(static_cast<double>(games.size()) * cumulative + 1e-9)); // 仮の値（#42）: 浮動小数の誤差を吸収する補正
+            end = static_cast<std::size_t>(std::floor(static_cast<double>(games.size()) * cumulative +
+                                                      1e-9)); // 仮の値（#42）: 浮動小数の誤差を吸収する補正
         end = std::clamp(end, previous_end, games.size());
         game_sizes[k] = end - previous_end;
         previous_end = end;

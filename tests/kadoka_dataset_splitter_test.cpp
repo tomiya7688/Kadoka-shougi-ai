@@ -268,7 +268,8 @@ void test_coverage_detects_missing_records() {
     missing.assignments.pop_back();
     require(throws(records, missing), "coverage must detect a record missing from the result");
 
-    const std::vector<SplitRecord> extra_input = {{"rec-1", "game-a"}, {"rec-2", "game-a"}, {"rec-3", "game-b"}, {"rec-4", "game-c"}};
+    const std::vector<SplitRecord> extra_input = {
+        {"rec-1", "game-a"}, {"rec-2", "game-a"}, {"rec-3", "game-b"}, {"rec-4", "game-c"}};
     require(throws(extra_input, result), "coverage must detect an input record absent from the result");
 
     SplitResult wrong_game = result;
