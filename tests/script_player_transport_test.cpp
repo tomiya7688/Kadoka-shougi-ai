@@ -129,6 +129,44 @@ int main() {
     }
 
     {
+        /* 見える持ち時間は observation にそのまま載り、未設定の値は null になる */
+        auto channel = std::make_unique<FakeChannel>();
+        FakeChannel* raw = channel.get();
+        raw->replies.push_back(line_reply(kMoveAction7g7f));
+        ScriptPlayerTransport transport(std::move(channel));
+        PlayerClock clock;
+        clock.black.main_ms = 60000;
+        clock.white.byoyomi_ms = 30000;
+        clock.per_move_limit_ms = 1500;
+        (void)transport.request_action(Position::startpos(), clock);
+
+        const PlayerObservation received = deserialize_player_observation(raw->sent.front());
+        assert(received.clock.black.main_ms == 60000);
+        assert(received.clock.white.byoyomi_ms == 30000);
+        assert(received.clock.per_move_limit_ms == 1500);
+        assert(!received.clock.black.increment_ms.has_value());
+    }
+
+    {
+        /* 負の持ち時間は送信前に例外になり、その後の要求は通常どおり処理できる */
+        auto channel = std::make_unique<FakeChannel>();
+        FakeChannel* raw = channel.get();
+        raw->replies.push_back(line_reply(kMoveAction7g7f));
+        ScriptPlayerTransport transport(std::move(channel));
+        PlayerClock clock;
+        clock.black.main_ms = -1;
+        bool failed = false;
+        try {
+            (void)transport.request_action(Position::startpos(), clock);
+        } catch (const std::invalid_argument&) {
+            failed = true;
+        }
+        assert(failed);
+        assert(raw->sent.empty());
+        assert(transport.request_action(Position::startpos()).outcome == ScriptPlayerOutcome::Accepted);
+    }
+
+    {
         /* 不正な手は Illegal になり、局面と手番は変わらず、ActionResult の illegal を通知する */
         const Position start = Position::startpos();
         const std::string before = start.to_sfen();

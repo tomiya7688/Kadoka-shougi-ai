@@ -190,7 +190,8 @@ class ScriptPlayerTransport final {
       "エラー": {
         "Timeout": "応答行が response_timeout 内に届かない",
         "ChannelClosed": "送信失敗、応答前後の EOF、または以前の失敗で通信を打ち切った後の要求",
-        "MalformedAction": "応答行が PlayerAction として解釈できない"
+        "MalformedAction": "応答行が PlayerAction として解釈できない",
+        "std::invalid_argument": "clock に負の値がある時（呼び出し側の誤り。何も送信せず、通信は打ち切らない）"
       }
     }
     */

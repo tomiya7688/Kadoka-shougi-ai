@@ -96,7 +96,8 @@ ScriptPlayerTransport::ScriptPlayerTransport(std::unique_ptr<ScriptPlayerChannel
   "エラー": {
     "Timeout": "応答行が時間内に届かない",
     "ChannelClosed": "送信失敗または EOF",
-    "MalformedAction": "応答行が PlayerAction ではない"
+    "MalformedAction": "応答行が PlayerAction ではない",
+    "std::invalid_argument": "clock に負の値がある時（送信前に送出する）"
   }
 }
 */

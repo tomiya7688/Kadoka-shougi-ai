@@ -179,6 +179,7 @@ Game 向けの公開 Player API v1（Issue #84）を、持続型のスクリプ�
 - 応答時間は `response_timeout`（既定 5000 ms、`PersistentProcessBackendConfig` と同じ）で制限する。超過は `Timeout`、送信失敗・EOF は `ChannelClosed`、PlayerAction として解釈できない行は `MalformedAction` として、`Error` の結果に写す。
 - `Timeout`・`ChannelClosed`・`MalformedAction` の後は通信を打ち切り、以後の要求は送受信せず `ChannelClosed` を返します。再開する時は、呼び出し側が通信口と転送器を作り直します。
 - 子プロセスの起動は、POSIX では fork/exec とパイプ、Windows では `CreateProcessA` と匿名パイプで行います。
+- 持ち時間に負の値がある時は、何も送信せず `std::invalid_argument` を送出します。呼び出し側の誤りなので、`ScriptPlayerErrorKind` には含めず、通信も打ち切りません。
 - 送信は待ちません。相手が読まずにパイプが満杯になった時は `ChannelClosed` にします。受信する1行が 64 KiB を超えた時も `ChannelClosed` にします。
 
 #### 案の比較
@@ -192,7 +193,11 @@ Game 向けの公開 Player API v1（Issue #84）を、持続型のスクリプ�
 
 正常な応答の後に相手が余分な行を出した場合は検出しません。Script AI は、observation 1行につき PlayerAction を1行だけ出力してください。
 
-テストは `tests/script_player_transport_test.cpp`（CTest 名 `script_player_transport_test`）です。observation に禁止語（legal・check・repetition・game_id・search）が含まれないこと、不正な手で盤面が変わらないこと、各エラーの写像、失敗後の打ち切り、行の上限、送信が止まらないことを確認します。
+テストは `tests/script_player_transport_test.cpp`（CTest 名 `script_player_transport_test`）です。observation に禁止語（legal・check・repetition・game_id・search）が含まれないこと、不正な手で盤面が変わらないこと、各エラーの写像、失敗後の打ち切り、行の上限、送信が止まらないことを確認します。持ち時間が observation に載ることと、負の持ち時間の例外も確認します。
+
+#### Windows 向けコードの検証状態
+
+Windows 向けの分岐（`_WIN32`）とそのテストは、開発環境（Linux）ではコンパイルできないため、未検証です。PR の `windows-build` ワークフロー（`build.bat`）の結果で確認してください。
 
 #### 依存先（本 Issue では接続しないもの）
 
