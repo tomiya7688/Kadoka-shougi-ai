@@ -53,13 +53,13 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 解決（`resolve_dataset_recipe`）は次の順に行います。
 
 1. recipe の source が空なら `empty_recipe` を報告します。
-1. catalog を dataset_id で索引化します。空の dataset_id や digest は `invalid_identifier`、同じ dataset_id の複数登録は `duplicate_catalog_entry` として報告し、その ID は解決対象から外します。
-1. source を dataset_id で並べ替え、同じ ID の宣言を検出します。空の ID は `invalid_identifier`、重複は `duplicate_source` として報告します。
-1. 重複のない source の重みを検査します。有限かつ正でない重みは `invalid_weight` です。1件でも不正なら合計の検査は行いません。
-1. 重みが全て正しい場合、その合計を検査します。合計が有限かつ正でなければ `invalid_weight_sum` です。
-1. source ごとに、用途（分割方針と catalog の両方）、固定 digest の要否と一致、件数範囲、catalog への存在を順に照合します。重みが不正な source（手順4）は、この照合を行いません。
-1. 合計件数をオーバーフロー検査付きで求めます。溢れた場合は `record_count_overflow` です。
-1. エラーを dataset_id の順に並べ、同じ ID の中では種別の宣言順に並べます。同じ ID で同じ種別が複数並ぶことがあります。エラーが 1 件も無い場合だけ、計画を作ります。
+2. catalog を dataset_id で索引化します。空の dataset_id や digest は `invalid_identifier`、同じ dataset_id の複数登録は `duplicate_catalog_entry` として報告し、その ID は解決対象から外します。
+3. source を dataset_id で並べ替え、同じ ID の宣言を検出します。空の ID は `invalid_identifier`、重複は `duplicate_source` として報告します。
+4. 重複のない source の重みを検査します。有限かつ正でない重みは `invalid_weight` です。1件でも不正なら合計の検査は行いません。
+5. 重みが全て正しい場合、その合計を検査します。合計が有限かつ正でなければ `invalid_weight_sum` です。
+6. source ごとに、用途（分割方針と catalog の両方）、固定 digest の要否と一致、件数範囲、catalog への存在を順に照合します。重みが不正な source（手順4）は、この照合を行いません。
+7. 合計件数をオーバーフロー検査付きで求めます。溢れた場合は `record_count_overflow` です。
+8. エラーを dataset_id の順に並べ、同じ ID の中では種別の宣言順に並べます。同じ ID で同じ種別が複数並ぶことがあります。エラーが 1 件も無い場合だけ、計画を作ります。
 
 計画では、エントリは dataset_id の昇順に並びます。正規化重みは、各重みを全エントリの重みの合計で割った値です。
 
