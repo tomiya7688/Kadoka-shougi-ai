@@ -131,7 +131,7 @@ Issue #375 の本文に次の点は定まっていません。推測で決めず
 | Emergency Revision        | 実装済み（判定と候補手の重みの無効化）。緊急局面の判定は純粋関数として実装済み（`test_emergency`）。盤面からの王手・詰み・大駒損の算出は未実装（依存: Core の王手・詰み判定（#217）） | `test_revision`・`test_candidate_selection`             |
 | hierarchical plan         | 一部実装（階層の契約・手段の入れ替え・上位計画の維持の判定）。GrandPlan の生成は未実装（依存: PlanGenerator） | `test_hierarchy`                                       |
 | CoherenceScore            | 実装済み（tag からの集計）。棋譜からの tag の付与は未実装（依存: 対局の記録）             | `test_coherence`                                       |
-| plan segmentation dataset | 一部実装（付与済みの計画の列の区間分割と平均の区間長、`test_segmentation`）。棋譜への計画の付与と学習データ生成は未実装（依存: 学習基盤）                                    | なし                                                     |
+| plan segmentation dataset | 一部実装（付与済みの計画の列の区間分割と平均の区間長、`test_segmentation`）。棋譜への計画の付与と学習データ生成は未実装（依存: 学習基盤）                                    | `test_segmentation`                                      |
 | anti-commitment benchmark | 未実装（依存: 対局評価）                                            | なし                                                     |
 | Pure/Reference            | 未実装（依存: Pure 登録と対局評価）                                    | なし                                                     |
 | #323 Plan timeline        | 未実装（依存: GUI（#323））                                       | なし                                                     |
