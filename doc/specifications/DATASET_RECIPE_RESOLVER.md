@@ -1,8 +1,8 @@
-# Dataset Recipe Resolver v1
+# データセットレシピ解決器（Dataset Recipe Resolver）v1
 
 - 目的: 学習・検証などの分割で使う Dataset 混合の宣言（recipe）を、dataset pool の catalog と照合し、具体的な digest・重み・件数を持つ決定的な解決済み計画に変換する仕組みを定めます。
 - 状態: 現行（v1）。実装とテスト（`dataset_recipe_resolver_test`）を備えます。
-- 最終確認日: 2026-12-21
+- 最終確認日: 2026-12-25
 
 > **この文書は日本語正本（canonical document）です。** Dataset Recipe Resolver の仕様については、この日本語版を正として扱います。
 
@@ -30,7 +30,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 
 ## 入力
 
-### recipe
+### レシピ（recipe）
 
 `DatasetRecipe` は次の項目を持ちます。
 
@@ -43,7 +43,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 
 各 source（`DatasetRecipeSource`）は、`dataset_id`、`expected_digest`（空文字は固定しないことを表す）、`role`、`weight`、`filter` を持ちます。`filter` は `min_record_count` と `max_record_count` で、`max_record_count` が 0 の場合は上限がありません。
 
-### catalog
+### カタログ（catalog）
 
 `DatasetCatalogEntry` は、`dataset_id`、`digest`、`role`、`record_count` を持ちます。catalog は dataset pool 上の Dataset 実体の一覧です。
 

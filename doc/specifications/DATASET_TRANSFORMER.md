@@ -1,4 +1,4 @@
-# 派生Dataset変換器（Transformer）契約
+# 派生データセット変換器（Transformer）契約
 
 - 目的: 同じraw Datasetから tactical・endgame・rare などの派生Datasetを作る共通境界を定める。
 - 状態: 実装済み・単体テスト通過（64チェック）。CMake に登録済み。

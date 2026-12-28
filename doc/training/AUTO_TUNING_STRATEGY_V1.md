@@ -1,7 +1,7 @@
-# Auto Tuning Strategy v1
+# 自動チューニング戦略（Auto Tuning Strategy）v1
 
 - 状態: v1 仕様
-- 最終確認日: 2026-12-10
+- 最終確認日: 2026-12-25
 
 ## 要約
 

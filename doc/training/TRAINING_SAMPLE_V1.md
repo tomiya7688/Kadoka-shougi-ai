@@ -1,8 +1,8 @@
-# Training Sample v1
+# 学習サンプル（Training Sample）v1
 
 - 目的: 経路履歴（PathHistory）を失わずに、1局面の学習sampleを保存する形式と JSON Lines の書き出しを定義します。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-15
+- 最終確認日: 2026-12-25
 - 関連: [経路履歴 v1](../ai/mine_learning/PATH_HISTORY_V1.md)、[Dataset Registry v1](DATASET_REGISTRY_V1.md)
 
 ## 要約

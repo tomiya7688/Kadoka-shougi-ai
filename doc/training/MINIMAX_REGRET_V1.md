@@ -133,9 +133,9 @@
 
 | 機械名                       | 表示名                            | 集約方式                       | 役割  |
 | ------------------------- | ------------------------------ | -------------------------- | --- |
-| `pure_minimax_regret_v1`  | Tomiya pure minimax regret AI  | `minimax_regret`           | 主担当 |
-| `pure_expected_regret_v1` | Tomiya pure expected regret AI | `expected_regret`          | 参照  |
-| `pure_cvar_regret_v1`     | Tomiya pure cvar regret AI     | `cvar_regret`（alpha = 0.2） | 参照  |
+| `pure_minimax_regret_v1`  | Tomiya 純粋ミニマックス後悔AI  | `minimax_regret`           | 主担当 |
+| `pure_expected_regret_v1` | Tomiya 純粋期待後悔AI | `expected_regret`          | 参照  |
+| `pure_cvar_regret_v1`     | Tomiya 純粋CVaR後悔AI     | `cvar_regret`（alpha = 0.2） | 参照  |
 
 - 機械名から方式を作るのは `make_pure_regret_criterion` です。未登録の機械名は拒否します。
 - 初期値は `kReferenceCvarAlpha = 0.2` だけです。既存の既定値（λ、plausible_only の既定）は変更していません。本版で新たに置いた既定値は、この初期値とベンチマークの既定値だけです。
@@ -206,16 +206,16 @@
 | Scenario contract         | 実装済み     | Scenario の型と検証、ScenarioGenerator（評価器×相手方策）。ensemble・探索深さ・持ち時間などの追加因子は #374 の後続                                                                                                  |
 | HindsightOracle           | 実装済み     | 候補手の評価値から後知恵最善を求め、Core（#217）の合法手・着手から評価行列を作る。千日手などの履歴接続と深い探索木は #217 の後続                                                                                                         |
 | Regret Matrix             | 実装済み     | `RegretMatrix`、欠損の扱いを含む                                                                                                                                                         |
-| Minimax Regret selector   | 実装済み     | `select_regret` と `MinimaxRegretCriterion`                                                                                                                                      |
-| Expected/CVaR variants    | 実装済み     | 期待・CVaR・頑健の各方式（頑健は核にあり、登録には含めない）                                                                                                                                                |
-| plausibility filter       | 実装済み     | `plausible_only` と、場合の生成の plausible の伝播                                                                                                                                         |
-| uncertainty-aware regret  | 実装済み（核）  | `RobustRegretCriterion`（母標準偏差）。ensemble 評価器（#308）との接続は #374 の後続                                                                                                                 |
-| anytime regret bounds     | 核は実装済み   | `anytime_minimax_regret`。探索の途中で区間を作る側は #217 の後続                                                                                                                                 |
-| post-game realized regret | 核は実装済み   | `realized_regret` と `calibrate_regret`。棋譜の再解析は #374 の後続                                                                                                                         |
+| ミニマックス後悔の選択器   | 実装済み     | `select_regret` と `MinimaxRegretCriterion`                                                                                                                                      |
+| 期待・CVaR の方式         | 実装済み     | 期待・CVaR・頑健の各方式（頑健は核にあり、登録には含めない）                                                                                                                                                |
+| plausible フィルタ        | 実装済み     | `plausible_only` と、場合の生成の plausible の伝播                                                                                                                                         |
+| 不確かさを考慮した後悔    | 実装済み（核）  | `RobustRegretCriterion`（母標準偏差）。ensemble 評価器（#308）との接続は #374 の後続                                                                                                                 |
+| 随時の後悔の上下限        | 核は実装済み   | `anytime_minimax_regret`。探索の途中で区間を作る側は #217 の後続                                                                                                                                 |
+| 対局後の実現後悔          | 核は実装済み   | `realized_regret` と `calibrate_regret`。棋譜の再解析は #374 の後続                                                                                                                         |
 | RegretPredictor           | 学習の入口を実装 | 線形リッジ回帰（`fit` と `predict`）。学習データの生成（対局の再解析）は #374 の後続                                                                                                                           |
 | Pure/Reference            | 登録を実装    | `pure_minimax_regret_v1` と `pure_expected_regret_v1`・`pure_cvar_regret_v1`。`pure_regret_predictor_v1`・`pure_anytime_regret_search_v1`・`pure_scenario_regret_v1` と名簿追記は #374 の後続 |
-| #323 heatmap              | 後続       | GUI の作業。#323 の境界が未確定のため別の単位にする。`RegretMatrix` の値を渡せば表示できる                                                                                                                       |
-| benchmark                 | 入口を実装    | 局面単位の比較（`run_regret_benchmark`）。対局によるレーティングと実現後悔の比較は #374 の後続                                                                                                                   |
+| #323 ヒートマップ         | 後続       | GUI の作業。#323 の境界が未確定のため別の単位にする。`RegretMatrix` の値を渡せば表示できる                                                                                                                       |
+| ベンチマーク              | 入口を実装    | 局面単位の比較（`run_regret_benchmark`）。対局によるレーティングと実現後悔の比較は #374 の後続                                                                                                                   |
 
 ## 未解決事項
 

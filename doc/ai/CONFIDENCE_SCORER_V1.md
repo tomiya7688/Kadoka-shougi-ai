@@ -1,7 +1,7 @@
-# Confidence / Uncertainty Scorer v1
+# 信頼度・不確実性スコアラー（Confidence / Uncertainty Scorer）v1
 
 - 状態: v1 仕様
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 ## 目的と利用
 

@@ -1,8 +1,8 @@
-# League Dataset Export v1
+# リーグ対局データセット出力（League Dataset Export）v1
 
 - 目的: usi_match が出した games.jsonl から、学習に使う対局データのファイルと、その出自を記録するマニフェストを作る CLI の仕様を定義します。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-25
 - 関連: [Dataset Registry v1](DATASET_REGISTRY_V1.md)、[Dataset Splitter v1](DATASET_SPLITTER_V1.md)
 
 ## 要約

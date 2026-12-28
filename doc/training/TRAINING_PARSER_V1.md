@@ -1,7 +1,7 @@
-# Training Parser v1
+# 学習データParser（Training Parser）v1
 
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-28
 - 行数の理由: 1つのパーサーの入力形式と検証項目を1文書にまとめているため。分割は別作業とします。
 
 ## 目的
@@ -14,6 +14,14 @@ AI作成ツールが複数の入力形式を、後段の前処理・学習から
 - GameAux JSONL
 
 Core schema 自体を AI Tools の都合で変更しません。
+
+仕様の正本は [GameHistory 記録仕様](../specifications/GAME_HISTORY_RECORD.md) です。本書の入力形式は同仕様と次の点で一致させます（確認日 2026-12-28、Issue #92）。
+
+- schema名は `kadoka.board_state` / `kadoka.game_aux` とする。
+- 2 stream は `game_id + ply` で join する。`game_id` は ULID（26文字）とする。
+- BoardState の `ply` は 0 開始で、合法手ごとに 1 増える。違法操作では増えない。
+- GameAux の `event_index` は 0 開始で単調増加し、同一 ply の複数 event の順序を保持する。
+- 違法手も GameAux event として残し、意味を変換しない。
 
 ## 配置
 
@@ -47,7 +55,7 @@ Authoritative Core
 
 Runtime / Core から Training Parser への逆依存は作りません。
 
-## Parserインターフェース（Parser interface）
+## Parserインターフェース
 
 ```cpp
 class Parser {
@@ -99,25 +107,25 @@ struct ParsedRecord {
 
 保持するもの:
 
-- canonical position（正規化済み局面）
-- side-to-move（手番）
-- visible clock（観測可能な持ち時間）
+- canonical 局面
+- 手番（side-to-move）
+- 表示用の持ち時計（visible clock）
 - 同一 ply の action / terminal event
-- source provenance（由来情報）
+- 出所（source provenance）
 
 保持しないもの:
 
-- policy target（方策の教師データ）
-- value / Q（価値・Q値）
-- training weight（学習重み）
-- split（データ分割）
-- normalized feature tensor（正規化済み特徴テンソル）
-- model-specific encoding（モデル固有の符号化）
-- search log（探索ログ）
+- policy target（方策の教師）
+- 価値（value / Q）
+- 学習重み（training weight）
+- 分割（split）
+- 正規化済み特徴テンソル（normalized feature tensor）
+- モデル固有の符号化（model-specific encoding）
+- 探索ログ（search log）
 
 これらは後段の Dataset / Preprocess / Training 層で生成します。
 
-## 由来情報（Provenance）
+## 出所（Provenance）
 
 ```cpp
 struct SourceLocation {
@@ -154,7 +162,7 @@ struct ParsedEvent {
 
 GameAux の意味を学習ツールの都合で変換せず、そのまま保持します。違法手も event として残します。
 
-## エラー契約（Error contract）
+## エラー契約
 
 ```cpp
 enum class ParseErrorCode {
@@ -196,7 +204,7 @@ Parser は vector を返すことを必須にしません。大量データで�
 
 テストや小規模利用向けに `CollectingParsedRecordSink` も提供します。
 
-## Parserレジストリ（Parser Registry）
+## Parserレジストリ
 
 ```cpp
 ParserRegistry registry =
@@ -210,7 +218,7 @@ reference registry には次を登録します。
 
 ID の重複は拒否します。registry により format の実装を差し替え可能にし、他ソフト由来の棋譜や CSV などを後から追加できるようにします。
 
-## Core履歴Parser（Core History Parser）
+## Core履歴Parser
 
 Parser ID:
 
@@ -225,7 +233,7 @@ kadoka.core_history.v1
 
 source の順序や filename には依存せず、先頭 data record の `schema` で役割を識別します。
 
-### ストリーム結合（streaming join）
+### ストリーミング結合
 
 全 record を一括で load せず、両 stream を 1 record ずつ先読みします。
 
@@ -252,7 +260,7 @@ GameAux ply 1 #3  ┘
 
 違法手が同一 ply に複数存在しても、正常に join します。
 
-## SFEN行の参照Parser（SFEN-lines reference parser）
+## SFEN行の参照Parser
 
 Parser ID:
 
@@ -283,14 +291,14 @@ lnsgkgsnl/1r5b1/... w - 2
 
 このIssueでは実装しません。
 
-- recursive folder scan（#109）
-- schema autodetect registry orchestration（#109）
-- preprocessing
-- train / validation split
-- training target の生成
-- trainer
+- 再帰的なフォルダ走査（#109）
+- schema自動判定のレジストリ調停（#109）
+- 前処理（preprocessing）
+- train / validation の分割
+- 学習対象（training target）の生成
+- 学習器（trainer）
 - GUI
-- model selector
+- モデル選択器（model selector）
 
 ## 次の接続
 
