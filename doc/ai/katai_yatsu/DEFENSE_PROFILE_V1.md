@@ -30,14 +30,14 @@
 
 `kadoka.katai_evaluation_profile` の version 1 です。キーは次のとおりで、余分なキーは拒否します。
 
-| キー | 内容 |
-| --- | --- |
-| `profile_id` / `benchmark_set_id` | Profile と固定局面集合の識別子（空不可） |
-| `thresholds` | `major_cp`（重大悪手とみなす悪化量の下限）と `catastrophic_cp`。`catastrophic_cp >= major_cp` が必要 |
-| `min_games` | 判定に必要な対局数の下限（1 以上） |
-| `safety_rules` | `{metric, max_worsening}` の list。`loss_rate`・`major_blunder_rate`・`catastrophic_rate` は必須 |
-| `ceilings` | `over_defense_rate` と `draw_rate` の上限（0 から 1） |
-| `improvement.min_gains` | 改善の根拠にできる指標（`loss_rate`・`safe_conversion_rate`・`elo`・`survival_length` のみ）と、必要な改善量 |
+| キー                                | 内容                                                                                        |
+| --------------------------------- | ----------------------------------------------------------------------------------------- |
+| `profile_id` / `benchmark_set_id` | Profile と固定局面集合の識別子（空不可）                                                                  |
+| `thresholds`                      | `major_cp`（重大悪手とみなす悪化量の下限）と `catastrophic_cp`。`catastrophic_cp >= major_cp` が必要           |
+| `min_games`                       | 判定に必要な対局数の下限（1 以上）                                                                        |
+| `safety_rules`                    | `{metric, max_worsening}` の list。`loss_rate`・`major_blunder_rate`・`catastrophic_rate` は必須 |
+| `ceilings`                        | `over_defense_rate` と `draw_rate` の上限（0 から 1）                                             |
+| `improvement.min_gains`           | 改善の根拠にできる指標（`loss_rate`・`safe_conversion_rate`・`elo`・`survival_length` のみ）と、必要な改善量        |
 
 閾値・下限・上限の具体値は Profile に書きます。本文では決めません（[#200](../../../doc/ai_catalog/ISSUES_202-74.md) の「閾値は実測後に定義する」に従います）。
 
@@ -45,24 +45,24 @@
 
 評価対象は usi_match のエンジン `a` です。開始局面の手（`opening_moves`）は数えません。評価値は指した側から見た cp です。
 
-| 指標 | 向き | 算出 |
-| --- | --- | --- |
-| `loss_rate` | 小さいほど良い | 負けた局数 / 局数 |
-| `major_blunder_rate` / `catastrophic_rate` | 小さいほど良い | `defense_metrics` と同じ定義（手単位 / 対局単位） |
-| `catastrophic_false_negative_rate` | 小さいほど良い | catastrophic の手のうち `predicted_badness < 0.5` の割合（ラベル必須） |
-| `eval_collapse_rate` | 小さいほど良い | 評価が `-catastrophic_cp` より上から以下へ落ちた局の割合（相手の手による下落も含む） |
-| `disadvantage_collapse_rate` | 参考のみ | 劣勢（`-catastrophic_cp` より上で `-major_cp` 以下）の手がある局のうち、その 1 手で崩壊した局の割合 |
-| `king_safety_collapse_rate` | 小さいほど良い | 玉の安全度の低下が閾値以上の手を含む局の割合 |
-| `material_blunder_rate` | 小さいほど良い | 駒損が閾値以上の手の割合 |
-| `forced_loss_entry_rate` | 小さいほど良い | `forced_loss` の手を含む局の割合（ラベル必須） |
-| `over_defense_rate` | 上限で判定 | `over_defense` の手の割合（ラベル必須） |
-| `draw_rate` | 上限で判定 | 引き分け局数 / 局数（千日手と手数上限を含む） |
-| `safe_conversion_rate` | 大きいほど良い | 指す前の評価が `catastrophic_cp` 以上の手がある局（分母）のうち勝った割合 |
-| `survival_length` | 大きいほど良い | 負けた局の平均手数 |
-| `elo` | 大きいほど良い | 相手に対する Elo 差。league の rating を指定した場合はその値 |
-| `eval_lower_quantile_cp` | 参考のみ | 局ごとの最低評価値の下位 10%（nearest-rank） |
-| `inference_ms_mean` / `inference_ms_p95` | 参考のみ | `move_times` の `elapsed_ms` |
-| `win_rate` | 参考のみ | 勝ち数 / 局数（昇格の根拠にしない） |
+| 指標                                         | 向き      | 算出                                                                  |
+| ------------------------------------------ | ------- | ------------------------------------------------------------------- |
+| `loss_rate`                                | 小さいほど良い | 負けた局数 / 局数                                                          |
+| `major_blunder_rate` / `catastrophic_rate` | 小さいほど良い | `defense_metrics` と同じ定義（手単位 / 対局単位）                                 |
+| `catastrophic_false_negative_rate`         | 小さいほど良い | catastrophic の手のうち `predicted_badness < 0.5` の割合（ラベル必須）             |
+| `eval_collapse_rate`                       | 小さいほど良い | 評価が `-catastrophic_cp` より上から以下へ落ちた局の割合（相手の手による下落も含む）                |
+| `disadvantage_collapse_rate`               | 参考のみ    | 劣勢（`-catastrophic_cp` より上で `-major_cp` 以下）の手がある局のうち、その 1 手で崩壊した局の割合 |
+| `king_safety_collapse_rate`                | 小さいほど良い | 玉の安全度の低下が閾値以上の手を含む局の割合                                              |
+| `material_blunder_rate`                    | 小さいほど良い | 駒損が閾値以上の手の割合                                                        |
+| `forced_loss_entry_rate`                   | 小さいほど良い | `forced_loss` の手を含む局の割合（ラベル必須）                                      |
+| `over_defense_rate`                        | 上限で判定   | `over_defense` の手の割合（ラベル必須）                                         |
+| `draw_rate`                                | 上限で判定   | 引き分け局数 / 局数（千日手と手数上限を含む）                                            |
+| `safe_conversion_rate`                     | 大きいほど良い | 指す前の評価が `catastrophic_cp` 以上の手がある局（分母）のうち勝った割合                      |
+| `survival_length`                          | 大きいほど良い | 負けた局の平均手数                                                           |
+| `elo`                                      | 大きいほど良い | 相手に対する Elo 差。league の rating を指定した場合はその値                            |
+| `eval_lower_quantile_cp`                   | 参考のみ    | 局ごとの最低評価値の下位 10%（nearest-rank）                                      |
+| `inference_ms_mean` / `inference_ms_p95`   | 参考のみ    | `move_times` の `elapsed_ms`                                         |
+| `win_rate`                                 | 参考のみ    | 勝ち数 / 局数（昇格の根拠にしない）                                                 |
 
 安全指標や上限指標が指標 dict に無い場合は、判定時に `ValueError` で拒否します。ラベルが一部の手にしか無い場合も拒否します。欠けた値を 0 として扱いません。
 改善指標が `None`（負けが無い時の `survival_length`、勝機が無い時の `safe_conversion_rate`）の場合は、改善に数えません。メモリ使用量は usi_match が記録しないため、指標に含めません。
