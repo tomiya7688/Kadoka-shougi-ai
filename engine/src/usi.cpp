@@ -2,6 +2,11 @@
 
 #include "kadoka/movegen.hpp"
 
+#include <cstddef>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace kadoka::shogi {
@@ -99,6 +104,43 @@ std::optional<Move> move_from_usi(const Position& position, std::string_view tex
         }
     }
     return std::nullopt;
+}
+
+/*
+{
+  "責務": { "history_from_usi_moves": "開始局面に USI の指し手列を順に適用し、対局の局面履歴（canonical history）を作る（#217）" },
+  "処理": [
+    "開始局面を履歴の先頭に入れる",
+    "各指し手を move_from_usi で現在局面の合法手から探す",
+    "見つからなければ、指し手の位置を含めて std::invalid_argument を投げる",
+    "見つかった手で after_move して次の局面を履歴の末尾に追加する"
+  ],
+  "引数": {
+    "initial": "指し手列を適用する開始局面",
+    "moves": "USI の指し手文字列の列"
+  },
+  "戻り値": { "history": "開始局面から最後の指し手を適用した局面までの時系列" },
+  "副作用": { "履歴": "initial と moves は変更しない" },
+  "エラー": { "std::invalid_argument": "合法手に無い、または形式が不正な指し手があった場合" },
+  "補足": ["moves が空なら開始局面だけを含む履歴を返す"]
+}
+*/
+std::vector<Position> history_from_usi_moves(const Position& initial, std::span<const std::string_view> moves) {
+    std::vector<Position> history;
+    history.reserve(moves.size() + 1);
+    history.push_back(initial);
+
+    for (std::size_t index = 0; index < moves.size(); ++index) {
+        const std::optional<Move> move = move_from_usi(history.back(), moves[index]);
+        if (!move) {
+            throw std::invalid_argument("指し手が合法手にありません（" + std::to_string(index + 1) +
+                                        "手目: " + std::string(moves[index]) + "）");
+        }
+        // 次の局面は作ってから追加する（末尾の参照を push_back の前に使わない）
+        Position next = history.back().after_move(*move);
+        history.push_back(std::move(next));
+    }
+    return history;
 }
 
 } // namespace kadoka::shogi

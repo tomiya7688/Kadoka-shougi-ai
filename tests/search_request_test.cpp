@@ -1,5 +1,6 @@
 #undef NDEBUG
 #include "kadoka/engine.hpp"
+#include "kadoka/usi.hpp"
 
 #include <array>
 #include <cassert>
@@ -7,7 +8,9 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
+#include <vector>
 
 using namespace kadoka::shogi;
 
@@ -176,6 +179,34 @@ int main() {
         const SearchRequest tail_request{after_reply, SearchLimits{}, SearchHistoryView{tail_only}};
         (void)engine.search(tail_request);
         assert(legacy.calls == 2);
+    }
+
+    // g. USI の moves 列から作った履歴は、開始局面から順に並び、末尾が適用後の局面と一致する（#217 の第3段階）
+    {
+        const std::array<std::string_view, 2> moves{"7g7f", "3c3d"};
+        const std::vector<Position> history = history_from_usi_moves(start, moves);
+        assert(history.size() == 3);
+        assert(history[0].to_sfen() == start.to_sfen());
+        assert(history[1].to_sfen() == after.to_sfen());
+        const Position expected_last = after.after_move(*move_from_usi(after, "3c3d"));
+        assert(history[2].to_sfen() == expected_last.to_sfen());
+
+        // 作った履歴の末尾を current position として SearchRequest に渡せる（末尾の不変条件を満たす）
+        LegacyEngine legacy;
+        Engine& engine = legacy;
+        const SearchRequest request{history.back(), SearchLimits{}, SearchHistoryView{history}};
+        (void)engine.search(request);
+        assert(legacy.calls == 1);
+
+        // moves が空なら開始局面だけの履歴になる
+        const std::vector<std::string_view> no_moves{};
+        const std::vector<Position> only_start = history_from_usi_moves(start, no_moves);
+        assert(only_start.size() == 1);
+        assert(only_start[0].to_sfen() == start.to_sfen());
+
+        // 合法手に無い指し手（同じ 7g の駒が既に 7f へ動いている）は std::invalid_argument
+        const std::array<std::string_view, 2> illegal{"7g7f", "7g7f"};
+        assert_invalid_argument([&] { (void)history_from_usi_moves(start, illegal); });
     }
 
     return 0;

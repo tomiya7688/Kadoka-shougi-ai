@@ -137,7 +137,7 @@ RepetitionResult adjudicate_repetition(std::span<const Position> history) {
 
 /*
 {
-  "責務": { "adjudicate_repetition_prefix_path": "prefix と local_path を連結した仮想の履歴を、コピーせずに裁定する" },
+  "責務": { "adjudicate_repetition_prefix_path": "prefix と local_path を連結した仮想の履歴を、コピーせずに裁定する（#217）" },
   "処理": [
     "論理的な履歴は prefix の後に local_path が続く列とみなす",
     "判定の規則は adjudicate_repetition と同じ"
