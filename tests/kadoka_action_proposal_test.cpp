@@ -312,11 +312,94 @@ void check_improve_sampled() {
 }
 
 /* {
+  "責務": "check_select_proposed: 探索の子の選択が候補集合に限られ、未訪問の監査手が先に選ばれることを検査する",
+  "処理": [
+    "1: 候補外の高いQ値の手が選ばれないことを確認する",
+    "2: 未訪問の監査手が先に選ばれ、訪問後は戦略が選ぶことを確認する",
+    "3: 空の候補集合、重複、欠落の扱いを確認する"
+  ],
+  "引数": [],
+  "戻り値": "なし"
+} */
+void check_select_proposed() {
+    const kadoka::tree_strategy::PuctStrategy puct(1.0);
+    proposal::ActionProposal chosen;
+    chosen.proposed = {1, 2};
+    std::vector<proposal::CandidateChild> children{
+        {1, {1, 0.2, 0.6}}, {2, {1, 0.8, 0.4}}, {3, {1, 100.0, 0.9}}, {4, {0, 0.0, 0.0}}};
+
+    check(proposal::select_proposed_child(chosen, children, puct) == 2U, "候補外の手が選ばれた");
+
+    chosen.audited = 4;
+    check(proposal::select_proposed_child(chosen, children, puct) == 4U, "未訪問の監査手が選ばれなかった");
+    children[3].stats = {1, -1.0, 0.0};
+    check(proposal::select_proposed_child(chosen, children, puct) == 2U, "訪問済みの監査手の扱いが違う");
+
+    check(!proposal::select_proposed_child(proposal::ActionProposal{}, children, puct).has_value(),
+          "空の候補集合で手が選ばれた");
+
+    expect_invalid([&] {
+        const std::vector<proposal::CandidateChild> duplicate{{1, {}}, {2, {}}, {4, {}}, {4, {}}};
+        (void)proposal::select_proposed_child(chosen, duplicate, puct);
+    });
+    expect_invalid([&] {
+        const std::vector<proposal::CandidateChild> missing{{1, {}}, {2, {}}};
+        (void)proposal::select_proposed_child(chosen, missing, puct);
+    });
+}
+
+/* {
+  "責務": "check_compare_reduction: ゲームごとの削減率と参照手の残り方の集計を検査する",
+  "処理": [
+    "1: 2ゲームの局面を集計し、ゲーム名順と各数値を確認する",
+    "2: 監査で残った参照手を別に数えることを確認する",
+    "3: 空入力と不正入力を確認する"
+  ],
+  "引数": [],
+  "戻り値": "なし"
+} */
+void check_compare_reduction() {
+    proposal::ProposalPolicy policy;
+    policy.base_size = 2;
+    policy.expanded_size = 3;
+    policy.audit_probability = 0.0;
+
+    const std::vector<proposal::ReductionPosition> positions{{"tetris", make_legal({0.4, 0.3, 0.2, 0.1}), {0.0, 1}, 4U},
+                                                             {"shogi", make_legal({0.4, 0.3, 0.2, 0.1}), {0.0, 1}, 1U},
+                                                             {"shogi", make_legal({0.6, 0.4}), {1.0, 2}, std::nullopt}};
+    const auto summaries = proposal::compare_candidate_reduction(positions, policy);
+    check(summaries.size() == 2 && summaries[0].game == "shogi" && summaries[1].game == "tetris",
+          "ゲームごとの集計順が違う");
+    const auto& shogi = summaries[0];
+    check(shogi.positions == 2 && shogi.legal_total == 6 && shogi.evaluated_total == 4, "手数の合計が違う");
+    check(std::abs(shogi.mean_reduction_ratio - 0.75) < 1e-12, "平均削減率が違う");
+    check(shogi.expanded_positions == 1 && shogi.audited_positions == 0, "拡張数または監査数が違う");
+    check(shogi.reference_positions == 1 && shogi.reference_proposed == 1, "参照手の集計が違う");
+    check(summaries[1].reference_proposed == 0 && summaries[1].reference_audited == 0, "提案外の参照手を数えた");
+
+    policy.audit_probability = 1.0;
+    const std::vector<proposal::ReductionPosition> audit{{"chess", make_legal({0.5, 0.3, 0.2}), {0.0, 1}, 3U}};
+    const auto audited = proposal::compare_candidate_reduction(audit, policy);
+    check(audited[0].reference_audited == 1 && audited[0].reference_proposed == 0, "監査で残った参照手が違う");
+
+    check(proposal::compare_candidate_reduction({}, policy).empty(), "空入力の結果が空でない");
+    expect_invalid([&] {
+        const std::vector<proposal::ReductionPosition> bad{{"", make_legal({1.0}), {}, std::nullopt}};
+        (void)proposal::compare_candidate_reduction(bad, policy);
+    });
+    expect_invalid([&] {
+        const std::vector<proposal::ReductionPosition> bad{{"mahjong", make_legal({1.0}), {}, 9U}};
+        (void)proposal::compare_candidate_reduction(bad, policy);
+    });
+}
+
+/* {
   "責務": "main: 候補集合の選び方、拡張、監査、削減率、入力検証を検査する",
   "処理": [
     "1: 事前確率の順序と拡張を確認する",
     "2: 監査の範囲・再現性・頻度を確認する",
-    "3: 評価手数と不正入力の拒否を確認する"
+    "3: 評価手数と不正入力の拒否を確認する",
+    "4: 候補集合に限った子の選択と、削減の集計を確認する"
   ],
   "引数": ["argc: 引数の数（未使用）", "argv: 引数（未使用）"],
   "戻り値": "成功なら0、失敗なら1"
@@ -330,6 +413,8 @@ int main(int, char**) {
         check_invalid();
         check_sample_subset();
         check_improve_sampled();
+        check_select_proposed();
+        check_compare_reduction();
     } catch (const std::exception& error) {
         std::cerr << "action_proposal test failed: " << error.what() << '\n';
         return 1;

@@ -1,9 +1,12 @@
 #pragma once
 
+#include "kadoka/tree_strategy/tree_search_strategy.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace kadoka::proposal {
@@ -177,5 +180,100 @@ struct ImprovedAction {
 } */
 [[nodiscard]] std::vector<ImprovedAction> improve_sampled_policy(std::span<const SampledAction> sampled,
                                                                  double temperature = 1.0); // 仮の値（#222）
+
+/* {
+  "責務": "CandidateChild: 探索の子1つを action_id と統計の組で保持する",
+  "フィールド": {
+    "action_id": "合法手の識別子",
+    "stats": "訪問回数・価値の合計・事前確率"
+  }
+} */
+struct CandidateChild {
+    std::uint32_t action_id = 0;
+    tree_strategy::ChildStats stats{};
+};
+
+/* {
+  "責務": "select_proposed_child: 探索の子のうち候補集合（提案集合と監査手）だけから次に訪問する手を選ぶ",
+  "処理": [
+    "1: 子の action_id の重複と、候補集合の手が子に無いことを拒否する",
+    "2: 候補集合の子だけを入力順に残す",
+    "3: 監査手が未訪問なら監査手を返し、それ以外は探索戦略に選ばせる"
+  ],
+  "引数": [
+    "proposal: propose_actions の結果",
+    "children: 合法手ごとの action_id と子の統計。候補集合の手を全て含むこと",
+    "strategy: 子を選ぶ探索戦略（UCT、PUCT など）"
+  ],
+  "戻り値": "選んだ action_id。候補集合が空なら nullopt",
+  "エラー": "action_id の重複、候補集合の手の欠落は std::invalid_argument。統計の不正は strategy の例外",
+  "副作用": "引数を変更しない",
+  "補足": "探索木の展開と backup の繰り返しは呼び出し側が行う（依存: #210）"
+} */
+[[nodiscard]] std::optional<std::uint32_t> select_proposed_child(const ActionProposal& proposal,
+                                                                 std::span<const CandidateChild> children,
+                                                                 const tree_strategy::TreeSearchStrategy& strategy);
+
+/* {
+  "責務": "ReductionPosition: 候補削減の比較に使う1局面の入力を保持する",
+  "フィールド": {
+    "game": "集計の単位となるゲーム名。空は不可",
+    "legal_actions": "合法手（Tetrisは配置候補）と事前確率",
+    "request": "uncertaintyと再現用seed",
+    "reference_action": "残るべき手（例: 全合法手を探索した最善手）。無ければ集計しない"
+  }
+} */
+struct ReductionPosition {
+    std::string game;
+    std::vector<ActionPrior> legal_actions;
+    ProposalRequest request{};
+    std::optional<std::uint32_t> reference_action;
+};
+
+/* {
+  "責務": "ReductionSummary: 1ゲーム分の候補削減の集計を保持する",
+  "フィールド": {
+    "game": "ゲーム名",
+    "positions": "局面数",
+    "legal_total": "合法手数の合計",
+    "evaluated_total": "評価手数（提案と監査手）の合計",
+    "mean_reduction_ratio": "局面ごとの 評価手数 / 合法手数 の平均。小さいほど削減している",
+    "expanded_positions": "候補集合を拡張した局面数",
+    "audited_positions": "監査手があった局面数",
+    "reference_positions": "参照手がある局面数",
+    "reference_proposed": "参照手が提案集合に残った局面数",
+    "reference_audited": "参照手が監査手として残った局面数"
+  }
+} */
+struct ReductionSummary {
+    std::string game;
+    std::size_t positions = 0;
+    std::size_t legal_total = 0;
+    std::size_t evaluated_total = 0;
+    double mean_reduction_ratio = 0.0;
+    std::size_t expanded_positions = 0;
+    std::size_t audited_positions = 0;
+    std::size_t reference_positions = 0;
+    std::size_t reference_proposed = 0;
+    std::size_t reference_audited = 0;
+};
+
+/* {
+  "責務": "compare_candidate_reduction: 局面の列に候補提案を適用し、ゲームごとの削減率と参照手の残り方を集計する",
+  "処理": [
+    "1: 局面ごとに propose_actions を呼ぶ",
+    "2: ゲーム名ごとに局面数、合法手数、評価手数、削減率、拡張数、監査数、参照手の数を足す",
+    "3: 削減率を局面平均にして、ゲーム名の昇順で返す"
+  ],
+  "引数": [
+    "positions: ゲーム名、合法手と事前確率、uncertainty、seed、任意の参照手。空なら空の結果",
+    "policy: 全局面に使う提案の設定"
+  ],
+  "戻り値": "ゲームごとの集計",
+  "エラー": "空のゲーム名、合法手に無い参照手、propose_actions が拒否する入力は std::invalid_argument",
+  "副作用": "引数を変更しない"
+} */
+[[nodiscard]] std::vector<ReductionSummary> compare_candidate_reduction(std::span<const ReductionPosition> positions,
+                                                                        const ProposalPolicy& policy = {});
 
 } /* namespace kadoka::proposal */

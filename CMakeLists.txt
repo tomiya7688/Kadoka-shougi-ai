@@ -335,11 +335,13 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
-# { 責務: [kadoka_shogi_action_proposal: 事前確率の高い候補集合を選び、提案外を確率的に監査する], 依存: [標準ライブラリのみ] }
+# { 責務: [kadoka_shogi_action_proposal: 事前確率の高い候補集合を選び、提案外を確率的に監査する], 依存: [kadoka_shogi_tree_strategy] }
 add_library(kadoka_shogi_action_proposal tools/action_proposal/src/action_proposal.cpp)
 
 target_include_directories(kadoka_shogi_action_proposal
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/action_proposal/include)
+
+target_link_libraries(kadoka_shogi_action_proposal PUBLIC kadoka_shogi_tree_strategy)
 
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)

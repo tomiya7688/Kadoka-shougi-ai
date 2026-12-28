@@ -4,9 +4,11 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace kadoka::proposal {
@@ -281,6 +283,115 @@ std::vector<ImprovedAction> improve_sampled_policy(std::span<const SampledAction
     for (std::size_t i = 0; i < sampled.size(); ++i)
         result.push_back({sampled[i].action_id, weights[i] / total});
     return result;
+}
+
+/* {
+  "責務": "select_proposed_child: 探索の子のうち候補集合（提案集合と監査手）だけから次に訪問する手を選ぶ",
+  "処理": [
+    "1: 子の action_id の重複と、候補集合の手が子に無いことを拒否する",
+    "2: 候補集合の子だけを入力順に残す",
+    "3: 監査手が未訪問なら監査手を返し、それ以外は探索戦略に選ばせる"
+  ],
+  "引数": [
+    "proposal: propose_actions の結果",
+    "children: 合法手ごとの action_id と子の統計。候補集合の手を全て含むこと",
+    "strategy: 子を選ぶ探索戦略（UCT、PUCT など）"
+  ],
+  "戻り値": "選んだ action_id。候補集合が空なら nullopt",
+  "エラー": "action_id の重複、候補集合の手の欠落は std::invalid_argument。統計の不正は strategy の例外",
+  "副作用": "引数を変更しない",
+  "補足": "探索木の展開と backup の繰り返しは呼び出し側が行う（依存: #210）"
+} */
+std::optional<std::uint32_t> select_proposed_child(const ActionProposal& proposal,
+                                                   std::span<const CandidateChild> children,
+                                                   const tree_strategy::TreeSearchStrategy& strategy) {
+    std::vector<std::uint32_t> wanted = proposal.proposed;
+    if (proposal.audited.has_value())
+        wanted.push_back(*proposal.audited);
+    std::sort(wanted.begin(), wanted.end());
+
+    std::vector<std::uint32_t> seen;
+    seen.reserve(children.size());
+    std::vector<std::uint32_t> ids;
+    std::vector<tree_strategy::ChildStats> stats;
+    for (const CandidateChild& child : children) {
+        seen.push_back(child.action_id);
+        if (std::binary_search(wanted.begin(), wanted.end(), child.action_id)) {
+            ids.push_back(child.action_id);
+            stats.push_back(child.stats);
+        }
+    }
+    std::sort(seen.begin(), seen.end());
+    if (std::adjacent_find(seen.begin(), seen.end()) != seen.end())
+        throw std::invalid_argument("子の action_id が重複しています");
+    if (!std::includes(seen.begin(), seen.end(), wanted.begin(), wanted.end()))
+        throw std::invalid_argument("候補集合の手が子にありません");
+
+    /* 事前確率が低い監査手はPUCTで選ばれないことがあるため、最初の1回を保証する。 */
+    for (const CandidateChild& child : children) {
+        if (proposal.audited == child.action_id && child.stats.visits == 0)
+            return child.action_id;
+    }
+    const std::optional<std::size_t> index = strategy.select_child(stats);
+    if (!index.has_value())
+        return std::nullopt;
+    return ids.at(*index);
+}
+
+/* {
+  "責務": "compare_candidate_reduction: 局面の列に候補提案を適用し、ゲームごとの削減率と参照手の残り方を集計する",
+  "処理": [
+    "1: 局面ごとに propose_actions を呼ぶ",
+    "2: ゲーム名ごとに局面数、合法手数、評価手数、削減率、拡張数、監査数、参照手の数を足す",
+    "3: 削減率を局面平均にして、ゲーム名の昇順で返す"
+  ],
+  "引数": [
+    "positions: ゲーム名、合法手と事前確率、uncertainty、seed、任意の参照手。空なら空の結果",
+    "policy: 全局面に使う提案の設定"
+  ],
+  "戻り値": "ゲームごとの集計",
+  "エラー": "空のゲーム名、合法手に無い参照手、propose_actions が拒否する入力は std::invalid_argument",
+  "副作用": "引数を変更しない"
+} */
+std::vector<ReductionSummary> compare_candidate_reduction(std::span<const ReductionPosition> positions,
+                                                          const ProposalPolicy& policy) {
+    std::map<std::string, ReductionSummary> totals;
+    for (const ReductionPosition& position : positions) {
+        if (position.game.empty())
+            throw std::invalid_argument("ゲーム名が空です");
+        const ActionProposal result = propose_actions(position.legal_actions, position.request, policy);
+
+        ReductionSummary& summary = totals[position.game];
+        summary.game = position.game;
+        ++summary.positions;
+        summary.legal_total += result.legal_count;
+        summary.evaluated_total += result.evaluation_size();
+        summary.mean_reduction_ratio += result.reduction_ratio();
+        summary.expanded_positions += result.expanded ? 1U : 0U;
+        summary.audited_positions += result.audited.has_value() ? 1U : 0U;
+
+        if (!position.reference_action.has_value())
+            continue;
+        const std::uint32_t reference = *position.reference_action;
+        const bool legal =
+            std::any_of(position.legal_actions.begin(), position.legal_actions.end(),
+                        [reference](const ActionPrior& action) { return action.action_id == reference; });
+        if (!legal)
+            throw std::invalid_argument("参照手が合法手にありません");
+        ++summary.reference_positions;
+        if (std::find(result.proposed.begin(), result.proposed.end(), reference) != result.proposed.end())
+            ++summary.reference_proposed;
+        else if (result.audited == reference)
+            ++summary.reference_audited;
+    }
+
+    std::vector<ReductionSummary> summaries;
+    summaries.reserve(totals.size());
+    for (auto& [game, summary] : totals) {
+        summary.mean_reduction_ratio /= static_cast<double>(summary.positions);
+        summaries.push_back(std::move(summary));
+    }
+    return summaries;
 }
 
 } /* namespace kadoka::proposal */
