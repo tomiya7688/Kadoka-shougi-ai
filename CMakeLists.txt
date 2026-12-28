@@ -314,8 +314,12 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
-# { 責務: [kadoka_shogi_test_time_budget: 局面の難しさから探索量を下限・上限つきで配分する], 依存: [] }
-add_library(kadoka_shogi_test_time_budget tools/test_time_budget/src/test_time_budget.cpp)
+# { 責務: [kadoka_shogi_test_time_budget: 探索量の配分と追加計算の学習判断を行う], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_test_time_budget tools/test_time_budget/src/test_time_budget.cpp
+                                          tools/test_time_budget/src/compute_policy.cpp)
+
+# search_limits.hpp が engine.hpp の SearchLimits を使う
+target_link_libraries(kadoka_shogi_test_time_budget PUBLIC kadoka_shogi_core)
 
 target_include_directories(kadoka_shogi_test_time_budget
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_time_budget/include)
@@ -754,6 +758,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_test_time_budget_test tests/kadoka_test_time_budget_test.cpp)
   target_link_libraries(kadoka_test_time_budget_test PRIVATE kadoka_shogi_test_time_budget)
   add_test(NAME kadoka_test_time_budget_test COMMAND kadoka_test_time_budget_test)
+
+  # { 責務: [kadoka_test_time_compute_policy_test: 学習判断と同一予算の比較を検証する], 依存: [kadoka_shogi_test_time_budget] }
+  add_executable(kadoka_test_time_compute_policy_test tests/kadoka_test_time_compute_policy_test.cpp)
+  target_link_libraries(kadoka_test_time_compute_policy_test PRIVATE kadoka_shogi_test_time_budget)
+  add_test(NAME kadoka_test_time_compute_policy_test COMMAND kadoka_test_time_compute_policy_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)

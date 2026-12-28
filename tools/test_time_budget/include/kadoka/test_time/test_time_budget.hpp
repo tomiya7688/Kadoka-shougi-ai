@@ -9,7 +9,7 @@ namespace kadoka::test_time {
 
 /*
 {
-  "責務": "局面の難しさを決める指標の未加工値を保持する（NN学習本体は含まない）",
+  "責務": "局面の難しさを決める指標の未加工値を保持する（難しさ自体は学習しない）",
   "処理": [
     "各指標は未提供のとき std::nullopt のままにする",
     "正規化は estimate_difficulty で行う"
@@ -21,7 +21,7 @@ namespace kadoka::test_time {
   },
   "補足": [
     "値の意味は confidence/confidence_scorer.hpp の ConfidenceInputs と揃える",
-    "#242 の learned orchestrator（NN）が未実装のため、この指標から直接 difficulty を決める"
+    "難しさは指標から直接決め、追加計算の判断は compute_policy.hpp で学習する"
   ]
 }
 */
