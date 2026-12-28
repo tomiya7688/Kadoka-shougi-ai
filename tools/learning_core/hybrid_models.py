@@ -7,8 +7,9 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import asdict, dataclass
-from typing import Any, Tuple
+from typing import Any, Dict, Sequence, Tuple
 
 import torch
 from torch import nn
@@ -252,6 +253,52 @@ def _relative_index() -> Any:
 # }
 def build_hybrid(spec: HybridSpec) -> HybridPV:
     return HybridPV(spec)
+
+
+# {
+#   "責務": {"benchmark_latency": "推論の平均遅延をバッチ大きさごとに測る（batch1 と batched の比較に使う。GTX1080 の実測は実機で別途行う）"},
+#   "処理": ["評価モードにして入力を作る", "各バッチ大きさで 1 回暖機し、repeats 回の平均時間をミリ秒にする", "cuda のときは計測の前後で同期する"],
+#   "引数": {
+#     "model": "HybridPV。in_shape を持つこと",
+#     "batch_sizes": "測るバッチ大きさの列（例 1, 8, 32）",
+#     "repeats": "計測の繰り返し数。呼び出し側が指定する（実測の根拠がないため既定値は置かない）",
+#     "device": "cpu または cuda"
+#   },
+#   "戻り値": {"latency_ms": "バッチ大きさをキーにした平均遅延（ミリ秒）"},
+#   "エラー": {"ValueError": "repeats が 1 未満、またはバッチ大きさが 1 未満の場合"},
+#   "補足": ["速度の数値は実行環境に依存する。この関数は計測の仕組みだけを持ち、性能の判定はしない"]
+# }
+def benchmark_latency(model: HybridPV, batch_sizes: Sequence[int], repeats: int, device: str = "cpu") -> Dict[int, float]:
+    if repeats < 1:
+        raise ValueError(f"repeats は 1 以上である必要があります: {repeats}")
+    if any(int(b) < 1 for b in batch_sizes):
+        raise ValueError(f"バッチ大きさは 1 以上である必要があります: {list(batch_sizes)}")
+    model = model.to(device).eval()
+    c, h, w = model.in_shape
+    latency_ms: Dict[int, float] = {}
+    with torch.inference_mode():
+        for batch in batch_sizes:
+            x = torch.randn(int(batch), c * h * w, device=device)
+            # 初回は初期化の時間が混ざるため、計測の前に 1 回だけ流す
+            model(x)
+            _synchronize(device)
+            start = time.perf_counter()
+            for _ in range(repeats):
+                model(x)
+            _synchronize(device)
+            latency_ms[int(batch)] = (time.perf_counter() - start) / repeats * 1000.0
+    return latency_ms
+
+
+# {
+#   "責務": {"_synchronize": "GPU の計算の完了を待つ（計測の前後で使う）"},
+#   "処理": ["device が cuda で始まるときだけ同期する"],
+#   "引数": {"device": "cpu または cuda"},
+#   "戻り値": {}
+# }
+def _synchronize(device: str) -> None:
+    if str(device).startswith("cuda"):
+        torch.cuda.synchronize()
 
 
 # {

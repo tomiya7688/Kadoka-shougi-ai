@@ -17,6 +17,7 @@ from learning_core.hybrid_models import (  # noqa: E402
     _relative_index,
     attention_entropy,
     average_attention_distance,
+    benchmark_latency,
     build_hybrid,
     count_parameters,
     head_diversity,
@@ -224,6 +225,23 @@ class RelativePositionTest(unittest.TestCase):
     def test_no_table_without_attention(self):
         model = build_hybrid(_small(mode="cnn_only", pos="relative"))
         self.assertIsNone(model.rel_table)
+
+
+class LatencyBenchmarkTest(unittest.TestCase):
+    # {"責務": {"test_returns_latency_per_batch": "バッチ大きさごとに正の遅延が返ることを確かめる（速度の値は見ない）"}, "処理": ["小さなモデルで batch 1 と 4 を測る", "キーが指定の大きさと一致し、値が正であることを確かめる"], "引数": {}, "戻り値": []}
+    def test_returns_latency_per_batch(self):
+        model = build_hybrid(_small())
+        result = benchmark_latency(model, [1, 4], repeats=2)
+        self.assertEqual(sorted(result.keys()), [1, 4])
+        self.assertTrue(all(value > 0 for value in result.values()))
+
+    # {"責務": {"test_rejects_invalid_arguments": "繰り返し 0 とバッチ大きさ 0 を拒否することを確かめる"}, "処理": ["repeats が 0 の場合と batch が 0 の場合に ValueError を確かめる"], "引数": {}, "戻り値": []}
+    def test_rejects_invalid_arguments(self):
+        model = build_hybrid(_small())
+        with self.assertRaises(ValueError):
+            benchmark_latency(model, [1], repeats=0)
+        with self.assertRaises(ValueError):
+            benchmark_latency(model, [0], repeats=1)
 
 
 if __name__ == "__main__":
