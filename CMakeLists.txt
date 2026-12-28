@@ -641,7 +641,7 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_rinne_library: 図書委員のリンネの永続Libraryの最小部品（版付きentry・品質審査・exact retrieval・revision履歴・snapshot identity・保存と読込）と Active Research Scheduler の純粋関数（ResearchPriority・調査順位・LibraryGain/SearchGain）と自己確認防止の判定（由来の分離・学習候補の採用除外・held-out分割）を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_rinne_library tools/rinne_library/src/rinne_library.cpp tools/rinne_library/src/research_scheduler.cpp tools/rinne_library/src/self_confirmation.cpp)
+add_library(kadoka_shogi_rinne_library tools/rinne_library/src/rinne_library.cpp tools/rinne_library/src/research_scheduler.cpp tools/rinne_library/src/self_confirmation.cpp tools/rinne_library/src/dashboard.cpp)
 
 target_include_directories(kadoka_shogi_rinne_library PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/rinne_library/include)
 
@@ -650,6 +650,19 @@ if(BUILD_TESTING)
   add_executable(kadoka_rinne_library_test tests/rinne_library_test.cpp)
   target_link_libraries(kadoka_rinne_library_test PRIVATE kadoka_shogi_rinne_library)
   add_test(NAME kadoka_rinne_library_test COMMAND kadoka_rinne_library_test)
+endif()
+
+# { 責務: [kadoka_shogi_rinne_ai: 図書委員のリンネを Core と αβ 探索へ接続する（探索証拠の抽出・蔵書を使う着手・対局後研究・評価器再学習・対局比較）], 依存: [kadoka_shogi_rinne_library] [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_reference_trainer] }
+add_library(kadoka_shogi_rinne_ai tools/rinne_library/src/rinne_ai.cpp)
+
+target_link_libraries(kadoka_shogi_rinne_ai PUBLIC kadoka_shogi_rinne_library kadoka_shogi_core kadoka_shogi_alpha_beta
+                                                   kadoka_shogi_reference_trainer)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_rinne_ai_test: 抽出・着手・対局後研究・再学習・対局比較・Dashboard を検証する], 依存: [kadoka_shogi_rinne_ai] }
+  add_executable(kadoka_rinne_ai_test tests/rinne_ai_test.cpp)
+  target_link_libraries(kadoka_rinne_ai_test PRIVATE kadoka_shogi_rinne_ai)
+  add_test(NAME kadoka_rinne_ai_test COMMAND kadoka_rinne_ai_test)
 endif()
 
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }

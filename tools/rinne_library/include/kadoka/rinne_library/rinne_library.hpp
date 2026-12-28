@@ -173,6 +173,9 @@ class LibraryStore {
     [[nodiscard]] std::optional<StoredEntry>
     find_exact(const std::string& position_key, const std::string& feature_schema, const std::string& ruleset) const;
 
+    /* {"責務": "entries: 収蔵中の資料を識別子の順に返す（学習データ作成と Dashboard の集計に使う）", "処理": ["1: 収蔵中の資料を写して返す"], "引数": {}, "戻り値": {"entries": "資料と棚の一覧"}, "副作用": "なし", "エラー": "なし"} */
+    [[nodiscard]] std::vector<StoredEntry> entries() const;
+
     /* {"責務": "size: 収蔵中の資料数を返す", "戻り値": {"size": "active な資料の数"}, "副作用": "なし", "エラー": "なし"} */
     [[nodiscard]] std::size_t size() const;
 

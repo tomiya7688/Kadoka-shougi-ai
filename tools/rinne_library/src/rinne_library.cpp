@@ -405,6 +405,15 @@ std::optional<StoredEntry> LibraryStore::find_exact(const std::string& position_
     return found->second;
 }
 
+/* {"責務": "entries: 収蔵中の資料を識別子の順に写して返す", "処理": ["1: active_ の値を順に集める"], "引数": {}, "戻り値": {"entries": "資料と棚の一覧"}, "副作用": "なし", "エラー": "なし"} */
+std::vector<StoredEntry> LibraryStore::entries() const {
+    std::vector<StoredEntry> result;
+    result.reserve(active_.size());
+    for (const auto& item : active_)
+        result.push_back(item.second);
+    return result;
+}
+
 std::size_t LibraryStore::size() const {
     return active_.size();
 }

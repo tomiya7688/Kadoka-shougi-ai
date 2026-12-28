@@ -1,13 +1,13 @@
 # 図書委員のリンネ Library v1
 
 - 目的: 図書委員のリンネ（#406）の永続Libraryと、その周辺の純粋関数（版付きentry、品質審査、exact retrieval、revision履歴、snapshot identity、Active Research Scheduler、自己確認防止）の方式を定めます。
-- 状態: 部分実装（v1、テスト付き、CMake に登録済み）。探索連携・post-game研究・評価器再学習・near retrieval・Dashboard は未実装です（#406）。
-- 最終確認日: 2026-12-25
+- 状態: 実装済み（v1、テスト付き、CMake に登録済み）。Engine/Registry、GUI（#323）、Merry Slime（#16）への接続と、near retrieval、棋力の実測は未実施です（#406）。
+- 最終確認日: 2026-12-28
 - 関連文書: [AIリーグ Rating Store v1](LEAGUE_RATING_STORE_V1.md)、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)、[Preset と公式 AI の契約（設計案）](PRESET_CONTRACT_V1.md)
 
 ## 要約
 
-リンネは探索で得た資料（局面、top-K候補、PV、境界、信頼度、版）を版付きで収蔵し、品質審査を通ったものだけを棚へ入れます。矛盾する資料は上書き削除せず revision 履歴に残します。本文書は、この中で探索や学習に依存しない部分（型、審査、保存、検索、調査順位、自己確認防止の判定）を定めます。
+リンネは探索で得た資料（局面、top-K候補、PV、境界、信頼度、版）を版付きで収蔵し、品質審査を通ったものだけを棚へ入れます。矛盾する資料は上書き削除せず revision 履歴に残します。本文書は、型・審査・保存・検索・調査順位・自己確認防止と、Core（#217）と αβ 探索への接続（探索証拠の抽出、蔵書を使う着手、対局後研究、評価器の再学習、Raw/Library/Full の対局比較、Dashboard の指標、Pure/Reference 登録）を定めます。
 
 ## 目的
 
@@ -21,38 +21,29 @@
 
 | 区分 | 内容 | 状態 |
 | --- | --- | --- |
-| 対象（実装済み） | `LibraryEntry` の型と検査、top-K候補、`QualityJudge`、`LibraryStore`（put・find_exact・revision・snapshot_id・save/load） | 実装済み（#406） |
-| 対象（実装済み） | `unexplored_moves`（Library frontier の候補手。自分側の合法手のみ） | 実装済み（#406） |
-| 対象（実装済み） | Active Research Scheduler の優先度式・順位付け、Raw/Library/Full の差 | 実装済み（#406） |
-| 対象（実装済み） | 自己確認防止の判定（由来の分離、学習候補の採用・除外、held-out 分割） | 実装済み（#406） |
-| 対象外（依存先未達） | SearchKnowledgeExtractor（探索結果から `LibraryEntry` を作る処理） | 未実装。探索 Engine の出力契約が本文書の対象外（#406 依存） |
-| 対象外（依存先未達） | 応手側の Library frontier（相手の返し手を求める処理） | 未実装。局面への着手適用が必要（#406 依存） |
-| 対象外（依存先未達） | Post-game 深い再探索、Offline Librarian の実行 | 未実装。対局・探索 runner が未着（#406 依存） |
-| 対象外（依存先未達） | 評価器の再学習と LibraryDatasetBuilder の実行、Dataset Registry への接続 | 未実装。学習の実行は行わない（#406 依存） |
-| 対象外（依存先未達） | LibraryGain・SearchGain の実測（Rating の測定） | 未実装。対局 runner が未着（#406 依存） |
-| 対象外 | near retrieval（近似局面の検索）、Dashboard、百万件規模の性能試験 | 未実装（#406 v0 実装順 13・14、Issue 未分割） |
+| 対象 | `LibraryEntry`、top-K候補、`QualityJudge`、`LibraryStore`（put・find_exact・revision・snapshot_id・save/load） | 実装済み（#406） |
+| 対象 | Library frontier の候補手、Active Research Scheduler、自己確認防止の判定 | 実装済み（#406） |
+| 対象 | SearchKnowledgeExtractor、exact retrieval の warm-start と着手 | 実装済み（#406） |
+| 対象 | Post-game 再探索、LibraryDatasetBuilder、評価器の再学習 | 実装済み（#406） |
+| 対象 | LibraryGain・SearchGain の対局比較、Dashboard の指標、Pure/Reference 登録 | 実装済み（#406） |
+| 未接続 | Engine/Registry への参加者登録、Dataset Registry への登録、Dashboard の画面（#323）、Merry Slime の Expert（#16） | 接続部分のみ未接続（#406 依存） |
+| 対象外 | near retrieval、pattern retrieval、百万件規模の性能試験、Offline Librarian の常駐実行、応手側の frontier | 未実装（#406 v0 実装順 13・14） |
 | 対象外 | 忘却・Archive の比較実験 | #392 と組み合わせる研究（#406） |
 
-## 依存先（main に無いもの）
+## 依存
 
-本v1は次の既存部品に依存しません。
+- 蔵書の本体（`kadoka_shogi_rinne_library`）は標準ライブラリだけに依存します（#406）。
+- 接続側（`kadoka_shogi_rinne_ai`）は Core（#217）、αβ 探索、reference trainer を再利用します。
 
-- `tools/rinne_library` は標準ライブラリだけに依存します。局面キー（canonical PositionKey）は呼び出し側が作ります。
-- 探索 Engine、Registry、Dataset Registry、対局 runner は呼び出しません。
-- 次の依存先は main に実装がないため、本v1では扱いません。
-  - 局面の着手適用と正規化（canonical PositionKey、対称局面）: 未確定です。`position_key` は呼び出し側が与える不透明な文字列とします。
-  - 探索結果の出力契約（候補、PV、境界の形式）: 未確定です。`CandidateEvidence` の形を本文書の案とします。
-  - 対局 runner（Raw/Library/Full の Rating 測定）: 未着です。
+## 案の比較と選択
 
-## 仕様不足（推測で進めない点）
-
-次の点は #406 に記述が無く、本v1では決めていません。決まるまで実装対象外とします。
-
-- 近似局面（near retrieval）の同値判定の定義。対称・手番・持ち駒の扱いが未定です（#406）。
-- Storage budget、ResearchComputeBudget、RevalidationBudget の単位と上限（#406）。
-- Dashboard の各指標の算出式（#406）。
-- LibraryGain の測定条件（同一条件・未学習評価の範囲）。CLAUDE.md の採用条件に従い、数値閾値は実測後に定めます（#406、#428）。
-- 自己確認防止の「alternate search configs」と「disagreement sampling」の具体的な手順（#406）。
+| 論点 | 退けた案 | 選んだ案と理由 |
+| --- | --- | --- |
+| 局面キー | SFEN そのまま（手数が違うだけで別資料になる）、全履歴の hash（ほぼ一致しない） | 手数を除く SFEN と同一局面の出現回数（最大3）。千日手に関わる履歴だけを分けます（#406） |
+| 候補の抽出 | αβの最善手だけを保存（2位以下が残らない） | 合法手ごとに子局面を探索し top-K を残します。PV は現行の探索が返さないため、その手だけです（#406） |
+| 古い資料の利用 | 一致すれば常に即着手 | Full は深さ・評価器・探索設定が足りる時だけ直接使い、他は候補順にだけ使います。Library は「minimal search」の定義に従い合法なら使います（#406） |
+| 再学習の対象 | 新しい学習器を作る | reference trainer の線形モデル（駒数差20特徴）を再利用し、held-out で現行より損失が小さい時だけ採用します（#406） |
+| Rating | Rating Store への書き込み | Raw を0とする得点率からの Elo 差です。測定だけで蔵書もリーグも変えません（#406） |
 
 ## 版と identity
 
@@ -132,10 +123,29 @@ Archive は収蔵棚ではありません。置き換えられた旧資料は `K
 - `expected_compute` は有限で0より大きい値のみ受け付けます。単位は呼び出し側が統一します（#406）。
 - 候補の要素（uncertainty など）を求める処理は未実装です。仕様不足のため、呼び出し側が与えます（#406）。
 
+## 探索証拠と着手
+
+- `extract_evidence` は合法手ごとに深さ `depth - 1` の αβ 探索を行い、評価点を `tanh(点 / 600)` で -1 から 1 へ写します。600 は #406 の暫定値です。
+- 信頼度は、深さ1の最善手と一致すれば0.9、しなければ0.5です（#406 暫定値）。詰ませる手が最善なら証明済み（信頼度1）です。
+- 取消された時は、順位が不完全なため資料を作りません。停止理由は `completed`・`terminal`・`cancelled` です。
+- `decide_with_library` の使い方は Raw（評価器のみ、深さ1）、Library（一致した合法手、無ければ深さ1）、Full（上の表の条件で直接利用または探索）です。
+
+## 対局後研究と再学習
+
+- `research_game` は各局面を深さ1で下調べし、ResearchPriority の上位だけを深く探索します。要素は、不確かさ（1位と2位の差が小さいほど大）、重要度（敗者の手番は1、他は0.5）、新しさ（未収蔵は1）、再利用（序盤ほど大）、不一致（静的評価との差）、計算量（候補数）です。下限0.1などの値は #406 の暫定値です。
+- `build_library_dataset` は局面の値と、候補手後の局面の値（候補順位）を教師にします。自己確認防止の規則を適用するため、現行評価器が作った未証明の資料は現行評価器の学習に使いません。
+- `retrain_evaluator` の学習率0.05と50 epoch は #406 の暫定値です。
+
 ## Raw / Library / Full
 
-- `LibraryGain = Rating(Library) - Rating(Raw)`、`SearchGain = Rating(Full) - Rating(Library)` を求めます（#406）。
-- Rating の測定は対局 runner の出力を必要とします。本v1の関数は、同じ時点・同じ対局条件で測った値を受け取るだけです（#406 依存）。
+- `benchmark_library_gain` は開始局面を先後入れ替え、Library 対 Raw と Full 対 Library を指します。上限手数は引き分けです。
+- 得点率は `[0.5/n, 1-0.5/n]` に丸めて Elo 差にし、`LibraryGain`・`SearchGain` を求めます。
+- 本文書は測定の入口を定めるもので、棋力の実測値はまだありません（#406）。
+
+## Dashboard と Pure/Reference
+
+- `collect_dashboard` と `dashboard_json` は件数（棚別・Archive・矛盾）、保存バイト数、直近1日の新規、探索ノード数、経過時間の分布、一致率、省いたノード数、再利用の上位、LibraryGain、評価器の世代、調査待ち件数を返します。near の一致率は `null` です。
+- `pure_library_entries` は #406 の6件の機械名を登録します。画面と Registry への接続は未接続です。
 
 ## 試験
 
@@ -151,12 +161,13 @@ Archive は収蔵棚ではありません。置き換えられた旧資料は `K
 - 自己確認防止の除外・held-out・由来別件数。
 - Raw/Library/Full の差の符号と非有限値の拒否。
 
-実行は `taskset -c 0 nice -n 19 ctest -R kadoka_rinne_library_test` で行います。
+接続側は `tests/rinne_ai_test.cpp`（CTest 名 `kadoka_rinne_ai_test`）で、抽出・取消・詰み、蔵書の使い分け、対局後研究、再学習の改善、対局比較、Dashboard を確かめます。
+
+実行は `taskset -c 0 nice -n 19 ctest -R kadoka_rinne` で行います。
 
 ## 未解決事項
 
-- 探索連携（SearchKnowledgeExtractor）と探索出力契約の決定。
-- 応手側の Library frontier。
-- post-game 再探索、評価器再学習、LibraryGain の実測（対局 runner 着手後）。
-- near retrieval の同値判定、storage・compute・revalidation の予算、Dashboard の指標（仕様不足。#406）。
-- 数値閾値（重み、0.5、0.8、0.05、20、10%）の実測による見直し（#406）。
+- 接続部分（Engine/Registry、Dataset Registry、#323、#16）。
+- near retrieval、応手側の frontier、Offline Librarian の常駐実行、百万件規模の性能試験。
+- storage・compute・revalidation の予算（#406）。
+- 数値閾値（重み、0.5、0.8、0.05、20、10%、600、0.9、下限0.1）の実測による見直しと、LibraryGain の実測（#406、#428）。
