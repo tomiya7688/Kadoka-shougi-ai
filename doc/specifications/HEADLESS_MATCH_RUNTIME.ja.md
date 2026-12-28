@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-28
 - 関連: [英語版（補助翻訳）](HEADLESS_MATCH_RUNTIME.md)、[1手API（ENGINE_RUNTIME）](ENGINE_RUNTIME.ja.md)、[対局結果契約](GAME_OUTCOME.md)、[対局時計と時間切れ負け](MATCH_CLOCK.md)
 
 > 要約: この文書は、GUI なしで 2つの `Engine` 実装を対戦させる headless match runner の仕様を定めます。すべての AI の決定は `run_engine_turn()` を通り、単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。不正な出力の retry、対局時計、時間切れ、安全停止の扱いを規定し、結果は `MatchResult::outcome` に集約します。
@@ -31,6 +31,8 @@ MatchResult run_headless_match(
 `MatchLimits` は、手番ごとの内部 engine の上限、任意の `PlayerTimeControl`、任意の headless-runner の安全上限、任意のトーナメント/互換の持将棋の方針を含みます。
 
 通常の対局そのものには、不正な手の retry 上限を課しません。headless/benchmark のツールは、壊れた、またはルールを知らない engine が永久に動き続けることを防ぐために、明示的な安全停止の設定を公開してもかまいません。ただし、そのような停止はツール側の方針であり、将棋の規則でも、player の敗北でもありません。
+
+`AIBackend&` を2つ取る版もあります。期限、中断、例外隔離の扱いは [対話の期限と中断の契約](ENGINE_RUNTIME.ja.md#対話の期限と中断の契約) に従います。
 
 ## 不正な出力の再試行
 

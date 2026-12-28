@@ -2,7 +2,7 @@
 
 - 状態: 現行
 - 目的: player、runtime、Shogi core の間の契約（1手API、結果、外部AIとの境界）を定めます。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-28
 - 関連: [英語版（補助翻訳）](ENGINE_RUNTIME.md)、[文書言語方針](../architecture/DOCUMENTATION_POLICY.md)
 
 > 要約: この文書は、player 実装（human/native/external/script）と権威ある shogi core の間に位置する runtime 層の契約を定めます。game は通常のプレイヤーが知りうる情報だけを公開し、player は action を返し、game はその結果を報告します。runtime は指し手を core の合法性で検証してから正準局面を進めます。投了や入玉宣言などの非指し手の決定は、盤上の手として偽装せず明示的に扱います。
@@ -157,6 +157,60 @@ end
 
 意味上の正とするのは、正規化された Runtime の action/result 型であり、transport の文字列ではありません。
 
+## 対話の期限と中断の契約
+
+着手の決定と合意持将棋の応答は、相手が人、native engine、外部プロセスのどれでも同じ契約（`runtime/include/kadoka/runtime/interaction.hpp`）で扱います（Issue #544）。
+
+### 期限と中断の渡し方
+
+- `AIBackend::decide_within()` と `respond_within()` は、`InteractionContext`（単調時計の期限と `std::stop_token`）を受け取ります。既定の実装は従来の `decide()` と `respond_to_mutual_impasse_offer()` を呼ぶため、既存の派生クラスは変更なしで動きます。
+- 人の入力を待つ adapter は `decide_within()` を実装し、期限と中断を確認しながら待ちます。
+- native engine は `CooperativeEngine` を併せて継承すると、期限と中断要求を受け取れます（協調中断）。
+- 戻らない非協調コードは、同じプロセス内では打ち切れません。スレッドは強制終了しません。打ち切りが必要な AI は外部プロセスにします。
+
+### 停止理由
+
+| 停止理由 | 意味 |
+| --- | --- |
+| `Completed` | 期限内に応答した |
+| `DeadlineExceeded` | 期限を超えた。遅れた応答は破棄する |
+| `NoResponse` | 期限内だが、転送側の応答待ち上限を超えた |
+| `Cancelled` | 呼び出し側が中断を要求した |
+| `Failed` | 例外、切断、不正な応答枠 |
+
+競合した場合は `DeadlineExceeded`、`Cancelled`、失敗の順で1つに決めます。予算ちょうどの応答は期限内です。期限超過を中断より先にするのは、時間切れの後の中断で敗北を消せないようにするためです。
+
+### 時計の課金
+
+- 着手は、実測時間を手番側の対局時計に加算します。不正手の再試行、失敗、打ち切りの時間も加算します。
+- 合意持将棋の応答は、どちらの対局時計にも加算しません。`MatchLimits::agreement_response_timeout`（既定は [TIME_CONTROL_V1](../development/TIME_CONTROL_V1.md) の10秒）を超えた場合は拒否として扱います。
+
+退けた案は次のとおりです。
+
+- 応答者の時計に加算して時間切れ負けにする案: 持ち時間の少ない相手に申し出るだけで勝てる手段になるため退けました。
+- 申し出た側の時計に加算する案: 相手の遅さで申し出た側が負けるため退けました。
+
+### 結果
+
+| 状況 | 着手 | 合意応答 |
+| --- | --- | --- |
+| 対局時計の超過 | `TimeForfeit` | 対象外 |
+| 応答上限の超過、無応答、例外 | `Unresolved` / `InteractionInterrupted`（勝敗なし） | 拒否扱いで対局を続ける |
+| 中断要求 | `Unresolved` / `InteractionInterrupted` | 同じ |
+
+完了しなかった対話は `MatchResult::interruptions` に記録します。時計の無い着手は `MatchLimits::move_response_timeout`（既定は上限なし）で打ち切りを指定できます。無応答を公式の敗北にする案は、クラッシュや切断を対局の負けと混同しないために退けました。
+
+不正な手は停止理由ではありません。応答は `Completed` で、従来どおり同じ局面で再試行します。
+
+`Engine&` を取る `run_headless_match()` は互換のため、相手の例外を呼び出し側へ再送出します。`AIBackend&` を取る版は例外を対局の中に隔離します。engine の不具合を黙って結果に変える案は、既存の学習や評価の道具が不具合を見落とすため退けました。
+
+### 外部プロセスの隔離
+
+- 応答待ちの期限は、応答1件全体に1つです。`response_timeout` と対話の期限の早い方を使います。1行ごとに期限を延ばしません。
+- 超過、中断、切断、不正な応答枠では子プロセスを強制終了して回収し、次の対話で起動し直します。遅れた応答は次の対話へ混ざりません。
+- `response_timeout`（既定5秒）が対局時計の残りより短いと `NoResponse` になります。長い持ち時間の対局では大きくします。
+- 子プロセスが起動した孫プロセスは終了の対象外です。
+
 ## 兄弟プロジェクトとの整合
 
 これは、Kadoka Othello AI や Kadoka Tetris AI と共有する Kadoka AI ファミリーの方向性に従っています。
@@ -175,7 +229,6 @@ end
 
 この層では、まだ次の事項を定義していません。
 
-- `SearchLimits` を超える timeout/cancellation の結果方針
 - JSON/USI のシリアライズ
 - dataset のロギング
 

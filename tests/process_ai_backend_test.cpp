@@ -5,7 +5,9 @@
 #include <cassert>
 #include <chrono>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
+#include <thread>
 #include <utility>
 
 using namespace kadoka::shogi;
@@ -180,6 +182,42 @@ int main(int argc, char** argv) {
             failed = true;
         }
         assert(failed);
+    }
+
+    {
+        // 応答全体に1つの期限がかかり、超過後は子を作り直して古い応答が混ざらない
+        const Position position = Position::startpos();
+        PersistentProcessBackendConfig config = make_external_config(helper, "drip");
+        config.response_timeout = std::chrono::milliseconds(100);
+        PersistentProcessAIBackend backend(std::move(config));
+        for (int round = 0; round < 2; ++round) {
+            const BoundedTurnResult result = run_ai_turn_bounded(backend, position, {}, {});
+            assert(result.stop == InteractionStop::NoResponse);
+            assert(!result.turn.has_value());
+        }
+    }
+
+    {
+        // context の期限が response_timeout より早ければ期限超過になる
+        const Position position = Position::startpos();
+        PersistentProcessAIBackend backend(make_external_config(helper, "timeout"));
+        const BoundedTurnResult result =
+            run_ai_turn_bounded(backend, position, {}, InteractionOptions{std::chrono::milliseconds(50), {}});
+        assert(result.stop == InteractionStop::DeadlineExceeded);
+    }
+
+    {
+        // 中断要求は待っている最中の応答にも効く
+        const Position position = Position::startpos();
+        PersistentProcessAIBackend backend(make_external_config(helper, "timeout"));
+        std::stop_source source;
+        std::jthread canceller([&source] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            source.request_stop();
+        });
+        const BoundedTurnResult result =
+            run_ai_turn_bounded(backend, position, {}, InteractionOptions{std::nullopt, source.get_token()});
+        assert(result.stop == InteractionStop::Cancelled);
     }
 
     {

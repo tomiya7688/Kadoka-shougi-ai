@@ -2,7 +2,7 @@
 
 - 目的: 対局の結果（result）と終了理由（reason）を分けて保持する `GameOutcome` の値・対応関係・責務を定めます。
 - 状態: 現行
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-28
 - 関連: [千日手の裁定](REPETITION_ADJUDICATION.md)、[持将棋と入玉宣言の裁定](IMPASSE_ADJUDICATION.md)
 
 > **この文書は日本語正本（canonical document）です。** 対局結果の仕様については、この日本語版を正として扱います。
@@ -71,6 +71,7 @@ struct GameOutcome {
 - `NoLegalMoves`
 - `EngineAttemptLimit`
 - `PlyLimit`
+- `InteractionInterrupted`
 
 `Impasse` は、入玉宣言、相互合意による点数による裁定、500 手による自動の持将棋の規則をカバーするようになりました。持将棋の詳細な事実は、必要に応じてデータセットや大会の診断のために別途保持すべきです。
 
@@ -94,6 +95,7 @@ struct GameOutcome {
 | 公式の対局時計の超過                   | 相手の勝ち  | `TimeForfeit`             | あり      |
 | エンジンが再試行ポリシーを使い切った           | 未解決    | `EngineAttemptLimit`      | なし      |
 | 安全のための手数ガードに到達した             | 未解決    | `PlyLimit`                | なし      |
+| 対話が無応答、超過、例外、中断で止まった | 未解決 | `InteractionInterrupted` | なし |
 | 詰みの事実がないまま合法手がない             | 未解決    | `NoLegalMoves`            | なし      |
 
 ## コアとランタイムの責務

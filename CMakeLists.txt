@@ -1139,6 +1139,11 @@ if(BUILD_TESTING)
   target_link_libraries(headless_impasse_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME headless_impasse_test COMMAND headless_impasse_test)
 
+  # { 責務: [interaction_contract_test: 全プレイヤー対話の期限・中断・例外隔離の契約を検証する], 依存: [kadoka_shogi_runtime] }
+  add_executable(interaction_contract_test tests/interaction_contract_test.cpp)
+  target_link_libraries(interaction_contract_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME interaction_contract_test COMMAND interaction_contract_test)
+
   add_executable(process_ai_backend_helper tests/process_ai_backend_helper.cpp)
 
   add_executable(process_ai_backend_test tests/process_ai_backend_test.cpp)

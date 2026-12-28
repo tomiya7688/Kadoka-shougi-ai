@@ -189,6 +189,9 @@ GameResult parse_result(std::string_view value) {
     throw std::invalid_argument("unknown terminal result");
 }
 
+/*
+{ "責務": { "reason_name": "終了理由を保存用の文字列にする" }, "引数": { "reason": "終了理由" }, "戻り値": { "name": "文字列" }, "エラー": { "std::invalid_argument": "未知の値" } }
+*/
 const char* reason_name(GameEndReason reason) {
     switch (reason) {
     case GameEndReason::Checkmate:
@@ -209,10 +212,15 @@ const char* reason_name(GameEndReason reason) {
         return "engine_attempt_limit";
     case GameEndReason::PlyLimit:
         return "ply_limit";
+    case GameEndReason::InteractionInterrupted:
+        return "interaction_interrupted";
     }
     throw std::invalid_argument("unknown GameEndReason");
 }
 
+/*
+{ "責務": { "parse_reason": "保存用の文字列を終了理由に戻す" }, "引数": { "value": "文字列" }, "戻り値": { "reason": "終了理由" }, "エラー": { "std::invalid_argument": "未知の文字列" } }
+*/
 GameEndReason parse_reason(std::string_view value) {
     if (value == "checkmate")
         return GameEndReason::Checkmate;
@@ -234,6 +242,8 @@ GameEndReason parse_reason(std::string_view value) {
     }
     if (value == "ply_limit")
         return GameEndReason::PlyLimit;
+    if (value == "interaction_interrupted")
+        return GameEndReason::InteractionInterrupted;
     throw std::invalid_argument("unknown terminal reason");
 }
 

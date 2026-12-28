@@ -21,7 +21,7 @@ struct PersistentProcessBackendConfig {
 // The child process is created once per backend instance and reused across
 // decisions. Core game state remains authoritative in TurnRunner.
 class PersistentProcessAIBackend final : public AIBackend {
-public:
+  public:
     explicit PersistentProcessAIBackend(PersistentProcessBackendConfig config);
     ~PersistentProcessAIBackend() override;
 
@@ -34,16 +34,41 @@ public:
     [[nodiscard]] AIBackendKind kind() const noexcept override;
     [[nodiscard]] std::string name() const override;
 
-    [[nodiscard]] SearchResult decide(
-        const Position& position,
-        const SearchLimits& limits
-    ) override;
+    [[nodiscard]] SearchResult decide(const Position& position, const SearchLimits& limits) override;
 
-    [[nodiscard]] MutualImpasseResponse respond_to_mutual_impasse_offer(
-        const Position& position
-    ) override;
+    [[nodiscard]] MutualImpasseResponse respond_to_mutual_impasse_offer(const Position& position) override;
 
-private:
+    /*
+    {
+      "責務": { "decide_within": "期限と中断要求の下で子プロセスへ着手を問い合わせる" },
+      "処理": [
+        "応答全体の期限を response_timeout と context の期限の早い方にする",
+        "応答枠の失敗・超過・中断では子プロセスを強制終了し、次の対話で起動し直す"
+      ],
+      "引数": { "position": "局面", "limits": "探索の制限", "context": "期限と中断要求" },
+      "戻り値": { "result": "決定" },
+      "エラー": {
+        "InteractionTimeoutError": "期限までに応答が揃わない",
+        "InteractionCancelledError": "中断が要求された",
+        "std::runtime_error": "切断や不正な応答"
+      }
+    }
+    */
+    [[nodiscard]] SearchResult decide_within(const Position& position, const SearchLimits& limits,
+                                             const InteractionContext& context) override;
+
+    /*
+    {
+      "責務": { "respond_within": "期限と中断要求の下で子プロセスへ合意持将棋を問い合わせる" },
+      "引数": { "position": "局面", "context": "期限と中断要求" },
+      "戻り値": { "response": "承諾または拒否" },
+      "エラー": { "std::runtime_error": "decide_within と同じ" }
+    }
+    */
+    [[nodiscard]] MutualImpasseResponse respond_within(const Position& position,
+                                                       const InteractionContext& context) override;
+
+  private:
     class Impl;
 
     PersistentProcessBackendConfig config_;

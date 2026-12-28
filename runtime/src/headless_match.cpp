@@ -1,18 +1,58 @@
 #include "kadoka/runtime/headless_match.hpp"
 
 #include "kadoka/impasse.hpp"
-#include "kadoka/runtime/impasse_outcome.hpp"
 #include "kadoka/repetition.hpp"
+#include "kadoka/runtime/impasse_outcome.hpp"
 #include "kadoka/terminal.hpp"
 
+#include <algorithm>
 #include <cstddef>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace kadoka::shogi::runtime {
 namespace {
 
-Engine& engine_for(Color side, Engine& black_engine, Engine& white_engine) {
-    return side == Color::Black ? black_engine : white_engine;
+/*
+{
+  "責務": { "backend_for": "手番の AIBackend を選ぶ" },
+  "引数": { "side": "手番", "black": "先手", "white": "後手" },
+  "戻り値": { "backend": "手番の相手" }
+}
+*/
+AIBackend& backend_for(Color side, AIBackend& black, AIBackend& white) {
+    return side == Color::Black ? black : white;
+}
+
+/*
+{
+  "責務": { "interrupt_match": "勝敗を付けずに対局を中断の結果にする" },
+  "引数": { "side": "止まった側", "kind": "対話の種類", "stop": "停止理由", "message": "説明", "result": "対局結果" },
+  "戻り値": {},
+  "副作用": { "result": "outcome、stopped_side、interruptions を更新する" }
+}
+*/
+void interrupt_match(Color side, InteractionKind kind, InteractionStop stop, std::string message, MatchResult& result) {
+    result.interruptions.push_back({side, kind, stop, std::move(message)});
+    result.outcome = make_unresolved_outcome(GameEndReason::InteractionInterrupted);
+    result.stopped_side = side;
+}
+
+/*
+{
+  "責務": { "move_budget": "着手の予算を対局時計の残りと応答上限から決める" },
+  "引数": { "allowance": "時計の残り", "timeout": "応答上限" },
+  "戻り値": { "budget": "小さい方。両方空なら空" }
+}
+*/
+std::optional<std::chrono::nanoseconds> move_budget(std::optional<std::chrono::nanoseconds> allowance,
+                                                    std::optional<std::chrono::milliseconds> timeout) {
+    if (!timeout.has_value()) {
+        return allowance;
+    }
+    const std::chrono::nanoseconds limit{*timeout};
+    return allowance.has_value() ? std::min(*allowance, limit) : limit;
 }
 
 const SearchLimits& search_limits_for(Color side, const MatchLimits& limits) {
@@ -33,10 +73,8 @@ std::optional<Color> repetition_loser(RepetitionStatus status) {
     return std::nullopt;
 }
 
-bool apply_automatic_impasse_if_ready(
-    const std::vector<Position>& history,
-    const MatchLimits& limits,
-    MatchResult& result) {
+bool apply_automatic_impasse_if_ready(const std::vector<Position>& history, const MatchLimits& limits,
+                                      MatchResult& result) {
     if (limits.automatic_impasse_rule == AutomaticImpasseRule::Disabled) {
         return false;
     }
@@ -50,13 +88,22 @@ bool apply_automatic_impasse_if_ready(
     return true;
 }
 
-} // namespace
-
-MatchResult run_headless_match(
-    Engine& black_engine,
-    Engine& white_engine,
-    const Position& initial_position,
-    const MatchLimits& limits) {
+/*
+{
+  "責務": { "run_match": "AIBackend 同士の対局を共通の期限・中断契約で進める" },
+  "引数": {
+    "black": "先手",
+    "white": "後手",
+    "initial_position": "開始局面",
+    "limits": "対局の制限",
+    "rethrow": "true なら相手の例外を呼び出し側へ再送出する"
+  },
+  "戻り値": { "result": "対局結果" },
+  "エラー": { "相手の例外": "rethrow が true の場合だけ送出する" }
+}
+*/
+MatchResult run_match(AIBackend& black, AIBackend& white, const Position& initial_position, const MatchLimits& limits,
+                      bool rethrow) {
     MatchResult result;
     result.final_position = initial_position;
 
@@ -73,31 +120,40 @@ MatchResult run_headless_match(
 
     while (result.accepted_moves.size() < static_cast<std::size_t>(limits.max_plies)) {
         const Color side = result.final_position.side_to_move();
-        Engine& engine = engine_for(side, black_engine, white_engine);
+        AIBackend& backend = backend_for(side, black, white);
         const SearchLimits& configured_search_limits = search_limits_for(side, limits);
         clock.begin_turn(side);
 
         bool move_applied = false;
         for (std::uint32_t attempt = 0; attempt < limits.max_engine_attempts_per_turn; ++attempt) {
-            const SearchLimits search_limits =
-                clock.effective_search_limits(side, configured_search_limits);
-            const TurnResult turn = run_engine_turn(
-                engine,
-                result.final_position,
-                search_limits
-            );
+            if (limits.cancel.stop_requested()) {
+                interrupt_match(side, InteractionKind::Decision, InteractionStop::Cancelled, {}, result);
+                return result;
+            }
+            const SearchLimits search_limits = clock.effective_search_limits(side, configured_search_limits);
+            const BoundedTurnResult bounded = run_ai_turn_bounded(
+                backend, result.final_position, search_limits,
+                InteractionOptions{move_budget(clock.remaining_allowance(side), limits.move_response_timeout),
+                                   limits.cancel});
+            if (rethrow && bounded.exception) {
+                std::rethrow_exception(bounded.exception);
+            }
 
-            const ClockChargeResult clock_charge =
-                clock.charge(side, turn.decision_time);
+            const ClockChargeResult clock_charge = clock.charge(side, bounded.elapsed);
             result.clock = clock.snapshot();
             if (clock_charge.time_forfeit) {
-                result.outcome = make_win_outcome(
-                    opposite(side),
-                    GameEndReason::TimeForfeit
-                );
+                if (bounded.stop != InteractionStop::Completed) {
+                    result.interruptions.push_back({side, InteractionKind::Decision, bounded.stop, bounded.error});
+                }
+                result.outcome = make_win_outcome(opposite(side), GameEndReason::TimeForfeit);
                 result.stopped_side.reset();
                 return result;
             }
+            if (bounded.stop != InteractionStop::Completed) {
+                interrupt_match(side, InteractionKind::Decision, bounded.stop, bounded.error, result);
+                return result;
+            }
+            const TurnResult& turn = *bounded.turn;
 
             if (turn.status == TurnStatus::NoLegalMoves) {
                 const TerminalPositionResult terminal = adjudicate_terminal_position(result.final_position);
@@ -130,19 +186,33 @@ MatchResult run_headless_match(
                     continue;
                 }
 
-                Engine& opponent = engine_for(
-                    opposite(side),
-                    black_engine,
-                    white_engine
-                );
-                const MutualImpasseResponse response =
-                    opponent.respond_to_mutual_impasse_offer(result.final_position);
+                AIBackend& opponent = backend_for(opposite(side), black, white);
+                std::optional<std::chrono::nanoseconds> agreement_budget;
+                if (limits.agreement_response_timeout.has_value()) {
+                    agreement_budget = *limits.agreement_response_timeout;
+                }
+                const auto answer = run_interaction(InteractionKind::MutualImpasseResponse,
+                                                    InteractionOptions{agreement_budget, limits.cancel},
+                                                    [&](const InteractionContext& context) {
+                                                        return opponent.respond_within(result.final_position, context);
+                                                    });
+                if (rethrow && answer.exception) {
+                    std::rethrow_exception(answer.exception);
+                }
+                if (answer.stop == InteractionStop::Cancelled) {
+                    interrupt_match(opposite(side), InteractionKind::MutualImpasseResponse, answer.stop, answer.error,
+                                    result);
+                    return result;
+                }
+                if (answer.stop != InteractionStop::Completed) {
+                    result.interruptions.push_back(
+                        {opposite(side), InteractionKind::MutualImpasseResponse, answer.stop, answer.error});
+                }
+                // 応答が無い、遅い、失敗した場合は拒否として扱い、結果を押し付けない
+                const MutualImpasseResponse response = answer.value.value_or(MutualImpasseResponse::Decline);
                 if (response == MutualImpasseResponse::Accept) {
                     const MutualImpasseResult impasse =
-                        adjudicate_mutual_impasse_points(
-                            result.final_position,
-                            limits.mutual_impasse_policy
-                        );
+                        adjudicate_mutual_impasse_points(result.final_position, limits.mutual_impasse_policy);
                     result.outcome = mutual_impasse_outcome(impasse);
                     result.stopped_side.reset();
                     return result;
@@ -189,6 +259,30 @@ MatchResult run_headless_match(
     result.outcome = make_unresolved_outcome(GameEndReason::PlyLimit);
     result.stopped_side.reset();
     return result;
+}
+
+} // namespace
+
+/*
+{ "責務": { "run_headless_match": "Engine 同士を対局させる。相手の例外は再送出する" }, "引数": { "black_engine": "先手", "white_engine": "後手", "initial_position": "開始局面", "limits": "対局の制限" }, "戻り値": { "result": "対局結果" } }
+*/
+MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const Position& initial_position,
+                               const MatchLimits& limits) {
+    NativeEngineBackend black{black_engine};
+    NativeEngineBackend white{white_engine};
+    return run_match(black, white, initial_position, limits, true);
+}
+
+/*
+{
+  "責務": { "run_headless_match": "AIBackend 同士を例外隔離つきで対局させる" },
+  "引数": { "black": "先手", "white": "後手", "initial_position": "開始局面", "limits": "対局の制限" },
+  "戻り値": { "result": "対局結果" }
+}
+*/
+MatchResult run_headless_match(AIBackend& black, AIBackend& white, const Position& initial_position,
+                               const MatchLimits& limits) {
+    return run_match(black, white, initial_position, limits, false);
 }
 
 } // namespace kadoka::shogi::runtime

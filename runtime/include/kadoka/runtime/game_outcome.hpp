@@ -17,6 +17,9 @@ enum class GameResult : std::uint8_t {
     Unresolved,
 };
 
+/*
+{ "責務": { "GameEndReason": "勝敗とは別に対局の終了理由を表す" } }
+*/
 enum class GameEndReason : std::uint8_t {
     Checkmate,
     Repetition,
@@ -27,6 +30,8 @@ enum class GameEndReason : std::uint8_t {
     NoLegalMoves,
     EngineAttemptLimit,
     PlyLimit,
+    // 対話が期限超過・無応答・例外・中断で止まった。勝敗は付けない。
+    InteractionInterrupted,
 };
 
 struct GameOutcome {

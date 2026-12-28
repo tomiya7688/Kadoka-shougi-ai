@@ -174,8 +174,11 @@ end
 
 この層では、まだ次の事項を定義していません。
 
-- `SearchLimits` を超える timeout/cancellation の結果方針
 - JSON/USI のシリアライズ
 - dataset のロギング
 
 これらは、この runtime 契約を迂回するのではなく、この契約の上に構築されるべきです。
+
+## Interaction deadlines and cancellation
+
+See the canonical Japanese section "対話の期限と中断の契約" in [ENGINE_RUNTIME.ja.md](ENGINE_RUNTIME.ja.md) (Issue #544).

@@ -25,11 +25,11 @@ int main(int argc, char** argv) {
     std::string line;
 
     while (std::getline(std::cin, line)) {
-        if (line.rfind("request ", 0) != 0) continue;
+        if (line.rfind("request ", 0) != 0)
+            continue;
 
-        const std::size_t request_id = static_cast<std::size_t>(
-            std::stoull(line.substr(std::string("request ").size()))
-        );
+        const std::size_t request_id =
+            static_cast<std::size_t>(std::stoull(line.substr(std::string("request ").size())));
         ++request_count;
 
         bool mutual_impasse_offer = false;
@@ -41,6 +41,14 @@ int main(int argc, char** argv) {
 
         if (mode == "exit") {
             return 7;
+        }
+        if (mode == "drip") {
+            // 1行ずつ間を空けて返し、行ごとの期限では止まらないことを再現する
+            std::cout << "result " << request_id << '\n' << std::flush;
+            for (int count = 0; count < 100; ++count) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                std::cout << "info drip\n" << std::flush;
+            }
         }
         if (mode == "timeout") {
             std::this_thread::sleep_for(std::chrono::seconds(2));

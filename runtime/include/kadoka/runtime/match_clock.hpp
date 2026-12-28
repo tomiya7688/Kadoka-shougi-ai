@@ -26,27 +26,27 @@ struct ClockChargeResult {
 };
 
 class MatchClock {
-public:
-    MatchClock(
-        std::optional<PlayerTimeControl> black,
-        std::optional<PlayerTimeControl> white
-    );
+  public:
+    MatchClock(std::optional<PlayerTimeControl> black, std::optional<PlayerTimeControl> white);
 
     void begin_turn(Color side) noexcept;
 
-    [[nodiscard]] SearchLimits effective_search_limits(
-        Color side,
-        const SearchLimits& configured
-    ) const;
+    [[nodiscard]] SearchLimits effective_search_limits(Color side, const SearchLimits& configured) const;
 
-    [[nodiscard]] ClockChargeResult charge(
-        Color side,
-        std::chrono::nanoseconds elapsed
-    ) noexcept;
+    /*
+    {
+      "責務": { "remaining_allowance": "現在の手番で公式に使える残り時間を返す" },
+      "引数": { "side": "手番" },
+      "戻り値": { "allowance": "持ち時間と秒読みの残りの合計。時計が無ければ空" }
+    }
+    */
+    [[nodiscard]] std::optional<std::chrono::nanoseconds> remaining_allowance(Color side) const noexcept;
+
+    [[nodiscard]] ClockChargeResult charge(Color side, std::chrono::nanoseconds elapsed) noexcept;
 
     [[nodiscard]] MatchClockSnapshot snapshot() const noexcept;
 
-private:
+  private:
     struct SideState {
         std::optional<PlayerTimeControl> control{};
         std::chrono::nanoseconds main_remaining{0};
