@@ -1,7 +1,7 @@
 """参照テンプレートの既定値を、小さな合成データで測る（Issue #66）。
 
 使い方: taskset -c 0 python3 -m tools.learning_core.template_probe <section>
-section は lr・batch・weight_decay・value_weight・epochs・td・memory のいずれか。結果は JSON を 1 行で出力する。
+section は lr・batch・weight_decay・value_weight・epochs・combined・td・memory のいずれか。結果は JSON を 1 行で出力する。
 """
 
 from __future__ import annotations
@@ -19,29 +19,34 @@ from .models import ModelSpec, build_model
 
 SEEDS = (0, 1, 2)
 ROWS = 1536
-# 合成データ用の小さな盤面モデル。9x9 は将棋の盤の大きさに合わせる。
-SPEC = ModelSpec("resnet", (4, 9, 9), 81, width=16, depth=2)
+# 合成データ用の小さな盤面モデル。方策の全結合層が少ない行数でも学べるように 5x5 にする。
+SPEC = ModelSpec("resnet", (4, 5, 5), 25, width=16, depth=2)
 TD_STATES = 19
 
 
 # {
-#   "責務": {"make_board_data": "ランダムな教師ネットワークから、盤面の方策と価値の合成データを作る"},
-#   "処理": ["0/1 の面を乱数で作る", "固定の線形層の出力を方策の分布にして 1 手を抽選する", "別の線形層から価値を作る"],
+#   "責務": {"make_board_data": "学習できる規則を持つ、盤面の方策と価値の合成データを作る"},
+#   "処理": [
+#     "0/1 の面を乱数で作る",
+#     "マスごとに共通の重みで点を付け、点の softmax から 1 手（マス）を抽選する",
+#     "面ごとの駒数の線形和から価値を作る"
+#   ],
 #   "引数": {"seed": "乱数種", "rows": "行数"},
 #   "戻り値": {"data": "(x, pi, v)"}
 # }
 def make_board_data(seed: int, rows: int = ROWS) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     rng = np.random.default_rng([seed, 11])
-    features = int(np.prod(SPEC.in_shape))
-    x = (rng.random((rows, features)) < 0.2).astype(np.float32)
-    centered = x - 0.2
-    logits = centered @ rng.normal(0.0, 0.35, (features, SPEC.policy_dim))
+    planes, height, width = SPEC.in_shape
+    boards = (rng.random((rows, planes, height * width)) < 0.2).astype(np.float32)
+    weights = np.array([3.0, 1.5, -1.5, -3.0])
+    logits = np.einsum("npc,p->nc", boards, weights)
     prob = np.exp(logits - logits.max(axis=1, keepdims=True))
     prob /= prob.sum(axis=1, keepdims=True)
     move = (prob.cumsum(axis=1) > rng.random((rows, 1))).argmax(axis=1)
     pi = np.eye(SPEC.policy_dim, dtype=np.float32)[move]
-    v = np.tanh(centered @ rng.normal(0.0, 0.2, features)).astype(np.float32)
-    return x, pi, v
+    counts = boards.sum(axis=2) - 0.2 * height * width
+    v = np.tanh(counts @ weights / 20.0).astype(np.float32)
+    return boards.reshape(rows, -1), pi, v
 
 
 # {
@@ -128,8 +133,8 @@ def _td_mean(discount: float, trace_decay: float, lr: float) -> float:
 
 # {
 #   "責務": {"run_section": "指定した項目の測定を実行する"},
-#   "処理": ["項目ごとの候補を測り、値と検証損失の一覧を返す"],
-#   "引数": {"section": "lr・batch・weight_decay・value_weight・epochs・td・memory"},
+#   "処理": ["項目ごとの候補を測り、値と検証損失の一覧を返す", "盤面の項目はエポックごとの最小の検証損失（早期打ち切り相当）で比べる"],
+#   "引数": {"section": "lr・batch・weight_decay・value_weight・epochs・combined・td・memory"},
 #   "戻り値": {"result": "JSON にできる辞書"},
 #   "エラー": {"ValueError": "未知の項目"}
 # }
@@ -137,21 +142,27 @@ def run_section(section: str) -> Dict[str, Any]:
     if section == "lr":
         out: Dict[str, Any] = {}
         for name, value_weight in (("supervised_policy", 0.0), ("policy_value_baseline", 1.0)):
-            picks = []
-            for s in SEEDS:
-                lr, _ = estimate_learning_rate(*make_board_data(s), SPEC, value_weight=value_weight, epochs=3, seed=s)
-                picks.append(lr)
-            out[name] = {"per_seed": picks, "geometric_mean": float(np.exp(np.mean(np.log(picks))))}
+            grid = {str(lr): min(_mean_losses(lr, 256, 1e-4, value_weight, 15))
+                    for lr in (3e-4, 1e-3, 3e-3, 1e-2, 3e-2)}
+            estimated, _ = estimate_learning_rate(*make_board_data(0), SPEC, value_weight=value_weight, epochs=3, seed=0)
+            out[name] = {"grid_best_epoch_loss": grid, "auto_estimate_seed0": estimated}
         return out
     if section == "batch":
-        return {str(b): _mean_losses(1e-3, b, 1e-4, 1.0, 10)[-1] for b in (16, 64, 256, 1024)}
+        return {str(b): min(_mean_losses(3e-3, b, 1e-4, 1.0, 15)) for b in (16, 64, 256, 1024)}
     if section == "weight_decay":
-        return {str(w): _mean_losses(1e-3, 256, w, 1.0, 10)[-1] for w in (0.0, 1e-5, 1e-4, 1e-3, 1e-2)}
+        return {str(w): min(_mean_losses(3e-3, 256, w, 1.0, 15)) for w in (0.0, 1e-5, 1e-4, 1e-3, 1e-2)}
     if section == "value_weight":
-        return {str(w): _mean_losses(1e-3, 256, 1e-4, w, 10)[-1] for w in (0.0, 0.5, 1.0, 2.0, 5.0)}
+        return {str(w): min(_mean_losses(3e-3, 256, 1e-4, w, 15)) for w in (0.0, 0.5, 1.0, 2.0, 5.0)}
     if section == "epochs":
-        losses = _mean_losses(1e-3, 256, 1e-4, 0.0, 40)
+        losses = _mean_losses(3e-3, 256, 1e-4, 0.0, 30)
         return {"losses": losses, "best_epoch": int(np.argmin(losses)) + 1}
+    if section == "combined":
+        supervised = _mean_losses(1e-2, 256, 1e-4, 0.0, 15)
+        return {
+            "supervised_v2_losses": supervised, "supervised_v2_best_epoch": int(np.argmin(supervised)) + 1,
+            "policy_value_v1": min(_mean_losses(1e-3, 256, 1e-4, 1.0, 15)),
+            "policy_value_v2": min(_mean_losses(1e-2, 256, 1e-4, 5.0, 15)),
+        }
     if section == "td":
         lrs = {str(lr): _td_mean(1.0, 0.8, lr) for lr in (1e-4, 1e-3, 3e-3, 1e-2, 3e-2, 1e-1)}
         best_lr = float(min(lrs, key=lrs.get))

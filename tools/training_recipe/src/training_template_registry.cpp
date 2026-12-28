@@ -329,26 +329,28 @@ std::size_t TrainingTemplateRegistry::size() const {
     "3種類の学習方式それぞれの宣言的テンプレートを組み立てて返す"
   ],
   "戻り値": {
-    "vector<TrainingTemplate>": "すべて版1の有効なテンプレート"
+    "vector<TrainingTemplate>": "すべて版2の有効なテンプレート"
   },
   "補足": [
     "学習処理そのものは含まない。値は宣言であり、学習結果の性能を保証しない",
-    "既定値: 下の範囲・既定値・必要メモリの選定理由と退けた案は設計書の「既定値と退けた案」を参照する。リーグ評価による調整は #66"
+    "既定値: 学習率・価値損失の重み・エポック・減衰係数は小さな合成データの測定で決めた（版2）。測定条件と退けた案は設計書の「既定値の測定」を参照する",
+    "必要メモリは実機で測っていない仮の値（Issue #66）"
   ]
 }
 */
 std::vector<TrainingTemplate> reference_training_templates() {
-    // 既定値: 以下の数値は既存コードと文献から選んだ既定値で、リーグ評価による調整は #66 で行います。
+    // 学習の既定値は合成データの測定値。必要メモリは GPU で未測定の仮の値（Issue #66）。
     std::vector<TrainingTemplate> templates;
 
     TrainingTemplate supervised;
+    supervised.version = 2;
     supervised.template_id = "supervised_policy";
     supervised.display_name = "教師あり方策学習";
     supervised.trainer_type = TrainerType::Supervised;
     supervised.hyperparameters = {
-        {"learning_rate", 1e-5, 1e-1, 1e-3, false},
+        {"learning_rate", 1e-5, 1e-1, 1e-2, false},
         {"batch_size", 16, 4096, 256, true},
-        {"epochs", 1, 100, 10, true},
+        {"epochs", 1, 100, 4, true},
         {"weight_decay", 0.0, 1e-2, 1e-4, false},
     };
     supervised.required_dataset_roles = {"training", "validation"};
@@ -358,13 +360,14 @@ std::vector<TrainingTemplate> reference_training_templates() {
     templates.push_back(std::move(supervised));
 
     TrainingTemplate policy_value;
+    policy_value.version = 2;
     policy_value.template_id = "policy_value_baseline";
     policy_value.display_name = "Policy-Value基準学習";
     policy_value.trainer_type = TrainerType::PolicyValue;
     policy_value.hyperparameters = {
-        {"learning_rate", 1e-5, 1e-1, 1e-3, false},
+        {"learning_rate", 1e-5, 1e-1, 1e-2, false},
         {"batch_size", 16, 4096, 256, true},
-        {"value_loss_weight", 0.0, 10.0, 1.0, false},
+        {"value_loss_weight", 0.0, 10.0, 5.0, false},
     };
     policy_value.required_dataset_roles = {"training", "validation"};
     policy_value.required_checkpoint_fields = {"weights", "optimizer_state", "generation", "config_hash",
@@ -374,13 +377,14 @@ std::vector<TrainingTemplate> reference_training_templates() {
     templates.push_back(std::move(policy_value));
 
     TrainingTemplate td;
+    td.version = 2;
     td.template_id = "td_value_baseline";
     td.display_name = "TD価値学習";
     td.trainer_type = TrainerType::TemporalDifference;
     td.hyperparameters = {
-        {"learning_rate", 1e-5, 1e-1, 1e-3, false},
+        {"learning_rate", 1e-5, 1e-1, 3e-3, false},
         {"discount", 0.5, 1.0, 0.99, false},
-        {"trace_decay", 0.0, 1.0, 0.8, false},
+        {"trace_decay", 0.0, 1.0, 0.9, false},
     };
     td.required_dataset_roles = {"training", "benchmark"};
     td.required_checkpoint_fields = {"weights", "generation", "config_hash"};

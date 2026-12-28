@@ -590,7 +590,7 @@ void test_reference_templates_match_spec() {
     const TrainingTemplate* supervised = find_ref("supervised_policy");
     check(supervised != nullptr, "supervised_policyが参照テンプレートにある");
     if (supervised != nullptr) {
-        check(supervised->version == 1U, "supervised_policyは版1");
+        check(supervised->version == 2U, "supervised_policyは版2");
         check(supervised->trainer_type == TrainerType::Supervised, "supervised_policyは教師あり");
         check(supervised->required_dataset_roles == std::vector<std::string>({"training", "validation"}),
               "supervised_policyの役割はtrainingとvalidation");
