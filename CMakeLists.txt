@@ -1272,3 +1272,27 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_memo_notebook: 誰かのメモ帳（#441）の archive・探索循環・頑健化・方策・USI・登録を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_ai_package] [kadoka_shogi_checkpoint_store] [kadoka_shogi_best_manifest] [kadoka_shogi_champion_gate] [kadoka_shogi_model_registry] }
+add_library(kadoka_shogi_memo_notebook tools/memo_notebook/src/archive.cpp tools/memo_notebook/src/runner.cpp
+                                       tools/memo_notebook/src/play.cpp)
+
+add_dependencies(kadoka_shogi_memo_notebook kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_memo_notebook PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/memo_notebook/include)
+
+target_link_libraries(
+  kadoka_shogi_memo_notebook
+  PUBLIC kadoka_shogi_core kadoka_shogi_ai_package kadoka_shogi_checkpoint_store kadoka_shogi_best_manifest
+         kadoka_shogi_champion_gate kadoka_shogi_model_registry)
+
+# { 責務: [kadoka_memo_usi_engine: 誰かのメモ帳の USI エンジンを作る], 依存: [kadoka_shogi_memo_notebook] }
+add_executable(kadoka_memo_usi_engine tools/memo_notebook/src/usi_main.cpp)
+target_link_libraries(kadoka_memo_usi_engine PRIVATE kadoka_shogi_memo_notebook)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_memo_notebook_test: 鍵・復元・archive・循環・checkpoint・頑健化・ablation・USI・昇格を検査する], 依存: [kadoka_shogi_memo_notebook] }
+  add_executable(kadoka_memo_notebook_test tests/memo_notebook_test.cpp)
+  target_link_libraries(kadoka_memo_notebook_test PRIVATE kadoka_shogi_memo_notebook)
+  add_test(NAME kadoka_memo_notebook_test COMMAND kadoka_memo_notebook_test)
+endif()
