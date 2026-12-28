@@ -98,6 +98,8 @@ python3 tools/yuki_pool/yuki_same_compute.py --config <対局設定> --games <ga
 - 対局設定の例は `tools/usi_match/configs/yuki_same_compute.example.json` です。ノード数 20000 は仮値 #517 です。`<KADOKA_YUKI_CLI>` と重みの指定方法は #305 の接続部分です。
 - 重み hash は引数の申告値で、エンジンが読み込んだ重みとの一致は検査しません。重みの指定方法が #305 で決まった時に、この検査を足します（#517）。
 
+#305 の未マージの枝 `claude/ai-yuki-work`（`be199a0`）にある `kadoka_yuki_cli` は、`usi --weights <重み>` の形で重みを受け取ります。この枝が main に入った時に、設定例の `args` を合わせ、`--weights` のファイルと重み hash の照合を接続します（#517）。
+
 ## 残件
 
 | 項目                                       | 依存                  |
