@@ -5,16 +5,26 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace {
 
+using kadoka::pure_successor_features::action_disagreement_rate;
+using kadoka::pure_successor_features::choose_actions;
+using kadoka::pure_successor_features::evaluate_transfer;
+using kadoka::pure_successor_features::FeatureSchema;
 using kadoka::pure_successor_features::FeatureVector;
 using kadoka::pure_successor_features::GpiChoice;
 using kadoka::pure_successor_features::select_gpi_action;
+using kadoka::pure_successor_features::StateFeatures;
 using kadoka::pure_successor_features::task_value;
+using kadoka::pure_successor_features::transfer_task_weight;
+using kadoka::pure_successor_features::TransferReport;
+using kadoka::pure_successor_features::update_successor_feature;
+using kadoka::pure_successor_features::update_task_weight;
 
 // {
 //   責務: [require: Releaseでも回帰条件を評価し、失敗理由を報告する],
@@ -147,6 +157,61 @@ void test_gpi_inputs() {
                    [] { select_gpi_action({{{std::numeric_limits<double>::infinity()}}}, {1.0}); });
 }
 
+// {
+//   責務: [test_updates: ψ の TD 更新と w の推定が手計算の値になり、不正な入力を拒否することを確認する],
+//   処理: [1: 非終端と終端の更新を確かめる] [2: 報酬からの重み更新を確かめる] [3: 範囲外の入力を確かめる],
+//   引数: [],
+//   戻り値: [],
+//   エラー: [不一致なら runtime_error]
+// }
+void test_updates() {
+    const FeatureVector next = update_successor_feature({1.0, 0.0}, {0.0, 1.0}, FeatureVector{2.0, 2.0}, 0.5, 0.5);
+    require(near(next[0], 1.0) && near(next[1], 1.0), "非終端の更新は (1,1) のはず");
+    const FeatureVector terminal = update_successor_feature({1.0, 0.0}, {0.0, 1.0}, std::nullopt, 0.5, 0.5);
+    require(near(terminal[0], 0.5) && near(terminal[1], 0.5), "終端の更新は (0.5,0.5) のはず");
+
+    const FeatureVector weight = update_task_weight({0.0, 0.0}, {1.0, 0.0}, 2.0, 0.5);
+    require(near(weight[0], 1.0) && near(weight[1], 0.0), "重みの更新は (1,0) のはず");
+
+    expect_invalid("γ が範囲外", [] { update_successor_feature({1.0}, {1.0}, std::nullopt, 1.5, 0.5); });
+    expect_invalid("α が 0", [] { update_successor_feature({1.0}, {1.0}, std::nullopt, 0.5, 0.0); });
+    expect_invalid("次の次元不一致", [] { update_successor_feature({1.0}, {1.0}, FeatureVector{1.0, 2.0}, 0.5, 0.5); });
+    expect_invalid("非有限の報酬",
+                   [] { update_task_weight({1.0}, {1.0}, std::numeric_limits<double>::quiet_NaN(), 0.5); });
+    expect_invalid("内積の桁あふれ", [] { task_value({1e308}, {1e308}); });
+}
+
+// {
+//   責務: [test_policies_and_transfer: 重み違いの方策の多様性と、抽象部分への転移の指標を確認する],
+//   処理: [1: 2局面で重みごとの行動と食い違い率を確かめる] [2: 転移の一致率と損失を確かめる] [3: 不正な境界を拒否する],
+//   引数: [],
+//   戻り値: [],
+//   エラー: [不一致なら runtime_error]
+// }
+void test_policies_and_transfer() {
+    // 特徴量は (抽象, ゲーム固有)。局面0は両部分で最良が割れ、局面1は行動0が両方で最良になる。
+    const std::vector<StateFeatures> states = {
+        {{{1.0, 0.0}, {0.0, 3.0}}},
+        {{{2.0, 1.0}, {1.0, 0.0}}},
+    };
+    const auto cautious = choose_actions(states, {1.0, 0.0});
+    const auto bold = choose_actions(states, {0.0, 1.0});
+    require(near(action_disagreement_rate(cautious, bold), 0.5), "食い違いは半分のはず");
+
+    const TransferReport report = evaluate_transfer(states, {1.0, 1.0}, FeatureSchema{1, 1});
+    require(near(report.agreement_rate, 0.5), "一致率は 0.5 のはず");
+    require(near(report.mean_regret, 1.0), "平均損失は (3-1)/2 = 1 のはず");
+
+    const FeatureVector moved = transfer_task_weight({1.0, 2.0}, FeatureSchema{1, 1}, FeatureSchema{1, 2});
+    require(moved == FeatureVector({1.0, 0.0, 0.0}), "抽象部分だけが移るはず");
+
+    expect_invalid("抽象部分の数が違う",
+                   [] { transfer_task_weight({1.0, 2.0}, FeatureSchema{1, 1}, FeatureSchema{2, 0}); });
+    expect_invalid("境界と次元の不一致", [] { transfer_task_weight({1.0}, FeatureSchema{1, 1}, FeatureSchema{1, 1}); });
+    expect_invalid("局面が空", [] { choose_actions({}, {1.0}); });
+    expect_invalid("行動列の長さ違い", [] { action_disagreement_rate({0}, {0, 1}); });
+}
+
 } // namespace
 
 int main() {
@@ -154,6 +219,8 @@ int main() {
         test_task_value();
         test_gpi_selection();
         test_gpi_inputs();
+        test_updates();
+        test_policies_and_transfer();
     } catch (const std::exception& error) {
         std::cerr << "pure_successor_features_test 失敗: " << error.what() << '\n';
         return 1;
