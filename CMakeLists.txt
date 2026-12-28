@@ -768,6 +768,9 @@ if(BUILD_TESTING)
   # 番犬ヌーヌーの Opening Territory / TerritoryTracker の検査（#508）
   add_test(NAME banken_nunu_territory_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
+  # {"責務": {"ai_connection_plans_test": "全公式AIの接続計画と学習プロファイルを検査する (#498)"}}
+  add_test(NAME ai_connection_plans_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_connection_plans/test_ai_connection_plans.py)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)

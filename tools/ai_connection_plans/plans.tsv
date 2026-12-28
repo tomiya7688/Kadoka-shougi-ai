@@ -1,0 +1,166 @@
+# 列: no name issue family class layer history learner metric module relation fixture (TAB 区切り)
+1	かたいやつ	#200	katai	E	f	y	supervised	D	-	#15 の部品と #200 の統合	全合法手が危険な局面でも投了せず、badness が最小の手を返す
+2	湯のみコウモリ	#57・#58	yunomi_bat	E	i	y	supervised	path_contribution	-	#57 と #58 で1体。コン(#504)と対	同一局面で経路が違う2履歴に異なる候補順位を返し、空モデルは fallback する
+3	つめるやつ	#190	tsumeru	E	f	y	supervised	mate_solve_rate	-	#191〜196 は部品	1手詰と3手詰の局面で詰み手を返し、打ち歩詰と連続王手千日手を手順に含めない
+4	願いの大樹	#197	negai	E	f	y	selfplay	W	tools/pure_tree を基盤	PureTree(pure_tree)とは別個体	空の木と蓄積済みの木で着手が変わり、PureTreeModel の出力は変化しない
+5	番犬ヌーヌー	#202	banken_nunu	E	f	y	supervised	territory_win_rate	tools/banken_nunu	#74 OpeningProvider は部品	縄張り内の局面は専門評価を使い、縄張り外への逸脱を記録して fallback する
+6	おばけ まる	#203	obake_maru	P	f	y	none	-	-	かどか(#216)と別個体	拒否された違法手を除いて再提案し、合法手一覧へ置き換えない
+7	おばけ かどか	#216	obake_kadoka	P	i	y	none	-	-	まる(#203)と別個体	拒否後に canonical 局面が不変で、同じ手番に別の手を提案する
+8	まだない世界	#301	mada_nai	E	f	y	selfplay	W	-	pure_muzero と別個体	学習済み world model を1手 unroll し、合法手だけを根候補にする
+9	砂漠のおてんば姫	#304	sabaku	E	f	y	selfplay	W	-	Student of Games 型 preset(#219)と別個体	小ゲーム木で guided search の平均戦略が固定基準より搾取されにくい
+10	雪の村の死神ユキムラ	#305	yukimura	E	f	y	supervised	W	-	pure_nnue と別個体。League 実登録は #517	差分更新した評価値が全再計算と一致し、同じ時間で深さが基準以上になる
+11	トラップネズミ	#307	trap_nezumi	E	f	y	supervised	W	-	#243 は部品	相手情報が無い時は base と同じ手を返し、高信頼の時だけ搾取補正が働く
+12	真昼のほうき星	#308	mahiru_houkiboshi	E	f	y	selfplay	W	-	#260 は部品	平均が同じで分散が違う2手から、劣勢時と優勢時で選択が切り替わる
+13	涙のハートゴーレム	#309	heart_golem	E	f	y	rl	exploitability	-	pure_cfr と別個体	小ゲーム木の regret matching が平均戦略の解に収束し、未選択手にも regret が付く
+14	トレーニングセンターのライムちゃん	#310	lime_chan	E	f	y	selfplay	hard_set_solve_rate	-	#288 #282 は部品	失敗局面を1件登録すると練習集に入り、別の未使用局面集でも悪化しない
+15	エゴギターマシーン	#312	egoguitar	E	f	y	selfplay	low_sim_win_rate	-	#232 は部品	simulation 16 の時、Sequential Halving の予算配分の合計が16で候補が半減する
+16	だから僕は将棋をやめた	#313	yameta	E	f	y	selfplay	W	-	pure_expert_iteration と別個体	expert の方策分布で student を更新すると held-out の一致度が下がらない
+17	ピピ、ガガガ...ポカン	#314	pipi_gagaga	E	f	y	supervised	W	-	pure_episodic_memory と別個体	関連しない記憶しか無い時は記憶を信用せず base の手を返す
+18	ヒトモドキ	#315	hitomodoki	E	f	y	supervised	W	-	pure_decision_transformer と別個体	同じ局面で異なる履歴を与えると sequence 入力が変わる
+19	神意ゼミの劣等生 ユナ	#316	yuna	E	f	y	supervised	W	-	#279 は部品	student の入力に対局時に観測できない情報が含まれないことを schema で拒否する
+20	タダシサノウタ	#318	tadashisa	P	r	n	rl	legal_proposal_rate	-	愉快なヒーロー(#330)と目的が違う	規則を入力に含めず、合法・違法の結果だけで提案の合法率が上がる
+21	不気味な種	#319	bukimi_tane	E	f	y	evolution	W	-	pure_genetic_programming_evaluator と別個体	保存した評価プログラムを再読込すると同じ評価値になり、巨大な重みを持たない
+22	Doorsへようこそ	#320	doors	E	f	y	selfplay	W	-	不気味な種(#319)の対極	入力が低水準の盤面表現だけで、手作り評価特徴を含まない
+23	あなたはhejkrfikfですか？	#322	hejkrfikf	E	r	n	supervised	W	-	一括 argmax 型と別個体	順序付き合法手で最初の YES を返し、全て NO なら2周目に入る
+24	アリの巣	#324	ari_no_su	E	i	n	evolution	W	物理backendは #383	#383 の物理基盤を共有	固定 seed の物理模擬でアリが最も集まった餌の合法手を返す
+25	酒酔いアメーバ	#325	sakeyoi_ameba	E	i	y	none	-	tools/population	駒得 AI と別個体	価値の低い駒を複数取る手を、価値の高い駒1枚の交換より個数で高く評価する
+26	迷宮の入口	#326	meikyu	E	f	y	supervised	opponent_cost	-	酒酔いアメーバの副次効果を分離	勝率の下限を満たす候補の中で、相手の分岐数の推定が大きい手を選ぶ
+27	新幹線トビウオ	#327	tobiuo	E	f	y	supervised	self_search_cost	-	迷宮の入口(#326)の逆方向	同価値の2手から、次の自分の手番の候補数が少ない手を選ぶ
+28	愉快なヒーロー	#330	yukai_hero	E	f	y	online	rule_belief_accuracy	-	タダシサノウタ(#318)と目的が違う	反例の観測で仮説を reopen し、修正後の遷移予測が一致する
+29	危ない筋肉	#331	abunai_kinniku	E	f	y	selfplay	transition_prediction_error	-	まだない世界(#301)と別個体	symbolic な規則を使わず、latent の遷移予測誤差が実遷移で下がる
+30	司法裁判所	#333	shiho_saibansho	E	f	y	selfplay	D	-	#332 は共通技法	critic が反証した候補を差し戻し、反証されない候補を採る
+31	探索者	#335	tansakusha	E	i	y	rl	W	-	単なる random AI と別	固定 seed で技能判定が失敗した探索機能はその手で使われない
+32	たつまき	#337	tatsumaki	E	f	y	supervised	territory_win_rate	番犬ヌーヌーの部品を再利用	番犬ヌーヌー(#202)の具体個体	かまいたちの局面系列では専門評価、相手の逸脱後も専門 bucket を使う
+33	地下鉄言霊線	#338	chikatetsu	E	f	y	supervised	territory_win_rate	番犬ヌーヌーの部品を再利用	定跡特化の別戦型	飛車を最下段へ引き横へ転線する手順を専門 bucket で評価する
+34	炭素呼吸	#339	tanso_kokyu	E	f	y	supervised	territory_win_rate	番犬ヌーヌーの部品を再利用	定跡特化の別戦型	金銀の結合が増える手と攻撃資源を残す手を、局面で切り替える
+35	隣の席の秋沢愛菜	#340	aizawa_aina	E	f	y	supervised	territory_win_rate	番犬ヌーヌーの部品を再利用	定跡特化の別戦型	局所安全性と逃走自由度を別の値として出し、逃げ道を塞ぐだけの手に罰を与える
+36	夕焼けガニ	#341	yuyake_gani	E	f	y	supervised	territory_win_rate	番犬ヌーヌーの部品を再利用	定跡特化の別戦型	カニカニ銀の専門局面で、同じ予算の base より良い手の一致度が高い
+37	フンコロガシ	#342	funkorogashi	E	f	y	supervised	territory_win_rate	番犬ヌーヌーの部品を再利用	定跡特化の別戦型	玉が三段目を経由する入玉経路を持つ手を優先し、宣言可能なら DeclareEnteringKing を返す
+38	特急レモン号	#343	lemon	E	f	y	supervised	moves_to_win	-	カタツムリ(#344)の鏡像	勝率が同じ2手では詰みが短い手を選び、勝率が下がる短い手は選ばない
+39	ゆっくりこっくりカタツムリ	#344	katatsumuri	E	f	y	supervised	game_length_in_wins	-	特急レモン号(#343)の鏡像	勝率を保つ長い手順を選び、長さの bonus が勝敗の差を逆転しない
+40	リーグデータベースゴー	#345	db_go	E	i	y	none	-	-	INDEX MINER と DB を共有する別個体	既知局面は経験勝率最大の手、未知局面は類似度の重みで選ぶ
+41	リーグデータベースインデックス	#346	db_index	E	i	y	none	-	DB基盤は #345	GO MINER と同じ snapshot	既知局面は全リーグの着手頻度の分布どおりに抽出する
+42	今年は不作だなあ	#347	fusaku	E	f	y	supervised	sennichite_or_win_rate	-	定跡特化の Oddball	低い陣形を保ち打開せず、千日手の手順を履歴で判定する
+43	ハイパーアルコール	#348	hyper_alcohol	E	f	y	supervised	territory_win_rate	番犬ヌーヌーの部品を再利用	定跡特化の Oddball	対策を知る相手の受けに対して、撤退先の派生を選ぶ
+44	空中庭園ロールランド	#349	rollland	E	f	y	supervised	territory_win_rate	番犬ヌーヌーの部品を再利用	定跡特化の正統派	角換わり腰掛け銀の局面で、専門評価が base より良い手を返す
+45	最後の生娘	#350	kimusume	E	f	y	selfplay	W	-	DB系と違い全棋譜を読まない	評価が近い候補の中だけで希少な手を選び、差が大きい手は選ばない
+46	リーグデータベースマイナー	#351	db_miner	E	i	y	none	-	DB基盤は #345	最後の生娘(#350)と別個体	出現頻度が最も低い合法手を選ぶ
+47	猫の手	#353	neko_no_te	E	i	n	none	-	-	pure_topk_random と乱数の位置が逆	K=1 は一様ランダム、K が全手数なら通常探索と一致する
+48	一揆千日	#356	ikki_sennichi	E	f	y	selfplay	side_conditional_score	-	先後で目的を切替	後手では千日手の手順を選び、連続王手の反則になる手順は選ばない
+49	鳴	#357	nari	E	f	y	supervised	promotion_utility	tools/mei_promotion	実装あり。接続のみ	成りと不成の同価値の局面で成りを選び、即詰みを逃す成りは選ばない
+50	ノットマイナス	#358	not_minus	E	i	y	none	-	tools/not_minus	実装あり。接続のみ	固定 seed の順で最初の0以上の手を返し、全手が負なら最善の手を返す
+51	ダイナミックマシン	#359	dynamic_machine	E	i	n	none	-	tools/dynamic_machine	スタティック(#360)と距離定義を共有	盤面変化量が最大の手を返す
+52	スタティックマシン	#360	static_machine	E	i	n	none	-	tools/dynamic_machine の BoardDelta を共有	ダイナミック(#359)の鏡像	盤面変化量が最小の手を返す
+53	Shougi man Lv1	#361	shougi_man_lv1	E	r	n	imitation	human_move_match_rate	#361 の Lv1 dataset	1 Issue 4体。データを分離	Lv1 の棋譜だけで作った分布を使い、他 Lv の棋譜の混入を拒否する
+54	Shougi man Lv2	#361	shougi_man_lv2	E	r	n	imitation	human_move_match_rate	#361 の Lv2 dataset	1 Issue 4体。データを分離	Lv2 の棋譜だけで作った分布を使い、他 Lv の棋譜の混入を拒否する
+55	Shougi man Lv3	#361	shougi_man_lv3	E	r	n	imitation	human_move_match_rate	#361 の Lv3 dataset	1 Issue 4体。データを分離	Lv3 の棋譜だけで作った分布を使い、他 Lv の棋譜の混入を拒否する
+56	Shougi man Lv4	#361	shougi_man_lv4	E	r	n	imitation	human_move_match_rate	#361 の Lv4 dataset	1 Issue 4体。データを分離	Lv4 の棋譜だけで作った分布を使い、他 Lv の棋譜の混入を拒否する
+57	音楽AI	#362	music	E	f	y	supervised	music_score	-	Gaka とは別の目的	同じ棋譜と同じ Sonifier version で同じ音楽になり、MusicScore 最大の手を返す
+58	シーソー	#369	seesaw	E	i	n	none	-	tools/specialty	実装あり。接続のみ	左右対称を崩す手と保つ手から保つ手を返す
+59	Gaka	#370	gaka	E	f	y	supervised	art_score	-	音楽AI(#362)とは別の目的	同じ盤面の描画が決定的で、ArtScore 最大の合法手を返す
+60	未来人	#371	miraijin	E	f	y	selfplay	foreshadow_score	-	探索の深さだけの AI と別	後に効いた過去の手に credit が割り当たり、直近の手へ偏らない
+61	流砂の番人	#372	ryusa	E	f	y	supervised	W	-	真昼のほうき星(#308)と別	同じ局面で履歴が違うと選択が変わる
+62	若者よ、前だけ向いて歩け	#374	wakamono	E	i	y	supervised	max_regret	tools/minimax_regret	実装あり。接続のみ	最悪値が最大の手と最大後悔が最小の手が違う表で、後者を返す
+63	諸葛亮二世	#375	shokatsu	E	f	y	supervised	plan_consistency	-	毎手ゼロから考える AI と別	plan を保った手を次の手番も選び、plan が崩れた時だけ作り直す
+64	逃げるは恥だが役に立つ	#376	nigehaji	E	i	y	supervised	D	tools/fear_lab	実装あり。接続のみ	確率の低い怖い反撃がある手を避ける
+65	大工の血税	#377	daiku	E	i	n	none	-	-	詰み専用と別	障害物の工事費が小さい経路の手を返し、経路が無ければ fallback する
+66	運命の案内人	#387	annainin	E	f	y	supervised	opponent_plan_break_rate	-	通常の受けと別	相手の目標の前提条件を1つ消す手を、直接の受けより優先できる
+67	十字架のロザリオ	#388	rosario	E	f	y	supervised	recovery_rate	-	危険回避一辺倒の AI と別	回復手段がある危険な良手は選び、回復できない手は避ける
+68	エッグラ銀行	#389	egg_ginko	E	f	y	supervised	W	-	特急レモン号と別	借金を帳簿に記録し、返済の見込みが無い手を拒否する
+69	震度レーダー	#390	shindo_radar	E	i	n	supervised	vulnerability_detection_rate	-	戦術探索と別	人工の脆弱局面で、揺れに弱い地点を最上位にし違法盤面を作らない
+70	命絆	#391	inochi_kizuna	E	i	y	evolution	W	-	固定の ensemble と別	固定 seed で個体の繁殖と減衰が再現し、population が空にならない
+71	あの日見た灯火はもうここにはない	#392	tomoshibi	E	i	y	supervised	forgetting_robustness	-	単なる dropout と別	忘却した view でも canonical Position の合法手生成は変化しない
+72	Who is your father？	#393	your_father	E	i	n	evolution	W	-	命絆(#391)と違い対局中は進化しない	勾配を使わず固定 Genome を対局に使い、系譜を記録する
+73	ボウケンシャA	#394	boukensha_a	E	f	y	supervised	T	-	探索者(#335)と別	MP を使い切ると追加 skill を使わず、時間切れにならない
+74	メタルスライムのロム	#395	metal_rom	E	i	n	none	-	tools/rom	実装あり。接続のみ	接触を避けて攻められる手を、駒をぶつける手より優先する
+75	泉のクリスタルスライム	#397	crystal_slime	E	r	n	selfplay	W	-	ResNet の基準点	固定入力の推論が再現し、合法手マスク後の確率の和が1になる
+76	ウィードスライム	#398	weed_slime	E	r	n	selfplay	W	-	ConvNeXt 系	固定入力の推論が再現し、泉と同じ入力 schema を使う
+77	山の上のプロペラスライム	#399	propeller_slime	E	r	n	selfplay	win_rate_per_latency	-	EfficientNet 系	同じ時間予算で推論遅延と勝率を記録する
+78	リリカルスライム	#400	lyrical_slime	E	i	n	selfplay	W	-	MobileNet 系	推論1回の遅延が小さいほど展開数が増える
+79	おばけのゆゆる君	#401	yuyuru	E	r	n	selfplay	W	-	GhostNet 系	ghost feature の出力形が基準畳み込みと一致する
+80	魔女ヒヒル	#402	hihiru	E	r	n	selfplay	W	-	CNN+Attention	81升の attention の行和が1になり、合法手だけ出力する
+81	熊のリン	#403	kuma_no_rin	E	r	n	selfplay	W	-	純 GNN	升番号の並べ替えで node 対応を保ち、利き edge が合法手生成と一致する
+82	案山子のユキナ	#404	yukina	E	r	n	selfplay	W	-	CNN と GNN の融合。GraphSchema はリンと共有	片方の branch を無効にすると出力が変わり、ensemble 平均ではない
+83	ブザービーター	#405	buzzer	E	i	y	none	-	-	特急レモン号(#343)と目的が違う	勝敗が同等なら終局が近い手を選ぶ
+84	図書委員のリンネ	#406	rinne	E	f	y	selfplay	library_reuse_rate	-	DB系(#345)と違い自分で生成する	探索結果を蔵書に保存し、再訪時に再利用して品質情報を保持する
+85	私だけの王子様	#410	oujisama	E	i	y	supervised	check_received_rate	-	守備系の別目的	王手を受ける未来を持つ手を避ける
+86	将棋打ちのJS	#412	js_shogi	X	i	y	supervised	W	JavaScript 本体は USI 外部 process	browser 単独。C++ へ移植しない	同じ局面で Node とブラウザの評価値が一致する
+87	ちょっといい頭脳	#414	chotto_zunou	E	r	n	supervised	W	-	history を使わない present-only	履歴を与えても出力が変わらない
+88	トレンド-マシン	#415	trend_machine	E	i	y	none	-	-	頻度学習でも相手予測でもない	同じ局面で最後に観測した相手の手を返し、未知局面は合法手から乱択する
+89	地底探索機	#416	chitei	X	i	y	none	-	Rust 本体は USI 外部 process	地下探索系の速度特化	置換表を再利用しても再利用なしと同じ最善手になる
+90	どこか物憂げな少女	#418	monouge	E	i	y	none	-	-	愉快なヒーロー(#330)と別	反証された仮説を棄却し、次の仮説で着手する
+91	松本陽菜生徒会長	#419	hina_kaicho	E	i	y	supervised	D	-	#406 などと別	反論が通った項目だけを再評価する
+92	永遠に伸びるじゃがいもの芽	#433	jagaimo	E	i	y	evolution	W	UCT/PUCT は tools/tree_strategy	不気味な種(#319)と別	生成した式の型と有限性を検査し、同じ予算で UCT と比べる
+93	龍門の三姉妹	#435	sanshimai	E	f	y	selfplay	W	-	3モデル平均と別	各展開局面で router が1専門家を選び、合法手だけで正規化する
+94	数学者エレメンダール	#436	elemendar	E	f	y	selfplay	W	tools/tree_strategy	詰み専用と別	部分展開の AND node を証明済みにしない
+95	桐川南	#439	kirikawa	E	f	y	supervised	W	-	Bonanza Method	教師手と代替手の順位差が更新後に改善し、差分更新が全再計算と一致する
+96	長老ピヨル	#440	piyoru	E	i	n	supervised	W	-	NN を使わない	membership の境界値と先後反転が一致し、欠損と0を区別する
+97	誰かのメモ帳	#441	memo_cho	E	f	y	selfplay	W	-	pure_novelty_search と別	粗い cell の一致を同一局面として扱わず、復元した履歴から探索する
+98	誰も知らないせかい	#444	daremo_shiranai	E	f	y	supervised	W	-	明示の木探索をしない	生成した未来系列が Core の再生で違法なら棄却する
+99	言霊の毒の沼	#445	kotodama_numa	E	i	y	supervised	explanation_reproduction_rate	-	説明は実行論理そのもの	説明に現れる規則だけで同じ着手を再現でき、未確認を偽にしない
+100	夜のおばけ なな	#467	obake_nana	E	i	y	none	-	-	棋力より行動原理	夜の手番は前進、昼の手番は帰宅を優先し、対局ごとに状態を戻す
+101	川のおばけ きらりちゃん	#469	kirari	E	r	y	selfplay	W	-	ゆゆる君の探索型と別	直近数手の差分を入力し、対局をまたいで履歴を混ぜない
+102	おばけのヒイラギ	#470	obake_hiiragi	P	i	y	none	-	-	まる かどかと別の誤解	飛車の2マス移動を候補にせず、拒否後は正しい規則を合法手一覧から学ばない
+103	Tomiya continual learning AI	#473	pure_continual_learning	E	r	n	supervised	old_heldout_retention	-	#557 発展型は第2回で別個体	時系列の batch を追加した後、旧 heldout の指標を記録する
+104	Tomiya decision transformer AI	#473	pure_decision_transformer	E	r	y	supervised	W	-	#246 は部品	固定の目標 return と因果 mask を使い、合法手だけを返す
+105	Tomiya trajectory transformer AI	#473	pure_trajectory_transformer	E	i	y	supervised	W	-	#247 は部品	生成した未来を Core で再生し、違法な系列を捨てる
+106	Tomiya episodic memory AI	#473	pure_episodic_memory	E	i	y	none	-	-	#269 は部品	既知の key は集計結果、未知は fallback を返す
+107	Tomiya information gain search AI	#473	pure_information_gain_search	E	i	n	supervised	W	-	#555 発展型は第2回で別個体	不確実性の減少が大きい枝を先に調べ、根は基準 value で選ぶ
+108	Tomiya meta learning AI	#473	pure_meta_learning	E	r	n	meta	W	-	#558 発展型は第2回で別個体	support で適応し query が評価に漏れない
+109	Tomiya novelty search AI	#473	pure_novelty_search	E	i	n	evolution	novelty_coverage	-	#250 は部品	archive との距離を fitness にし、勝敗と別に記録する
+110	Tomiya quality diversity AI	#473	pure_quality_diversity	E	i	n	evolution	archive_coverage	-	#556 発展型は第2回で別個体	記述子の bin ごとに elite を1つ保つ
+111	Tomiya successor features gpi AI	#473	pure_successor_features_gpi	E	r	n	rl	W	-	#552 第2回の個体は別	複数 policy の ψ と w の内積の max で選ぶ
+112	Tomiya uniform random AI	#473	pure_uniform_random	E	r	n	none	-	-	RandomAvoid の R0 と統合	固定 seed で再現し、頻度の χ² 検定を通る
+113	Tomiya softmax move sampling AI	#473	pure_softmax_move_sampling	E	r	n	none	-	-	独立	T が小さい極限は argmax、大きい極限は一様に近づく
+114	Tomiya epsilon greedy AI	#473	pure_epsilon_greedy	E	r	n	none	-	-	独立	ε=0 は argmax、ε=1 は一様になる
+115	Tomiya genetic programming evaluator AI	#473	pure_genetic_programming_evaluator	E	r	n	evolution	W	-	不気味な種(#319)と別	型付き AST の保護演算で例外が出ず、Champion を固定する
+116	Tomiya minimax AI	#473	pure_minimax	E	i	n	none	-	-	Negamax を統合	小木の既知の minimax 値と一致する
+117	Tomiya alpha beta AI	#473	pure_alpha_beta	E	i	y	none	-	tools/alpha_beta	PVS NegaScout は preset	minimax と同じ手で、node 数が減る
+118	Tomiya mcts uct AI	#473	pure_mcts_uct	E	i	y	none	-	tools/tree_strategy	独立	未訪問を先に選び、根は訪問最大を返す
+119	Tomiya mcts puct AI	#473	pure_mcts_puct	E	i	y	supervised	W	tools/tree_strategy	固定 PV model	合法手の prior を再正規化し、訪問最大を返す
+120	Tomiya proof number search AI	#473	pure_proof_number_search	E	i	y	none	-	-	数学者(#436)の PN-MCTS と別	証明済み局面を checker が検査し、未確定は fallback する
+121	Tomiya evaluation AI	#473	pure_evaluation	E	r	n	none	-	-	独立	固定重みで後継の負評価が最大の手を返す
+122	Tomiya policy AI	#473	pure_policy	E	r	n	supervised	W	-	supervised_policy と同じ学習。比較のため別ID	合法 mask 後の argmax を返し、同点は seed で決まる
+123	Tomiya value AI	#473	pure_value	E	r	n	supervised	W	-	独立	後継の value の負値が最大の手を返す
+124	Tomiya policy value AI	#473	pure_policy_value	E	r	n	supervised	W	-	固定 PV model	探索せず policy で順序、value で選択する
+125	Tomiya tree AI	#473	pure_tree	E	i	y	selfplay	W	tools/pure_tree	願いの大樹(#197)と別	空の木は fallback、保存は atomic
+126	Tomiya random avoid AI	#473	pure_random_avoid	E	r	n	none	-	-	#207 と統合し同一実装の preset	閾値内の手がなければ最小 badness の手を返す
+127	Tomiya td lambda AI	#473	pure_td_lambda	E	r	n	rl	W	-	独立	eligibility trace が終局で0に戻る
+128	Tomiya q learning AI	#473	pure_q_learning	E	r	n	rl	W	-	独立	相手手番の負の max Q で更新する
+129	Tomiya sarsa AI	#473	pure_sarsa	E	r	n	rl	W	-	独立	実際の次手の Q を target にする
+130	Tomiya dqn AI	#473	pure_dqn	E	r	n	rl	W	-	独立	terminal の bootstrap を0にし、合法手を mask する
+131	Tomiya reinforce AI	#473	pure_reinforce	E	r	n	rl	W	-	独立	return の符号と log policy の勾配の向きが一致する
+132	Tomiya actor critic AI	#473	pure_actor_critic	E	r	n	rl	W	-	独立	advantage が0なら policy 勾配が0
+133	Tomiya ppo AI	#473	pure_ppo	E	r	n	rl	W	-	独立	比率が clip 範囲外なら目的が飽和する
+134	Tomiya supervised policy AI	#473	pure_supervised_policy	E	r	n	supervised	top_k_accuracy	-	pure_policy との差は指標が top-k	対局単位 split で同じ対局が両側に無い
+135	Tomiya cfr AI	#473	pure_cfr	E	r	n	rl	exploitability	-	涙のハートゴーレム(#309)と別	小木で平均戦略が均衡に近づく
+136	Tomiya muzero AI	#473	pure_muzero	E	i	n	selfplay	W	-	まだない世界(#301)と別	unroll の reward value policy の損失が減る
+137	Tomiya alphazero AI	#473	pure_alphazero	E	i	y	selfplay	W	-	Doors(#320)と別	MCTS 訪問分布と終局結果が教師になる
+138	Tomiya expert iteration AI	#473	pure_expert_iteration	E	r	n	selfplay	W	-	やめた(#313)と別	固定 expert の探索結果を student の教師にする
+139	Tomiya nnue AI	#473	pure_nnue	E	i	y	supervised	W	-	ユキムラ(#305)と別	差分 accumulator が全再計算と一致する
+140	Tomiya median rank random AI	#473	pure_median_rank_random	E	r	n	none	-	-	第7次	順位中央の K 手から一様に抽出する
+141	Tomiya median score random AI	#473	pure_median_score_random	E	r	n	none	-	-	#354 と同一実装の別 preset	固定尺度で中央値に近い K 手から抽出する
+142	Tomiya topk random AI	#473	pure_topk_random	E	r	n	none	-	-	猫の手(#353)と乱数の位置が逆	K=1 は argmax、全手なら一様
+143	Tomiya rank sampling AI	#473	pure_rank_sampling	E	r	n	none	-	-	独立	重み 1/r を正規化し、同順位は同じ重み
+144	Tomiya uncertainty random AI	#473	pure_uncertainty_random	E	r	n	supervised	calibration_error	-	独立	不確実性が全て0なら一様になる
+145	Tomiya random branch point AI	#473	pure_random_branch_point	E	i	n	none	-	-	独立	指定 ply の分岐だけを抽出し、根の選択と区別する
+146	Tomiya beam search AI	#473	pure_beam_search	E	i	n	none	-	-	独立	beam 幅が全手なら minimax と一致する
+147	Tomiya flat monte carlo AI	#473	pure_flat_monte_carlo	E	i	y	none	-	tools/pure_flat_monte_carlo	実装あり	playout の平均が最大の手を返し seed で再現する
+148	Tomiya decision tree AI	#473	pure_decision_tree	E	r	n	supervised	W	-	願いの大樹の木と別	同じ学習データで同じ木になる
+149	Tomiya random forest AI	#473	pure_random_forest	E	r	n	supervised	W	-	独立	tree の平均が個別の tree の集計と一致する
+150	Tomiya gradient boosting AI	#473	pure_gradient_boosting	E	r	n	supervised	W	-	#559 発展型は第2回で別個体	段階を増やすと学習損失が増えない
+151	Tomiya svm AI	#473	pure_svm	E	r	n	supervised	W	-	独立	線形分離データで margin の符号が正しい
+152	Tomiya knn AI	#473	pure_knn	E	r	n	supervised	W	-	独立	k=1 で学習点の label を返す
+153	Tomiya naive bayes AI	#473	pure_naive_bayes	E	r	n	supervised	W	-	独立	手計算の事後確率と一致する
+154	Tomiya best first search AI	#473	pure_best_first_search	E	i	y	none	-	tools/pure_best_first_search	実装あり	固定予算で展開順が再現する
+155	Tomiya ssstar AI	#473	pure_ssstar	E	i	n	none	-	-	独立	minimax と同じ値になる
+156	Tomiya simulated annealing AI	#473	pure_simulated_annealing	E	i	y	none	-	tools/pure_simulated_annealing	実装あり	固定 seed で受理列が再現する
+157	Tomiya tabu search AI	#473	pure_tabu_search	E	i	y	none	-	tools/pure_tabu_search	実装あり	tabu 中の候補を選ばない
+158	Tomiya cma es AI	#473	pure_cma_es	E	r	n	evolution	W	tools/pure_cma_es	実装あり	固定 seed で世代の平均が再現する
+159	Tomiya cross entropy method AI	#473	pure_cross_entropy_method	E	r	n	evolution	W	-	独立	elite の平均と分散が手計算と一致する
+160	Tomiya thompson sampling AI	#473	pure_thompson_sampling	E	i	y	none	-	tools/pure_thompson	実装あり	固定 seed で腕の選択が再現する
+161	Tomiya exp3 AI	#473	pure_exp3	E	i	n	none	-	-	独立	確率の和が1で、重みが overflow しない
+162	賢者メリースライム	#443	merry_slime	E	f	y	supervised	W	-	各専門 AI の部品を選択的に使う	zero mode で randomizer と定跡を使わず、近似候補だけを乱択する
+163	Median-Band Random AI	#354	median_band	E	i	y	none	-	pure_median_score_random の実装を共有	#354。pure_median_score_random の別 preset	強い評価の順位中央付近の K 手から抽出する
+164	Hyper Fast	#503	hyper_fast	E	f	y	none	-	C 高速コアと Engine wrapper	#503。評価関数型(#206)と別の目的	任意の node 予算で停止しても合法手を返し、予算増で候補が改善する
+165	一人ぼっちのキツネ コン	#504	kon	E	i	n	selfplay	W	-	#504。湯のみコウモリ(#57)の比較基準	経路が違う同一局面に同じ出力を返す
