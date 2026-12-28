@@ -121,7 +121,7 @@
 | [逃げ恥 Courage ablation・Pure/Reference・ベンチマーク v1](ai/FEAR_LAB_V1.md)        | 恐れの強さ別の着手差・参照実装・評価指標の集計                              |
 | [公式モデル 1世代の自動更新 Runner](specifications/OFFICIAL_GENERATION_RUNNER.md)     | selfplay・train・evaluate・promote を1世代分つなぎ、失敗後に再開する仕組み |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
-| [ファジィ推論 v1](ai/FUZZY_LOGIC_V1.md)                                         | ファジィ推論・特徴・探索・学習（長老ピヨル #440）             |
+| [ファジィ推論 v1](ai/FUZZY_LOGIC_V1.md)                                         | ファジィ推論・特徴・探索・学習（長老ピヨル #440）                          |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [酒酔いアメーバ v1](ai/SAKEYOI_AMEBA_V1.md)                                      | 駒の個体数を主目的にする公式AIの評価・分析・失敗分類（部分実装）                    |
 

@@ -24,17 +24,17 @@
 
 ## 境界
 
-| 境界 | 役割 | v1 の実装 |
-| --- | --- | --- |
-| `Membership` | 1つの概念の所属度 | 三角・台形（区分線形） |
-| `Rule` | 前件・後件・重み | ID、前件、Mamdani後件番号、Sugeno定数、重み |
-| `infer_mamdani` | 基準の推論（reference） | min含意、max集約、標本点による重心 |
-| `infer_sugeno` | 高速版の比較対象 | 発火度の加重平均 |
-| `FeatureSpec` | 特徴の名前・単位・範囲・先後差の区分・版 | 実装済み（`make_feature_spec`） |
-| 特徴の正規化・視点変換 | 範囲 [min,max] の線形正規化、後手番での先後差反転 | 実装済み（`normalize_feature`、`view_for_mover`） |
-| 発火ログ | 推論結果から発火規則・欠損・fallback理由を決定的な1行に整形する | 実装済み（`firing_log.hpp`、`fired_rules`・`format_firing_log`・`fallback_name`） |
-| 規則の監査 | 複数局面の trace から未被覆・fallback の割合、規則ごとの件数、低支持を集計する | 実装済み（`rule_audit.hpp`、`audit_rules`・`uncovered_ratio`・`fallback_ratio`） |
-| 将棋の特徴抽出 | 局面から観測量を得る | 実装済み（`shogi_features.hpp`） |
+| 境界              | 役割                                              | v1 の実装                                                                   |
+| --------------- | ----------------------------------------------- | ------------------------------------------------------------------------ |
+| `Membership`    | 1つの概念の所属度                                       | 三角・台形（区分線形）                                                              |
+| `Rule`          | 前件・後件・重み                                        | ID、前件、Mamdani後件番号、Sugeno定数、重み                                            |
+| `infer_mamdani` | 基準の推論（reference）                                | min含意、max集約、標本点による重心                                                     |
+| `infer_sugeno`  | 高速版の比較対象                                        | 発火度の加重平均                                                                 |
+| `FeatureSpec`   | 特徴の名前・単位・範囲・先後差の区分・版                            | 実装済み（`make_feature_spec`）                                                |
+| 特徴の正規化・視点変換     | 範囲 [min,max] の線形正規化、後手番での先後差反転                  | 実装済み（`normalize_feature`、`view_for_mover`）                               |
+| 発火ログ            | 推論結果から発火規則・欠損・fallback理由を決定的な1行に整形する            | 実装済み（`firing_log.hpp`、`fired_rules`・`format_firing_log`・`fallback_name`） |
+| 規則の監査           | 複数局面の trace から未被覆・fallback の割合、規則ごとの件数、低支持を集計する | 実装済み（`rule_audit.hpp`、`audit_rules`・`uncovered_ratio`・`fallback_ratio`）  |
+| 将棋の特徴抽出         | 局面から観測量を得る                                      | 実装済み（`shogi_features.hpp`）                                               |
 
 ## 推論結果の記録
 
@@ -44,31 +44,31 @@
 
 ## 状態
 
-| 完了条件（Issue #440） | 状態 |
-| --- | --- |
-| ファジィ集合・推論器・数値境界テスト | 実装済み（`fuzzy_logic_test`） |
-| 将棋特徴抽出と初期規則集、発火ログ | 実装済み（`fuzzy_engine_test`、`fuzzy_firing_log_test`） |
-| 1-plyとAlpha-Beta統合、同特徴baseline | 実装済み（`FuzzySearchEngine`、`LinearFeatureEvaluator`）。棋力の比較対局は未実施 |
-| membership/規則重み学習、知恵袋archive | 実装済み（`fuzzy_learning_test`） |
-| 規則構造改善、独立評価、Champion管理 | 実装済み（同上）。対局結果は呼び出し側から受け取る接続口（#440） |
-| USI/AI Package・リーグ登録、古典研究の出典確認 | USI・AI Package・Registry 登録は実装済み。出典の照合は未実施（#440） |
-| MembershipSpec / FuzzyRule の内部契約型（#498） | 未実装（Issue 本文が承認前の実装を禁じているため） |
+| 完了条件（Issue #440）                        | 状態                                                             |
+| --------------------------------------- | -------------------------------------------------------------- |
+| ファジィ集合・推論器・数値境界テスト                      | 実装済み（`fuzzy_logic_test`）                                       |
+| 将棋特徴抽出と初期規則集、発火ログ                       | 実装済み（`fuzzy_engine_test`、`fuzzy_firing_log_test`）              |
+| 1-plyとAlpha-Beta統合、同特徴baseline          | 実装済み（`FuzzySearchEngine`、`LinearFeatureEvaluator`）。棋力の比較対局は未実施 |
+| membership/規則重み学習、知恵袋archive            | 実装済み（`fuzzy_learning_test`）                                    |
+| 規則構造改善、独立評価、Champion管理                  | 実装済み（同上）。対局結果は呼び出し側から受け取る接続口（#440）                             |
+| USI/AI Package・リーグ登録、古典研究の出典確認          | USI・AI Package・Registry 登録は実装済み。出典の照合は未実施（#440）                |
+| MembershipSpec / FuzzyRule の内部契約型（#498） | 未実装（Issue 本文が承認前の実装を禁じているため）                                   |
 
 ## 将棋の特徴
 
 `extract_shogi_features` は手番側の視点の特徴を `[0, 1]` にして返します。手番は視点の統一で表し、独立した特徴にはしません。180度回して先後を入れ替えた局面は、同じ特徴になります。玉が無い側の玉周りの特徴は欠損で、0とは区別します。
 
-| 番号 | 特徴 | 定義 | 範囲 |
-| --- | --- | --- | --- |
-| 0 | own_king_threat | 自玉と隣接升のうち敵の利きがある升 | 0..9 |
-| 1 | enemy_king_threat | 敵玉と隣接升のうち自分の利きがある升 | 0..9 |
-| 2 | own_king_escape | 隣接升のうち味方の駒も敵の利きも無い升 | 0..8 |
-| 3 | material_balance | 盤上と持ち駒の価値の差 | -3000..3000 |
-| 4 | activity_balance | 利きのある升の数の差 | -40..40 |
-| 5 | hand_balance | 持ち駒の枚数の差 | -10..10 |
-| 6 | attack_reach | 利きが届く敵の駒（玉以外） | 0..10 |
-| 7 | defense_link | 味方の利きがある自分の駒の割合 | 0..1 |
-| 8 | progress | 手数 | 0..200 |
+| 番号  | 特徴                | 定義                  | 範囲          |
+| --- | ----------------- | ------------------- | ----------- |
+| 0   | own_king_threat   | 自玉と隣接升のうち敵の利きがある升   | 0..9        |
+| 1   | enemy_king_threat | 敵玉と隣接升のうち自分の利きがある升  | 0..9        |
+| 2   | own_king_escape   | 隣接升のうち味方の駒も敵の利きも無い升 | 0..8        |
+| 3   | material_balance  | 盤上と持ち駒の価値の差         | -3000..3000 |
+| 4   | activity_balance  | 利きのある升の数の差          | -40..40     |
+| 5   | hand_balance      | 持ち駒の枚数の差            | -10..10     |
+| 6   | attack_reach      | 利きが届く敵の駒（玉以外）       | 0..10       |
+| 7   | defense_link      | 味方の利きがある自分の駒の割合     | 0..1        |
+| 8   | progress          | 手数                  | 0..200      |
 
 利きは現在の盤上で判定します。玉が動いた後の利きの変化は近似しません。合法性と詰みは Core と探索の厳密な判定が優先します。
 
