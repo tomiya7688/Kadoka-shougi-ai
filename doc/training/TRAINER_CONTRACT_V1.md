@@ -26,7 +26,8 @@
 
 - 対象（本 v1）: 学習1件の契約、共通設定の検査と写像、checkpoint 照合値の作成、検証の平均二乗誤差、Raw / Integrated 向け Kadoka Best Manifest の作成。
 - 系統ごとの学習器と重み付き学習は「決定した仕様（#211）」の節で扱います。
-- 対象外（未実装）: 検証の分割、dataset の登録、model・checkpoint の id と version の命名規則。
+- model・checkpoint の id と version の命名は「仕様不足の決定（#211）」の節で定めています。
+- 対象外（未実装）: 学習と検証の分割、dataset の登録（依存先 #547）。
 
 ## Issue #211 の対象と現在の状態
 
