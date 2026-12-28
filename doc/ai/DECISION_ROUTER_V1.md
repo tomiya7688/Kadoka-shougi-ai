@@ -36,12 +36,12 @@ flowchart LR
 
 ## 共通の入出力
 
-| 名前 | 役割 | 主な項目 |
-| --- | --- | --- |
+| 名前                | 役割       | 主な項目                                                                                                     |
+| ----------------- | -------- | -------------------------------------------------------------------------------------------------------- |
 | `DecisionContext` | 1回の決定の文脈 | `state_key`、`legal_move_count`（1以上）、`ply`、`confidence`（0から1、未知は無し）、`remaining_time_ms`、`remaining_nodes` |
-| `BudgetContract` | 1手の予算 | `time_ms`、`node_limit`（1以上）、`cancel`（外部のフラグ）、`fallback_reserve_ms`、`fallback_reserve_nodes` |
-| `Strategy` | 1手を選ぶ方式 | `name()`、`select(ctx, meter)` が `StrategyResult`（手と確信度）を返す |
-| `Decision` | 決定の結果 | `move_index`（無ければ `nullopt`）、`strategy`、`confidence`、`used_fallback`、`attempts`、合計の節点数と時間 |
+| `BudgetContract`  | 1手の予算    | `time_ms`、`node_limit`（1以上）、`cancel`（外部のフラグ）、`fallback_reserve_ms`、`fallback_reserve_nodes`              |
+| `Strategy`        | 1手を選ぶ方式  | `name()`、`select(ctx, meter)` が `StrategyResult`（手と確信度）を返す                                               |
+| `Decision`        | 決定の結果    | `move_index`（無ければ `nullopt`）、`strategy`、`confidence`、`used_fallback`、`attempts`、合計の節点数と時間                |
 
 `move_index` は 0 から `legal_move_count - 1` の番号です。合法手の集合はゲーム側（Adapter）が作ります。この部品は盤面の型を持ちません。
 
@@ -57,13 +57,13 @@ flowchart LR
 
 ## 比較した案と採用理由
 
-| 論点 | 案 | 採否と理由 |
-| --- | --- | --- |
-| 時計 | (a) 内部で実時計を読む (b) 時計を注入する | (b) を採用。テストを決定的にするため。実時計は `make_steady_clock` で渡す |
-| キャンセル | (a) 例外で中断する (b) `std::atomic<bool>` を読む | (b) を採用。Strategy が協調的に止められ、途中の結果を残せるため |
+| 論点    | 案                                         | 採否と理由                                                    |
+| ----- | ----------------------------------------- | -------------------------------------------------------- |
+| 時計    | (a) 内部で実時計を読む (b) 時計を注入する                 | (b) を採用。テストを決定的にするため。実時計は `make_steady_clock` で渡す        |
+| キャンセル | (a) 例外で中断する (b) `std::atomic<bool>` を読む   | (b) を採用。Strategy が協調的に止められ、途中の結果を残せるため                   |
 | 退避と予算 | (a) 予約なし (b) 固定の予約を契約に持つ (c) 手法ごとに予算を配分する | (b) を採用。予約は契約の一部で、値の決め方は (c) として #210 に残す。既定の予約は 0（予約なし） |
-| 振り分け | (a) 関数で書く (b) 上限つきの規則の表で書く | (b) を採用。規則を設定として読み書きでき、境界の試験が書けるため |
-| 全失敗時 | (a) 例外 (b) 手が無い結果を返す | (b) を採用。予算切れは通常の結果で、既定手は呼び出し側の責務のため |
+| 振り分け  | (a) 関数で書く (b) 上限つきの規則の表で書く                | (b) を採用。規則を設定として読み書きでき、境界の試験が書けるため                       |
+| 全失敗時  | (a) 例外 (b) 手が無い結果を返す                      | (b) を採用。予算切れは通常の結果で、既定手は呼び出し側の責務のため                      |
 
 ## 検証
 
@@ -83,20 +83,20 @@ flowchart LR
 
 ## 依存先と未解決事項
 
-| 依存先 | 未実装の部分 | 扱い |
-| --- | --- | --- |
-| #209 AI Technique Manifest v1 | `Strategy::name()` を手法の technique_id・version・checkpoint に結びつけること | 本書では名前の文字列だけを使う。manifest との接続は #209 の完了後に行う |
-| #210 探索ファミリの共通 Strategy | Alpha-Beta・MCTS・Expectimax・Beam を `BudgetMeter` の停止判定へ接続すること、手法ごとの予約量の決め方 | 既存の探索は Strategy 化しない。予約量は既定 0 のまま（値の決定は #210） |
-| #208 共通 Strategy / Game Adapter 契約 | `Strategy` を #208 の select・rank・evaluate の契約へ置き換えること | 本書の `Strategy` は最小の形。#208 の確定時に置き換える |
-| #204 Adaptive Search（time / con / inf） | 既存の推論停止方針（`inference_stop_policy`）との統合 | 本書では統合しない。両者は別の部品として残す |
-| #205（親） | AI 手法カタログへの登録 | 本書の範囲外 |
+| 依存先                                    | 未実装の部分                                                                    | 扱い                                            |
+| -------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
+| #209 AI Technique Manifest v1          | `Strategy::name()` を手法の technique_id・version・checkpoint に結びつけること          | 本書では名前の文字列だけを使う。manifest との接続は #209 の完了後に行う   |
+| #210 探索ファミリの共通 Strategy                | Alpha-Beta・MCTS・Expectimax・Beam を `BudgetMeter` の停止判定へ接続すること、手法ごとの予約量の決め方 | 既存の探索は Strategy 化しない。予約量は既定 0 のまま（値の決定は #210） |
+| #208 共通 Strategy / Game Adapter 契約     | `Strategy` を #208 の select・rank・evaluate の契約へ置き換えること                      | 本書の `Strategy` は最小の形。#208 の確定時に置き換える          |
+| #204 Adaptive Search（time / con / inf） | 既存の推論停止方針（`inference_stop_policy`）との統合                                    | 本書では統合しない。両者は別の部品として残す                        |
+| #205（親）                                | AI 手法カタログへの登録                                                             | 本書の範囲外                                        |
 
 ## 実装の配置
 
-| ファイル | 役割 |
-| --- | --- |
-| `tools/decision_router/include/kadoka/decision_router/decision_router.hpp` | 公開の型と関数の宣言 |
-| `tools/decision_router/src/decision_router.cpp` | 予算の検査、停止判定、振り分け、実行 |
-| `tests/decision_router_test.cpp` | 上記の検査群 |
+| ファイル                                                                       | 役割                 |
+| -------------------------------------------------------------------------- | ------------------ |
+| `tools/decision_router/include/kadoka/decision_router/decision_router.hpp` | 公開の型と関数の宣言         |
+| `tools/decision_router/src/decision_router.cpp`                            | 予算の検査、停止判定、振り分け、実行 |
+| `tests/decision_router_test.cpp`                                           | 上記の検査群             |
 
 CMake では `kadoka_shogi_decision_router`（ライブラリ）と `kadoka_decision_router_test`（CTest 登録）として登録しています。外部の依存は標準ライブラリだけです。
