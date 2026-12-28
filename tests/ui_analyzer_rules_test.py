@@ -303,7 +303,8 @@ class ScreenCoverageTest(unittest.TestCase):
 
     def test_ui_is_installed(self):
         cmake = (REPO / "CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn("install(DIRECTORY ui/ DESTINATION share/kadoka/ui COMPONENT kadoka_ui)", cmake)
+        # 整形で改行が変わっても一致するように、空白を1つにまとめて比べる
+        self.assertIn("install( DIRECTORY ui/ DESTINATION share/kadoka/ui COMPONENT kadoka_ui)", " ".join(cmake.split()))
 
 
 if __name__ == "__main__":
