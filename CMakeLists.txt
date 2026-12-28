@@ -1024,6 +1024,21 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
   endif()
 
+  # { 責務: [pure_thompson_synthetic_test: 合成データで未完了の扱いごとの偏りと正答率を実測して確かめる（#541）], 依存: [kadoka_shogi_pure_thompson] }
+  add_executable(pure_thompson_synthetic_test tests/pure_thompson_synthetic_test.cpp)
+  target_link_libraries(pure_thompson_synthetic_test PRIVATE kadoka_shogi_pure_thompson)
+  add_test(NAME pure_thompson_synthetic_test COMMAND pure_thompson_synthetic_test)
+  if(MSVC)
+    target_compile_options(pure_thompson_synthetic_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_thompson_synthetic_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_thompson_compare: 固定 seed・先後交換・複数局面・複数予算の比較と棋力比較を行う。CTest は小さい確認だけを動かす（#541）], 依存: [kadoka_shogi_pure_thompson] [kadoka_shogi_runtime] }
+  add_executable(pure_thompson_compare tests/pure_thompson_compare.cpp)
+  target_link_libraries(pure_thompson_compare PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_runtime)
+  add_test(NAME pure_thompson_compare_smoke COMMAND pure_thompson_compare smoke)
+
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
   target_link_libraries(pure_flat_monte_carlo_test PRIVATE kadoka_shogi_pure_flat_monte_carlo)
   add_test(NAME pure_flat_monte_carlo_test COMMAND pure_flat_monte_carlo_test)

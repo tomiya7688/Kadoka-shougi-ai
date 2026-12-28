@@ -1,7 +1,7 @@
 # 名前なし手法単体AI（Reference AI）の個別設計
 
 - 状態: 現行
-- 最終確認日: 2026-12-22
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -562,7 +562,7 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 - 新規の Core adapter: `tools/pure_thompson/include/kadoka/thompson/thompson_engine.hpp` と `tools/pure_thompson/src/thompson_engine.cpp`（`kadoka::shogi::Engine` を継承し、`name()` は `pure_thompson_sampling`）。
 - CMake 登録: ライブラリ `kadoka_shogi_pure_thompson`（探索）、`kadoka_shogi_pure_thompson_league`（Registry 登録と対局ハーネス）、テスト `pure_thompson_test`（`tests/pure_thompson_test.cpp`）。
 - Registry: 共通 Registry は `ParticipantRegistry`（`tools/kadoka_best/include/kadoka/best/participant_registry.hpp`、`register_participant`）。個体の種別は `ParticipantKind::classical`、層は `LayerType::raw`。`family` と `model_id` に `pure_thompson_sampling` を入れる。
-- Registry 登録 helper（確定）: `make_thompson_participant` と `register_thompson_participant`（`tools/pure_thompson/include/kadoka/thompson/thompson_league.hpp`）。登録方法は #485（`make_pure_tabu_participant`）と同じく、`best::compute_config_hash` で `search_config_hash`（seed・default_node_limit・max_rollout_plies・score_scale_cp・事前分布 Beta(1,1)・千日手方式・未完了の扱い（#541で追加））、`orchestrator_config_hash`、`time_control_config_hash` を作り、`best::participant_id` で ID を生成する。#486 の cma_es は学習済み個体のため `experimental`・`full` だが、本手法は学習しないため #485 と同じ `classical`・`raw` を選んだ。退けた案: 学習型と同じ `experimental`（学習記録を持たず、分類が不正確になるため）。
+- Registry 登録 helper（確定）: `make_thompson_participant` と `register_thompson_participant`（`tools/pure_thompson/include/kadoka/thompson/thompson_league.hpp`）。登録方法は #485（`make_pure_tabu_participant`）と同じく、`best::compute_config_hash` で `search_config_hash`（seed・default_node_limit・max_rollout_plies・score_scale_cp・事前分布 Beta(1,1)・千日手方式・未完了の扱い（#541で追加。4 方式の名前））、`orchestrator_config_hash`、`time_control_config_hash` を作り、`best::participant_id` で ID を生成する。#486 の cma_es は学習済み個体のため `experimental`・`full` だが、本手法は学習しないため #485 と同じ `classical`・`raw` を選んだ。退けた案: 学習型と同じ `experimental`（学習記録を持たず、分類が不正確になるため）。
 - 対局ハーネス登録（確定）: `run_thompson_league`（同ヘッダ）。#486 の `run_league` と同じ登録先で、個体を `ParticipantRegistry` へ登録し、`tools/ai_league` の `league::create_schedule`（先後バランス済み総当たり）の計画どおりに `runtime::run_headless_match` で対局し、対局ログを返す。ライブラリは `kadoka_shogi_league_scheduler` と `kadoka_shogi_runtime` に依存する。
 - 中断 API（確定）: #486 の `PureCmaEsEngine` と同じ形で `request_cancel` / `clear_cancel` / `cancel_requested` を `ThompsonSamplingEngine` に持つ。旗は `std::atomic<bool>`。各試行の前と rollout の各手の前に確かめ、立っていれば `info` に `stop=cancel` を書いて、それまでの事後平均最大手（試行が無ければ合法 fallback）を返す。中断された rollout の報酬は更新に使わない。
 
@@ -599,7 +599,7 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 
 #### 要点
 
-- 旧実装は、最大手数（`max_rollout_plies`）到達を真の引分と同じ 0.5 として扱っていました。打ち切りは勝敗が未確定の結果であり、真の引分ではありません。候補ごとに打ち切り率が違うと、推定が 0.5 へ寄って歪む可能性があります（実測は未確認）。
+- 旧実装は、最大手数（`max_rollout_plies`）到達を真の引分と同じ 0.5 として扱っていました。打ち切りは勝敗が未確定の結果であり、真の引分ではありません。候補ごとに打ち切り率が違うと、推定が 0.5 へ寄って歪みます（下の合成データと実局面の実測）。
 - rollout の結果を次の 6 種に分けて記録します。
   - `Win` / `Loss`: Core の終局判定で根の手番が勝った・負けた。
   - `TrueDraw`: Core の千日手判定が引分（`RepetitionStatus::Draw`）を返した。
@@ -607,7 +607,7 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
   - `Undetermined`: 合法手が 0 なのに Core が未終局と判定した、または終局なのに勝敗が無い。矛盾として未確定扱い。
   - `Cancelled`: 中断旗で打ち切った。結果を捨て、事後分布にも試行数にも入れない。
 - `Truncated` と `Undetermined` を `TrueDraw` として集計しません。
-- 時間上限は各試行の前だけに確かめるため、rollout の途中で切れることはありません。停止理由は `stop=time_limit` として記録し、部分結果を混ぜません。
+- 時間上限は各試行の前だけに確かめるため、rollout の途中で切れることはありません。停止理由は rollout の結果とは別の `StopReason`（`NodeLimit`・`TimeLimit`・`Cancel`・`Terminal`・`NoLegalMoves`）と `info` の `stop=` に記録し、部分結果を混ぜません。
 
 #### 未完了の扱い（設定 `incomplete_policy`、既定値は暫定）
 
@@ -616,6 +616,7 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 | `neutral_half` | 未完了を報酬 0.5 として事後分布を更新する（旧実装と同じ） | 対照条件。既定値（#541）           |
 | `exclude`      | 未完了では事後分布を更新しない                 | 条件付き平均の推定。選択バイアスあり（#541） |
 
+- `as_loss`（未完了を 0）と `as_win`（未完了を 1）は感度分析用の両端です。試行配分の変化も含めて比べられます（#541）。
 - `neutral_half` の既定値は、従来結果を再現するための対照であり、最適という判断ではありません（#541）。
 - `exclude` は、未完了になりにくい候補ほど多く更新されるため、完了した結果だけの平均は候補間で比べにくくなります。この偏りは報告値（完了率）と合わせて読みます。
 - `exclude` で一度も完了しなかった候補は Beta(1,1) のまま残るため、最終手の対象外です。
@@ -627,6 +628,20 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 - 候補ごとに `c_a` が違うと、未完了の割合が大きい候補ほど `x` の影響を強く受けます。そのため、`x = 0.5` で比べる結果は候補の強さだけを表しません。
 - 事後更新は、完了した結果だけ `α += r`、`β += 1 - r`（`r` は Win 1、Loss 0、TrueDraw 0.5）で行います。`neutral_half` の未完了は `r = 0.5` として同じ式で更新し、`exclude` では更新しません。
 - 報告する下界と上界は、事後分布の更新には使いません。全試行数 `N` と完了した報酬の和 `S` から、下界 `S / N`、上界 `(S + 未完了数) / N` と計算します（`N` は中断を除く試行数）。
+
+#### 感度分析の範囲（Issue に無い仕様の決定）
+
+Issue の「上下界・感度分析等」は範囲を定めていないため、次の案を比べました。
+
+| 案           | 内容                          | 判断                                           |
+| ----------- | --------------------------- | -------------------------------------------- |
+| 上下界の報告だけ    | 候補ごとの区間を出す                  | 最良手が変わるかを直接示さないため不足                          |
+| `x` を刻んで再計算 | 例として 0 から 1 を 0.25 刻み       | 刻みの値に根拠が要り、刻みの間を保証しないため退けた                   |
+| 両端の最良手の一致   | `x = 0` と `x = 1` の最良候補を比べる | 採用。各候補の平均は `x` の一次式なので、両端で一致すれば全ての `x` で一致する |
+| 両端で探索し直す    | `as_loss` / `as_win` で探索する  | 採用。適応的な試行配分の影響を含めて比べる                        |
+
+- 報告の `sensitivity` に `best_if_loss`・`best_if_win`・`robust` を入れます。`best_arm_if_incomplete(x)` は記録済みの件数と事前分布から計算し、試行配分は変えません。
+- `robust` は集めた件数の上での判定です。最良手が正しいことは保証しません。
 
 #### 候補別の記録（報告 `ThompsonSearchReport`）
 
@@ -640,16 +655,65 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 - 評価関数や学習方策を使う拡張は、別設定または別参加者として追加します。この純粋版を置き換えません。本 Issue では拡張を追加しません。
 - 本手法の「学習」は rollout 結果による Beta 事後分布の更新だけです。対局結果から振る舞いや数値を書き換える仕組みは、Issue が求めていないため追加しません。
 
-#### 検証と未実施
+#### 合成データの実測（`pure_thompson_synthetic_test`）
 
-- 単体試験で、Win・Loss・TrueDraw・Truncated・Undetermined・Cancelled の分類、`neutral_half` と `exclude` の更新、下界と上界、千日手と連続王手と最大手数と中断の回帰を確かめます（`pure_thompson_test`）。
-- 未実施（#541）: 固定 seed・先後交換・複数局面・複数予算での打ち切り率の比較と、棋力比較。これらは実験ドライバで行う作業であり、本差分では実行しません。強さの改善は保証しません。
+- 条件: 候補 3 つ、seed 1 から 400、試行数 100 と 1000。真の値は「勝ち + 0.5 × 引分 + 打ち切り率 × 打ち切り局面の本当の期待報酬」です。表は試行数 1000 で、真の最良手を選んだ割合です。
 
-#### 仕様不足（#541）
+| 条件             | 打ち切りの性質            | neutral_half | exclude | as_loss | as_win |
+| -------------- | ------------------ | ------------ | ------- | ------- | ------ |
+| same_rate_mcar | 率が同じ・無作為           | 0.993        | 0.993   | 0.975   | 0.970  |
+| diff_rate_mcar | 率が違う・無作為           | 0.120        | 0.945   | 0.000   | 1.000  |
+| hidden_loss    | 打ち切りは実は負けが多い       | 0.000        | 0.000   | 0.995   | 0.000  |
+| hidden_win     | 打ち切りは実は勝ちが多い       | 0.005        | 0.000   | 0.000   | 1.000  |
+| true_draw      | 真の引分が混ざる           | 0.988        | 0.980   | 0.998   | 0.000  |
+| all_truncated  | 1 候補が常に打ち切り（値 0.1） | 0.995        | 1.000   | 1.000   | 0.000  |
 
-- 依存: #473（共通比較枠）。固定 seed・先後交換・複数局面・複数予算での打ち切り率の比較、棋力比較は、#473 の共通枠で同一予算・同一評価器の baseline と合わせて行う。局面集合・予算・試合数は #473 の枠で決める。
-- 依存: #541 Issue 本文の「感度分析等」の対象範囲（`x` の値の集合、感度分析の方法）が Issue に未定義。範囲を決めるまで感度分析は行わない。推測の値は置かない。
-- 完了済み（本節の依存とは無関係）: 6 種の分類、`incomplete_policy` の 2 方式、下界と上界、候補別の報告、純粋参照版の保持、単体試験（`pure_thompson_test`）。
+- `diff_rate_mcar` の `as_win` が 1.000 なのは、この条件の真の最良手が打ち切りの多い候補だからです。方式の良さを表しません。
+- `hidden_loss` で選んだ候補の推定の偏り（事後平均 - 真の値）は、`neutral_half` が +0.269、`exclude` が +0.417 でした。
+- 結論: どの扱いも全条件では正しくありません。`exclude` は打ち切りが無作為な場合に順位を保ちますが、打ち切りが結果に依存すると偏ります。打ち切り局面の本当の値は、rollout の結果からは分かりません。
+
+#### 既定値の決定
+
+- 案 A（`neutral_half` を維持）を採用します。従来の結果と同じ条件で比べられ、`hidden_loss` での偏りは `exclude` より小さいためです。
+- 実局面では打ち切りが約 86% で、どの扱いでも最良手は安定しません。既定値の変更では解決しません。
+- 案 B（`exclude` を既定にする）は退けました。無作為な打ち切りでは良い一方、その前提を将棋の局面で確かめる手段がなく、下の実局面の比較でも棋力の優位を示せていないためです。
+- 案 C（`as_loss` / `as_win` を既定にする）は退けました。仮定が外れると正答率が 0 になります。
+- 打ち切りの影響が疑われる局面は、`truncation_rate` と `robust` で確かめます。強さの改善は保証しません。
+
+#### 実局面の比較（`pure_thompson_compare`）
+
+- 条件: 一様ランダム rollout（最大 200 手）、探索 seed 541。開始局面は初期局面から seed 付きランダム着手で 0・12・30・60 手進めた 4 局面と、その先後交換（盤を 180 度回して持ち駒と手番を入れ替える）の計 8 局面です。予算は 100 と 400 rollout、扱いは 4 方式です（64 探索）。
+- 打ち切りは全 rollout の 85 から 88% でした。千日手の引分は 0 件でした。
+- 候補ごとの打ち切り率は大きく違いました（`neutral_half`、予算 400 の 8 局面平均で最小 0.53、最大 0.99）。
+
+| 予算  | 扱い           | 打ち切りの割合 | neutral_half と同じ最良手（8 局面中） | `robust` の局面数（8 局面中） |
+| --- | ------------ | ------- | -------------------------- | -------------------- |
+| 100 | neutral_half | 0.855   | -                          | 1                    |
+| 100 | exclude      | 0.875   | 0                          | 0                    |
+| 100 | as_loss      | 0.853   | 1                          | 2                    |
+| 100 | as_win       | 0.875   | 1                          | 0                    |
+| 400 | neutral_half | 0.858   | -                          | 0                    |
+| 400 | exclude      | 0.860   | 0                          | 0                    |
+| 400 | as_loss      | 0.869   | 1                          | 3                    |
+| 400 | as_win       | 0.862   | 1                          | 0                    |
+
+- 最良手は扱いでほぼ毎回変わり、`robust` はまれでした。この予算では 1 候補あたりの完了件数が 0 から数件で、扱いの仮定と乱数の影響が勝敗の情報より大きいことを示します。現行の予算と rollout 上限では、最良手の信頼性は低いと扱います。
+
+対局の条件は、1 手 8 rollout、開始局面 2 個（4 手のランダム着手）、各局面で先後を入れ替え、最大 200 手、対照は `neutral_half` です（`pure_thompson_compare match 8 2`）。合法性違反は 0 件でした。
+
+| 挑戦側     | 勝   | 敗   | 手数上限で未決着 |
+| ------- | --- | --- | -------- |
+| exclude | 2   | 1   | 1        |
+| as_loss | 0   | 1   | 3        |
+
+- 各 4 局では差は判断できません。棋力の優劣は示せていません。
+- 1 手 32 rollout・16 局の条件は、混雑した 1 コアでは比較と合わせて 2 時間の上限に達し、2 局で停止しました。この 2 局は表に含めません。
+
+#### 回帰と依存
+
+- `pure_thompson_test` で、6 種の分類、各方式の更新、下界と上界、停止理由、千日手の引分、連続王手の千日手（根が王手側なら Loss、王手される側なら Win）、最大手数の打ち切り、時間上限、中断を確かめます。
+- CTest の `pure_thompson_compare_smoke` は小さい条件の動作確認だけです。上の実測は `pure_thompson_compare compare` と `pure_thompson_compare match` で再現します。
+- 依存: #473（共通比較枠）。この比較ドライバを共通枠へ接続する口は未接続です。上の実測は #473 に依存せず実行しました。
 
 ### 承認（#541）
 

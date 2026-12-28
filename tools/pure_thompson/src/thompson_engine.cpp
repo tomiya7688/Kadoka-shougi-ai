@@ -312,6 +312,7 @@ ThompsonSearchReport ThompsonSamplingEngine::search_with_history(const Position&
     const TerminalPositionResult root_terminal = adjudicate_terminal_position(position);
     if (root_terminal.status != TerminalPositionStatus::Ongoing) {
         result.info = "pure_thompson_sampling stop=terminal";
+        report.stop = StopReason::Terminal;
         return report;
     }
 
@@ -319,6 +320,7 @@ ThompsonSearchReport ThompsonSamplingEngine::search_with_history(const Position&
     const std::vector<Move> moves = generate_legal_moves(position);
     if (moves.empty()) {
         result.info = "pure_thompson_sampling stop=no_legal_moves";
+        report.stop = StopReason::NoLegalMoves;
         return report;
     }
     result.best_move = moves.front();
@@ -331,14 +333,17 @@ ThompsonSearchReport ThompsonSamplingEngine::search_with_history(const Position&
 
     std::uint64_t trials = 0;
     std::string stop = "node_limit";
+    report.stop = StopReason::NodeLimit;
     while (trials < node_budget) {
         // 各試行の前に中断旗と時間上限を確かめる
         if (cancel_requested()) {
             stop = "cancel";
+            report.stop = StopReason::Cancel;
             break;
         }
         if (elapsed_over(started, limits.time_limit)) {
             stop = "time_limit";
+            report.stop = StopReason::TimeLimit;
             break;
         }
         const std::size_t arm = selector.select_arm();
@@ -350,6 +355,7 @@ ThompsonSearchReport ThompsonSamplingEngine::search_with_history(const Position&
         selector.record(arm, outcome, config_.incomplete_policy);
         if (outcome == RolloutOutcome::Cancelled) {
             stop = "cancel";
+            report.stop = StopReason::Cancel;
             break;
         }
         ++trials;
@@ -395,6 +401,11 @@ ThompsonSearchReport ThompsonSamplingEngine::search_with_history(const Position&
         }
         report.arms.push_back(arm_report);
     }
+    // 未完了の仮定を両端へ動かしても最良が変わらないかを記録する（#541）
+    report.sensitivity.best_if_loss = selector.best_arm_if_incomplete(0.0);
+    report.sensitivity.best_if_win = selector.best_arm_if_incomplete(1.0);
+    report.sensitivity.robust = report.sensitivity.best_if_loss.has_value() &&
+                                report.sensitivity.best_if_loss == report.sensitivity.best_if_win;
     return report;
 }
 

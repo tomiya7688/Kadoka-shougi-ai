@@ -64,10 +64,48 @@ struct ArmReport {
 
 /*
 {
+  "責務": { "StopReason": "探索を止めた理由を、rollout の結果とは別の状態として表す（#541）" },
+  "値": {
+    "NodeLimit": "rollout 数の上限に達した",
+    "TimeLimit": "時間上限に達した（試行の間だけで確かめる）",
+    "Cancel": "中断旗が立った",
+    "Terminal": "根が終局で探索しなかった",
+    "NoLegalMoves": "根の合法手が 0 で探索しなかった"
+  }
+}
+*/
+enum class StopReason : std::uint8_t {
+    NodeLimit,
+    TimeLimit,
+    Cancel,
+    Terminal,
+    NoLegalMoves,
+};
+
+/*
+{
+  "責務": { "IncompleteSensitivity": "未完了の結果の仮定を両端へ動かした時の最良手を保持する（#541）" },
+  "フィールド": {
+    "best_if_loss": "未完了をすべて負けとみなした最良候補の添字（arms の順）。試行が無ければ空",
+    "best_if_win": "未完了をすべて勝ちとみなした最良候補の添字。試行が無ければ空",
+    "robust": "両端の最良が同じで、未完了の仮定によらず最良が変わらなければ true"
+  }
+}
+*/
+struct IncompleteSensitivity {
+    std::optional<std::size_t> best_if_loss{};
+    std::optional<std::size_t> best_if_win{};
+    bool robust{false};
+};
+
+/*
+{
   "責務": { "ThompsonSearchReport": "探索結果と候補別の報告をまとめて保持する（#541）" },
   "フィールド": {
     "result": "search と同じ探索結果",
-    "arms": "合法手の順に並んだ候補別の報告"
+    "arms": "合法手の順に並んだ候補別の報告",
+    "stop": "停止理由",
+    "sensitivity": "未完了の仮定に対する感度"
   },
   "補足": ["終局・合法手 0 の局面では arms は空"]
 }
@@ -75,6 +113,8 @@ struct ArmReport {
 struct ThompsonSearchReport {
     SearchResult result{};
     std::vector<ArmReport> arms{};
+    StopReason stop{StopReason::NodeLimit};
+    IncompleteSensitivity sensitivity{};
 };
 
 /*

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <random>
+#include <string_view>
 #include <vector>
 
 namespace kadoka::shogi::thompson {
@@ -165,14 +166,27 @@ enum class RolloutOutcome : std::uint8_t {
   "責務": { "IncompletePolicy": "未完了の rollout を事後分布へどう反映するかを選ぶ（#541）" },
   "値": {
     "NeutralHalf": "報酬 0.5 として更新する（旧実装と同じ対照条件。既定値は暫定、#541）",
-    "Exclude": "更新に使わない（完了した結果の条件付き平均。選択バイアスあり）"
+    "Exclude": "更新に使わない（完了した結果の条件付き平均。選択バイアスあり）",
+    "AsLoss": "報酬 0 として更新する（感度分析の下端、#541）",
+    "AsWin": "報酬 1 として更新する（感度分析の上端、#541）"
   }
 }
 */
 enum class IncompletePolicy : std::uint8_t {
     NeutralHalf,
     Exclude,
+    AsLoss,
+    AsWin,
 };
+
+/*
+{
+  "責務": { "incomplete_policy_name": "未完了の扱いを設定 hash と報告に使う固定名へ変換する（#541）" },
+  "引数": { "policy": "未完了の扱い" },
+  "戻り値": { "name": "neutral_half・exclude・as_loss・as_win のいずれか" }
+}
+*/
+[[nodiscard]] std::string_view incomplete_policy_name(IncompletePolicy policy) noexcept;
 
 /*
 {
@@ -242,6 +256,7 @@ struct ValueBounds {
   ],
   "フィールド": {
     "arms_": "候補ごとの事後分布。添字は候補の並びに対応する",
+    "prior_": "全候補の事前分布。感度分析の平均計算に使う（#541）",
     "rng_": "選択と Beta サンプルに使う決定的な乱数列"
   },
   "補足": [
@@ -339,6 +354,25 @@ class ThompsonSelector {
 
     /*
     {
+      "責務": { "best_arm_if_incomplete": "未完了をすべて指定の報酬とみなした場合の最良候補を、記録済みの件数から返す（#541）" },
+      "処理": [
+        "中断を除く試行が 1 回以上の候補を対象にする",
+        "平均 (事前α + 完了報酬の和 + x × 未完了数) / (事前α + 事前β + 試行数) が最大の候補を返す（同値は小さい添字）"
+      ],
+      "引数": { "incomplete_reward": "未完了に与える仮の報酬 x。[0,1]" },
+      "戻り値": { "arm": "最良候補の添字。試行が無ければ空" },
+      "エラー": { "std::invalid_argument": "x が [0,1] の外、または非有限のとき" },
+      "副作用": { "状態": "なし" },
+      "補足": [
+        "各候補の平均は x の一次式なので、x=0 と x=1 の最良が同じなら全ての x で同じになる",
+        "記録済みの件数の再評価であり、扱いを変えた場合の試行配分の変化は含まない"
+      ]
+    }
+    */
+    [[nodiscard]] std::optional<std::size_t> best_arm_if_incomplete(double incomplete_reward) const;
+
+    /*
+    {
       "責務": { "best_mean_arm": "試行済みの候補のうち事後平均が最大の添字を返す" },
       "処理": [
         "trials が 1 以上の候補だけを対象にする",
@@ -382,6 +416,7 @@ class ThompsonSelector {
   private:
     std::vector<BetaPosterior> arms_;
     std::vector<ArmTally> tallies_;
+    BetaPosterior prior_;
     DeterministicRng rng_;
 };
 

@@ -198,7 +198,7 @@ double DeterministicRng::next_beta(double alpha, double beta) {
 }
 */
 ThompsonSelector::ThompsonSelector(std::size_t arm_count, std::uint64_t seed, BetaPosterior prior)
-    : arms_(arm_count, prior), tallies_(arm_count), rng_(seed) {
+    : arms_(arm_count, prior), tallies_(arm_count), prior_(prior), rng_(seed) {
     // 候補が無い選択器では、どの手も選べないため拒否する
     if (arm_count == 0) {
         throw std::invalid_argument("ThompsonSelector requires at least one arm");
@@ -309,10 +309,72 @@ void ThompsonSelector::record(std::size_t arm, RolloutOutcome outcome, Incomplet
         counts.cancelled += 1;
         return;
     }
-    // 未完了は対照条件では 0.5 として更新し、Exclude では更新しない
-    if (policy == IncompletePolicy::NeutralHalf) {
+    // 未完了の反映は扱いごとに決める。Exclude は更新しない
+    switch (policy) {
+    case IncompletePolicy::NeutralHalf:
         update(arm, kNeutralReward);
+        return;
+    case IncompletePolicy::AsLoss:
+        update(arm, 0.0);
+        return;
+    case IncompletePolicy::AsWin:
+        update(arm, 1.0);
+        return;
+    case IncompletePolicy::Exclude:
+        return;
     }
+}
+
+/*
+{
+  "責務": { "incomplete_policy_name": "未完了の扱いを固定名へ変換する（#541）" },
+  "引数": { "policy": "未完了の扱い" },
+  "戻り値": { "name": "neutral_half・exclude・as_loss・as_win のいずれか" }
+}
+*/
+std::string_view incomplete_policy_name(IncompletePolicy policy) noexcept {
+    switch (policy) {
+    case IncompletePolicy::Exclude:
+        return "exclude";
+    case IncompletePolicy::AsLoss:
+        return "as_loss";
+    case IncompletePolicy::AsWin:
+        return "as_win";
+    case IncompletePolicy::NeutralHalf:
+        break;
+    }
+    return "neutral_half";
+}
+
+/*
+{
+  "責務": { "best_arm_if_incomplete": "未完了を報酬 x とみなした平均が最大の候補を返す（#541）" },
+  "引数": { "incomplete_reward": "未完了に与える仮の報酬 x。[0,1]" },
+  "戻り値": { "arm": "最良候補の添字。試行が無ければ空" },
+  "エラー": { "std::invalid_argument": "x が [0,1] の外、または非有限のとき" }
+}
+*/
+std::optional<std::size_t> ThompsonSelector::best_arm_if_incomplete(double incomplete_reward) const {
+    if (!std::isfinite(incomplete_reward) || incomplete_reward < 0.0 || incomplete_reward > 1.0) {
+        throw std::invalid_argument("incomplete reward must be in [0, 1]");
+    }
+    std::optional<std::size_t> best;
+    double best_mean = 0.0;
+    for (std::size_t arm = 0; arm < tallies_.size(); ++arm) {
+        const ArmTally& counts = tallies_[arm];
+        const std::uint64_t attempted = counts.completed() + counts.incomplete();
+        if (attempted == 0) {
+            continue;
+        }
+        const double sum = static_cast<double>(counts.wins) + kNeutralReward * static_cast<double>(counts.true_draws) +
+                           incomplete_reward * static_cast<double>(counts.incomplete());
+        const double mean = (prior_.alpha + sum) / (prior_.alpha + prior_.beta + static_cast<double>(attempted));
+        if (!best || mean > best_mean) {
+            best = arm;
+            best_mean = mean;
+        }
+    }
+    return best;
 }
 
 /*

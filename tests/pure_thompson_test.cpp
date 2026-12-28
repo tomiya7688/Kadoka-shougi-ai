@@ -624,6 +624,98 @@ void test_report_is_reproducible() {
     }
 }
 
+// {
+//   責務: [perpetual_history: 飛車の王手と玉の往復を繰り返す局面履歴を作る（#541）],
+//   引数: [sfen: 開始局面] [cycle: 1周4手の指し手] [plies: 進める手数],
+//   戻り値: [開始局面を含む履歴]
+// }
+std::vector<Position> perpetual_history(const char* sfen, const std::vector<const char*>& cycle, std::size_t plies) {
+    std::vector<Position> history{Position::from_sfen(sfen)};
+    for (std::size_t ply = 0; ply < plies; ++ply) {
+        const std::optional<Move> move = move_from_usi(history.back(), cycle[ply % cycle.size()]);
+        assert(move.has_value());
+        history.push_back(history.back().after_move(*move));
+    }
+    return history;
+}
+
+// {
+//   責務: [check_perpetual_arm: 千日手を完成させる候補の rollout が、指定の勝敗だけになることを確かめる（#541）],
+//   引数: [history: 根までの履歴] [move_text: 完成させる手] [root_wins: 根の手番が勝つ側なら true]
+// }
+void check_perpetual_arm(const std::vector<Position>& history, const char* move_text, bool root_wins) {
+    const std::optional<Move> repeating = move_from_usi(history.back(), move_text);
+    assert(repeating.has_value());
+    ThompsonEngineConfig config;
+    config.max_rollout_plies = 20;
+    ThompsonSamplingEngine engine(config);
+    SearchLimits limits;
+    limits.node_limit = 400;
+    const ThompsonSearchReport report = engine.search_report(
+        SearchRequest{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}});
+    bool found = false;
+    for (const ArmReport& arm : report.arms) {
+        if (!same_move(arm.move, *repeating)) {
+            continue;
+        }
+        found = true;
+        assert(arm.tally.selected > 0);
+        assert((root_wins ? arm.tally.wins : arm.tally.losses) == arm.tally.selected);
+        assert(arm.tally.true_draws == 0 && arm.tally.truncated == 0);
+    }
+    assert(found);
+}
+
+// {
+//   責務: [test_perpetual_check: 連続王手の千日手を、引分ではなく王手側の負けとして数えることを確かめる（#541）],
+//   処理: [1: 王手される側が根で4回目を完成させると Win になる] [2: 王手する側が根で完成させると Loss になる]
+// }
+void test_perpetual_check() {
+    const std::vector<Position> evading =
+        perpetual_history("4k4/9/9/9/9/9/9/9/K4R3 b - 1", {"4i5i", "5a4a", "5i4i", "4a5a"}, 11);
+    check_perpetual_arm(evading, "4a5a", true);
+    const std::vector<Position> checking =
+        perpetual_history("4k4/9/9/9/9/9/9/9/K3R4 w - 1", {"5a4a", "5i4i", "4a5a", "4i5i"}, 11);
+    check_perpetual_arm(checking, "4i5i", false);
+}
+
+// {
+//   責務: [test_stop_reason_and_policy_id: 停止理由が rollout の結果と別の状態になり、扱いごとに個体 ID が変わることを確かめる（#541）]
+// }
+void test_stop_reason_and_policy_id() {
+    const std::vector<Position> history{Position::startpos()};
+    SearchLimits limits;
+    limits.node_limit = 3;
+    ThompsonEngineConfig config;
+    config.max_rollout_plies = 2;
+    ThompsonSamplingEngine engine(config);
+    const SearchRequest request{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}};
+    const ThompsonSearchReport limited = engine.search_report(request);
+    assert(limited.stop == StopReason::NodeLimit);
+    assert(!limited.sensitivity.robust || limited.sensitivity.best_if_loss == limited.sensitivity.best_if_win);
+    limits.time_limit = std::chrono::milliseconds(0);
+    const ThompsonSearchReport timed = engine.search_report(
+        SearchRequest{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}});
+    assert(timed.stop == StopReason::TimeLimit);
+    for (const ArmReport& arm : timed.arms) {
+        assert(arm.tally.selected == 0 && arm.tally.truncated == 0 && arm.tally.cancelled == 0);
+    }
+    engine.request_cancel();
+    assert(engine.search_report(request).stop == StopReason::Cancel);
+
+    std::vector<std::string> ids;
+    for (const IncompletePolicy policy : {IncompletePolicy::NeutralHalf, IncompletePolicy::Exclude,
+                                          IncompletePolicy::AsLoss, IncompletePolicy::AsWin}) {
+        ThompsonEngineConfig other;
+        other.incomplete_policy = policy;
+        const std::string id = make_thompson_participant(other).id.value;
+        for (const std::string& existing : ids) {
+            assert(existing != id);
+        }
+        ids.push_back(id);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -647,6 +739,8 @@ int main() {
     test_repetition_counts_as_true_draw();
     test_cancel_leaves_no_record();
     test_report_is_reproducible();
+    test_perpetual_check();
+    test_stop_reason_and_policy_id();
     test_registry_registration();
     test_league_harness();
     return 0;
