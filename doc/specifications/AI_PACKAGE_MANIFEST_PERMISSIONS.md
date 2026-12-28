@@ -1,6 +1,6 @@
 # AI Package manifest の権限・資源 schema v1
 
-- 目的: AI Package が要求する権限（network、filesystem、child_process、native_library、environment、GPU）と計算資源（CPU、RAM、VRAM、runtime）を manifest に宣言する形式を定めます。
+- 目的: AI Package が要求する権限（network、filesystem、child_process、native_library、environment、gpu）と計算資源（CPU、RAM、VRAM、runtime）を manifest に宣言する形式を定めます。
 - 状態: 現行（v1）
 - 最終確認日: 2026-12-25
 
