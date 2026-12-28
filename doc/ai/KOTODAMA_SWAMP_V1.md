@@ -89,7 +89,7 @@ rule R055_hangs prio=55 truth=heuristic : opposes(M) :- hangs_piece(M) unless is
 | 項目 | 状態 | 根拠・理由 |
 | --- | --- | --- |
 | 述語・規則DSLとCore事実抽出 | 達成 | `logic.cpp`、`core_facts.cpp`。DSL の往復、検証、3値推論の試験あり |
-| 引数の型宣言（型付き述語） | 部分 | 述語は有限領域の定数文字列で、引数の型は宣言していません。型検査は #445 で続けます |
+| 引数の型宣言（型付き述語） | 達成 | `PredicateDecl` と `validate_types`（`logic.cpp`）。未宣言の述語、引数の個数、同じ変数の型の食い違い、許容集合外の定数を拒否します。Core の述語は `core_predicate_decls`、同梱規則は `default_predicate_decls` で宣言し、`KotodamaEngine` の構築時に検査します。型域の定数集合は今は未指定（任意の定数を許す）で、各型の定数集合の宣言は #445 で続けます |
 | 有限量化 | 部分 | 本体の結合（存在）と否定・例外で表します。全称量化の専用構文は未実装（#445） |
 | 推論器・論証比較・合法fallback | 達成 | `decision.cpp`。対立の未確定、時間切れ、全棄却、空候補の試験あり |
 | grounded と辞書式優先の比較 | 部分 | 両者を組み合わせて実装済みですが、代替方式との比較実験は未実施（#445） |

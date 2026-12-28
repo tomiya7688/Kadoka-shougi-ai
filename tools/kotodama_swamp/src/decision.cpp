@@ -162,6 +162,14 @@ RuleBundle default_bundle() {
     return parse_rules(default_rules_text(), "kotodama-rules-v1");
 }
 
+std::vector<PredicateDecl> default_predicate_decls() {
+    std::vector<PredicateDecl> decls = core_predicate_decls();
+    decls.push_back({"supports", {"move"}});
+    decls.push_back({"opposes", {"move"}});
+    decls.push_back({"hangs_piece", {"move"}});
+    return decls;
+}
+
 std::uint64_t tiebreak_hash(std::uint64_t seed, const std::string& usi) {
     std::uint64_t hash = 1469598103934665603ULL;
     for (int shift = 0; shift < 64; shift += 8) {

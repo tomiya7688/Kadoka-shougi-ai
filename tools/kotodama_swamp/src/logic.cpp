@@ -364,6 +364,64 @@ std::map<std::string, int> validate_bundle(const RuleBundle& bundle) {
     throw std::invalid_argument("rule bundle is not stratifiable: negation or exception inside a cycle");
 }
 
+/*
+{
+  "責務": "validate_types: 規則の全リテラルを型宣言に照らして検査する",
+  "処理": "宣言の重複、未宣言述語、引数の個数、規則内の変数の型の食い違い、許容集合外の定数を順に調べる",
+  "引数": { "bundle": "規則束", "decls": "型宣言の列", "domains": "型名から許容定数集合への対応" },
+  "エラー": "違反は std::invalid_argument(規則IDを含む)"
+}
+*/
+void validate_types(const RuleBundle& bundle, const std::vector<PredicateDecl>& decls,
+                    const std::map<std::string, std::set<std::string>>& domains) {
+    std::map<std::string, const PredicateDecl*> by_name;
+    for (const PredicateDecl& decl : decls) {
+        if (decl.name.empty() || !by_name.emplace(decl.name, &decl).second) {
+            throw std::invalid_argument("predicate declaration must be unique and named: " + decl.name);
+        }
+    }
+    for (const Rule& rule : bundle.rules) {
+        // 規則の中で変数に与えた型。同じ変数を別の型の位置に使うと拒否する
+        std::map<std::string, std::string> var_types;
+        const auto check = [&](const Literal& literal) {
+            const auto found = by_name.find(literal.predicate);
+            if (found == by_name.end()) {
+                throw std::invalid_argument("undeclared predicate " + literal.predicate + " in rule " + rule.id);
+            }
+            const PredicateDecl& decl = *found->second;
+            if (decl.arg_types.size() != literal.args.size()) {
+                throw std::invalid_argument("arity mismatch for " + literal.predicate + " in rule " + rule.id);
+            }
+            for (std::size_t index = 0; index < literal.args.size(); ++index) {
+                const Term& term = literal.args[index];
+                const std::string& type = decl.arg_types[index];
+                if (term.variable) {
+                    const auto bound = var_types.emplace(term.text, type);
+                    if (!bound.second && bound.first->second != type) {
+                        throw std::invalid_argument("variable " + term.text + " has conflicting types in rule " +
+                                                    rule.id);
+                    }
+                    continue;
+                }
+                const auto domain = domains.find(type);
+                if (domain != domains.end() && !domain->second.empty() && domain->second.count(term.text) == 0) {
+                    throw std::invalid_argument("constant " + term.text + " is outside type " + type + " in rule " +
+                                                rule.id);
+                }
+            }
+        };
+        check(rule.head);
+        for (const Literal& literal : rule.body) {
+            check(literal);
+        }
+        for (const std::vector<Literal>& exception : rule.exceptions) {
+            for (const Literal& literal : exception) {
+                check(literal);
+            }
+        }
+    }
+}
+
 RuleBundle parse_rules(std::string_view text, const std::string& version) {
     RuleBundle bundle;
     bundle.version = version;

@@ -275,6 +275,36 @@ struct InferenceReport {
 
 /*
 {
+  "責務": "PredicateDecl: 述語の引数の型を宣言する。規則の型検査(validate_types)の入力",
+  "フィールド": {
+    "name": "述語名",
+    "arg_types": "引数ごとの型名。先頭は規則の対象を表す move を置く。引数なしの述語は空"
+  },
+  "補足": "宣言の無い述語を規則で使うと検査で拒否する。型名の定数域は TypeDomains で与える"
+}
+*/
+struct PredicateDecl {
+    std::string name;
+    std::vector<std::string> arg_types;
+};
+
+/*
+{
+  "責務": "validate_types: 規則の全リテラルを述語の型宣言に照らして検査する",
+  "引数": {
+    "bundle": "検査する規則束",
+    "decls": "述語の型宣言の列。同じ述語名の重複は不可",
+    "domains": "型名から許容定数の集合への対応。集合が空の型は任意の定数を許す"
+  },
+  "処理": "未宣言の述語、引数の個数の違い、同じ規則内で型が食い違う変数、許容集合に無い定数を検出する",
+  "エラー": "違反は std::invalid_argument(規則IDと述語名を含む)。合法な規則束では投げない"
+}
+*/
+void validate_types(const RuleBundle& bundle, const std::vector<PredicateDecl>& decls,
+                    const std::map<std::string, std::set<std::string>>& domains);
+
+/*
+{
   "責務": "fact_add: 事実を追加する。同じ基底が既にあれば確かさを強い方へ上げる",
   "引数": { "base": "事実の集合", "atom": "基底の述語", "source": "出典", "truth": "確かさ" },
   "戻り値": "事実ID"

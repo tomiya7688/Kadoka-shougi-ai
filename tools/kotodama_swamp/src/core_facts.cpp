@@ -66,6 +66,29 @@ const std::vector<std::string>& core_predicate_names() {
     return names;
 }
 
+const std::vector<PredicateDecl>& core_predicate_decls() {
+    static const std::vector<PredicateDecl> decls = {{"legal_move", {"move"}},
+                                                     {"piece_moved", {"move", "piece"}},
+                                                     {"is_drop", {"move"}},
+                                                     {"is_capture", {"move"}},
+                                                     {"captured_piece", {"move", "piece"}},
+                                                     {"is_promotion", {"move"}},
+                                                     {"king_move", {"move"}},
+                                                     {"gives_check", {"move"}},
+                                                     {"mate_in_one", {"move"}},
+                                                     {"opp_reply_count", {"move", "count"}},
+                                                     {"dest_attacked", {"move"}},
+                                                     {"dest_defended", {"move"}},
+                                                     {"recapture_possible", {"move"}},
+                                                     {"captured_ge_mover", {"move"}},
+                                                     {"repeats_draw", {"move"}},
+                                                     {"perpetual_check_loss", {"move"}},
+                                                     {"repetition_win", {"move"}},
+                                                     {"in_check_now", {"move"}},
+                                                     {"dest_square", {"move", "square"}}};
+    return decls;
+}
+
 const char* piece_name(PieceType type) {
     switch (type) {
     case PieceType::Pawn:

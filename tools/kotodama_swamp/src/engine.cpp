@@ -13,6 +13,7 @@ KotodamaEngine::KotodamaEngine(std::shared_ptr<const RuleBundle> bundle, Kotodam
         throw std::invalid_argument("kotodama engine needs a rule bundle");
     }
     (void)validate_bundle(*bundle_);
+    validate_types(*bundle_, default_predicate_decls(), {});
 }
 
 std::string KotodamaEngine::name() const {

@@ -126,6 +126,14 @@ struct DecisionTrace {
 
 /*
 {
+  "責務": "default_predicate_decls: 同梱の規則束で使う全述語の型宣言を返す",
+  "戻り値": "Core 由来の宣言に、規則の結論の述語(supports / opposes / hangs_piece)を加えた列"
+}
+*/
+[[nodiscard]] std::vector<PredicateDecl> default_predicate_decls();
+
+/*
+{
   "責務": "tiebreak_hash: seed と着手から同順位の決定に使う値を作る",
   "引数": { "seed": "種", "usi": "着手" },
   "戻り値": "FNV-1a 64bit の値(処理系によらず同じ)"

@@ -56,6 +56,14 @@ struct ExtractionResult {
 
 /*
 {
+  "責務": "core_predicate_decls: Core 由来の述語の引数の型を宣言する",
+  "戻り値": "述語の型宣言の列。先頭引数はすべて対象の着手(move)で、core_predicate_names と同じ述語を過不足なく含む"
+}
+*/
+[[nodiscard]] const std::vector<PredicateDecl>& core_predicate_decls();
+
+/*
+{
   "責務": "piece_name: 駒種を述語の定数名にする",
   "引数": { "type": "駒種" },
   "戻り値": "pawn / lance / ... / dragon"

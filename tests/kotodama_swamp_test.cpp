@@ -9,7 +9,9 @@
 #include <cassert>
 #include <chrono>
 #include <iostream>
+#include <map>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -104,6 +106,48 @@ void test_dsl_and_validation() {
     // 正の再帰は許可する
     (void)parse_rules("rule A prio=1 truth=exact : p(M) :- a(M).\nrule B prio=1 truth=exact : p(M) :- p(M), a(M).",
                       "v");
+}
+
+/*
+{ "責務": "test_predicate_types: 述語の型宣言による規則の型検査を確かめる。未宣言・引数個数・変数の型の食い違い・許容集合外の定数を拒否し、同梱規則は通す" }
+*/
+void test_predicate_types() {
+    // 同梱の規則束は全述語が宣言され、型検査を通る
+    validate_types(default_bundle(), default_predicate_decls(), {});
+    // Core の述語名はすべて型宣言を持つ
+    for (const std::string& name : core_predicate_names()) {
+        bool declared = false;
+        for (const PredicateDecl& decl : core_predicate_decls()) {
+            declared = declared || decl.name == name;
+        }
+        assert(declared);
+    }
+    const std::vector<PredicateDecl> decls = {{"supports", {"move"}}, {"piece_moved", {"move", "piece"}}};
+    // 未宣言の述語は拒否する
+    expect_throws([&] {
+        validate_types(parse_rules("rule X prio=1 truth=exact : supports(M) :- unknown_pred(M).", "v"), decls, {});
+    });
+    // 引数の個数の違いは拒否する
+    expect_throws([&] {
+        validate_types(parse_rules("rule X prio=1 truth=exact : supports(M) :- piece_moved(M).", "v"), decls, {});
+    });
+    // 同じ変数を move と piece の位置に使うと拒否する
+    expect_throws([&] {
+        validate_types(parse_rules("rule X prio=1 truth=exact : supports(M) :- piece_moved(M, M).", "v"), decls, {});
+    });
+    // 許容集合の外の定数は拒否し、内の定数は通す
+    const std::map<std::string, std::set<std::string>> domains = {{"piece", {"pawn", "rook"}}};
+    expect_throws([&] {
+        validate_types(parse_rules("rule X prio=1 truth=exact : supports(M) :- piece_moved(M, bishop).", "v"), decls,
+                       domains);
+    });
+    validate_types(parse_rules("rule X prio=1 truth=exact : supports(M) :- piece_moved(M, rook).", "v"), decls,
+                   domains);
+    // 同じ述語名の宣言が二つあれば拒否する
+    expect_throws([&] {
+        validate_types(parse_rules("rule X prio=1 truth=exact : supports(M) :- piece_moved(M, pawn).", "v"),
+                       {{"piece_moved", {"move", "piece"}}, {"piece_moved", {"move"}}}, domains);
+    });
 }
 
 /*
@@ -630,6 +674,7 @@ void test_evaluation_and_promotion() {
 
 int main() {
     test_dsl_and_validation();
+    test_predicate_types();
     test_inference_three_valued();
     test_decision_mate_and_capture();
     test_conflict_and_unknown();
