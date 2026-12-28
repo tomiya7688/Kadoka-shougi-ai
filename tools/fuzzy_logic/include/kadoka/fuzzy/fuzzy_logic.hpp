@@ -203,7 +203,7 @@ struct InferenceResult {
     "samples": "重心計算で定義域を等間隔に区切る標本点の数。2以上",
     "fallback_value": "発火なし・分母0・設定不正の時に返す基準値"
   },
-  "補足": ["標本点による離散化の誤差は推論の参照値として記録する。既定値は暫定で、Issueの確定値ではない（#440）"]
+  "補足": ["標本点による離散化の誤差は推論の参照値として記録する。標本点101は test_mamdani_sampling_error で誤差1e-3以内を測って採用した（#440）。universe_min/max と fallback_value の既定値は暫定で、Issueの確定値ではない（#440）"]
 }
 */
 struct MamdaniConfig {

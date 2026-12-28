@@ -309,6 +309,29 @@ void test_rule_validation() {
     expect(!fz::validate_rules(empty_id, inputs, 1, true), "empty ID must be rejected");
 }
 
+// {
+//   責務: [test_mamdani_sampling_error: 非対称な三角の出力について、標本点数の既定値（101）の重心誤差が許容内であることを固定局面で検証する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   処理: [1: 連続重心 (0.37+2.3+9.1)/3 を参照値にする] [2: 標本点101の誤差が1e-3以内であることを確かめる] [3: 標本点を増やすと誤差が許容内に収まることを確かめる],
+//   副作用: [なし],
+//   補足: ["測定値（2026-12-28）: 101点の誤差は約4.4e-4、21点は約7.6e-4、51点は約1.0e-3。既定値101はこの許容で採用（#440）"]
+// }
+void test_mamdani_sampling_error() {
+    const fz::Variable input{"x", {{"on", make_membership(0.0, 1.0, 1.0, 1.0 + 1e-3)}}};
+    const fz::Variable output{"y", {{"tri", make_membership(0.37, 2.3, 2.3, 9.1)}}};
+    const std::vector<fz::Variable> inputs{input};
+    const std::vector<fz::Rule> rules{fz::Rule{"r", {fz::RuleAntecedent{0, 0}}, 0, 0.0, 1.0}};
+    const double reference = (0.37 + 2.3 + 9.1) / 3.0;
+    const fz::MamdaniConfig default_config{0.0, 10.0, 101, -1.0};
+    const auto result = fz::infer_mamdani(inputs, {std::optional<double>(1.0)}, output, rules, default_config);
+    expect(result.reason == fz::FallbackReason::None, "sampling error case must fire");
+    expect(std::fabs(result.value - reference) <= 1e-3, "default 101 samples must keep centroid error within 1e-3");
+    const fz::MamdaniConfig fine_config{0.0, 10.0, 1001, -1.0};
+    const auto fine = fz::infer_mamdani(inputs, {std::optional<double>(1.0)}, output, rules, fine_config);
+    expect(std::fabs(fine.value - reference) <= 1e-3, "1001 samples must keep centroid error within 1e-3");
+}
+
 } // namespace
 
 // {
@@ -324,6 +347,7 @@ int main() {
         test_operators();
         test_missing_and_zero();
         test_mamdani_centroid();
+        test_mamdani_sampling_error();
         test_mamdani_fallbacks();
         test_conflicting_rules();
         test_sugeno();
