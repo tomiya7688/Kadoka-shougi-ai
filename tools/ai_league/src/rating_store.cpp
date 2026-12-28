@@ -44,6 +44,7 @@ bool is_participant_id(std::string_view value) {
 //   戻り値: [1〜128文字のASCII英数字と._:-だけならtrue]
 // }
 bool is_match_id(std::string_view value) {
+    // 上限128は根拠未測定の仮の値（#546）
     if (value.empty() || value.size() > 128)
         return false;
     for (const char character : value) {
