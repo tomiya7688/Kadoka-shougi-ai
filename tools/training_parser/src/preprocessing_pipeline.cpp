@@ -236,7 +236,8 @@ std::string record_key(const ParsedRecord& record) {
     try {
         canonical_sfen = Position::from_sfen(record.sfen).to_sfen();
     } catch (const std::invalid_argument&) {
-        // Keep malformed records distinct; validation stages can reject them.
+        // 不正な局面は元の文字列のまま区別する。除外は検証の段が担う。
+        canonical_sfen = record.sfen;
     }
     std::string key = append_field(canonical_sfen);
     const auto append_clock = [&key](const std::optional<std::int64_t>& value) {
@@ -839,8 +840,8 @@ PreprocessingPipelineConfig load_preprocessing_pipeline_config(const std::filesy
    "引数": "config: 設定、registry: 登録表、downstream: 出力先",
    "戻り値": "なし"
 } */
-PreprocessingPipeline::PreprocessingPipeline(PreprocessingPipelineConfig config, const PreprocessorRegistry& registry,
-                                             ParsedRecordSink& downstream)
+PreprocessingPipeline::PreprocessingPipeline(const PreprocessingPipelineConfig& config,
+                                             const PreprocessorRegistry& registry, ParsedRecordSink& downstream)
     : downstream_(&downstream) {
     steps_.reserve(config.steps.size());
     for (const std::string& id : config.steps) {

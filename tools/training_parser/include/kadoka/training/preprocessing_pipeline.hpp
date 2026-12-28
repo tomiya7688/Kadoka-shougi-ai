@@ -160,7 +160,7 @@ class PreprocessingPipeline final : public ParsedRecordSink {
        "戻り値": "なし",
        "エラー": "未登録のIDは std::invalid_argument"
     } */
-    PreprocessingPipeline(PreprocessingPipelineConfig config, const PreprocessorRegistry& registry,
+    PreprocessingPipeline(const PreprocessingPipelineConfig& config, const PreprocessorRegistry& registry,
                           ParsedRecordSink& downstream);
 
     /* {
