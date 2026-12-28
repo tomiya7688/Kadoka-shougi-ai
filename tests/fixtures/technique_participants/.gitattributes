@@ -1,0 +1,2 @@
+# fixture は LF 終端のまま扱う（C++ の Registry は CR を拒否する）
+*.txt -text

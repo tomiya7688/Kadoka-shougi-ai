@@ -47,6 +47,25 @@ TOP_LEVEL_KEYS = frozenset(
         "cross_game_review",
     }
 )
+# {"責務": {"PARTICIPANT_*": "ParticipantRegistry の種別・層・header・token の規則の写し（#209）"}}
+PARTICIPANT_KINDS = ("classical", "external", "experimental")
+PARTICIPANT_LAYERS = ("raw", "integrated", "full")
+PARTICIPANT_REGISTRY_HEADER = "kadoka.participant_registry.v1"
+PARTICIPANT_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# {"責務": {"PARTICIPANT_FIELDS": "保存形式の列順（ParticipantRegistry の serialize_registry と同じ）"}}
+PARTICIPANT_FIELDS = (
+    "id",
+    "kind",
+    "family",
+    "layer",
+    "model_id",
+    "model_version",
+    "search_config_hash",
+    "orchestrator_config_hash",
+    "time_control_config_hash",
+)
+# {"責務": {"RESERVED_SEARCH_KEYS": "変換器が search 設定に入れるキー。呼び出し側は指定できない"}}
+RESERVED_SEARCH_KEYS = frozenset({"game", "technique_id", "technique_version", "variant"})
 TECHNIQUE_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 REPO = Path(__file__).resolve().parents[2]
@@ -362,6 +381,128 @@ def config_hash(config: dict) -> str:
     )
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return CONFIG_HASH_PREFIX + digest
+
+
+# {
+#   "責務": {"to_participant": "手法の manifest と実行時の指定から、AI Pool（ParticipantRegistry）の登録情報を作る"},
+#   "処理": [
+#     "manifest を validate で検査し、game と variant が manifest の宣言にあることを確かめる",
+#     "layer は manifest の値を使う。manifest が any の場合だけ呼び出し側の指定を使う",
+#     "checkpoint 対応の手法は model_id と model_version を必須にし、非対応の手法は technique_id と version を使う",
+#     "game、手法の ID と版、variant を search 設定に加えて hash にし、個体 ID を ParticipantRegistry と同じ規則で作る"
+#   ],
+#   "引数": {
+#     "manifest": "手法の manifest（dict）。変更しない",
+#     "game": "対局するゲーム名（applicable_games の1件）",
+#     "variant": "使う hardware variant の name",
+#     "kind": "classical、external、experimental のいずれか",
+#     "layer": "raw、integrated、full のいずれか（manifest が any の場合は必須）",
+#     "model_id": "checkpoint の ID（checkpoint 対応の手法だけ）",
+#     "model_version": "checkpoint の版（checkpoint 対応の手法だけ）",
+#     "search_config": "追加の探索設定（文字列から文字列の dict）",
+#     "orchestrator_config": "orchestrator 設定（同上）",
+#     "time_control_config": "時間制御の設定（同上）"
+#   },
+#   "戻り値": "PARTICIPANT_FIELDS の全項目を持つ dict（値はすべて文字列）",
+#   "エラー": {"ValueError": "manifest が不正、または指定が manifest や ParticipantRegistry の規則に合わない"},
+#   "補足": ["設定に入れる項目（DecisionLimits など）は #208 の規則に依るため、呼び出し側が渡す dict をそのまま hash にする"]
+# }
+def to_participant(
+    manifest: dict,
+    *,
+    game: str,
+    variant: str,
+    kind: str,
+    layer: str | None = None,
+    model_id: str | None = None,
+    model_version: str | None = None,
+    search_config: dict | None = None,
+    orchestrator_config: dict | None = None,
+    time_control_config: dict | None = None,
+) -> dict:
+    errors = validate(manifest)
+    if errors:
+        raise ValueError("manifest が不正です: " + errors[0])
+    if game not in manifest["applicable_games"]:
+        raise ValueError(f"game は applicable_games にありません: {game}")
+    if variant not in [item["name"] for item in manifest["hardware"]["variants"]]:
+        raise ValueError(f"variant は hardware.variants にありません: {variant}")
+    if kind not in PARTICIPANT_KINDS:
+        raise ValueError("kind は classical、external、experimental のいずれかです")
+
+    declared = manifest["layer"]
+    if declared != "any" and layer not in (None, declared):
+        raise ValueError(f"layer は manifest の値（{declared}）と一致する必要があります")
+    resolved_layer = declared if declared != "any" else layer
+    if resolved_layer not in PARTICIPANT_LAYERS:
+        raise ValueError("layer は raw、integrated、full のいずれかを指定してください")
+
+    if manifest["checkpoint_support"]["supported"]:
+        if model_id is None or model_version is None:
+            raise ValueError("checkpoint 対応の手法は model_id と model_version が必要です")
+    elif model_id is not None or model_version is not None:
+        raise ValueError("checkpoint 非対応の手法は model_id と model_version を指定できません")
+    else:
+        model_id, model_version = manifest["technique_id"], manifest["version"]
+
+    search = _string_config("search_config", search_config)
+    reserved = sorted(RESERVED_SEARCH_KEYS & set(search))
+    if reserved:
+        raise ValueError("search_config に予約されたキーがあります: " + ", ".join(reserved))
+    search.update(
+        game=game,
+        technique_id=manifest["technique_id"],
+        technique_version=manifest["version"],
+        variant=variant,
+    )
+
+    identity = {
+        "kind": kind,
+        "family": manifest["technique_id"],
+        "layer": resolved_layer,
+        "model_id": model_id,
+        "model_version": model_version,
+        "search_config_hash": config_hash(search),
+        "orchestrator_config_hash": config_hash(_string_config("orchestrator_config", orchestrator_config)),
+        "time_control_config_hash": config_hash(_string_config("time_control_config", time_control_config)),
+    }
+    for field in ("family", "model_id", "model_version"):
+        value = identity[field]
+        if not isinstance(value, str) or not PARTICIPANT_TOKEN_PATTERN.fullmatch(value):
+            raise ValueError(f"{field} は英数字で始まる ASCII の token（英数字と . _ -）が必要です")
+    return {"id": config_hash(identity), **identity}
+
+
+# {
+#   "責務": {"_string_config": "設定が文字列から文字列の dict かを確かめ、複製を返す（KADOKA Best の config と同じ型）"},
+#   "引数": {"name": "エラー表示に使う引数名", "config": "設定の dict。None は空"},
+#   "戻り値": "複製した dict",
+#   "エラー": {"ValueError": "dict でない、またはキーや値が文字列でない"}
+# }
+def _string_config(name: str, config: dict | None) -> dict:
+    if config is None:
+        return {}
+    if not isinstance(config, dict) or not all(
+        isinstance(key, str) and isinstance(value, str) for key, value in config.items()
+    ):
+        raise ValueError(f"{name} は文字列から文字列の dict である必要があります")
+    return dict(config)
+
+
+# {
+#   "責務": {"serialize_participants": "to_participant の結果を kadoka.participant_registry.v1 の文書にする"},
+#   "処理": ["ID の重複を拒否する", "header の後に ID 順の tab 区切り行を LF 終端で書く"],
+#   "引数": {"participants": "to_participant が返した dict の一覧"},
+#   "戻り値": "C++ の deserialize_registry で読み込める文字列",
+#   "エラー": {"ValueError": "同じ ID が2件以上ある"}
+# }
+def serialize_participants(participants: list[dict]) -> str:
+    ordered = sorted(participants, key=lambda item: item["id"])
+    if len({item["id"] for item in ordered}) != len(ordered):
+        raise ValueError("participant ID が重複しています")
+    lines = [PARTICIPANT_REGISTRY_HEADER]
+    lines.extend("\t".join(item[field] for field in PARTICIPANT_FIELDS) for item in ordered)
+    return "\n".join(lines) + "\n"
 
 
 # {

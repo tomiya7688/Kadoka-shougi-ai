@@ -1,8 +1,8 @@
 # AI Technique Manifest v1
 
 - 目的: AI 手法をゲーム横断で検索・比較・移植するための manifest の形式と検査を定めます。
-- 状態: 一部実装済み（Issue #209）。schema、検査、例の manifest、設定 hash の純粋ロジック（`config_hash`）を実装済みです。AI Pool の登録情報（TechniqueRegistration）への変換は未実装（依存: #208）です。AI Pool の登録項目は未実装（依存: 番号未確認）です。
-- 最終確認日: 2026-12-26
+- 状態: 一部実装済み（Issue #209）。schema、検査、例の manifest、設定 hash の純粋ロジック（`config_hash`）に加え、AI Pool（`ParticipantRegistry`）の登録情報への変換を実装済みです。探索設定などの中身の項目は未定義（依存: #208）です。
+- 最終確認日: 2026-12-28
 
 > 要約: `kadoka.technique_manifest.v1` は、手法（technique）の性質を記録する JSON です。手法の具体的な checkpoint は manifest に含めず、参照として別に扱います。ライセンス・出典、CPU/GPU と light/heavy の variant、対応する Game Adapter capabilities を宣言します。検査は `tools/technique_manifest/technique_manifest.py` が行います。
 
@@ -12,7 +12,7 @@
 
 - 手法は、ゲームや学習済みの重みに依らない性質（対象ゲーム、情報の種類、学習の要否、コスト、必要な入出力）で表します。
 - 具体的な checkpoint（学習済みの重み、その版、その保存場所）は手法の manifest に含めません。checkpoint は、Preset manifest（[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)）と checkpoint 側の記録で扱います。manifest の `checkpoint_support` は、対応する形式の有無だけを示します。
-- 手法の manifest は、AI Pool への登録（#4）や対局の組み合わせ（League）を決めません。
+- 手法の manifest は、対局の組み合わせ（League）を決めません。AI Pool の登録情報は、下の「AI Pool への変換」で実行時の指定を加えて作ります。
 
 ## 形式
 
@@ -138,7 +138,6 @@ python3 -I tests/technique_manifest_test.py
 - 手法の manifest に checkpoint の ID や保存場所を持つ案: 退けました。checkpoint は Preset 側と checkpoint 側で扱います（[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)）。
 - 数値のコストを持つ案: 退けました。上の理由で、v1 では段階の目安にします。
 - 例の `license` を `MIT` と書く案: 退けました。前の版の例はこの値でしたが、LICENSING.md の OSS 部分（Apache-2.0）と一致しないため直しました。
-- AI Pool（#4）の登録情報への変換を今回実装する案: 退けました。AI Pool の登録項目と #208 の DecisionLimits 規則が決まっていないため、依存先が未実装です。
 
 ## 設定 hash
 
@@ -146,9 +145,43 @@ python3 -I tests/technique_manifest_test.py
 - 非 ASCII の文字は `\u` で書き換えず、UTF-8 のまま hash に入れます。この点は KADOKA Best の文書に書かれていないため、#209 の既定値です。
 - 手法の設定の中身（どの項目を hash に入れるか）は、#208 の DecisionLimits 規則で決めます。`config_hash` は汎用の dict だけを扱い、中身には依存しません。
 
+## AI Pool への変換
+
+AI Pool は `ParticipantRegistry` です（[PARTICIPANT_REGISTRY_V1](PARTICIPANT_REGISTRY_V1.md)）。`to_participant` が manifest と実行時の指定から登録情報を作り、`serialize_participants` が `kadoka.participant_registry.v1` の文書にします。C++ の `deserialize_registry` は、個体 ID を再計算したうえでこの文書を読み込みます。
+
+| Participant の項目             | 値の作り方                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| `kind`                     | 呼び出し側が指定します。                                                                 |
+| `family`                   | `technique_id` です。                                                            |
+| `layer`                    | manifest の `layer` です。`any` の場合は呼び出し側が指定します。                                    |
+| `model_id`、`model_version` | checkpoint 対応の手法は呼び出し側が指定します（必須）。非対応の手法は `technique_id` と `version` です（指定は不可）。     |
+| `search_config_hash`       | `search_config` に `game`、`technique_id`、`technique_version`、`variant` を加えた hash です。 |
+| `orchestrator_config_hash` | `orchestrator_config` の hash です（省略時は空の設定）。                                      |
+| `time_control_config_hash` | `time_control_config` の hash です（省略時は空の設定）。                                      |
+| `id`                       | 上の8項目の hash です（Registry と同じ規則）。                                                |
+
+- `game` は `applicable_games` の1件、`variant` は `hardware.variants` の `name` の1件を指定します。
+- 設定は、KADOKA Best の `config` と同じく文字列から文字列の dict です。
+- 違反は `ValueError` にします。
+
+```python
+participant = to_participant(manifest, game="shogi", variant="cpu_light", kind="classical", layer="full")
+document = serialize_participants([participant])
+```
+
+### 比べた案
+
+| 案                                               | 判断                                                                        |
+| ----------------------------------------------- | ------------------------------------------------------------------------- |
+| 変換結果を `ParticipantRegistry` の保存形式にする             | 採用しました。既存の AI Pool が ID を検査して読み込めるため、接続の口が増えません。                            |
+| 新しい登録形式（TechniqueRegistration）を定義する              | 退けました。AI Pool の登録情報が二重になります。                                               |
+| C++ に変換器を作る                                     | 退けました。manifest の検査の正本が Python のため、検査が二重になります。                                |
+| `kind` を `training_required` から推定する              | 退けました。学習の要否は古典・外部・実験の系統を表しません。                                              |
+| 手法の版、ゲーム、variant を ID に入れない                     | 退けました。同じ checkpoint を使う別の版が同じ ID になります。                                      |
+
 ## 未実装
 
-- AI Pool の登録情報（TechniqueRegistration）への変換は未実装です。変換には #208 の DecisionLimits 規則（リポジトリに未定義）と、AI Pool の登録項目が必要です。両方が決まった後に、manifest から登録情報を作る変換を追加します。
+- 探索・orchestrator・時間制御の設定に入れる項目（DecisionLimits など）は未定義です（依存: #208）。変換は、呼び出し側が渡す dict をそのまま hash にします。
 - `role` の値は v1 の初期の一覧です。手法の追加に応じて見直します。#209
 
 ## 仕様不足（#209）
@@ -158,12 +191,11 @@ python3 -I tests/technique_manifest_test.py
 - schema: `models/schemas/technique_manifest_v1.schema.json` を作りました。値の列挙と型は、上の形式の表だけから写しました。項目どうしの規則（学習の要否と `training_cost`、`hardware` の CPU/GPU 対応と variant の device、`checkpoint_support` の format、`cross_game_review` の status と reviewed_games の件数）は、allOf・anyOf の if/then で写しました（検査コード TM111、TM113、TM114、TM117、TM124 に当たります）。
 - validation: `tools/technique_manifest/technique_manifest.py` の検査器（TM000〜TM127）が正本です。
 - example: `models/examples/technique_manifests/` の3件（alpha_beta_search、pure_cma_es、flat_monte_carlo）です。
-- 試験: `tests/technique_manifest_test.py`（23件）が、例の有効性、検査コードごとの拒否、schema と検査器の列挙値の一致、schema の条件規則の存在、設定 hash を確かめます。
+- 試験: `tests/technique_manifest_test.py`（26件）が、例の有効性、検査コードごとの拒否、schema と検査器の列挙値の一致、schema の条件規則の存在、設定 hash、AI Pool への変換を確かめます。`technique_participant_registry_test` は、変換結果の fixture を C++ の Registry で読み込みます。
 
 ### 残り（未完了）
 
-- AI Pool の登録情報（TechniqueRegistration）への変換は未実装です（依存: #208）。#208 の DecisionLimits 規則が現在の main と本枝のどこにも定義されていないため、設定 hash に入れる項目も決められません。
-- AI Pool の登録項目は未実装です（依存: 番号未確認）。設計書の旧版は #4 を AI Pool と書いていましたが、#4 は「Kadoka Best: 構成 manifest v1」で closed です。AI Pool の Issue 番号は未確認のため、番号を確定するまでこの変換は保留です。
+- 設定に入れる項目は未定義です（依存: #208）。Issue 本文の「#4 AI Pool」は、現在の番号では構成 manifest（closed）を指すため、実装済みの `ParticipantRegistry` を変換先にしました。
 - schema では、`cross_game_review.reviewed_games` が `applicable_games` の範囲にあることを写せません（兄弟の項目を参照できないため）。この規則は検査器（TM124）だけが確かめます。
 - JSON Schema の検証器による自動検証は、依存の追加を伴うため未導入です。schema と検査器の判定が一致することは、一時的な照合（jsonschema で例と違反の例を比べた試験）で確かめました。その照合はリポジトリには含めていません。
 - 手法の `training_cost` と `inference_cost` の段階（low、medium、high）の境界値が未定です。v1 では段階の目安だけを使い、数値の基準（FLOPs や実行時間）は定めていません。境界値は、実測の計測方法が決まった後に #209 で定めます。
@@ -173,4 +205,5 @@ python3 -I tests/technique_manifest_test.py
 
 - [Preset と公式 AI の契約](PRESET_CONTRACT_V1.md)
 - [Kadoka Best 構成 manifest v1](KADOKA_BEST_MANIFEST_V1.md)
+- [競技個体Registry v1](PARTICIPANT_REGISTRY_V1.md)
 - [AIモデルメタデータ（要約）](../specifications/AI_MODEL_METADATA.md)

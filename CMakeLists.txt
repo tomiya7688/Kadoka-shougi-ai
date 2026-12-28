@@ -723,6 +723,12 @@ if(BUILD_TESTING)
   add_executable(kadoka_participant_registry_test tests/kadoka_participant_registry_test.cpp)
   target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
   add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
+  # { 責務: [technique_participant_registry_test: 手法 manifest から変換した登録情報を Registry が読めるかを検証する（#209）], 依存: [kadoka_shogi_best_manifest] }
+  add_executable(technique_participant_registry_test tests/technique_participant_registry_test.cpp)
+  target_link_libraries(technique_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
+  add_test(NAME technique_participant_registry_test
+           COMMAND technique_participant_registry_test
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/technique_participants/registry_v1.txt)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)

@@ -18,6 +18,45 @@ sys.path.insert(0, str(REPO / "tools" / "technique_manifest"))
 
 import technique_manifest as tm  # noqa: E402
 
+# {"責務": {"REGISTRY_FIXTURE": "C++ の試験と共有する登録文書"}}
+REGISTRY_FIXTURE = REPO / "tests" / "fixtures" / "technique_participants" / "registry_v1.txt"
+
+
+# {
+#   "責務": {"_example_participants": "例の manifest 3件から固定の指定で登録情報を作る"},
+#   "処理": ["fixture（C++ の試験も読む）と同じ指定で to_participant を呼ぶ"],
+#   "戻り値": "登録情報の dict の一覧"
+# }
+def _example_participants() -> list[dict]:
+    def load(name: str) -> dict:
+        return json.loads((tm.EXAMPLE_DIR / f"{name}.json").read_text(encoding="utf-8"))
+
+    return [
+        tm.to_participant(
+            load("alpha_beta_search"),
+            game="shogi",
+            variant="cpu_light",
+            kind="classical",
+            layer="full",
+            search_config={"depth": "4"},
+        ),
+        tm.to_participant(
+            load("pure_cma_es"),
+            game="shogi",
+            variant="cpu_light",
+            kind="experimental",
+            model_id="cma-shogi-weights",
+            model_version="0.1.0",
+        ),
+        tm.to_participant(
+            load("flat_monte_carlo"),
+            game="othello",
+            variant=load("flat_monte_carlo")["hardware"]["variants"][0]["name"],
+            kind="classical",
+            layer="raw",
+        ),
+    ]
+
 
 # {
 #   "責務": {"TechniqueManifestTest": "AI Technique Manifest v1 の schema と検査規則を確かめる"},
@@ -400,6 +439,75 @@ class ConfigHashTest(unittest.TestCase):
             tm.config_hash([1, 2])  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
             tm.config_hash({"rate": float("nan")})
+
+
+# {
+#   "責務": {"ParticipantConversionTest": "manifest から AI Pool の登録情報への変換を確かめる"},
+#   "処理": ["C++ と共有する fixture との一致、ID の区別、不正な指定の拒否を確かめる"]
+# }
+class ParticipantConversionTest(unittest.TestCase):
+    # {
+    #   "責務": {"test_matches_registry_fixture": "例の manifest の変換結果が fixture と一致することを確かめる"},
+    #   "処理": ["serialize_participants の出力を fixture（C++ の試験が読み込む）と比べる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_matches_registry_fixture(self) -> None:
+        text = tm.serialize_participants(_example_participants())
+        self.assertEqual(text, REGISTRY_FIXTURE.read_bytes().decode("utf-8"))
+
+    # {
+    #   "責務": {"test_identity_distinguishes_choices": "手法の版、ゲーム、設定が違えば ID が変わることを確かめる"},
+    #   "処理": ["同じ指定は同じ ID、1項目だけ変えた指定は別の ID になることと、入力を変更しないことを確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_identity_distinguishes_choices(self) -> None:
+        manifest = TechniqueManifestTest._valid()
+        manifest["applicable_games"] = ["shogi", "othello"]
+        original = copy.deepcopy(manifest)
+        options = {"game": "shogi", "variant": "cpu_light", "kind": "classical", "layer": "raw"}
+        base = tm.to_participant(manifest, **options)["id"]
+        self.assertEqual(tm.to_participant(manifest, **options)["id"], base)
+        self.assertNotEqual(tm.to_participant(manifest, **{**options, "game": "othello"})["id"], base)
+        self.assertNotEqual(tm.to_participant(manifest, **options, time_control_config={"ms": "1"})["id"], base)
+        self.assertEqual(manifest, original)
+        manifest["version"] = "1.0.1"
+        self.assertNotEqual(tm.to_participant(manifest, **options)["id"], base)
+
+    # {
+    #   "責務": {"test_rejects_invalid_requests": "manifest や登録の規則に合わない指定を拒否することを確かめる"},
+    #   "処理": ["game、variant、kind、layer、checkpoint、設定の型と予約キー、token、重複 ID の違反を確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_rejects_invalid_requests(self) -> None:
+        manifest = TechniqueManifestTest._valid()
+        options = {"game": "shogi", "variant": "cpu_light", "kind": "classical", "layer": "raw"}
+        for change in (
+            {"game": "tetris"},
+            {"variant": "gpu_heavy"},
+            {"kind": "official"},
+            {"layer": None},
+            {"layer": "any"},
+            {"model_id": "weights", "model_version": "1"},
+            {"search_config": {"depth": 4}},
+            {"search_config": {"game": "othello"}},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                tm.to_participant(manifest, **{**options, **change})
+
+        with self.assertRaises(ValueError):
+            tm.to_participant({**manifest, "license": ""}, **options)
+        with self.assertRaises(ValueError):
+            tm.to_participant({**manifest, "layer": "full"}, **options)
+
+        trained = {**manifest, "checkpoint_support": {"supported": True, "format": "kadoka.weights"}}
+        with self.assertRaises(ValueError):
+            tm.to_participant(trained, **options)
+        with self.assertRaises(ValueError):
+            tm.to_participant(trained, **options, model_id="bad id", model_version="1")
+
+        participant = tm.to_participant(manifest, **options)
+        with self.assertRaises(ValueError):
+            tm.serialize_participants([participant, participant])
 
 
 if __name__ == "__main__":
