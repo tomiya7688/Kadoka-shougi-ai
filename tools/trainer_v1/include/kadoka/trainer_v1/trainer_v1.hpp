@@ -137,6 +137,26 @@ class TrainerV1 {
 std::size_t add_json_lines(TrainerV1& trainer, const std::filesystem::path& path);
 
 // {
+//   責務: [training_config_hash: keyの作り方に対応する training_config_hash を返す],
+//   処理: [trainer_v1/key= の接頭辞と keyの作り方の識別名を連結する],
+//   引数: [mode: keyの作り方],
+//   戻り値: [string: checkpoint と照合する学習設定の識別子（Preset checkpoint の config_hash にも使う）],
+//   副作用: [なし]
+// }
+std::string training_config_hash(KeyMode mode);
+
+// {
+//   責務: [build_trainer_checkpoint_state: 学習器の統計から checkpoint の学習状態を作る],
+//   処理: [統計を weights に入れ、keyの作り方に応じた training_config_hash を付ける] [件数・key数を metrics に入れる],
+//   引数: [trainer: 符号化する学習器] [dataset_version: 学習に使ったdataset版（空不可）],
+//   戻り値: [CheckpointState: save_latest または PresetCheckpointStore::save に渡せる学習状態],
+//   副作用: [なし]
+//   エラー: [std::invalid_argument: dataset_version が空の場合]
+// }
+kadoka::training::CheckpointState build_trainer_checkpoint_state(const TrainerV1& trainer,
+                                                                 const std::string& dataset_version);
+
+// {
 //   責務: [save_trainer_checkpoint: 学習器の統計をcheckpointとして latest に保存する],
 //   処理: [統計を weights に入れ、keyの作り方に応じた training_config_hash を付ける] [CheckpointManager::save_latest で保存する],
 //   引数: [manager: 保存先のCheckpointManager] [trainer: 保存する学習器] [dataset_version: 学習に使ったdataset版（空不可）],
