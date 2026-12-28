@@ -231,6 +231,54 @@ struct ChoiceResult {
                                        std::int64_t time_limit_ms);
 
 // {
+//   責務: [BenchmarkEntry: 固定局面1件の探索結果（完了した深さ・ノード数・経過時間）を保持する],
+//   フィールド: [depth_reached: 完了した深さ] [nodes: 探索ノード数] [elapsed_us: 経過時間（マイクロ秒）]
+// }
+struct BenchmarkEntry {
+    int depth_reached = 0;
+    std::uint64_t nodes = 0;
+    std::int64_t elapsed_us = 0;
+};
+
+// {
+//   責務: [BenchmarkReport: 固定局面ベンチマークの集計（局面ごとの結果・平均の完了深さ・総ノード数・NPS）を保持する],
+//   フィールド: [entries: 局面ごとの結果] [mean_depth: 完了した深さの平均] [total_nodes: 総ノード数]
+//   [total_elapsed_us: 総経過時間（マイクロ秒）] [nodes_per_second: 総ノード数を総経過時間で割った毎秒の値（総経過時間が 0 なら 0）],
+//   補足: [経過時間は実機に依存する。局面と完了深さは seed と件数と時間上限で決まる]
+// }
+struct BenchmarkReport {
+    std::vector<BenchmarkEntry> entries{};
+    double mean_depth = 0.0;
+    std::uint64_t total_nodes = 0;
+    std::int64_t total_elapsed_us = 0;
+    double nodes_per_second = 0.0;
+};
+
+// {
+//   責務: [make_fixed_positions: seed から合法手のランダムな進行で固定局面を作る（同じ seed と件数なら同じ局面）],
+//   処理: [1: seed で乱数を作る] [2: 平手から plies 手まで合法手をランダムに指す] [3: 途中で合法手が尽きた局面は捨てる] [4: count 件そろえる],
+//   引数: [seed: 乱数の種] [count: 件数（1以上）] [plies: 進める手数（1以上）],
+//   戻り値: [positions: 固定局面],
+//   副作用: [なし],
+//   エラー: [count または plies が 0 以下なら std::invalid_argument],
+//   補足: [教師データと同じ生成法。手製の局面を持たないため、局面の正しさを手で確かめる必要が無い（#305 の設計書「固定局面ベンチマーク」）]
+// }
+[[nodiscard]] std::vector<shogi::Position> make_fixed_positions(std::uint32_t seed, int count, int plies);
+
+// {
+//   責務: [run_fixed_position_benchmark: 固定局面を choose_move で探索し、完了した深さ・ノード数・NPS を集計する],
+//   処理: [1: time_limit_ms を検査する] [2: make_fixed_positions で局面を作る] [3: 各局面を時間上限 time_limit_ms で choose_move する] [4: 結果と経過時間を集計する],
+//   引数: [network: 重み] [seed: 局面の乱数の種] [count: 局面の件数（1以上）] [plies: 進める手数（1以上）]
+//   [time_limit_ms: 1局面あたりの時間上限（ミリ秒、1以上）],
+//   戻り値: [report: 集計結果],
+//   副作用: [なし],
+//   エラー: [count・plies・time_limit_ms が 0 以下なら std::invalid_argument],
+//   補足: [A/B は同じ seed・件数・時間上限で比べる。時間上限で打ち切られた深さは完了していないので、完了深さで比べる（#305）]
+// }
+[[nodiscard]] BenchmarkReport run_fixed_position_benchmark(const Network& network, std::uint32_t seed, int count,
+                                                           int plies, std::int64_t time_limit_ms);
+
+// {
 //   責務: [TrainingSample: 教師付きの1局面（局面と目標スコア）を保持する],
 //   フィールド: [position: 局面] [target: 手番側の視点の目標スコア（教師の探索値）]
 // }

@@ -3,6 +3,7 @@
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <istream>
@@ -524,6 +525,58 @@ ChoiceResult choose_move(const Network& network, const Position& position, std::
     options.time_limit_ms = profile.time_limit_ms;
     const alpha_beta::SearchResult result = search.search(position, options);
     return ChoiceResult{result.best_move, result.score, result.depth_reached, result.nodes, profile.name};
+}
+
+std::vector<Position> make_fixed_positions(std::uint32_t seed, int count, int plies) {
+    if (count <= 0 || plies <= 0)
+        throw std::invalid_argument("count and plies must be positive");
+    std::mt19937 rng(seed);
+    std::vector<Position> positions;
+    // 合法手が尽きた局面は捨てて、件数をそろえるまで作り直す。
+    while (static_cast<int>(positions.size()) < count) {
+        Position position = Position::startpos();
+        bool terminal = false;
+        for (int ply = 0; ply < plies; ++ply) {
+            const auto legal = shogi::generate_legal_moves(position);
+            if (legal.empty()) {
+                terminal = true;
+                break;
+            }
+            position = position.after_move(legal[rng() % legal.size()]);
+        }
+        if (terminal || shogi::generate_legal_moves(position).empty())
+            continue;
+        positions.push_back(position);
+    }
+    return positions;
+}
+
+BenchmarkReport run_fixed_position_benchmark(const Network& network, std::uint32_t seed, int count, int plies,
+                                             std::int64_t time_limit_ms) {
+    if (time_limit_ms <= 0)
+        throw std::invalid_argument("time_limit_ms must be positive");
+    const std::vector<Position> positions = make_fixed_positions(seed, count, plies);
+
+    BenchmarkReport report;
+    report.entries.reserve(positions.size());
+    long long depth_sum = 0;
+    for (const Position& position : positions) {
+        const auto start = std::chrono::steady_clock::now();
+        const ChoiceResult choice = choose_move(network, position, time_limit_ms);
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        const std::int64_t elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
+
+        report.entries.push_back(BenchmarkEntry{choice.depth_reached, choice.nodes, elapsed_us});
+        depth_sum += choice.depth_reached;
+        report.total_nodes += choice.nodes;
+        report.total_elapsed_us += elapsed_us;
+    }
+    // positions は count 件（1 以上）なので 0 除算は起きない。
+    report.mean_depth = static_cast<double>(depth_sum) / static_cast<double>(positions.size());
+    if (report.total_elapsed_us > 0)
+        report.nodes_per_second =
+            static_cast<double>(report.total_nodes) * 1000000.0 / static_cast<double>(report.total_elapsed_us);
+    return report;
 }
 
 std::vector<TrainingSample> make_teacher_samples(std::uint32_t seed, int count, int plies) {

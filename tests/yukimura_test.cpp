@@ -326,6 +326,60 @@ void test_comparison_judgement() {
     require(rejected, "negative counts must be rejected");
 }
 
+// {
+//   責務: [test_fixed_positions_are_deterministic: 同じ seed と件数の固定局面は同じになり、違う seed では違う局面になる],
+//   処理: [1: 同じ条件で2回作って SFEN を比べる] [2: 違う seed で作って少なくとも1局面が違うことを確かめる],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_fixed_positions_are_deterministic() {
+    const auto a = kadoka::yukimura::make_fixed_positions(5, 3, 20);
+    const auto b = kadoka::yukimura::make_fixed_positions(5, 3, 20);
+    require(a.size() == 3 && b.size() == 3, "position count must match the request");
+    for (std::size_t i = 0; i < a.size(); ++i)
+        require(a[i].to_sfen() == b[i].to_sfen(), "same seed must give the same positions");
+
+    const auto c = kadoka::yukimura::make_fixed_positions(6, 3, 20);
+    bool differs = false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+        differs = differs || a[i].to_sfen() != c[i].to_sfen();
+    require(differs, "different seeds must give different positions");
+}
+
+// {
+//   責務: [test_benchmark_reports_entries: 固定局面ベンチマークが件数分の結果と集計を返し、不正な入力を拒否する],
+//   処理: [1: 短い帯の時間上限（999ms、深さ上限2）で2局面を探索する] [2: 件数・完了深さの範囲・ノード数の合計を確かめる] [3: 0以下の件数と時間上限を拒否する],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_benchmark_reports_entries() {
+    const auto report = kadoka::yukimura::run_fixed_position_benchmark(shared_network(), 5, 2, 20, 999);
+    require(report.entries.size() == 2, "entry count must match the position count");
+    std::uint64_t node_sum = 0;
+    for (const auto& entry : report.entries) {
+        require(entry.depth_reached >= 1 && entry.depth_reached <= 2, "short profile must stop at depth 2");
+        require(entry.nodes > 0, "each position must search at least one node");
+        require(entry.elapsed_us >= 0, "elapsed time must not be negative");
+        node_sum += entry.nodes;
+    }
+    require(report.total_nodes == node_sum, "total nodes must be the sum of entries");
+    require(report.mean_depth >= 1.0 && report.mean_depth <= 2.0, "mean depth must be within the entry depths");
+    require(report.nodes_per_second >= 0.0, "nodes per second must not be negative");
+
+    bool rejected = false;
+    try {
+        (void)kadoka::yukimura::run_fixed_position_benchmark(shared_network(), 5, 0, 20, 999);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "zero positions must be rejected");
+    rejected = false;
+    try {
+        (void)kadoka::yukimura::run_fixed_position_benchmark(shared_network(), 5, 1, 20, 0);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "zero time limit must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -341,6 +395,8 @@ int main() {
         test_training_rejects_invalid_options();
         test_manifest();
         test_comparison_judgement();
+        test_fixed_positions_are_deterministic();
+        test_benchmark_reports_entries();
     } catch (const std::exception& error) {
         std::cerr << "yukimura_test failed: " << error.what() << '\n';
         return 1;
