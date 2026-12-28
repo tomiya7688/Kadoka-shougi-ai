@@ -1,6 +1,7 @@
 #include "go_time.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/alpha_beta/evaluation_terms.hpp"
+#include "kadoka/formula_search/formula_lab.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
@@ -8,6 +9,7 @@
 #include <charconv>
 #include <cstdint>
 #include <exception>
+#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -27,13 +29,19 @@ constexpr int kDefaultDepth = 3;
 // go nodes の指定が無い時の探索ノード数の上限。
 constexpr std::int64_t kDefaultNodeLimit = 1000000;
 
+// 探索式のChampionを使う時の既定のplayout数。仮の値 #433
+constexpr std::uint32_t kDefaultFormulaPlayouts = 2000;
+
 /*
 {
   "責務": { "EngineState": "対局中の局面と、探索の深さの設定を保持する" },
   "フィールド": {
     "position": "現在の局面。既定は平手の開始局面",
     "max_depth": "探索の最大の深さ（1以上）。既定は 3。setoption name Depth で変わる",
-    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる"
+    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる",
+    "champion": "探索式のChampion。空なら αβ探索を使う",
+    "history": "position の初期局面から現局面までの列（千日手判定用）",
+    "in_game": "go を受けてから usinewgame までtrue。この間はChampionを替えない"
   },
   "副作用": { "max_depth": "setoption name Depth を受けた時だけ変わる", "evaluator": "setoption name EvalTerms が有効な時だけ変わる" }
 }
@@ -43,6 +51,9 @@ struct EngineState {
     int max_depth = kDefaultDepth;
     std::shared_ptr<const kadoka::alpha_beta::Evaluator> evaluator{
         kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)};
+    std::shared_ptr<kadoka::formula_search::FormulaEngine> champion;
+    std::vector<kadoka::shogi::Position> history{kadoka::shogi::Position::startpos()};
+    bool in_game = false;
 };
 
 /*
@@ -131,6 +142,7 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
 
     // moves の列を順に適用する。途中で失敗したら局面は更新しない。
     Position current = base;
+    std::vector<Position> history{base};
     if (index < tokens.size()) {
         if (tokens[index] != "moves") {
             std::cerr << "position の形式が不正です\n";
@@ -143,11 +155,50 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
                 return false;
             }
             current = current.after_move(*move);
+            history.push_back(current);
         }
     }
 
     state.position = current;
+    state.history = std::move(history);
     return true;
+}
+
+/*
+{
+  "責務": { "load_champion": "setoption name FormulaChampion value PATH で探索式のChampionを読む" },
+  "処理": [
+    "対局中の変更は拒否する",
+    "値が無いか <empty> なら解除して αβ探索に戻す",
+    "読めない・不正な文書は info string で報告し、直前の設定を保つ"
+  ],
+  "引数": { "state": "設定先", "tokens": "setoption の語の列" },
+  "戻り値": [],
+  "副作用": { "state": "champion を置き換える" }
+}
+*/
+void load_champion(EngineState& state, const std::vector<std::string>& tokens) {
+    namespace formula = kadoka::formula_search;
+    if (state.in_game) {
+        std::cout << "info string FormulaChampion error: cannot change during a game\n" << std::flush;
+        return;
+    }
+    if (tokens.size() < 5 || tokens[4] == "<empty>") {
+        state.champion.reset();
+        return;
+    }
+    try {
+        std::ifstream in(tokens[4], std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        const auto store = formula::ChampionStore::deserialize(text);
+        formula::Budget budget;
+        budget.simulations = kDefaultFormulaPlayouts;
+        state.champion = std::make_shared<formula::FormulaEngine>(
+            std::make_shared<formula::FormulaStrategy>(store.current(), 1.5, false),
+            std::make_shared<formula::MaterialPolicyEvaluator>(2.0), budget);
+    } catch (const std::exception& error) {
+        std::cout << "info string FormulaChampion error: " << error.what() << '\n' << std::flush;
+    }
 }
 
 /*
@@ -167,6 +218,10 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
 }
 */
 void apply_setoption(EngineState& state, const std::vector<std::string>& tokens) {
+    if (tokens.size() >= 4 && tokens[1] == "name" && tokens[2] == "FormulaChampion" && tokens[3] == "value") {
+        load_champion(state, tokens);
+        return;
+    }
     if (tokens.size() >= 4 && tokens[1] == "name" && tokens[2] == "EvalTerms" && tokens[3] == "value") {
         // spec は空白を含まない 1 語。語が無い・複数ある場合も不正として扱う。
         try {
@@ -226,12 +281,25 @@ std::int64_t read_node_limit(const std::vector<std::string>& tokens) {
     "time_limit_ms": "1 手の思考時間（ミリ秒）。空なら時間制限なし"
   },
   "戻り値": { "text": "bestmove に続ける USI 文字列。手が無ければ resign" },
+  "補足": ["Champion があれば探索式のMCTSを使う。go nodes はplayout数として扱う"],
   "副作用": { "なし": "局面と設定は変えない" },
   "エラー": { "探索の設定が不正": "AlphaBetaSearch::search が invalid_argument を投げる（呼び出し側で報告する）" }
 }
 */
 std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
                             std::optional<std::int64_t> time_limit_ms) {
+    if (state.champion) {
+        kadoka::shogi::SearchLimits limits;
+        // go nodes の指定が無い時は Champion の既定のplayout数を使う
+        if (node_limit != kDefaultNodeLimit)
+            limits.node_limit = static_cast<std::uint64_t>(node_limit);
+        if (time_limit_ms)
+            limits.time_limit = std::chrono::milliseconds(*time_limit_ms);
+        const auto result = state.champion->search({state.position, limits, {state.history}});
+        if (result.action != kadoka::shogi::EngineAction::Move)
+            return "resign";
+        return kadoka::shogi::move_to_usi(result.best_move);
+    }
     const kadoka::alpha_beta::AlphaBetaSearch search(*state.evaluator);
     kadoka::alpha_beta::SearchOptions options;
     options.max_depth = state.max_depth;
@@ -278,6 +346,7 @@ int main() {
         if (command == "usi") {
             std::cout << "id name Kadoka\n";
             std::cout << "id author Tomiya\n";
+            std::cout << "option name FormulaChampion type string default <empty>\n";
             std::cout << "usiok\n" << std::flush;
         } else if (command == "isready") {
             std::cout << "readyok\n" << std::flush;
@@ -287,7 +356,10 @@ int main() {
         } else if (command == "setoption") {
             // 不正な Depth は無視し、直前の設定を保つ。
             apply_setoption(state, tokens);
+        } else if (command == "usinewgame") {
+            state.in_game = false;
         } else if (command == "go") {
+            state.in_game = true;
             // 内部の例外で終了せず、手を返せないときは resign を返す。
             std::string best = "resign";
             try {
@@ -301,7 +373,7 @@ int main() {
         } else if (command == "quit") {
             return 0;
         }
-        // usinewgame・stop と未知のコマンドは無視する。
+        // stop と未知のコマンドは無視する。
     }
     return 0;
 }

@@ -362,7 +362,7 @@ target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
 add_executable(kadoka_usi_engine tools/usi_engine/main.cpp)
 target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
 
-target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
+target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_formula_lab)
 
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
@@ -486,6 +486,22 @@ if(BUILD_TESTING)
   add_executable(kadoka_formula_spec_test tests/formula_spec_test.cpp)
   target_link_libraries(kadoka_formula_spec_test PRIVATE kadoka_shogi_formula_spec)
   add_test(NAME kadoka_formula_spec_test COMMAND kadoka_formula_spec_test)
+endif()
+
+# { 責務: [kadoka_shogi_formula_lab: 探索式の共通MCTS・進化・league・昇格・ablation・export を提供する（#433）], 依存: [kadoka_shogi_formula_spec] [kadoka_shogi_core] [kadoka_shogi_champion_gate] [kadoka_shogi_ai_package] }
+add_library(kadoka_shogi_formula_lab tools/formula_search/src/formula_mcts.cpp
+                                     tools/formula_search/src/formula_evolution.cpp
+                                     tools/formula_search/src/formula_lab.cpp)
+target_link_libraries(kadoka_shogi_formula_lab PUBLIC kadoka_shogi_formula_spec kadoka_shogi_core
+                                                      kadoka_shogi_champion_gate kadoka_shogi_ai_package)
+add_executable(kadoka_formula_lab tools/formula_search/cli/formula_lab_main.cpp)
+target_link_libraries(kadoka_formula_lab PRIVATE kadoka_shogi_formula_lab)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_formula_lab_test: 共通MCTS・生成・league・昇格・export を検証する], 依存: [kadoka_shogi_formula_lab] }
+  add_executable(kadoka_formula_lab_test tests/formula_lab_test.cpp)
+  target_link_libraries(kadoka_formula_lab_test PRIVATE kadoka_shogi_formula_lab)
+  add_test(NAME kadoka_formula_lab_test COMMAND kadoka_formula_lab_test)
 endif()
 
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
