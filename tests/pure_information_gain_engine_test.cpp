@@ -231,12 +231,78 @@ void test_invalid_options() {
     expect(rejects(variance_nan), "prior_variance of NaN must be rejected");
 }
 
+/* {
+  "責務": { "test_refutation_and_ablation": "全応手を読むと固定深さのminimaxと一致し、ablation でも同じ値になり、取り返される駒取りを避けることを検証する" },
+  "引数": { "なし": "" },
+  "戻り値": { "なし": "検証の失敗は例外で知らせる" },
+  "処理": [
+    "1: 合法手が少ない局面を、十分な予算で2つの選び方で調べて all_explored と同じ値・ノード数を確認する",
+    "2: 歩で守られた歩を飛車で取る手を選ばないことを確認する"
+  ],
+  "副作用": "なし",
+  "エラー": "検証に失敗すると std::runtime_error"
+} */
+void test_refutation_and_ablation() {
+    using namespace kadoka::information_gain;
+    namespace shogi = kadoka::shogi;
+
+    const shogi::Position small = shogi::Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+    shogi::SearchLimits limits;
+    limits.node_limit = 1000000;
+
+    InformationGainPrioritySearchEngine engine;
+    InformationGainPriorityOptions ablation_options;
+    ablation_options.selection = Selection::RoundRobin;
+    InformationGainPrioritySearchEngine ablation(ablation_options);
+    const shogi::SearchResult full = engine.search(small, limits);
+    const shogi::SearchResult baseline = ablation.search(small, limits);
+    expect(full.info.find("stop=all_explored") != std::string::npos, "small position must be fully explored");
+    expect(baseline.info.find("stop=all_explored") != std::string::npos, "ablation must explore all replies");
+    expect(full.score_cp == baseline.score_cp && full.nodes == baseline.nodes,
+           "full exploration must not depend on the selection rule");
+
+    // 黒の飛車（5八）が5四の歩を取れるが、5三の歩で取り返される
+    const shogi::Position guarded = shogi::Position::from_sfen("k8/9/4p4/4p4/9/9/9/4R4/8K b - 1");
+    const shogi::SearchResult safe = engine.search(guarded, limits);
+    expect(!(safe.best_move.to.file == 5 && safe.best_move.to.rank == 4), "refuted capture must be avoided");
+}
+
+/* {
+  "責務": { "test_cancel_and_participant": "中断時の合法fallbackと、設定が変わると個体IDが変わることを検証する" },
+  "引数": { "なし": "" },
+  "戻り値": { "なし": "検証の失敗は例外で知らせる" },
+  "副作用": "なし",
+  "エラー": "検証に失敗すると std::runtime_error"
+} */
+void test_cancel_and_participant() {
+    using namespace kadoka::information_gain;
+    namespace shogi = kadoka::shogi;
+
+    const shogi::Position start = shogi::Position::startpos();
+    InformationGainPrioritySearchEngine engine;
+    engine.request_cancel();
+    const shogi::SearchResult cancelled = engine.search(start, {});
+    expect(cancelled.nodes == 0, "cancelled search must not consume nodes");
+    expect(is_legal_move(shogi::generate_legal_moves(start), cancelled.best_move), "cancel must return a legal move");
+    expect(cancelled.info.find("stop=cancelled") != std::string::npos, "cancel must be reported");
+    engine.clear_cancel();
+    shogi::SearchLimits limits;
+    limits.node_limit = 5000;
+    expect(engine.search(start, limits).nodes > 0, "clear_cancel must allow searching again");
+
+    InformationGainPriorityOptions ablation;
+    ablation.selection = Selection::RoundRobin;
+    const auto base = make_information_gain_participant();
+    expect(base.model_version == "v1" && !base.search_config_hash.empty(), "participant must carry version and hash");
+    expect(base.id != make_information_gain_participant(ablation).id, "settings must change the participant id");
+}
+
 } // namespace
 
 // {
 //   責務: [main: 情報獲得優先度の探索のCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
-//   処理: [1: 合法手と決定性を検証する] [2: fallbackを検証する] [3: 詰みを検証する] [4: 駒取りの選択を検証する] [5: 設定の検査を検証する],
+//   処理: [1: 合法手と決定性を検証する] [2: fallbackを検証する] [3: 詰みを検証する] [4: 駒取りの選択を検証する] [5: 設定の検査を検証する] [6: 反証とablationを検証する] [7: 中断と個体の版を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -246,6 +312,8 @@ int main() {
         test_no_legal_moves();
         test_prefers_free_capture();
         test_invalid_options();
+        test_refutation_and_ablation();
+        test_cancel_and_participant();
     } catch (const std::exception& error) {
         std::cerr << "pure_information_gain_engine_test failed: " << error.what() << '\n';
         return 1;

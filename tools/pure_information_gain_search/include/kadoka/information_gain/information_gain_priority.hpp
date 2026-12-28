@@ -20,7 +20,8 @@ namespace kadoka::information_gain {
     "mean": "候補の評価値の平均。大きいほど良い",
     "variance": "1回の評価値の分散。0以上。訪問が無い候補では事前分散として使う",
     "visits": "評価した回数。0なら未訪問",
-    "cost": "1回追加で評価する計算費用。0より大きい有限値"
+    "cost": "1回追加で評価する計算費用。0より大きい有限値",
+    "exhausted": "調べる枝が残っていないか。true の候補は値が確定しているので選ばない（比較相手には使う）"
   },
   "補足": ["既定値は暫定の値で、確定値ではない（#555 で確定する。実装時点の既定値）"]
 } */
@@ -29,6 +30,31 @@ struct CandidateStats {
     double variance = 1.0;
     std::size_t visits = 0;
     double cost = 1.0;
+    bool exhausted = false;
+};
+
+/* {
+  "責務": { "Backup": "1候補の複数の評価値を候補の値へまとめる方法を表す" },
+  "値": {
+    "Mean": "評価値の平均（同じ候補を繰り返し測る雑音のある評価向け）",
+    "Minimum": "評価値の最小（評価値が相手の応手ごとの値で、最も強い応手を反証として採る）"
+  }
+} */
+enum class Backup : std::uint8_t {
+    Mean,
+    Minimum,
+};
+
+/* {
+  "責務": { "Selection": "次に調べる候補の選び方を表す" },
+  "値": {
+    "InformationGain": "逆転確率と期待改善を計算費用で割った優先度で選ぶ（固有手法）",
+    "RoundRobin": "訪問数が最も少ない候補を選ぶ（固有手法を外した ablation 用。#555）"
+  }
+} */
+enum class Selection : std::uint8_t {
+    InformationGain,
+    RoundRobin,
 };
 
 /* {
@@ -36,7 +62,11 @@ struct CandidateStats {
   "フィールド": {
     "budget": "使ってよい計算費用の合計。0なら評価しない。0以上の有限値",
     "max_expansions": "評価回数の上限。0なら評価しない",
-    "prior_variance": "未訪問候補に入れる事前分散。0より大きい有限値"
+    "prior_variance": "未訪問候補に入れる事前分散。0より大きい有限値",
+    "backup": "評価値を候補の値へまとめる方法",
+    "selection": "次の候補の選び方",
+    "unvisited_first": "true なら未訪問の候補を優先度より先に調べる（番号順）",
+    "exhausted": "評価の直後に、その候補の枝が尽きたかを返す関数。空なら尽きない"
   },
   "補足": ["既定値は暫定の値で、確定値ではない（#555 で確定する。実装時点の既定値）"]
 } */
@@ -44,6 +74,10 @@ struct SearchConfig {
     double budget = 0.0;
     std::size_t max_expansions = 64;
     double prior_variance = 1.0;
+    Backup backup = Backup::Mean;
+    Selection selection = Selection::InformationGain;
+    bool unvisited_first = false;
+    std::function<bool(std::size_t)> exhausted{};
 };
 
 /* {
@@ -52,7 +86,8 @@ struct SearchConfig {
     "BudgetExhausted": "次の評価の計算費用を足すと予算を超えるため止まった",
     "ExpansionLimit": "評価回数の上限に達した",
     "Cancelled": "評価関数が nullopt を返したため止まった（時間切れ・取消）",
-    "NoCandidates": "候補が1つも無かった"
+    "NoCandidates": "候補が1つも無かった",
+    "AllExhausted": "すべての候補の枝を調べ終えた"
   }
 } */
 enum class StopReason : std::uint8_t {
@@ -60,6 +95,7 @@ enum class StopReason : std::uint8_t {
     ExpansionLimit,
     Cancelled,
     NoCandidates,
+    AllExhausted,
 };
 
 /* {
@@ -74,7 +110,7 @@ using SampleFunction = std::function<std::optional<double>(std::size_t candidate
 /* {
   "責務": { "SearchResult": "探索ループの結果（最良候補・評価の記録・停止理由）を保持する" },
   "フィールド": {
-    "best_index": "平均値が最大の候補番号（同点なら番号の小さい方）。候補が無ければ空。未訪問の候補は事前の平均で比べる",
+    "best_index": "値（mean）が最大の候補番号（同点なら番号の小さい方）。候補が無ければ空。unvisited_first の時は訪問済みの候補だけから選び、訪問が無ければ空",
     "best_mean": "best_index の平均値。best_index が空なら0",
     "expansions": "評価関数を呼んで得た評価の数",
     "spent_cost": "使った計算費用の合計",
@@ -155,6 +191,23 @@ double priority_index(const CandidateStats& candidate, const CandidateStats& ref
 std::optional<std::size_t> select_next_candidate(const std::vector<CandidateStats>& candidates);
 
 /* {
+  "責務": { "select_next_candidate": "選び方と未訪問の扱いを指定して、枝が残る候補から次の候補番号を選ぶ" },
+  "引数": {
+    "candidates": "根候補の統計の一覧",
+    "selection": "候補の選び方",
+    "unvisited_first": "true なら未訪問の候補を番号順に先に返す"
+  },
+  "戻り値": { "index": "選んだ候補番号。候補が空か、すべて枝が尽きていれば std::nullopt" },
+  "処理": [
+    "枝が尽きた候補は選ばない（首位・2位の比較相手には使う）",
+    "InformationGain は priority_index 最大、RoundRobin は訪問数最小を返す（同点は番号が小さい方）"
+  ],
+  "例外": { "std::invalid_argument": "候補の統計が不正な時" }
+} */
+std::optional<std::size_t> select_next_candidate(const std::vector<CandidateStats>& candidates, Selection selection,
+                                                 bool unvisited_first);
+
+/* {
   "責務": { "run_search": "予算と評価回数の上限の内で、優先度の高い候補から評価を繰り返し、平均が最大の候補を返す" },
   "引数": {
     "candidates": "根候補の統計の初期値。未訪問の候補は事前の平均と分散を持つ",
@@ -167,7 +220,9 @@ std::optional<std::size_t> select_next_candidate(const std::vector<CandidateStat
     "評価回数が上限に達していれば ExpansionLimit で止まる",
     "次の候補の費用を足して予算を超えるなら BudgetExhausted で止まる",
     "select_next_candidate で候補を選び sample で評価する。nullopt なら Cancelled で止まる",
-    "評価値で平均を更新し、偏差平方和 M2 から分散を (M2 + 事前分散) / (訪問数 + 1) で求める。事前分散を1回分の擬似観測とみなし、分散が0にならないようにする"
+    "評価値で平均を更新し、偏差平方和 M2 から分散を (M2 + 事前分散) / (訪問数 + 1) で求める。事前分散を1回分の擬似観測とみなし、分散が0にならないようにする",
+    "backup が Minimum なら候補の値（mean）は評価値の最小にする（分散は評価値の散らばりから求める）",
+    "exhausted が true を返した候補は分散を0にして以後選ばない。全候補が尽きたら AllExhausted で止まる"
   ],
   "副作用": ["sample を呼ぶ"],
   "例外": { "std::invalid_argument": "設定が不正な時（予算が負・非有限、事前分散が0以下、候補の検証に失敗）" },

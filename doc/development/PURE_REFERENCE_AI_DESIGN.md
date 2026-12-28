@@ -624,26 +624,49 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 
 ### 探索の方式（実装の決定、#555）
 
-- 根手を候補とし、候補ごとに「評価値の平均・分散・訪問数・計算費用」を持つ。計算費用は1回の評価を1とする（暫定 #555）。
-- 優先度は、候補の順位の逆転確率と、1回の評価による期待改善（knowledge gradient 型）の積を計算費用で割った値とする（`priority_index`）。首位は2位と、それ以外は首位と比べる。エントロピーは使わない。
-- 予算は評価回数の上限（既定64。暫定 #555）と計算費用の合計で止める。上限に達したら止まり、評価済みの最良の根手を返す。
-- 評価は根手ごとの固定深さminimax（既定2。評価器は MaterialEvaluator に固定）。同じ根手は同じ局面なので決定的に同じ値になり、再評価せず値を使い回す。
-- 時間上限・ノード上限（既定20000。暫定 #555）は tabu の adapter と同じ方式で、超えたら評価中の根手を捨てて止まる。評価が1つも得られない時は合法手の先頭を返す（合法fallback）。
-- 事前分散は cp の二乗の単位で 10000（暫定 #555）。1 cp^2 のような小さい値だと優先度が全候補で0に潰れるため、評価値の単位に合わせた。
+- 根手を候補とし、候補ごとに「値・分散・訪問数・計算費用」を持つ。計算費用は1回の評価を1とする（暫定 #555）。
+- 1回の評価は、その根手に対する未探索の相手の応手を1つ読むことである。根手の値は読んだ応手の評価の最小（反証）にする。全応手を読むと固定深さのminimaxと同じ値になる。
+- 根手と応手は、駒取り・王手・成りを先に並べる（戦術反証の優先）。未訪問の根手は優先度より先に調べる（未探索応手の優先）。
+- 訪問後の根手は、順位の逆転確率と1回の評価による期待改善（knowledge gradient 型）の積を計算費用で割った値で選ぶ。エントロピーは使わない。応手を読み終えた根手は分散0とし、以後選ばない。
+- 停止は、評価回数の上限（既定2048。暫定 #555）、ノード上限（既定20000。暫定 #555）、時間上限、取消（`request_cancel`）、全応手の読み終わりである。根手の展開は1ノードと数える。評価が1つも得られない時は合法手の先頭を返す。
+- 評価器は MaterialEvaluator に固定し、既定の深さは2である。事前分散は cp の二乗の単位で 10000（暫定 #555）とする。
+
+#### 退けた案
+
+- 根手を固定深さで1回だけ評価して値を使い回す案: 同じ値の繰り返しでは情報が増えず、逆転確率と情報獲得が意味を持たないため退けた。
+- 応手の値の平均を根手の値にする案: 1つの強い反証が平均に埋もれ、戦術反証を避けられないため退けた。
+- 乱数の playout で評価する案: 結果の再現と minimax との照合が難しくなるため退けた。
+
+### 設定・モデル版・データ（#555）
+
+- `make_information_gain_participant` が、設定（評価回数・深さ・ノード上限・事前分散・選び方）の hash とモデル版 `v1` を持つ個体を作る。Registry への登録はしない。
+- 学習モデルを持たないため、データ recipe は「学習データなし」である。外部棋譜は使わない。学習評価器を使う場合は別の版と recipe を作る。
+
+### 比較の手順（#555）
+
+- `kadoka_pure_information_gain_match [alpha_beta|ablation] 対局数(偶数) seed ノード上限 手数上限 時間ms` で、同じ予算・先後交換の対局を行う。seed を変えると未使用の開始局面になる。
+- `ablation` は固有手法（情報獲得の優先度）を外し、訪問数が最も少ない根手を選ぶ版である。応手の並びと反証の値は同じである。
+- 出力は勝敗、非合法出力、1秒あたりノード数、プロセス全体の最大メモリ（Linux のみ）である。ノード数の数え方は αβ と本方式で異なるため、速度は時間指定でも比べる。
+
+### 既存の AI との重複照合（#555）
+
+- #473 の `pure_information_gain_search`: 純粋版の実装は無い。本方式は発展版で、統合の判定は #493 で行う。
+- Hyper Fast: 候補の更新（高速な指し手の生成）が目的である。本方式は固定予算でどの枝を調べるかを決めるもので、目的が違う。
+- #285 Information Gain Search（研究 Issue）と #284 Uncertainty-aware Counterfactual Search: 考え方が近い。#285・#284 の実装は確認できていない。#555 は比較個体、#285 は研究項目として残し、統合判定は #493 で扱う。
+- `pure_tabu_search` と αβ の対照: 固定深さの negamax と対照の Engine が重複している。共通化は別Issueで扱う。
 
 ### 実装ファイル（#555）
 
-- tools/pure_information_gain_search/include/kadoka/information_gain/information_gain_priority.hpp と src/information_gain_priority.cpp（純粋な数式と探索ループ。局面に依存しない）
-- tools/pure_information_gain_search/include/kadoka/information_gain/information_gain_engine.hpp と src/information_gain_engine.cpp（Core adapter。Engine::search を実装する）
-- tests/pure_information_gain_search_test.cpp（純粋な数式と停止理由。kadoka_pure_information_gain_search_test）
-- tests/pure_information_gain_engine_test.cpp（adapter の合法手・fallback・詰み・駒取り・設定の検査。kadoka_pure_information_gain_engine_test）
+- tools/pure_information_gain_search/include/kadoka/information_gain/information_gain_priority.hpp と src/information_gain_priority.cpp（数式と探索ループ。局面に依存しない）
+- tools/pure_information_gain_search/include/kadoka/information_gain/information_gain_engine.hpp と src/information_gain_engine.cpp（Core adapter と個体の定義）
+- tools/pure_information_gain_search/match/main.cpp（比較の対局ツール）
+- tests/pure_information_gain_search_test.cpp、tests/pure_information_gain_engine_test.cpp
 
 ### 完了条件の状況（#555）
 
-- 済み: 数式の検証、予算・取消・評価回数の停止、合法fallback、詰み、設定の検査（上記2つの自動テスト）。
-- 未実施（別作業）: 純粋版（#473）と同予算の対局比較、固有手法を外した ablation、先後交換、未見相手、速度・メモリ・棋力の測定。対局の比較は #473 の共通枠と対局ハーネスが要るため、本節の実装には含めない。
-- 未実施（別承認）: Registry 登録（正式参加）。第1回参加者と承認は変えない。
-- 既存名前付き AI との重複照合: 本文・コードの照合は #555 の残件。tabu の negamax と同じ関数が adapter にあるため、共通化は別Issueで扱う。
+- 済み: 数式、戦術反証と未探索応手の優先、時間・取消、合法fallback、設定とモデル版、データなしの宣言、ablation の切替、同予算・先後交換の対局ツール、重複照合。
+- 未測定: 棋力（十分な局数の対局）、αβ・ablation との性能の結論。
+- 未接続: #473 の純粋版との対局（#473 の実装が必要）。PUCT との比較（policy/value モデルが必要、#473）。Core の Registry への実登録と League の正式参加（別承認）。
 
 ### 承認
 

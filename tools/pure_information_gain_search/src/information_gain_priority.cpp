@@ -1,5 +1,6 @@
 #include "kadoka/information_gain/information_gain_priority.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -109,24 +110,41 @@ double priority_index(const CandidateStats& candidate, const CandidateStats& ref
 }
 
 std::optional<std::size_t> select_next_candidate(const std::vector<CandidateStats>& candidates) {
+    return select_next_candidate(candidates, Selection::InformationGain, false);
+}
+
+std::optional<std::size_t> select_next_candidate(const std::vector<CandidateStats>& candidates, Selection selection,
+                                                 bool unvisited_first) {
     if (candidates.empty()) {
         return std::nullopt;
     }
     for (const CandidateStats& candidate : candidates) {
         validate_candidate(candidate);
     }
+    if (unvisited_first) {
+        for (std::size_t i = 0; i < candidates.size(); ++i) {
+            if (!candidates[i].exhausted && candidates[i].visits == 0) {
+                return i;
+            }
+        }
+    }
     const std::optional<std::size_t> leader = best_index_excluding(candidates, std::nullopt);
     const std::optional<std::size_t> runner_up = best_index_excluding(candidates, leader);
-    if (!runner_up) {
-        return 0;
-    }
 
-    std::size_t selected = 0;
-    double selected_priority = -1.0;
+    std::optional<std::size_t> selected;
+    double selected_priority = 0.0;
     for (std::size_t i = 0; i < candidates.size(); ++i) {
-        const std::size_t reference = (i == *leader) ? *runner_up : *leader;
-        const double priority = priority_index(candidates[i], candidates[reference]);
-        if (priority > selected_priority) {
+        if (candidates[i].exhausted) {
+            continue;
+        }
+        double priority = 0.0;
+        if (selection == Selection::RoundRobin) {
+            priority = -static_cast<double>(candidates[i].visits);
+        } else if (runner_up) {
+            const std::size_t reference = (i == *leader) ? *runner_up : *leader;
+            priority = priority_index(candidates[i], candidates[reference]);
+        }
+        if (!selected || priority > selected_priority) {
             selected = i;
             selected_priority = priority;
         }
@@ -147,12 +165,23 @@ SearchResult run_search(std::vector<CandidateStats> candidates, const SearchConf
     }
 
     std::vector<double> squared_deviation_sum(candidates.size(), 0.0);
+    // 分散の計算に使う平均。Backup::Minimum では候補の値と分けて持つ
+    std::vector<double> running_mean;
+    for (const CandidateStats& candidate : candidates) {
+        running_mean.push_back(candidate.mean);
+    }
     while (true) {
         if (result.expansions >= config.max_expansions) {
             result.stop = StopReason::ExpansionLimit;
             break;
         }
-        const std::size_t next = *select_next_candidate(candidates);
+        const std::optional<std::size_t> selected =
+            select_next_candidate(candidates, config.selection, config.unvisited_first);
+        if (!selected) {
+            result.stop = StopReason::AllExhausted;
+            break;
+        }
+        const std::size_t next = *selected;
         const double cost = candidates[next].cost;
         if (result.spent_cost + cost > config.budget) {
             result.stop = StopReason::BudgetExhausted;
@@ -169,19 +198,38 @@ SearchResult run_search(std::vector<CandidateStats> candidates, const SearchConf
 
         CandidateStats& stats = candidates[next];
         const std::size_t visits = stats.visits + 1;
-        const double delta = *value - stats.mean;
-        stats.mean += delta / static_cast<double>(visits);
-        squared_deviation_sum[next] += delta * (*value - stats.mean);
+        const double delta = *value - running_mean[next];
+        running_mean[next] += delta / static_cast<double>(visits);
+        squared_deviation_sum[next] += delta * (*value - running_mean[next]);
+        if (config.backup == Backup::Mean) {
+            stats.mean = running_mean[next];
+        } else {
+            stats.mean = stats.visits == 0 ? *value : std::min(stats.mean, *value);
+        }
         stats.visits = visits;
         stats.variance = (squared_deviation_sum[next] + config.prior_variance) / static_cast<double>(visits + 1);
+
+        if (config.exhausted && config.exhausted(next)) {
+            stats.exhausted = true;
+            stats.variance = 0.0;
+        }
 
         result.trace.push_back(next);
         result.expansions += 1;
         result.spent_cost += cost;
     }
 
-    result.best_index = best_index_excluding(candidates, std::nullopt);
-    result.best_mean = candidates[*result.best_index].mean;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        if (config.unvisited_first && candidates[i].visits == 0) {
+            continue;
+        }
+        if (!result.best_index || candidates[i].mean > candidates[*result.best_index].mean) {
+            result.best_index = i;
+        }
+    }
+    if (result.best_index) {
+        result.best_mean = candidates[*result.best_index].mean;
+    }
     return result;
 }
 

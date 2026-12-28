@@ -608,11 +608,15 @@ add_library(kadoka_shogi_pure_information_gain_search tools/pure_information_gai
 target_include_directories(kadoka_shogi_pure_information_gain_search
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_information_gain_search/include)
 
-# { 責務: [kadoka_shogi_pure_information_gain_engine: 情報獲得優先度の探索をCoreのEngineとして動かすadapterを提供する（Issue #555）], 依存: [kadoka_shogi_pure_information_gain_search] [kadoka_shogi_alpha_beta] }
+# { 責務: [kadoka_shogi_pure_information_gain_engine: 情報獲得優先度の探索をCoreのEngineとして動かすadapterを提供する（Issue #555）], 依存: [kadoka_shogi_pure_information_gain_search] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_information_gain_engine tools/pure_information_gain_search/src/information_gain_engine.cpp)
 target_include_directories(kadoka_shogi_pure_information_gain_engine
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_information_gain_search/include)
-target_link_libraries(kadoka_shogi_pure_information_gain_engine PUBLIC kadoka_shogi_pure_information_gain_search kadoka_shogi_alpha_beta)
+target_link_libraries(kadoka_shogi_pure_information_gain_engine
+                      PUBLIC kadoka_shogi_pure_information_gain_search kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+# { 責務: [kadoka_pure_information_gain_match: 情報獲得優先度の探索を、同予算のαβ探索または固有手法を外した版と先後交換で対局させる（Issue #555）], 依存: [kadoka_shogi_pure_information_gain_engine] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_information_gain_match tools/pure_information_gain_search/match/main.cpp)
+target_link_libraries(kadoka_pure_information_gain_match PRIVATE kadoka_shogi_pure_information_gain_engine kadoka_shogi_runtime)
 
 # { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
