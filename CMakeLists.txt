@@ -1272,3 +1272,29 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_sage_meta: 賢者メリースライムの Meta-AI（expert・router・証拠統合・registry・bundle）を提供する（#443）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_tree_strategy] [kadoka_shogi_score_fusion] [kadoka_shogi_opening_provider] [kadoka_shogi_ai_package] [kadoka_shogi_best_manifest] [kadoka_shogi_preset_catalog] [kadoka_shogi_training_sample] [kadoka_shogi_champion_gate] }
+add_library(kadoka_shogi_sage_meta tools/sage_meta/src/experts.cpp tools/sage_meta/src/router.cpp
+                                   tools/sage_meta/src/engine.cpp tools/sage_meta/src/lifecycle.cpp)
+
+target_include_directories(kadoka_shogi_sage_meta PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sage_meta/include)
+
+target_link_libraries(
+  kadoka_shogi_sage_meta
+  PUBLIC kadoka_shogi_alpha_beta
+         kadoka_shogi_tree_strategy
+         kadoka_shogi_score_fusion
+         kadoka_shogi_opening_provider
+         kadoka_shogi_ai_package
+         kadoka_shogi_best_manifest
+         kadoka_shogi_preset_catalog
+         kadoka_shogi_training_sample
+         kadoka_shogi_champion_gate)
+
+if(BUILD_TESTING)
+  # { 責務: [sage_meta_test: Meta-AI の統合・取消・証明・router・registry・昇格・比較対局を検証する], 依存: [kadoka_shogi_sage_meta] }
+  add_executable(sage_meta_test tests/sage_meta_test.cpp)
+  target_link_libraries(sage_meta_test PRIVATE kadoka_shogi_sage_meta)
+  add_test(NAME sage_meta_test COMMAND sage_meta_test
+                                       ${CMAKE_CURRENT_SOURCE_DIR}/tools/sage_meta/registry/sage_registry.tsv)
+endif()

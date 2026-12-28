@@ -1,8 +1,8 @@
 # 賢者メリースライムの再設計: 全公式AIの成果を選択的に統合する Meta-AI v1
 
 - 目的: 賢者メリースライムを、全公式AIの成果を選んで統合する最強志向の Meta-AI として再設計し、統合の入力、選択の基準、評価方法を定めます。
-- 状態: 提案（未実装）。実装と個別の数値は [#443](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/443) の子作業で扱います。
-- 最終確認日: 2026-12-20
+- 状態: 部分実装（`tools/sage_meta`。接続口と実測が未了）。個別の数値は [#443](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/443) の子作業で扱います。
+- 最終確認日: 2026-12-28
 - 関連: [賢者メリースライムの構成と部品の評価](SAGE_COMPOSITION_V1.md)、[賢者メリースライムの合格条件](SAGE_STRENGTH_TARGET.md)、[#16](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/16)、[#205](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/205)、[#217](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/217)、[#302](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/302)、[#441](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/441)、[#498](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/498)
 
 > 要約: 賢者メリースライムは、全公式AIの成果（実戦 expert、学習部品、データ供給）を入力とし、局面ごとに最も精度が高くなる成果を選んで統合する Meta-AI です。選択の基準は、同一条件でのリーグ総合棋力です。統合の仕組みは、学習と対局の結果で継続的に強化します。単一の手法を正解として固定せず、各成果は採否の記録とともに追加・保留・棄却します。
@@ -207,6 +207,52 @@ flowchart LR
 5. 公式AI成果の registry、データ recipe、教師蒸留を作ります。 #443
 6. 学習 router、費用制約、portfolio の ablation を行います。 #443
 7. Champion bundle を作り、最強の単一 expert と比較し、リーグに登録します。 #443
+
+## 9. 実装と監査の記録（2026-12-28）
+
+### 9.1 既存基盤との差分監査（#16、#217）
+
+| 項目 | 現在のコード | 本実装の扱い |
+| --- | --- | --- |
+| 探索の入口 | `Engine::search(SearchRequest)` と `history_aware()` があります | `MerrySlimeEngine` が派生して接続します |
+| 履歴と千日手 | `adjudicate_repetition` があります。`AlphaBetaSearch` は履歴を使いません | 根で連続王手の反則手を除き、MCTS の木の中で判定します。AB 内部の統合は #217 の範囲で未接続です |
+| 中断 | `AlphaBetaSearch` は時間とノードの上限だけを持ちます | `CancelToken` を expert 間で確認し、AB には残り時間を渡します。AB 実行中の外部中断は次の確認まで遅れます |
+| 評価値 | `SearchResult.score_cp` は単一の尺度です | 尺度が混ざるため 0 のままにし、勝率は `info` に出します |
+| #16 の部品 I/F | #55、#56、#73、#74 の部品が個別にあります | randomizer、停止 Policy、Score Fusion、定跡 prior として接続しました |
+
+### 9.2 構成
+
+| ファイル | 内容 |
+| --- | --- |
+| `expert.hpp` | ExpertManifest、RootEvidence、CancelToken、Budget、AB、UCT の MCTS、王手詰み solver と別経路の checker |
+| `router.hpp` | 固定 rule、反実仮想から学ぶ contextual router、費用制約、regret、ablation |
+| `engine.hpp` | 診断、予算、expert 実行、統合、反論と再探索、着手確定、trace、WDL 校正 |
+| `lifecycle.hpp` | 受入 registry、データの使い方、holdout、蒸留 sample、bundle の昇格と rollback、比較対局、リーグ個体 |
+
+受入 registry は `tools/sage_meta/registry/sage_registry.tsv` です。`build_registry.py` が全公式AIカタログから生成し、`--check` で古さを検出します。preset（#302）は `add_preset_candidates` で保留として追加します。
+
+### 9.3 仕様の選択と理由
+
+| 論点 | 選んだ案 | 退けた案と理由 |
+| --- | --- | --- |
+| 統合する尺度 | 尺度と手番ごとに校正した勝率 | cp の平均は、MCTS の値と尺度が違うため退けました |
+| 相関する教師 | 系統内は平均し、系統を1票にします | expert ごとの票は、同系統の重複投票になるため退けました |
+| 境界の値 | 点推定に使いません | 平均に混ぜると偏るため退けました |
+| 証明 | checker が再現した詰みだけを最優先にします | expert の申告をそのまま信じる案は、誤証明が致命的なため退けました |
+| MCTS | 小さな UCT の木を持ちます | 根だけの flat Monte Carlo の流用は、応手を読めないため退けました |
+| 証明探索 | 攻め方が王手だけを指す浅い詰み | df-pn は #436 の接続先とし、ここでは重複して作りません |
+| 反論 | 応手で勝率が大きく下がる時だけ、上位2手を1段深く読み直します | 反論で手を即時に棄却する案は、元の評価を自動で否定するため退けました |
+| 定跡 | 勝率への小さな加点 | 定跡手の固定は、prior の位置づけに反するため退けました |
+| registry の採用 | portfolio に接続した部品だけを採用にします | 実装済みというだけで採用する案は、評価がないため退けました |
+| Champion の保存 | 履歴ファイル1つを rename で置き換えます | 2つのファイルの更新は、途中で不整合になるため退けました |
+
+閾値（候補差、反論の幅、定跡の重み、校正の初期係数）は仮の値で、#443 の実測で決めます。
+
+### 9.4 未接続と未実施
+
+- 接続口（`Expert`）の先は未接続です: #305（NNUE/AB）、#436（証明探索）、#435（router と専門家）。#312、#308、#307 も同じ口を使います。
+- AB 内部の千日手の統合は #217 です。
+- 実戦条件の比較対局、部品の実測 ablation、router の教師データの収集、蒸留の学習、リーグへの実登録は未実施です。#443
 
 ## 関連
 

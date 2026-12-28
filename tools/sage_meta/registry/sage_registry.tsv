@@ -1,0 +1,291 @@
+# build_registry.py が生成する。手で編集しない。列: id route decision reason title
+#6	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	共通学習データ: BoardState/GameAux参照型 TrainingRecord schema v1を実装する
+#8	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Multi-engine Relabeling: 1局面を複数AIへ再評価して結果を追記する
+#9	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Training Checkpoint: 学習状態の save/load/resume を実装する
+#10	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Model Registry: model manifest v1 とローカル登録APIを実装する
+#11	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI作成ツール: Parser共通I/Fと中間Record形式を実装する
+#14	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	公式モデル: Training Recipe / source weight manifest を定義する
+#15	-	rejected	勝利を目的としないため実戦 expert にしない	かたいやつ: Badness / Risk evaluator 共通I/Fを実装する
+#16	-	hold	未実装	賢者メリースライム: コンポーネント統合I/Fと決定論モードを実装する
+#22	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	兄弟プロジェクト共通メタデータ項目を定義し文書化する
+#24	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI Package Security Checker: manifest要求権限とPolicyの判定を実装する
+#36	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AIリーグ: Match Result Store とGameRecord出力を実装する
+#38	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Multi-engine Relabeling: バッチ実行と計算予算制御を実装する
+#39	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Training Checkpoint: periodic/latest/best 管理を実装する
+#40	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Model Hub: モデルdownload / hash検証 / retryを実装する
+#41	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI作成ツール: 前処理Pipeline v1を実装する
+#42	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI作成ツール: train/validation/test 分割器を実装する
+#43	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI作成ツール: Trainer共通I/Fとreference trainerを実装する
+#44	A	hold	実装ありだが同一条件の評価が未実施	AI作成ツール: Move Selector共通I/Fを実装する
+#45	A	hold	実装ありだが同一条件の評価が未実施	Tuned Tree: UCT/PUCT交換可能な探索Strategy I/Fを実装する
+#46	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Tuned Tree: source別統計をノード/エッジへ保持する
+#47	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Tuned Tree: 探索ログをKadoka Best教師候補形式へ出力する
+#48	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Dataset Pool: Dataset Recipe Resolverを実装する
+#49	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Dataset Pool: raw datasetから派生Datasetを生成するTransformer I/Fを実装する
+#50	A	hold	実装ありだが同一条件の評価が未実施	公式モデル: Champion / Candidate 評価ゲートを実装する
+#51	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	公式モデル: Auto Tuning Strategy共通I/Fを実装する
+#52	-	rejected	勝利を目的としないため実戦 expert にしない	かたいやつ: 悪手ラベル生成器v1を実装する
+#53	-	rejected	勝利を目的としないため実戦 expert にしない	かたいやつ: n-step collapse blame assignmentを実装する
+#54	-	rejected	勝利を目的としないため実戦 expert にしない	かたいやつ: worst-case / CVaR Risk Search Strategyを実装する
+#55	B	adopted	NearBestRandomizer を着手確定に接続	賢者メリースライム: 評価値近似候補Randomizerを実装する
+#56	B	adopted	InferenceStopPolicy を追加 expert の実行前に接続	賢者メリースライム: time / con / inf 推論停止Policyを実装する
+#57	-	hold	未実装	湯のみコウモリ: Path-aware candidate evaluator最小実装を作る
+#58	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	湯のみコウモリ: 経路付き学習Sample形式とexporterを実装する
+#59	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	兄弟プロジェクト: Runtime / Core / Adapter依存境界を将棋側docへ固定する
+#60	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	兄弟プロジェクト: 手法移植時のprovenance / license記録形式を追加する
+#61	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI Package: manifest権限・resource schema v1を実装する
+#62	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI Package: archive / hash / path の静的Integrity Checkerを実装する
+#63	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI Package: Sandboxed AI Runner process coreを実装する
+#64	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Model Hub: Security拒否理由と要求権限表示APIを実装する
+#65	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Script Player transportを実装する
+#66	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	学習基盤: Training Template Registryを実装する
+#67	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI作成ツール: Pipeline Manifestと再実行Orchestratorを実装する
+#68	-	rejected	勝利を目的としないため実戦 expert にしない	Dataset Pool: リーグ多様性Metrics v1を実装する
+#69	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	公式モデル: Self-play→Train→Evaluate→Promote Runnerを実装する
+#70	-	rejected	勝利を目的としないため実戦 expert にしない	かたいやつ: 専用Dataset Recipeを追加する
+#71	-	rejected	勝利を目的としないため実戦 expert にしない	かたいやつ: false negative / false positive収集器を実装する
+#72	-	rejected	勝利を目的としないため実戦 expert にしない	かたいやつ: 防御性能Metrics v1を実装する
+#73	B	adopted	WeightedFusion を系統間の統合に接続	賢者メリースライム: ML / handcrafted evaluation Score Fusionを実装する
+#74	B	adopted	OpeningProvider を prior に接続	賢者メリースライム: Opening Providerを候補生成へ接続する
+#75	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	湯のみコウモリ: 経路付きsampleから統計更新するTrainer v1を実装する
+#77	-	rejected	勝利を目的としないため実戦 expert にしない	兄弟プロジェクト: 新規AI手法の横展開Review記録テンプレートを追加する
+#78	-	rejected	勝利を目的としないため実戦 expert にしない	Model Hub: AI Package Trust Level Storeを実装する
+#79	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI Runner: OS Sandbox Backend共通I/Fを実装する
+#80	-	rejected	勝利を目的としないため実戦 expert にしない	Model Hub: Security Profile設定保存APIを実装する
+#81	-	rejected	勝利を目的としないため実戦 expert にしない	Model Hub: package詳細へ権限・署名・resource情報を表示する
+#84	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Game-facing Player API v1: visible observation / action / action-result契約を実装する
+#85	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Game Core: 対局履歴Record v1を生成する
+#86	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI Package: 画面認識入力Adapter共通I/Fを定義する
+#87	-	rejected	勝利を目的としないため実戦 expert にしない	Game UI: 違法手を表示し盤面を変更せず再操作可能にする
+#88	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI Package: JSON PlayerObservation parser reference実装を追加する
+#90	-	rejected	勝利を目的としないため実戦 expert にしない	主要設計・仕様ドキュメントを日本語正本へ移行する
+#91	-	rejected	勝利を目的としないため実戦 expert にしない	開発・Codex向けドキュメントを日本語正本へ移行する
+#92	-	rejected	勝利を目的としないため実戦 expert にしない	学習・Dataset・AI作成ツールドキュメントを日本語正本へ移行する
+#93	-	rejected	勝利を目的としないため実戦 expert にしない	AIモデル・各AIファミリー文書を日本語正本へ移行する
+#94	-	rejected	勝利を目的としないため実戦 expert にしない	Model Hub・AI Package・Security文書を日本語正本へ移行する
+#95	-	rejected	勝利を目的としないため実戦 expert にしない	doc内README・索引・図表説明を日本語正本へ移行する
+#96	-	rejected	勝利を目的としないため実戦 expert にしない	リリース到達条件を日本語正本として定義する
+#97	-	rejected	勝利を目的としないため実戦 expert にしない	Game UI: 人間が将棋を1局完了できる基本対局画面を実装する
+#98	-	rejected	勝利を目的としないため実戦 expert にしない	AI作成UI: データ選択からモデル生成までの基本フローを実装する
+#99	-	rejected	勝利を目的としないため実戦 expert にしない	学習・評価UI: 学習用出力生成とAI仮対戦を実行できる画面を実装する
+#100	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	軽量Training Smoke Testを通常CIへ追加する
+#101	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	ユーザーモデル作成→登録→AI対戦 E2E Smoke Testを追加する
+#102	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Player JSON / GameHistory JSONL 入出力回帰テストを通常CIへ追加する
+#103	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	UI Analyzer v1を実装し主要画面を通常CIで検査する
+#104	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	1.0.0 リリース前自動E2E Test Suiteを実装する
+#105	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	人手による1.0.0リリース確認手順を日本語で文書化する
+#109	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI Tools: 学習データフォルダ再帰Importを実装する
+#147	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	将棋AIの積み上げPRを依存順にレビュー・統合する
+#149	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	滞留しているPull Requestを最優先で処理し、PRバックログを解消する
+#151	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Python証明書インシデント対応として pip / certifi / uv / sigstore を更新する
+#152	-	rejected	勝利を目的としないため実戦 expert にしない	全配布バイナリと成果物にコード署名・Artifact Attestationを導入する
+#169	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	実装をサブエージェントに任せる仕組みの追加と追跡
+#190	-	hold	未実装	つめるやつ: 独立した寄せ・必至・詰み特化AIの設計
+#191	-	hold	未実装	つめるやつ: 詰み証明探索の参照実装とdf-pn比較
+#192	-	hold	未実装	つめるやつ: 必至・詰めろ探索の定義と参照実装
+#193	-	hold	未実装	つめるやつ: 寄せ専用評価器と着手選択I/F
+#194	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	つめるやつ: 専用教師データと学習・失敗収集
+#195	-	hold	未実装	つめるやつ: 攻撃性能Metricsと対局ベンチマーク
+#196	-	hold	未実装	つめるやつ: 独立AIパッケージへの統合と通常対局検証
+#197	A	hold	実装ありだが同一条件の評価が未実施	願いの大樹: TreeTrainingBaseModel / TunedTreeModel / Auto Tuning v1 を設計・実装する
+#198	-	rejected	勝利を目的としないため実戦 expert にしない	かたいやつ: 学習BadMoveEvaluatorと悪手教師データ生成を実装する
+#199	-	rejected	勝利を目的としないため実戦 expert にしない	かたいやつ: Badness / Risk / Collapse のScore Fusionを設計・実装する
+#200	-	rejected	勝利を目的としないため実戦 expert にしない	かたいやつ: Full Engineを構成しUSI/AI Packageへ統合する
+#201	-	rejected	勝利を目的としないため実戦 expert にしない	かたいやつ: 防御性能ベンチマークとChampion昇格Profileを定義する
+#202	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	番犬ヌーヌー: 特定定跡・局面領域へ特化するOpening Territory AIを設計する
+#203	C	hold	データ供給。合法性と勝利目的を確認し再ラベル後に使う	おばけ まる: 不完全な局所推論で指す intentionally weak Obake AI を設計・実装する
+#204	-	hold	未実装	評価関数 + 学習型AI: Hybrid EvaluatorとAdaptive Search (time / con / inf) を実装する
+#205	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	兄弟ゲーム間で共有するAI手法カタログとStrategy/Trainer共通I/Fを設計する
+#206	A	hold	実装ありだが同一条件の評価が未実施	評価関数型AI: Handcrafted Evaluator + Confidence-aware Adaptive Search を設計・実装する
+#207	-	rejected	勝利を目的としないため実戦 expert にしない	RandomAvoid: 悪手回避強度付きランダムAIを対戦データ生成エージェントとして設計・実装する
+#208	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	共通AI Strategy / Trainer / Game Adapter契約を定義する
+#209	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AI Technique Manifest v1を定義する
+#210	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	探索ファミリを共通Strategyとして整理する: Alpha-Beta / MCTS / Expectimax / Beam
+#211	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	学習ファミリを共通Trainerとして整理する: TD / Policy-Value / Offline RL / Distillation
+#212	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	不確実性・Active Learning・Multi-engine Relabelingをゲーム横断部品化する
+#213	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Meta-selector / Confidence Router / Compute Orchestratorを共通化する
+#214	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	ゲーム横断AI移植ベンチマークを作る
+#216	C	hold	データ供給。合法性と勝利目的を確認し再ラベル後に使う	おばけ かどか: 不完全な盤面認識とKadoka Brainで「ここ」と指す超軽量AIを設計・実装する
+#217	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	探索共通基盤: history-aware SearchRequest と千日手・連続王手の探索統合
+#219	-	hold	未実装	Student of Games型: 完全情報・不完全情報を跨ぐ Guided Search + Self-play + Game Theory を実験する
+#220	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	PSRO / Population exploitability型: AI Pool自体を学習アルゴリズムとして利用する
+#221	-	rejected	勝利を目的としないため実戦 expert にしない	MuZero / EfficientZero系: Learned World Model + Planning を実験する
+#222	-	hold	未実装	Sampled MuZero / Action Proposal: 巨大候補手空間を全列挙せず探索する
+#223	-	rejected	勝利を目的としないため実戦 expert にしない	Monte-Carlo Graph Search / Transposition共有型 Neural Searchを検証する
+#224	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	ReBeL / Public Belief Search系: Mahjong向け不完全情報Search + Learningを研究する
+#225	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	DeepNash / Regularized Nash Dynamics型: 探索なしの非搾取的Policyを研究する
+#226	-	rejected	勝利を目的としないため実戦 expert にしない	DreamerV3型 World Model: Tetrisを起点に想像ロールアウト学習を実験する
+#227	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	LUGL型: LightGBM等の非incremental learnerをSelf-playへ組み込む実験
+#228	-	rejected	勝利を目的としないため実戦 expert にしない	Go-Explore / Archive-based Exploration思想を対局データ生成へ応用する
+#229	-	rejected	勝利を目的としないため実戦 expert にしない	CFR / CFR+ / Discounted CFRを不完全情報ゲーム用Strategy familyとして追加する
+#230	-	rejected	勝利を目的としないため実戦 expert にしない	Deep CFR / Neural Regret ApproximationをMahjong研究系へ追加する
+#231	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	NFSP / Fictitious Self-Play系を混合戦略学習baselineとして追加する
+#232	-	hold	未実装	Gumbel AlphaZero / Gumbel MuZero: 少simulation Policy Improvementを実験する
+#233	-	hold	未実装	Expert Iteration: Searchを教師、Fast Policyを生徒として循環学習する
+#234	-	hold	未実装	AlphaStar型 League Roles: Main / Main Exploiter / League ExploiterをAI Poolへ導入する
+#235	-	hold	未実装	Population Based Training: モデルだけでなく学習設定自体を進化させる
+#236	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Quality-Diversity / MAP-Elites型: 強さだけでなく戦略的多様性を保存する
+#237	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	AutoCFR / Algorithm Discovery: AIが新しい学習則・探索則を提案する研究枠を作る
+#238	-	hold	未実装	Joint Experience Best Response: League対局データを複数best-response学習へ再利用する
+#239	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Nash Averaging: Eloだけに依存しないAI Pool評価を導入する
+#240	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Rectified Nash Response / Open-ended Learningで戦略的ニッチを自動生成する
+#241	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Policy Distillation / Multi-teacher Consolidationをモデル軽量化と思想統合へ利用する
+#242	-	hold	未実装	Learned Test-time Compute: 局面ごとに『考える量』自体を学習する
+#243	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Opponent Modeling / Exploitability Router: 相手に応じて安全策と搾取策を切り替える
+#244	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	NNUE / Incrementally Updatable Neural Evaluationを軽量評価familyとして研究する
+#245	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Transformer / Game Sequence Model: 局面だけでなく対局履歴を直接学習する
+#246	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Decision Transformer / Return-conditioned PolicyをOffline Game Dataで実験する
+#247	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Trajectory Transformer / Sequence Planning: 軌跡生成そのものを探索する研究枠
+#248	-	rejected	勝利を目的としないため実戦 expert にしない	Efficient Transformer / Linear Attentionを長履歴ゲーム向けに比較する
+#249	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Evolution Strategies / Genetic Optimizationを非微分可能なAI構成最適化へ使う
+#250	-	rejected	勝利を目的としないため実戦 expert にしない	Novelty Search: 勝率と独立に『新しい戦い方』を探索する
+#251	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Model Soup / Weight Averaging: 複数checkpoint統合を安全に評価する
+#252	-	hold	未実装	Stochastic Weight Averaging / EMAを長時間Self-play学習の安定化に比較する
+#253	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Model Merging / Task ArithmeticをSpecialist統合の研究枠として検証する
+#254	-	hold	未実装	Learning to Search / Neural Move Ordering: 探索順序そのものを学習する
+#255	-	hold	未実装	Learned Search Extensions / Reductions: 深く読む枝と削る枝を学習する
+#256	-	hold	未実装	Anytime Policy + Value: 計算時間に応じて段階的に強くなる単一AIを設計する
+#257	-	hold	未実装	Self-Consistency / Multi-sample Deliberationを候補手生成へ応用する
+#258	-	hold	未実装	Cross-game Representation Transfer: ゲーム固有Policyではなく抽象概念を転移する
+#259	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Successor Features / Generalized Policy Improvementで再利用可能なValue分解を研究する
+#260	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Distributional Value / Return Distribution: 平均値ではなく結果分布を学習する
+#261	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Conformal / Calibrated Confidence: AIのconfidenceを実測誤差に結びつける
+#262	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Diversity-Regularized Ensemble: Ensemble内の意図的な非同質化を学習する
+#263	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Adaptive Dataset Curriculum: AIが次に学ぶデータ分布を選ぶ
+#264	-	hold	未実装	Counterfactual Move Evaluation: 指さなかった候補手の価値も学習資産にする
+#265	-	rejected	勝利を目的としないため実戦 expert にしない	Causal Feature Intervention: 評価特徴を操作してAI判断の因果性を検証する
+#266	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Graph Neural Network: 盤面・駒・関係性をGraphとして学習する
+#267	-	hold	未実装	Symmetry / Equivariance: ゲーム対称性をモデルとデータ生成へ組み込む
+#268	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Retrieval-Augmented Game AI: 類似局面・過去探索を外部Memoryから検索する
+#269	-	hold	未実装	Episodic Memory / Case-based Reasoning: 『前に似た失敗をした』を利用するAI
+#270	-	hold	未実装	Continual Learning: 新世代学習で古い戦略を忘れない仕組みを比較する
+#271	-	hold	未実装	Forgetting-aware Replay: 『忘れかけた局面』を自動的に再学習へ戻す
+#272	-	hold	未実装	Meta-learning / Fast Adaptation: 新しい相手・ルールvariantへ少数対局で適応する
+#273	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Hypernetwork / Adapter生成: 局面・相手・スタイル条件から小型専門家を生成する
+#274	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Latent Plan / Option Learning: 1手ではなく中期的な方針を内部Actionとして学ぶ
+#275	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Unsupervised Skill Discovery: ラベルなしで異なる戦略スタイルを発見する
+#276	-	hold	未実装	Self-predictive Representation: 将来予測に必要な表現だけを自己教師ありで学ぶ
+#277	-	hold	未実装	Masked Game Modeling: 棋譜・盤面・牌履歴の自己教師あり事前学習を行う
+#278	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Multi-agent Credit Assignment: Mahjongの多人数結果から局所判断を学習する
+#279	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Privileged Teacher / Deployable Student: 学習時だけ完全情報を使う蒸留を研究する
+#280	-	hold	未実装	Regret / Mistake Decomposition: 『なぜ悪手だったか』を複数要因に分解して学ぶ
+#281	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Automated Ablation / Scientific AI Loop: AI自身が『何が効いたか』を継続実験する
+#282	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Failure-driven AI Generation: 現行Bestの失敗局面から専用対抗AIを自動生成する
+#283	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Game Concept Ontology: 5ゲーム間で共有可能な抽象概念辞書を作る
+#284	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Uncertainty-aware Counterfactual Search: 反実仮想評価へ計算資源を集中する
+#285	-	hold	未実装	Information Gain Search: 勝ち筋だけでなく『調べる価値』で探索枝を選ぶ
+#286	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Dual-control Opponent Probing: 強い手と情報収集手のトレードオフを研究する
+#287	-	hold	未実装	Robust MDP / Distribution Shift: 未知相手・未知データ分布に強いPolicyを研究する
+#288	-	hold	未実装	Adversarial Position Generation: 合法だが苦手な局面を自動生成する
+#289	-	rejected	勝利を目的としないため実戦 expert にしない	Mechanistic Probing / Representation Diagnostics: モデル内部に何が表現されているか測る
+#290	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Teacher Committee: 1人の強教師ではなく異種AI合議でtargetを作る
+#291	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Pareto AI Selection: 強さ・速度・多様性・安定性を多目的最適化する
+#292	-	hold	未実装	Cross-game Teacher Distillation: 別ゲーム教師から抽象headだけ蒸留する
+#293	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Research Registry / Evidence Graph: AI思想・論文・実験・採否理由を追跡する
+#297	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Collapse Event / Punishment Event 共通スキーマを定義する
+#298	-	rejected	勝利を目的としないため実戦 expert にしない	Counterfactual Punishability を教師信号として導入する
+#299	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Over-Defense / Passivity Regression を検出する
+#300	-	rejected	勝利を目的としないため実戦 expert にしない	Uncertainty-aware Abstention / Escalation を設計する
+#301	-	hold	未実装	まだない世界: World Model + Planningを主軸に強さを追求するKadoka公式AI
+#302	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	全AI手法を再利用可能なPreset / Templateとして公開する
+#304	-	hold	未実装	砂漠のおてんば姫: Student of Games思想を主軸に強さを追求するKadoka公式AI
+#305	A	hold	接続口はあるが実装の接続が未了	雪の村の死神ユキムラ: NNUE系高速評価 + 強化Alpha-Betaで強さを追求するKadoka公式AI
+#307	A	hold	接続口はあるが実装の接続が未了	トラップネズミ: Opponent Modeling + Safe Exploitationで実戦強度を追求するKadoka公式AI
+#308	A	hold	接続口はあるが実装の接続が未了	真昼のほうき星: Distributional Value + Risk-aware Decisionで最高クラスの実戦強度を目指すKadoka公式AI
+#309	-	hold	未実装	涙のハートゴーレム: CFR / Deep CFR + Counterfactual Learningで最高クラスを目指すKadoka公式AI
+#310	C	hold	データ供給。合法性と勝利目的を確認し再ラベル後に使う	トレーニングセンターのライムちゃん: Failure-driven / Adversarial Learningで弱点を潰し続けるKadoka公式AI
+#312	A	hold	接続口はあるが実装の接続が未了	エゴギターマシーン: Gumbel AlphaZero系の少量探索効率を極限まで高めるKadoka公式AI
+#313	B	hold	shadow 評価と ablation が未実施	だから僕は将棋をやめた: Expert Iterationで探索と学習を反復強化するKadoka公式AI
+#314	-	hold	未実装	ピピ、ガガガ...ポカン: Retrieval-Augmented / Episodic Memoryで経験を検索・再利用するKadoka公式AI
+#315	-	hold	未実装	ヒトモドキ: Transformer / Game Sequence Modelで対局履歴を理解するKadoka公式AI
+#316	B	hold	shadow 評価と ablation が未実施	神意ゼミの劣等生 ユナ: Privileged Teacher → Deployable Studentで特権知識を実戦AIへ圧縮するKadoka公式AI
+#317	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	単体TechniqueごとにPure / Reference AIを実装しAI Pool / Leagueへ常設投入する
+#318	-	rejected	勝利を目的としないため実戦 expert にしない	タダシサノウタ: 合法/違法フィードバックだけから将棋ルールを重みに獲得する公式AI
+#319	B	hold	shadow 評価と ablation が未実施	不気味な種: 評価関数そのものを自己合成・進化させて勝ちに行くSymbolic Evaluation公式AI
+#320	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Doorsへようこそ: 手作り評価を極力排し巨大Neural Networkの算術だけで勝ちに行く公式AI
+#322	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	あなたはhejkrfikfですか？: 合法手を順番にYes/No判定して最初に受理した手を指すSequential Accept/Reject公式AI
+#323	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	League GUI / Ranking Dashboard: AI・checkpoint・設定を選択して順位/勝率/相性/学習世代を可視化する
+#324	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	アリの巣: 物理エンジン上の進化するアリ集団で合法手の餌を選ぶSwarm公式AI
+#325	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	酒酔いアメーバ: 自軍の駒数を増殖させることを重視するMaterial-Count公式AI
+#326	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	迷宮の入口: 負けない範囲で局面複雑性と相手探索負荷を最大化する公式AI
+#327	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	新幹線トビウオ: 自分の将来探索を単純化し持ち時間を温存するSelf-Simplification公式AI
+#328	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Game Discovery AI群: ルールを自力発見しながら同時に強くなるCross-Game研究基盤
+#330	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	愉快なヒーロー: 明示Rule Beliefを構築しながら未知ゲームで強くなる公式AI
+#331	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	危ない筋肉: 潜在World Modelでルールを身体的に覚えながら未知ゲームで強くなる公式AI
+#332	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Worker–Explainer–Critic: 着手の理由を敵対的に立証・反証する3層ゲームAI
+#333	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	司法裁判所: Worker・Explainer・Criticの敵対的3層審理で着手を検証する公式AI
+#335	-	rejected	勝利を目的としないため実戦 expert にしない	探索者: 思考・探索・行動のすべてを技能判定するTRPG型公式AI
+#337	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	たつまき: かまいたち戦法領域を極端に専門化する定石特化公式AI
+#338	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	地下鉄言霊線: 地下鉄飛車の路線・転線・攻撃出口を極端に専門化する公式AI
+#339	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	炭素呼吸: ダイヤモンド美濃の結晶構造・守備資源配分を極端に専門化する公式AI
+#340	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	隣の席の秋沢愛菜: 箱入り娘の閉鎖安全圏・逃走自由度を極端に専門化する公式AI
+#341	-	hold	未実装	夕焼けガニ: カニカニ銀を局所最強まで研究し尽くす定石特化公式AI
+#342	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	フンコロガシ: 間宮久夢流を現代AIで極限研究する入玉特化Oddball公式AI
+#343	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	特急レモン号: 勝率を守りながら勝利までの時間を最短化する速度最適化公式AI
+#344	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	ゆっくりこっくりカタツムリ: 勝率を守りながら長期戦で相手の得意領域を抜ける公式AI
+#345	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	リーグデータベースゴー: 全リーグ棋譜を集合記憶として直接参照する公式AI
+#346	-	rejected	勝利を目的としないため実戦 expert にしない	リーグデータベースインデックス: 全リーグ棋譜から平均的な手を指す集合平均公式AI
+#347	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	今年は不作だなあ: 稲庭戦法を現代AIで本気で再研究するOddball公式AI
+#348	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	ハイパーアルコール: 鬼殺しを対策済み現代AI相手に極限修復するOddball公式AI
+#349	-	hold	未実装	空中庭園ロールランド: 角換わり腰掛け銀を局所最強まで研究する正統派公式AI
+#350	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	最後の生娘: 滅多に指されない手から未踏のゲーム木を開拓する希少手志向公式AI
+#351	-	rejected	勝利を目的としないため実戦 expert にしない	リーグデータベースマイナー: リーグ最少頻度の合法手を掘り続けるCoverage探索公式AI
+#352	-	rejected	勝利を目的としないため実戦 expert にしない	Random Family: 乱数を入れる場所を分離した探索AI群とStrength × Diversity評価基盤
+#353	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	猫の手: ランダムに拾った少数候補の中だけ本気で最善手を選ぶ公式AI
+#354	-	rejected	勝利を目的としないため実戦 expert にしない	Median-Band Random AI: 強い探索器で評価中央値付近の5手を抽出しランダム着手する公式AI
+#356	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	一揆千日: 先手は正統派で勝ち、後手は千日手を徹底追求する先後非対称公式AI
+#357	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	鳴: 駒の成り・敵陣侵入・成駒連鎖を重視するPromotion特化公式AI
+#358	-	rejected	勝利を目的としないため実戦 expert にしない	ノットマイナス: ランダム順に探索し最初の評価値0以上の手を即採用する公式AI
+#359	-	rejected	勝利を目的としないため実戦 expert にしない	ダイナミックマシン: 着手前後の盤面状態変化量を最大化する公式AI
+#360	-	rejected	勝利を目的としないため実戦 expert にしない	スタティックマシン: 着手前後の盤面状態変化量を最小化する公式AI
+#361	-	rejected	勝利を目的としないため実戦 expert にしない	Shougi man Lv1〜Lv4: 棋力帯別の人間棋譜だけから「人間が打ちやすい手」を学ぶHuman Policy AI
+#362	-	rejected	勝利を目的としないため実戦 expert にしない	音楽AI: 棋譜を音楽へ変換し「良い曲になる手」を選ぶ公式AI
+#369	-	rejected	勝利を目的としないため実戦 expert にしない	シーソー: 盤面の左右対称性を追求し崩れた均衡を修復する公式AI
+#370	-	rejected	勝利を目的としないため実戦 expert にしない	Gaka: 将棋盤をキャンバスとして「良い絵」になる盤面を描く公式AI
+#371	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	未来人: 遠い未来で回収される「伏線手」を評価する長期Delayed-Credit公式AI
+#372	-	rejected	勝利を目的としないため実戦 expert にしない	流砂の番人: 「試合の流れ」を信じてオカルト打ちするHistory/Momentum公式AI
+#374	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	若者よ、前だけ向いて歩け: 未来の最大後悔を最小化するMinimax Regret公式AI
+#375	-	rejected	勝利を目的としないため実戦 expert にしない	諸葛亮二世: 一度立てた作戦を継続し計画変更にコストを課す一貫性公式AI
+#376	-	rejected	勝利を目的としないため実戦 expert にしない	逃げるは恥だが役に立つ: 相手の最も怖い反撃を過大評価して逃げる「臆病者」公式AI
+#377	-	hold	未実装	大工の血税: 障害物と工事費を見ながらダイクストラ法で相手玉への攻撃路を建設する公式AI
+#378	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Specialty AI共通実装基盤: Objective / EpisodeState / Planner / Telemetryで特殊AI群を実装可能にする
+#379	-	hold	未実装	かたいやつ: 「負けない > 勝つ > 相手に判断を要求する」辞書順目的関数を実装する
+#380	-	hold	未実装	かたいやつ: 相手のミス検出と Safe Conversion モードを設計する
+#382	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	過去公式AI 実装アーキテクチャ再監査: Objective / Stateful / Search / Learning / Systemへ責務分類する
+#383	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Physics Decision Backend: アリの巣等で共有する軽量物理エンジン基盤と物理AI Familyを設計する
+#384	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	3D Physics Decision Backend: 軽量・決定論的な物理シミュレーションを公式AI群で共有する
+#387	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	運命の案内人: 相手の望ましい未来の前提条件を逆算し因果鎖を破壊する公式AI
+#388	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	十字架のロザリオ: 事故後の復旧可能性を「保険」として評価する公式AI
+#389	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	エッグラ銀行: 現在の損失を「借金」として発行し将来の返済計画で採算を取る公式AI
+#390	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	震度レーダー: 仮想摂動で盤面の断層・脆弱点・連鎖崩壊を探す地質調査AI
+#391	-	rejected	勝利を目的としないため実戦 expert にしない	命絆: 小さな方策生物が繁殖・淘汰・突然変異・共生する生態系AI
+#392	-	rejected	勝利を目的としないため実戦 expert にしない	あの日見た灯火はもうここにはない: 情報を意図的に忘却して判断の頑健性と依存性を測る公式AI
+#393	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	Who is your father？: 純粋な遺伝的アルゴリズムだけで世代交代しChampionを作る公式AI
+#394	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	ボウケンシャA: HP / MP / Skillで持ち時間を資源管理する公式AI
+#395	-	rejected	勝利を目的としないため実戦 expert にしない	メタルスライムのロム: 逃げて守り、殴り合いそのものを避けるDisengagement AI
+#397	B	hold	shadow 評価と ablation が未実施	泉のクリスタルスライム: ResNet系Policy/Valueモデルを全力で強くする公式AI
+#398	B	hold	shadow 評価と ablation が未実施	ウィードスライム: ConvNeXt系modern ConvNetを全力で強くする公式AI
+#399	B	hold	shadow 評価と ablation が未実施	山の上のプロペラスライム: EfficientNet系MBConvを将棋盤向けに最適化する高効率強豪AI
+#400	B	hold	shadow 評価と ablation が未実施	リリカルスライム: MobileNetの超軽量推論を大量探索へ変換するSearch-First公式AI
+#401	B	hold	shadow 評価と ablation が未実施	おばけのゆゆる君: GhostNetの冗長feature生成を活かす超軽量Policy/Value公式AI
+#402	B	hold	shadow 評価と ablation が未実施	魔女ヒヒル: CNNの局所表現と81升Global Attentionを融合する強豪Hybrid AI
+#403	B	hold	shadow 評価と ablation が未実施	熊のリン: 利き・守り・長距離線を明示的graphとして学ぶ純GNN公式AI
+#404	B	hold	shadow 評価と ablation が未実施	案山子のユキナ: CNNの盤面形状とGNNの関係表現を融合する強豪Hybrid AI
+#405	-	rejected	勝利を目的としないため実戦 expert にしない	ブザービーター: 勝敗とは独立に「ゲームを終わらせること」を評価するTermination AI
+#406	B	hold	shadow 評価と ablation が未実施	図書委員のリンネ: 探索知識を大量生成・収蔵・再利用し評価関数まで育てるPersistent Library AI
+#410	-	rejected	勝利を目的としないため実戦 expert にしない	私だけの王子様: 王手をかけられる未来そのものを全力で避けるCheck-Avoidance公式AI
+#412	C	hold	目的が勝利だけでないため着手は正解扱いせず再ラベル素材にする	将棋打ちのJS: JavaScriptだけでブラウザ上を走る超軽量評価関数公式AI
+#414	-	hold	未実装	ちょっといい頭脳: 現在局面だけを異常に深く考えるPresent-Only Static Reasoner公式AI
+#415	-	rejected	勝利を目的としないため実戦 expert にしない	トレンド-マシン: 対戦相手が同一局面で最後に指した手を記憶・模倣するPersistent Recency AI
+#416	B	hold	shadow 評価と ablation が未実施	地底探索機: Rust高速幅優先探索・Hash再利用・Persistent Search Cacheで時間予算を掘り尽くす公式AI
+#418	B	hold	shadow 評価と ablation が未実施	どこか物憂げな少女: 戦略仮説を立て自ら反証し続けるHypothesis–Falsification公式AI
+#419	B	hold	shadow 評価と ablation が未実施	松本陽菜生徒会長: 強い評価関数へ異議申立てし再評価で結論を覆すAdversarial Re-evaluation公式AI
+#428	-	rejected	着手を出す成果ではない（基盤として利用するだけ）	Kadokaリーグ対戦から各AIを学習させる（終局ごと・N局ごと・リアルタイム）
+#433	B	hold	shadow 評価と ablation が未実施	(カタログ未収載)
+#435	A	hold	接続口はあるが実装の接続が未了	(カタログ未収載)
+#436	A	hold	接続口はあるが実装の接続が未了	(カタログ未収載)
+#439	B	hold	shadow 評価と ablation が未実施	(カタログ未収載)
+#440	B	hold	shadow 評価と ablation が未実施	(カタログ未収載)
+#441	C	hold	データ供給。合法性と勝利目的を確認し再ラベル後に使う	(カタログ未収載)
+#444	B	hold	shadow 評価と ablation が未実施	(カタログ未収載)
+#445	B	hold	shadow 評価と ablation が未実施	(カタログ未収載)
