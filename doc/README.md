@@ -54,6 +54,7 @@
 | [エンジン取得インストーラ v1](specifications/ENGINE_INSTALLER_V1.md)                     | 評価関数を含むエンジンを利用者の環境へ取得・検証・配置する仕組み            |
 | [外部エンジン総当たり v1](specifications/EXTERNAL_ENGINE_ROUND_ROBIN_V1.md)            | 取得済みの外部 USI エンジン 4 種の同条件総当たりの強さ比較           |
 | [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)       | プレイヤー向けJSONと対局履歴の形式                         |
+| [外部プロセス Player の通信仕様](specifications/PLAYER_PROCESS_TRANSPORT.md)            | 常駐プロセスへの Player API 接続と失敗の分類                |
 | [対局履歴 Record v1](specifications/GAME_HISTORY_RECORD.md)                      | 対局履歴の記録形式                                   |
 | [TrainingRecord schema v1](specifications/TRAINING_RECORD.md)                | 学習・評価用レコード（BoardState/GameAux の参照）          |
 | [Wire Compatibility Fixtures](specifications/WIRE_COMPATIBILITY_FIXTURES.md) | 互換性を確認する固定データ                               |

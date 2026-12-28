@@ -66,7 +66,9 @@ add_library(
   runtime/src/match_clock.cpp
   runtime/src/time_control_mode.cpp
   runtime/src/player_api.cpp
+  runtime/src/persistent_process.cpp
   runtime/src/process_ai_backend.cpp
+  runtime/src/process_player.cpp
   runtime/src/training_record.cpp
   runtime/src/turn_runner.cpp)
 
@@ -1146,6 +1148,12 @@ if(BUILD_TESTING)
   add_test(NAME process_ai_backend_test
            COMMAND process_ai_backend_test $<TARGET_FILE:process_ai_backend_helper> ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/process_ai_backend_helper.py)
+
+  add_executable(process_player_helper tests/process_player_helper.cpp)
+
+  add_executable(process_player_test tests/process_player_test.cpp)
+  target_link_libraries(process_player_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME process_player_test COMMAND process_player_test $<TARGET_FILE:process_player_helper>)
 endif()
 
 if(BUILD_TESTING)

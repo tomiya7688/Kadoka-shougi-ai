@@ -188,3 +188,7 @@ Player API と対局履歴の入出力は、次の経路で通常CIに入って�
 
 - CTest: `player_api_test`（Player JSON の往復、schema と version の検査、未知の任意フィールドの無視、不正な手の拒否）と `game_history_test`（BoardState / GameAux JSONL の往復、`game_id` と `ply` による結合、不正な手で `ply` が変わらないこと、clock の往復）。`BUILD_TESTING=ON` の `ctest` で実行されます。
 - 配布候補の検証: `tests/fixtures/wire_v1/` を install した `share/kadoka/wire_v1` に対して、install 済みの `kadoka_wire_compat` を実行します（`.github/workflows/ci.yml` の Linux 手順）。source tree の fixture パスは直接渡しません。ソースの fixture を CTest に直接登録すると、この方針と一致しないため行いません。
+
+## 外部プロセスへの接続
+
+常駐する外部プロセスを Player にする通信は、[外部プロセス Player の通信仕様](PLAYER_PROCESS_TRANSPORT.md) で定めます。
