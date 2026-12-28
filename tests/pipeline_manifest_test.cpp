@@ -198,7 +198,8 @@ void test_manifest_rejects_invalid() {
     "1: 同じmanifestと実装で2回実行し、記録が一致することを確認する",
     "2: 先行段階の出力が次の段階へ渡ることを確認する",
     "3: seedを変えると digest が変わることを確認する",
-    "4: 設定を変えると digest が変わることを確認する"
+    "4: 設定を変えると digest が変わることを確認する",
+    "5: 保存したJSONを読み直したmanifestでも同じ digest になることを確認する"
   ],
   "引数": {},
   "戻り値": "なし",
@@ -211,6 +212,11 @@ void test_runner_reproducible() {
     const pipeline::RunRecord first = pipeline::run_pipeline(manifest, implementations);
     const pipeline::RunRecord second = pipeline::run_pipeline(manifest, implementations);
     expect(first.run_digest == second.run_digest, "同じ入力の再実行で digest が一致しません");
+
+    // 保存したJSONを読み直したmanifestでも同じ記録になることを確かめる（一時ファイルは使わない）
+    const pipeline::PipelineManifest reloaded = pipeline::parse_manifest_json(pipeline::to_manifest_json(manifest));
+    const pipeline::RunRecord reloaded_run = pipeline::run_pipeline(reloaded, implementations);
+    expect(reloaded_run.run_digest == first.run_digest, "読み直したmanifestの再実行で digest が一致しません");
     expect(first.steps.size() == pipeline::kStepOrder.size(), "段階数が記録されていません");
     for (std::size_t index = 0; index < first.steps.size(); ++index) {
         expect(first.steps[index].output == second.steps[index].output, "同じ入力の再実行で出力が一致しません");
