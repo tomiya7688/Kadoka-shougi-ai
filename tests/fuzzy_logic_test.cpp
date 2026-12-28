@@ -182,7 +182,7 @@ void test_mamdani_centroid() {
 //   責務: [test_mamdani_fallbacks: Mamdani型の発火なし・分母0・不正入力が基準値と理由で返ることを検証する],
 //   引数: [なし],
 //   戻り値: [なし],
-//   処理: [1: 発火なしでNoRuleFiredを返す] [2: 出力集合が定義域外で分母0ならZeroAreaを返す] [3: 欠損入力だけならNoRuleFiredになる] [4: 標本点が1つ以下ならInvalidInputを返す]
+//   処理: [1: 発火なしでNoRuleFiredを返す] [2: 出力集合が定義域外で分母0ならZeroAreaを返す] [3: 欠損入力だけならNoRuleFiredになる] [4: 標本点が1つ以下ならInvalidInputを返す] [5: 空の規則集合をNoRuleFiredにする]
 // }
 void test_mamdani_fallbacks() {
     const fz::Variable input{"attack", {{"high", make_membership(0.0, 10.0, 10.0, 11.0)}}};
@@ -215,6 +215,13 @@ void test_mamdani_fallbacks() {
 
     const auto size_mismatch = fz::infer_mamdani(inputs, {}, output, rules, config);
     expect(size_mismatch.reason == fz::FallbackReason::InvalidInput, "input count mismatch must be InvalidInput");
+
+    // 空の規則集合は不正ではなく、発火なしとして基準値に戻る。
+    const std::vector<fz::Rule> no_rules{};
+    const auto empty_rules = fz::infer_mamdani(inputs, {std::optional<double>(10.0)}, output, no_rules, config);
+    expect(empty_rules.reason == fz::FallbackReason::NoRuleFired, "empty rule set must be NoRuleFired");
+    expect(near(empty_rules.value, -7.0), "empty rule set must return the fallback value");
+    expect(empty_rules.trace.empty(), "empty rule set must leave an empty trace");
 }
 
 // {
@@ -245,7 +252,7 @@ void test_conflicting_rules() {
 //   責務: [test_sugeno: Sugeno型の重み付き平均と発火なし・不正時の基準値を検証する],
 //   引数: [なし],
 //   戻り値: [なし],
-//   処理: [1: 発火度の重みつき平均を既知値と比べる] [2: 全規則が欠損なら基準値を返す] [3: 未知の入力番号の規則はInvalidRuleにする]
+//   処理: [1: 発火度の重みつき平均を既知値と比べる] [2: 全規則が欠損なら基準値を返す] [3: 未知の入力番号の規則はInvalidRuleにする] [4: 空の規則集合をNoRuleFiredにする]
 // }
 void test_sugeno() {
     const fz::Variable input{"attack", {{"high", make_membership(0.0, 10.0, 10.0, 11.0)}}};
@@ -265,6 +272,11 @@ void test_sugeno() {
     const std::vector<fz::Rule> unknown{fz::Rule{"s_bad", {fz::RuleAntecedent{3, 0}}, 0, 1.0, 1.0}};
     const auto invalid = fz::infer_sugeno(inputs, {std::optional<double>(10.0)}, unknown, -1.0);
     expect(invalid.reason == fz::FallbackReason::InvalidRule, "unknown input index must be InvalidRule");
+
+    const std::vector<fz::Rule> no_rules{};
+    const auto empty_rules = fz::infer_sugeno(inputs, {std::optional<double>(10.0)}, no_rules, -1.0);
+    expect(empty_rules.reason == fz::FallbackReason::NoRuleFired, "empty Sugeno rule set must be NoRuleFired");
+    expect(near(empty_rules.value, -1.0), "empty Sugeno rule set must return the fallback value");
 }
 
 // {
