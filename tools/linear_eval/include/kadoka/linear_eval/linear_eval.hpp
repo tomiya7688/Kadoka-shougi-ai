@@ -288,4 +288,50 @@ enum class SearchOrderJudgement { TeacherHigher, AlternativeHigher, Undecided };
 } */
 SearchOrderJudgement judge_search_order(const SearchValue& teacher, const SearchValue& alternative);
 
+/* {
+  "責務": ["QuantizedWeights: 重みを32bit整数へ量子化した値と尺度を保持する（実値は values / scale で復元する）"],
+  "フィールド": ["values: 量子化後の整数重み", "scale: 量子化の尺度（正の有限値）"],
+  "副作用": ["なし"],
+  "エラー": ["なし（検査は quantize_weights と dequantize_weights が行う）"],
+  "補足": ["尺度に既定値は持たない。尺度は呼び出し側が指定し、Issue #439 の量子化検証で測って決める"]
+} */
+struct QuantizedWeights {
+    std::vector<std::int32_t> values;
+    double scale;
+};
+
+/* {
+  "責務": ["quantize_weights: 重みを尺度 scale 倍して最も近い整数へ丸め、32bit整数の重みへ量子化する"],
+  "処理": ["1: scale が正の有限値か検査する 2: 各重みに scale を掛けて有限性を検査する 3: 最も近い整数へ丸め、int32 の範囲か検査する"],
+  "引数": ["weights: 量子化する重み", "scale: 量子化の尺度（正の有限値）"],
+  "戻り値": ["量子化後の重みと尺度"],
+  "副作用": ["なし"],
+  "エラー": ["scale が正の有限値でない、重みが非有限、または丸め後が int32 の範囲外なら invalid_argument"],
+  "補足": ["各重みの丸め誤差は最大 0.5/scale。丸めは単調なので、単独の特徴の大小関係は保たれるが、複数特徴の和では順位が反転しうる"]
+} */
+QuantizedWeights quantize_weights(const std::vector<double>& weights, double scale);
+
+/* {
+  "責務": ["dequantize_weights: 量子化した重みを実数の重みを持つ評価器へ戻す"],
+  "処理": ["1: scale が正の有限値か検査する 2: 各整数重みを scale で割って実数の重みにする"],
+  "引数": ["quantized: 量子化した重みと尺度"],
+  "戻り値": ["実数の重みを持つ線形評価器"],
+  "副作用": ["なし"],
+  "エラー": ["scale が正の有限値でなければ invalid_argument"],
+  "補足": ["量子化前後の順位比較には count_order_flips を使う"]
+} */
+LinearEvaluator dequantize_weights(const QuantizedWeights& quantized);
+
+/* {
+  "責務": ["count_order_flips: 重みを変えた前後で、各組の教師手と代替手の評価値の大小が反転した組の数を返す"],
+  "処理": ["1: 各組について before と after の評価値差 V(教師)-V(代替) を求める 2: 符号が厳密に反転した組を数える（片方が0の組は反転に数えない）"],
+  "引数": ["before: 変更前の評価器", "after: 変更後の評価器（量子化後など）", "pairs: 固定 PV 末端の組"],
+  "戻り値": ["符号が反転した組の数"],
+  "副作用": ["なし"],
+  "エラー": ["特徴の添字が範囲外なら out_of_range、値が不正なら invalid_argument（evaluate の定義に従う）"],
+  "補足": ["量子化による順位反転率の監視に使う。空の組は0を返す"]
+} */
+std::size_t count_order_flips(const LinearEvaluator& before, const LinearEvaluator& after,
+                              const std::vector<PairwiseTrainingPair>& pairs);
+
 } /* namespace kadoka::linear_eval */

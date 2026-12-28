@@ -372,6 +372,65 @@ void test_search_order() {
                  "無限大の探索値を拒否しません");
 }
 
+/* {
+  "責務": ["test_quantization: 量子化の値・丸め誤差・不正な尺度と範囲外の拒否・順位反転の計数を検証する"],
+  "処理": ["1: 既知の重みを尺度 1000 で量子化し整数値を確認する 2: 乱数重みの復元誤差が 0.5/scale 以下か確認する 3: 粗い尺度では順位反転が1組、十分細かい尺度では0組になることを確認する 4: 不正入力を拒否することを確認する"],
+  "引数": ["なし"],
+  "戻り値": ["なし"],
+  "副作用": ["なし"],
+  "エラー": ["条件が偽なら runtime_error"]
+} */
+void test_quantization() {
+    const std::vector<double> known{0.5, -1.25, 3.0001, 0.0};
+    const kadoka::linear_eval::QuantizedWeights exact = kadoka::linear_eval::quantize_weights(known, 1000.0);
+    require(exact.values == std::vector<std::int32_t>({500, -1250, 3000, 0}), "既知の重みの量子化値が一致しません");
+    require(exact.scale == 1000.0, "尺度が保存されません");
+
+    std::mt19937 rng(439);
+    std::uniform_real_distribution<double> dist(-2.0, 2.0);
+    std::vector<double> random_weights(1000);
+    for (double& weight : random_weights) {
+        weight = dist(rng);
+    }
+    const double scale = 100.0;
+    const kadoka::linear_eval::QuantizedWeights quantized =
+        kadoka::linear_eval::quantize_weights(random_weights, scale);
+    const LinearEvaluator restored = kadoka::linear_eval::dequantize_weights(quantized);
+    require(restored.feature_count() == random_weights.size(), "復元後の重みの個数が一致しません");
+    for (std::size_t i = 0; i < random_weights.size(); ++i) {
+        require(std::fabs(restored.weights()[i] - random_weights[i]) <= 0.5 / scale + 1e-12,
+                "量子化の丸め誤差が 0.5/scale を超えます");
+    }
+
+    // 教師 {0,1} の和と代替 {2} の比較。粗い尺度では教師の和 0.28 と代替 0.27 が
+    // 量子化で 0.2 と 0.3 に変わり、大小が反転する。
+    const LinearEvaluator fine_before(std::vector<double>{0.14, 0.14, 0.27});
+    const std::vector<PairwiseTrainingPair> pairs{{SparseFeatures{{0, 1.0}, {1, 1.0}}, SparseFeatures{{2, 1.0}}}};
+    const LinearEvaluator coarse_after =
+        kadoka::linear_eval::dequantize_weights(kadoka::linear_eval::quantize_weights(fine_before.weights(), 10.0));
+    const LinearEvaluator fine_after =
+        kadoka::linear_eval::dequantize_weights(kadoka::linear_eval::quantize_weights(fine_before.weights(), 1e6));
+    require(kadoka::linear_eval::count_order_flips(fine_before, coarse_after, pairs) == 1,
+            "粗い尺度の順位反転を数えません");
+    require(kadoka::linear_eval::count_order_flips(fine_before, fine_after, pairs) == 0,
+            "十分細かい尺度で順位が反転しています");
+    require(kadoka::linear_eval::count_order_flips(fine_before, fine_before, {}) == 0, "空の組で0を返しません");
+
+    expect_throw([&] { static_cast<void>(kadoka::linear_eval::quantize_weights(known, 0.0)); }, "尺度0を拒否しません");
+    expect_throw([&] { static_cast<void>(kadoka::linear_eval::quantize_weights(known, std::nan(""))); },
+                 "NaN の尺度を拒否しません");
+    expect_throw([&] { static_cast<void>(kadoka::linear_eval::quantize_weights({1e10}, 1.0)); },
+                 "int32 の範囲外を拒否しません");
+    expect_throw([&] { static_cast<void>(kadoka::linear_eval::quantize_weights({std::nan("")}, 1.0)); },
+                 "NaN の重みを拒否しません");
+    expect_throw(
+        [&] {
+            static_cast<void>(
+                kadoka::linear_eval::dequantize_weights(kadoka::linear_eval::QuantizedWeights{{1}, -1.0}));
+        },
+        "負の尺度を復元で拒否しません");
+}
+
 } /* namespace */
 
 int main() {
@@ -384,6 +443,7 @@ int main() {
         test_same_features();
         test_fixed_pair_training();
         test_search_order();
+        test_quantization();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_linear_eval_test 失敗: " << error.what() << '\n';
         return 1;

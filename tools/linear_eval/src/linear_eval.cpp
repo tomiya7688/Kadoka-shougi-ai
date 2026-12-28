@@ -315,4 +315,60 @@ SearchOrderJudgement judge_search_order(const SearchValue& teacher, const Search
     return SearchOrderJudgement::Undecided;
 }
 
+/* {
+  "責務": ["require_positive_scale: 量子化の尺度が正の有限値であることを検査する"],
+  "処理": ["1: scale が正の有限値でなければ例外を送出する"],
+  "引数": ["scale: 検査する尺度"],
+  "戻り値": ["なし"],
+  "副作用": ["なし"],
+  "エラー": ["scale が正の有限値でなければ invalid_argument"]
+} */
+static void require_positive_scale(const double scale) {
+    if (!std::isfinite(scale) || scale <= 0.0) {
+        throw std::invalid_argument("scale は正の有限値である必要があります");
+    }
+}
+
+QuantizedWeights quantize_weights(const std::vector<double>& weights, const double scale) {
+    require_positive_scale(scale);
+    QuantizedWeights quantized{};
+    quantized.scale = scale;
+    quantized.values.reserve(weights.size());
+    constexpr double kMin = static_cast<double>(std::numeric_limits<std::int32_t>::min());
+    constexpr double kMax = static_cast<double>(std::numeric_limits<std::int32_t>::max());
+    for (const double weight : weights) {
+        const double scaled = weight * scale;
+        require_finite(scaled, "量子化前の値が有限ではありません");
+        const double rounded = std::round(scaled);
+        if (rounded < kMin || rounded > kMax) {
+            throw std::invalid_argument("量子化後の値が int32 の範囲外です");
+        }
+        quantized.values.push_back(static_cast<std::int32_t>(rounded));
+    }
+    return quantized;
+}
+
+LinearEvaluator dequantize_weights(const QuantizedWeights& quantized) {
+    require_positive_scale(quantized.scale);
+    std::vector<double> weights;
+    weights.reserve(quantized.values.size());
+    for (const std::int32_t value : quantized.values) {
+        weights.push_back(static_cast<double>(value) / quantized.scale);
+    }
+    return LinearEvaluator(std::move(weights));
+}
+
+std::size_t count_order_flips(const LinearEvaluator& before, const LinearEvaluator& after,
+                              const std::vector<PairwiseTrainingPair>& pairs) {
+    std::size_t flips = 0;
+    for (const PairwiseTrainingPair& pair : pairs) {
+        const double before_diff = before.evaluate(pair.teacher) - before.evaluate(pair.alternative);
+        const double after_diff = after.evaluate(pair.teacher) - after.evaluate(pair.alternative);
+        if ((before_diff > 0.0 && after_diff < 0.0) || (before_diff < 0.0 && after_diff > 0.0)) {
+            ++flips;
+        }
+    }
+    return flips;
+}
+
 } /* namespace kadoka::linear_eval */
