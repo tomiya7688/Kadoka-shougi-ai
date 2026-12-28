@@ -3,11 +3,13 @@
 #include "runtime_json_value.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -161,8 +163,8 @@ std::string require_string(const JsonValue& value, const char* context) {
   "戻り値": {
     "number": "取り出した整数"
   },
-  "エラー": "数値でない・負・小数・指数表記は std::invalid_argument",
-  "補足": "なし"
+  "エラー": "数値でない・負・小数・指数表記・64ビットの範囲超過は std::invalid_argument",
+  "補足": "範囲超過を黙って丸めると、別の手数の BoardState を join するため拒否する"
 }
 */
 std::uint64_t require_uint64(const JsonValue& value, const char* context) {
@@ -171,11 +173,10 @@ std::uint64_t require_uint64(const JsonValue& value, const char* context) {
         throw std::invalid_argument(std::string(context) + " must be non-negative integer");
     }
     std::uint64_t number = 0;
-    for (const char ch : value.text) {
-        if (ch < '0' || ch > '9') {
-            throw std::invalid_argument(std::string(context) + " must be non-negative integer");
-        }
-        number = number * 10 + static_cast<std::uint64_t>(ch - '0');
+    const char* const last = value.text.data() + value.text.size();
+    const auto [end, error] = std::from_chars(value.text.data(), last, number);
+    if (error != std::errc{} || end != last) {
+        throw std::invalid_argument(std::string(context) + " must be non-negative integer");
     }
     return number;
 }

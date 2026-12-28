@@ -189,5 +189,53 @@ int main() {
         assert_invalid([&] { (void)deserialize_training_record_jsonl(jsonl); });
     }
 
+    {
+        // ply は 64 ビットの最大値まで受け付け、範囲超過は丸めずに拒否する
+        TrainingRecord record = full_record(game_id);
+        record.ply = UINT64_MAX;
+        const std::string json = serialize_training_record(record);
+        assert(deserialize_training_record(json).ply == UINT64_MAX);
+
+        std::string overflow = json;
+        const std::string from = "\"ply\":18446744073709551615";
+        overflow.replace(overflow.find(from), from.size(), "\"ply\":18446744073709551617");
+        assert_invalid([&] { (void)deserialize_training_record(overflow); });
+    }
+
+    {
+        // 原本の BoardState JSONL / GameAux JSONL を読み戻し、game_id と ply で join する（#85）
+        GameHistoryRecorder recorder(Position::startpos(), sample_clock(), game_id);
+        const ActionResult result =
+            recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7f")), sample_clock());
+        assert(result.status == ActionResultStatus::Accepted);
+
+        const std::vector<BoardStateRecord> boards =
+            deserialize_board_state_jsonl(serialize_board_state_jsonl(recorder.board_states()));
+        const std::vector<GameAuxRecord> events =
+            deserialize_game_aux_jsonl(serialize_game_aux_jsonl(recorder.events()));
+
+        // GameAux の行動は指す前の手数に記録されるため、局面と行動の組は ply 0 で join する
+        TrainingRecord record = full_record(game_id);
+        record.ply = 0;
+        const std::optional<BoardStateRecord> board = join_board_state(record, boards);
+        assert(board.has_value());
+        assert(board->sfen == recorder.board_states()[0].sfen);
+        const std::vector<GameAuxRecord> matched = find_game_aux_events(record, events);
+        assert(matched.size() == 1);
+        assert(matched[0].action.has_value());
+        assert(move_to_usi(*matched[0].action->move) == "7g7f");
+
+        // 指した後の局面（ply 1）には、まだ行動の事象が無い
+        record.ply = 1;
+        assert(join_board_state(record, boards)->sfen == recorder.board_states()[1].sfen);
+        assert(find_game_aux_events(record, events).empty());
+
+        // 別の対局 ID は同じ ply でも join しない
+        record.ply = 0;
+        record.game_id = make_ulid(1, std::array<std::uint8_t, 10>{});
+        assert(!join_board_state(record, boards).has_value());
+        assert(find_game_aux_events(record, events).empty());
+    }
+
     return 0;
 }
