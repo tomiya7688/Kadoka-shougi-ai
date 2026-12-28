@@ -2,7 +2,7 @@
 
 - 目的: 1.0.0 のリリース候補を、配布成果物（`cmake --install` の結果）に対して検査し、release blocker（リリースを止める失敗）を判定します。
 - 状態: 一部実装です。ctest への登録（#104）、報告（Markdown と機械で読める result.json）・判定・手動 workflow は実装済みです。長い実 Training test、UI の full profile、Model Hub の基本フローは未実装です。
-- 最終確認日: 2026-12-21
+- 最終確認日: 2026-12-28
 - 関連文書: [1.0.0 リリース到達条件](1.0.0.md)、[1.0.0 手動リリース確認チェックリスト](1.0.0-manual-checklist.md)、[実行手順](RELEASE_E2E_RUNBOOK.md)、[ADR-0001](../adr/0001-release-e2e-runner.md)
 
 ## 要約
@@ -74,8 +74,11 @@
 ## 未実装（1.0.0 の完了条件に対して残るもの）
 
 - 実データでの長い学習（実データの学習は未実装。epoch 数を指定した長めの学習は training-long で確かめています）。#104
-- 人間対局の基本フロー、複数 AI 対局、UI Analyzer の full profile（UI の完成に依存）。#104
-- Model Hub と package の基本フロー。#104
+- 人間対局の基本フロー。依存先は #97（Game UI: 人間の 1 局完了）です。#104
+- 複数 AI 対局と複数局の仮対戦。依存先は #99（学習・評価UI: AI 仮対戦）です。#104
+- UI Analyzer の full profile。依存先は #103（UI Analyzer v1）です。#104
+- GameHistory の整合性検査。依存先は #102（Player JSON / GameHistory JSONL の入出力回帰）です。#104
+- Model Hub と package の基本フロー。依存先の Issue は未特定です（要確認）。#104
 - crash の検査（不正入力での信号終了の網羅）。現在は 4 つの wire 入力（存在しない入力、壊れた fixture、切り詰めた fixture、空の fixture）と、学習煙試験・ユーザーモデル E2E の欠損入力 2 つ（計 6 つ）を確かめています。
 
 ## テスト用 target の切り離し（実装済み）
