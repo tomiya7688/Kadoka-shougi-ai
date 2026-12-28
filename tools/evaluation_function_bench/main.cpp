@@ -33,13 +33,12 @@ enum class Kind { Baseline, Fixed, Adaptive };
 
 /* {"責務": "1 手を選び、時間と深さを記録する",
     "処理": "[1: 種類ごとに探索する] [2: 上限超過を数える]",
-    "引数": "[kind: 種類] [engine: 評価関数型 Engine] [history: 履歴] [base_ms: 1手の基準時間] [node_budget: 固定ノード数（0なら時間で比較）] [tally: 集計]",
+    "引数": "[kind: 種類] [engine: 評価関数型 Engine] [history: 履歴] [limit: 1手の上限ms] [node_budget: 固定ノード数（0なら時間で比較）] [tally: 集計]",
     "戻り値": "指し手と経過ms"} */
 std::pair<shogi::Move, double> choose(const Kind kind, search_time::EvaluationFunctionEngine& engine,
-                                      const std::vector<shogi::Position>& history, const std::int64_t base_ms,
+                                      const std::vector<shogi::Position>& history, const std::int64_t limit,
                                       const std::uint64_t node_budget, Tally& tally) {
     const auto started = std::chrono::steady_clock::now();
-    const std::int64_t limit = kind == Kind::Adaptive ? base_ms * 3 : base_ms;
     shogi::Move move;
     int depth = 0;
     std::uint64_t nodes = 0;
@@ -73,6 +72,20 @@ std::pair<shogi::Move, double> choose(const Kind kind, search_time::EvaluationFu
     tally.nodes += nodes;
     tally.overruns += !node_budget && spent > static_cast<double>(limit) ? 1 : 0;
     return {move, spent};
+}
+
+/* {"責務": "残りの持ち時間から 1 手の上限を決める（持ち時間の管理は対局側の責務）",
+    "処理": "[1: 固定時間は基準msを上限にする] [2: 信頼度つきは残り時間を残り手数（80手の想定、下限20）で割った取り分の3倍を上限にする] [3: どちらも残り時間の4分の1を超えない]",
+    "引数": "[kind: 種類] [remaining_ms: 残り時間] [own_moves: 指した手数] [base_ms: 1手の基準時間]",
+    "戻り値": "1 以上の上限ms"} */
+std::int64_t move_limit(const Kind kind, const double remaining_ms, const std::size_t own_moves,
+                        const std::int64_t base_ms) {
+    std::int64_t limit = base_ms;
+    if (kind == Kind::Adaptive) {
+        const auto moves_left = std::max<std::int64_t>(20, 80 - static_cast<std::int64_t>(own_moves));
+        limit = static_cast<std::int64_t>(remaining_ms) / moves_left * 3;
+    }
+    return std::max<std::int64_t>(1, std::min(limit, static_cast<std::int64_t>(remaining_ms / 4)));
 }
 
 /* {"責務": "1 局を指し、勝った側（0 か 1、引き分けは -1）を返す",
@@ -110,7 +123,8 @@ int play(const Kind (&kinds)[2], const unsigned seed, const std::int64_t base_ms
             return 0;
         const Kind kind = kinds[side];
         const auto [move, spent] =
-            choose(kind, kind == Kind::Adaptive ? adaptive : fixed, history, base_ms, node_budget, *tallies[side]);
+            choose(kind, kind == Kind::Adaptive ? adaptive : fixed, history,
+                   move_limit(kind, clock[side], (history.size() - 1) / 2, base_ms), node_budget, *tallies[side]);
         clock[side] -= spent;
         if (!node_budget && clock[side] < 0) {
             ++tallies[side]->forfeits;
