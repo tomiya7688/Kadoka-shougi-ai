@@ -962,8 +962,7 @@ ______________________________________________________________________
   - [x] 上記主要docの日本語化（実装場所: doc/architecture/ARCHITECTURE.md、doc/specifications/ENGINE_RUNTIME.ja.md、HEADLESS_MATCH_RUNTIME.ja.md、PLAYER_JSON_AND_GAME_HISTORY.md、LEGAL_MOVE_GENERATION.md、MOVE_GENERATION.md、doc/architecture/SIBLING_PROJECT_ALIGNMENT.md / テスト: python3 -I tools/check_docs.py doc、check_links、check_shortcuts）
   - [x] 日本語版を正本として明記（実装場所: 上記7文書の冒頭または本文の「正本」注記。英語版 ENGINE_RUNTIME.md・HEADLESS_MATCH_RUNTIME.md は補助翻訳と明記 / テスト: check_docs）
   - [x] READMEのリンク更新（実装場所: doc/README.md、AI_CONTEXT.md、README.md、RUNTIME_CORE_ADAPTER_BOUNDARY.md、ENGINE_RUNTIME.md の参照を .ja.md へ / テスト: check_links）
-  - [ ] 内容整合確認（一部: ARCHITECTURE・PLAYER_JSON・LEGAL・MOVE_GENERATION を全文読み、Player API / 違法手 / 履歴 / Core 責務の記述が矛盾しないことを確認。ENGINE_RUNTIME.ja.md・HEADLESS.ja.md・SIBLING は言語とリンクのみ確認。コードとの突合は未実施 / テスト: なし）
-  - [ ] 内容整合確認（未実施 / テスト: なし）
+  - [x] 内容整合確認（実装場所: 文書内容の突合。ARCHITECTURE・PLAYER_JSON・LEGAL・MOVE_GENERATION は全文、ENGINE_RUNTIME.ja.md・HEADLESS_MATCH_RUNTIME.ja.md・SIBLING は全文を読み、Player API / 違法手 / 履歴 / Core 責務と結果語彙（GameEndReason・MatchResult）の用語が一致することを確認。コードとの突合は完了条件の外 / テスト: python3 tools/check_docs.py doc、check_links（全文書）、check_shortcuts）
 - 仕様（要約）:
   - 対象は doc/architecture/ARCHITECTURE.md、doc/specifications/ENGINE_RUNTIME.md、HEADLESS_MATCH_RUNTIME.md、PLAYER_JSON_AND_GAME_HISTORY.md、LEGAL_MOVE_GENERATION.md、MOVE_GENERATION.md、doc/architecture/SIBLING_PROJECT_ALIGNMENT.md。
   - 意味を変えない。技術用語と API 名は英語のままでよい。
