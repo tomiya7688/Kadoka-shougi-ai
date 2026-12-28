@@ -10,24 +10,14 @@ namespace kadoka::shogi::runtime {
 namespace {
 
 bool same_move(const Move& lhs, const Move& rhs) {
-    return lhs.from == rhs.from
-        && lhs.to == rhs.to
-        && lhs.drop_piece == rhs.drop_piece
-        && lhs.promote == rhs.promote;
+    return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
 }
 
-TurnResult validate_and_apply(
-    const Position& position,
-    const std::vector<Move>& legal_moves,
-    SearchResult search_result,
-    std::chrono::nanoseconds decision_time) {
-    const bool legal = std::any_of(
-        legal_moves.begin(),
-        legal_moves.end(),
-        [&](const Move& legal_move) {
-            return same_move(legal_move, search_result.best_move);
-        }
-    );
+TurnResult validate_and_apply(const Position& position, const std::vector<Move>& legal_moves,
+                              SearchResult search_result, std::chrono::nanoseconds decision_time) {
+    const bool legal = std::any_of(legal_moves.begin(), legal_moves.end(), [&](const Move& legal_move) {
+        return same_move(legal_move, search_result.best_move);
+    });
 
     if (!legal) {
         return TurnResult{
@@ -64,8 +54,7 @@ TurnResult validate_and_apply(
   "補足": ["局面の正本は Runtime が持ち、提案側は局面を変更できない"]
 }
 */
-template <class Decide>
-TurnResult run_turn_with_decision(const Position& position, Decide&& decide) {
+template <class Decide> TurnResult run_turn_with_decision(const Position& position, Decide&& decide) {
     const auto legal_moves = generate_legal_moves(position);
     if (legal_moves.empty()) {
         return TurnResult{TurnStatus::NoLegalMoves, std::nullopt, std::nullopt};
@@ -73,9 +62,8 @@ TurnResult run_turn_with_decision(const Position& position, Decide&& decide) {
 
     const auto decision_started = std::chrono::steady_clock::now();
     SearchResult decision = decide();
-    const auto decision_time = std::chrono::duration_cast<std::chrono::nanoseconds>(
-        std::chrono::steady_clock::now() - decision_started
-    );
+    const auto decision_time =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - decision_started);
 
     if (decision.action == EngineAction::Resign) {
         return TurnResult{
@@ -102,12 +90,7 @@ TurnResult run_turn_with_decision(const Position& position, Decide&& decide) {
         };
     }
 
-    return validate_and_apply(
-        position,
-        legal_moves,
-        std::move(decision),
-        decision_time
-    );
+    return validate_and_apply(position, legal_moves, std::move(decision), decision_time);
 }
 
 } // namespace
@@ -124,10 +107,7 @@ TurnResult run_turn_with_decision(const Position& position, Decide&& decide) {
   "戻り値": { "turn": "手番の結果" }
 }
 */
-TurnResult run_ai_turn(
-    AIBackend& backend,
-    const Position& position,
-    const SearchLimits& limits) {
+TurnResult run_ai_turn(AIBackend& backend, const Position& position, const SearchLimits& limits) {
     return run_turn_with_decision(position, [&]() { return backend.decide(position, limits); });
 }
 
@@ -143,9 +123,7 @@ TurnResult run_ai_turn(
   "補足": ["request.position は履歴の末尾と一致している必要がある（不一致は backend 側で std::invalid_argument）"]
 }
 */
-TurnResult run_ai_turn(
-    AIBackend& backend,
-    const SearchRequest& request) {
+TurnResult run_ai_turn(AIBackend& backend, const SearchRequest& request) {
     return run_turn_with_decision(request.position, [&]() { return backend.decide(request); });
 }
 
@@ -161,10 +139,7 @@ TurnResult run_ai_turn(
   "戻り値": { "turn": "手番の結果" }
 }
 */
-TurnResult run_engine_turn(
-    Engine& engine,
-    const Position& position,
-    const SearchLimits& limits) {
+TurnResult run_engine_turn(Engine& engine, const Position& position, const SearchLimits& limits) {
     NativeEngineBackend backend{engine};
     return run_ai_turn(backend, position, limits);
 }
@@ -180,9 +155,7 @@ TurnResult run_engine_turn(
   "戻り値": { "turn": "手番の結果" }
 }
 */
-TurnResult run_engine_turn(
-    Engine& engine,
-    const SearchRequest& request) {
+TurnResult run_engine_turn(Engine& engine, const SearchRequest& request) {
     NativeEngineBackend backend{engine};
     return run_ai_turn(backend, request);
 }

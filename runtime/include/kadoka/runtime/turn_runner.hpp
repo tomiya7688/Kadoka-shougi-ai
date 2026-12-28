@@ -30,19 +30,11 @@ struct TurnResult {
 // Generic Runtime path for native, process, script, dynamic-library or network
 // adapters. The backend only proposes a result; this function owns legal-move
 // validation and authoritative state transition.
-[[nodiscard]] TurnResult run_ai_turn(
-    AIBackend& backend,
-    const Position& position,
-    const SearchLimits& limits = {}
-);
+[[nodiscard]] TurnResult run_ai_turn(AIBackend& backend, const Position& position, const SearchLimits& limits = {});
 
 // Backwards-compatible native Engine entry point. It is normalized through the
 // same AIBackend/TurnRunner path so legality rules do not fork by backend type.
-[[nodiscard]] TurnResult run_engine_turn(
-    Engine& engine,
-    const Position& position,
-    const SearchLimits& limits = {}
-);
+[[nodiscard]] TurnResult run_engine_turn(Engine& engine, const Position& position, const SearchLimits& limits = {});
 
 /*
 {
@@ -56,10 +48,7 @@ struct TurnResult {
   "補足": ["履歴は Runtime が保持する canonical history を渡す（#217）"]
 }
 */
-[[nodiscard]] TurnResult run_ai_turn(
-    AIBackend& backend,
-    const SearchRequest& request
-);
+[[nodiscard]] TurnResult run_ai_turn(AIBackend& backend, const SearchRequest& request);
 
 /*
 {
@@ -72,9 +61,6 @@ struct TurnResult {
   "戻り値": { "turn": "手番の結果" }
 }
 */
-[[nodiscard]] TurnResult run_engine_turn(
-    Engine& engine,
-    const SearchRequest& request
-);
+[[nodiscard]] TurnResult run_engine_turn(Engine& engine, const SearchRequest& request);
 
 } // namespace kadoka::shogi::runtime

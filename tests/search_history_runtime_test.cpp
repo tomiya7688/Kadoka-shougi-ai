@@ -46,9 +46,8 @@ class HistoryRecordingEngine final : public Engine {
 
     [[nodiscard]] SearchResult search(const SearchRequest& request) override {
         history_sizes.push_back(request.history.positions.size());
-        const bool tail_matches =
-            !request.history.positions.empty()
-            && request.history.positions.back().to_sfen() == request.position.to_sfen();
+        const bool tail_matches = !request.history.positions.empty() &&
+                                  request.history.positions.back().to_sfen() == request.position.to_sfen();
         tails_match.push_back(tail_matches);
 
         SearchResult result{};

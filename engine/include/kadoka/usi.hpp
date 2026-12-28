@@ -55,8 +55,6 @@ namespace kadoka::shogi {
   ]
 }
 */
-[[nodiscard]] std::vector<Position> replay_usi_history(
-    const Position& initial,
-    std::span<const std::string> moves);
+[[nodiscard]] std::vector<Position> replay_usi_history(const Position& initial, std::span<const std::string> moves);
 
 } // namespace kadoka::shogi
