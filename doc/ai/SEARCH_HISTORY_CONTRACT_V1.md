@@ -64,7 +64,10 @@ class Engine {
 ### Capability（能力の表明）
 
 - Engine の能力は `history_aware()` で表します。これが `false` の AI も対局には参加できます。ただし、その AI は探索内で将来の反復を認識できないことを、telemetry と provenance から識別できる必要があります。
-- 参加者 Registry（[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)）へ載せるメタデータの名前（例: `history_aware_search`）は仮の名前です。#217 の主担当が確定します。
+- メタデータの名前は `history_aware_search`（真偽値）に確定します（#217）。値は Engine の `history_aware()` の戻り値をそのまま使い、telemetry と provenance に記録します。
+- 退けた案1: 競技個体 Registry（[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)）の個体 ID の計算対象へ入れる案。ID の計算対象は8キーに固定されているため、追加すると既存の全個体の ID が変わります。退けました。
+- 退けた案2: AI ごとの手書きの自己申告にする案。実装から導ける値を手で書くと、実際の探索と食い違う危険があるため退けました。
+- 採った案: `history_aware()` から導く実行時の値を provenance に記録し、ID の計算対象には含めません。この案は ID を変えず、能力の偽装も防ぎます。
 
 ## 千日手の裁定
 
@@ -138,7 +141,7 @@ SearchResult result = engine.search(request);
 - 採った案: prefix と local path を span の組として受け取り、添字の対応で読みます。ノードごとに履歴を複製しないため、探索木の各ノードでの計算量の増加は、比較の回数だけです。
 - 退けた案1: 毎回 `prefix + local_path` を `std::vector` にコピーしてから裁定する案。ノードごとに履歴全体をコピーするため、非目標に反します。
 - 退けた案2: 探索の中で千日手の結果を TT に盤面だけで保存する案。履歴に依存する結果を盤面だけで正本化するため、契約に反します。
-- 仮の値（#217）: 能力のメタデータ名 `history_aware_search` は、#217 の後続段階で確定します。
+- 能力のメタデータ名: `history_aware_search` に確定しました（#217。根拠は「Capability」節）。
 
 ## 検証（第3段階の接続と第4段階）
 
@@ -162,9 +165,9 @@ SearchResult result = engine.search(request);
 - StrategyEngine（#205）: 履歴を探索へ渡す口の仕様が無いため、未接続です（#217）。
 - 外部プロセスの AI: `PersistentProcessAIBackend` の通信仕様は履歴を運びません。既定の `decide(request)` が履歴を捨てます。通信仕様への追加は未実装です（#217）。
 - 第5段階（TT）: αβ探索 v1 は TT を持ちません。TT を足す時は、本書の「置換表（TT）との関係」に従います（#217）。
-- 能力のメタデータ名（`history_aware_search`）は未確定です（#217）。
+- 能力のメタデータ名（`history_aware_search`）は「Capability」節で確定しました（#217）。Registry の ID への追加は行いません。
 
 ## 未決事項
 
-- メタデータの名前（`history_aware_search` 等）: 仮の名前です（#217）。
+- メタデータの名前: `history_aware_search` に確定しました（#217）。
 - incremental な反復キー・件数キャッシュへの置き換え: 計測の後に決めます（#217）。参照実装の型は、根から現在のノードまでの局面のスタック（`std::vector<Position>`）です。
