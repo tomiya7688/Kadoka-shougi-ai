@@ -1,8 +1,8 @@
 # 探索ファミリの共通設定と停止条件（v1）
 
 - 目的: αβ・MCTS・Expectimax・Beam の4つの探索ファミリに共通の設定（計算予算・停止条件・信頼度）と、停止判定の規則を定めます。
-- 状態: 一部実装（共通設定・停止条件（時間の上限を含む）・Strategy への包み（time_limit の時計停止を含む）と既定値はテスト付き、CMake に登録済み。代表ゲームの baseline と既存探索への接続は未実装）
-- 最終確認日: 2026-12-25
+- 状態: 実装済み（共通設定・停止条件・信頼度・計算予算、4ファミリの反復関数、将棋の baseline。既存探索の部品への接続は未接続）
+- 最終確認日: 2026-12-28
 - 親ページ: [αβ探索 v1](ALPHA_BETA_SEARCH_V1.md)
 - 関連: [AI手法カタログと Strategy / Trainer 共通 I/F v1](../AI_TECHNIQUE_CATALOG_V1.md)（#205）
 
@@ -10,21 +10,69 @@
 
 ## 要約
 
-探索ファミリは、同じ設定の型と同じ停止規則で比較・差し替えます。停止条件は、累計ノード数（計算予算）、探索深さ、信頼度の3つです。どのファミリも同じ判定関数を通すため、ゲームごとに探索の中身を同一にする必要はありません。ファミリ固有の処理（αβ の窓、MCTS の展開、chance node の期待値）は、各探索の step 関数の中に残します。
+探索ファミリは、同じ設定の型と同じ停止規則で比較・差し替えます。停止条件は、累計ノード数（計算予算）、探索深さ、信頼度、時間の4つです。どのファミリも同じ判定関数を通すため、ゲームごとに探索の中身を同一にする必要はありません。ファミリ固有の処理（αβ の窓、MCTS の展開、chance node の期待値、Beam の幅）は、各ファミリの反復関数の中に残します。
 
 ## 範囲
 
-- 対象: `SearchFamily`、`FamilyConfig`、`Progress`、`decide_stop`、`visit_share_confidence`、`run_until_stop`、設定と経過の検査。
-- 対象外: 各探索の中身（既存部品への接続は後続）、代表ゲームの baseline 計測、Game Adapter 契約（#208）、Technique Manifest（#209）。
+- 対象: `SearchFamily`、`FamilyConfig`、`Progress`、停止判定、`FamilyStrategy`、4ファミリの反復関数（`search_algorithms.hpp`）、将棋の baseline。
+- 対象外: Game Adapter の共通契約（#208）、Technique Manifest（#209）、既存の探索部品への接続。
 
 ## 探索ファミリ
 
-| ファミリ       | 含むもの                                      | 既存部品                                                          | 状態                                                |
-| ---------- | ----------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------- |
-| `alpha_beta` | Minimax・NegaMax・Alpha-Beta（反復深化、置換表、手順順序） | `tools/alpha_beta` の `AlphaBetaSearch`                         | 設定契約の型は実装済み。既存探索への接続は未実装（依存: #208）                |
-| `mcts`       | MCTS・UCT・PUCT                             | `tools/tree_strategy` の `UctStrategy` / `PuctStrategy`（子選択）  | 信頼度の計算（`visit_share_confidence`）は実装済み。木の展開への接続は未実装（依存: #208） |
-| `expectimax` | Expectimax・chance node                    | なし                                                            | 未実装（依存: #208 の chance event 契約、Game Adapter）          |
-| `beam`       | Beam Search・best-first（幅の制御）               | `tools/pure_best_first_search` は幅の制御を持たない                      | 未実装（依存: #208 の共通 Strategy 契約）                     |
+| ファミリ | 含むもの | 反復関数 | 1反復 | 未接続の口 |
+| --- | --- | --- | --- | --- |
+| `alpha_beta` | Minimax・NegaMax・Alpha-Beta（反復深化、前回の最善手を先に調べる順序） | `make_alpha_beta_iteration` | 深さ1つ分 | `tools/alpha_beta` の `AlphaBetaSearch`（置換表を含む） |
+| `mcts` | MCTS・UCT | `make_mcts_iteration` | 1シミュレーション（1ノード） | `tools/tree_strategy` の PUCT（事前確率を返す評価器が必要） |
+| `expectimax` | Expectimax・chance node | `make_expectimax_iteration` | 深さ1つ分 | 麻雀などの Game Adapter |
+| `beam` | Beam Search（幅の制御） | `make_beam_iteration` | 手を1つ深くする | Tetris などの Game Adapter |
+
+## ゲームの契約と反復関数
+
+反復関数は `SearchGame` を満たす型だけに依存します。必要な操作は、合法手、手の適用、手番側から見た静的評価、終局の評価です。`alternates` は、手を指すと視点が相手に移るかを表します（1人ゲームは false）。偶然の分岐は `chance_outcomes`（確率と局面の列）を追加して表します。偶然の結果は手番を動かしません。#208 の Game Adapter 契約が確定したら、この型への変換を接続します。
+
+- ノード数は、作った局面を1つ調べるごとに1です。どの反復関数も `remaining_nodes` を超えません。要求の `time_limit` がある時は、反復の途中でも打ち切ります（最初の1ノードは必ず使います）。
+- αβ と Expectimax は、打ち切った反復の結果を捨てて前の深さの結果を返します。最初の深さが終わらない時は、調べ終えた根の手の最善を深さ0で返します。
+- αβ は偶然の分岐があるゲームを受け付けません。窓の枝刈りが期待値を壊すためです。
+- MCTS は乱数のプレイアウトを使わず、葉の値を `tanh(評価/value_scale)` にします。偶然の局面は「確率×訪問数 − 子の訪問数」が最大の結果を辿ります。
+- Beam は各深さで、指した側から見た静的評価の上位 `beam_width` 個を残し、残した木を NegaMax（1人ゲームは最大値）でまとめます。偶然の分岐は扱いません。
+- 置換表は持ちません。局面の同一性の定義がゲームごとに違うためで、将棋では `AlphaBetaSearch` への接続で使います。
+
+調整値 `SearchOptions` は、`beam_width` = 16（#210 仮）、`exploration` = 1.4（#210 仮）、`value_scale` = 600（#210 仮）です。
+
+## 信頼度の定義
+
+| ファミリ | 定義 |
+| --- | --- |
+| `mcts` | 最善の子の訪問数 ÷ 根の子の訪問数の合計。全ての根の手を1回以上訪問するまでは0 |
+| `alpha_beta`・`expectimax`・`beam` | 同じ最善手が続いた反復の数 s に対して 1 − 1/s（打ち切った反復は数えない） |
+
+- 根の手の評価差を使う案は退けました。αβ では最善以外の値が上限しか分からず、全幅の探索が追加で必要になり、評価の尺度にも依存するためです。
+- MCTS で全手の訪問前を0にするのは、1回目の訪問割合が 1.0 になり、閾値 0.9 で即停止するためです。
+- 信頼度は勝率ではありません。ファミリ間の値の比較には使いません。
+
+## 代表ゲームの baseline
+
+代表ゲームは将棋です（合法手の生成が `kadoka_shogi_core` にあるため）。評価は駒得だけです。`kadoka_search_family_baseline 20000` で、1手 20,000 ノード、αβ・Expectimax・Beam の深さ上限8、1コア（`taskset -c 0`）、Release ビルドで計測しました。
+
+| 局面 | ファミリ | 手 | 正解 | ノード数 | 深さ | 信頼度 | 時間 ms | 停止理由 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| startpos | alpha_beta | 7g7f | - | 20000 | 4 | 0.5 | 635 | node_budget_exhausted partial_iteration_discarded |
+| startpos | mcts | 7g7f | - | 20000 | 3 | 0.04905 | 5242 | node_budget_exhausted |
+| startpos | expectimax | 1g1f | - | 20000 | 2 | 0.5 | 257 | node_budget_exhausted partial_iteration_discarded |
+| startpos | beam | 1g1f | - | 3476 | 8 | 0.875 | 1135 | depth_limit_reached |
+| mate_in_1 | alpha_beta | G*1b | o | 20000 | 4 | 0.666667 | 507 | node_budget_exhausted partial_iteration_discarded |
+| mate_in_1 | mcts | G*1b | o | 20000 | 6 | 0.1051 | 3115 | node_budget_exhausted |
+| mate_in_1 | expectimax | G*1b | o | 20000 | 3 | 0.5 | 201 | node_budget_exhausted partial_iteration_discarded |
+| mate_in_1 | beam | G*1b | o | 5111 | 8 | 0.875 | 1741 | depth_limit_reached |
+| free_rook | alpha_beta | 5e5d | o | 20000 | 5 | 0.8 | 913 | node_budget_exhausted partial_iteration_discarded |
+| free_rook | mcts | 5e5d | o | 20000 | 5 | 0.9985 | 2911 | node_budget_exhausted |
+| free_rook | expectimax | 5e5d | o | 20000 | 4 | 0.75 | 220 | node_budget_exhausted partial_iteration_discarded |
+| free_rook | beam | 5e5d | o | 1068 | 8 | 0.875 | 341 | depth_limit_reached |
+
+停止理由の `partial_iteration_discarded` は、予算切れで終わらなかった深さの結果を捨てたことを表します。正解を決めた2局面（詰み1手と駒取り）では、4ファミリとも正解手を選びました。
+
+- 固定局面の初期値であり、棋力の比較ではありません。時間は他の処理が動く共有環境の値です。
+- Tetris と麻雀は Game Adapter がまだ無いため、計測していません。偶然の分岐の動作は試験の小さなゲームで確かめています。
 
 ## 設定の契約
 
@@ -41,19 +89,19 @@
 
 ## 既定値（仮。#210）
 
-`default_family_config(family)` が返す値です。根拠になる baseline がまだ無いため、すべて仮の値です（#210）。代表ゲームの baseline を取った後に置き換えます。
+`default_family_config(family)` が返す値です。すべて仮の値です（#210）。下の baseline は固定予算の初期値で、値を選び直すには対局による比較が必要なため、変更していません。
 
 | ファミリ | `max_nodes` | `max_depth` | `min_confidence` | 理由 |
 | --- | --- | --- | --- | --- |
 | `alpha_beta` | 2,000,000（#210 仮） | 6（#210 仮） | 未指定 | 反復深化の深さの目安。αβ は確信度を持たないため止めない |
 | `mcts` | 20,000（#210 仮） | 未指定 | 0.9（#210 仮） | 最善の子が訪問の9割を占めたら止める。深さの概念が木の展開と揃わないため未指定 |
 | `expectimax` | 500,000（#210 仮） | 4（#210 仮） | 未指定 | chance node は分岐が多いため、深さを浅くする |
-| `beam` | 100,000（#210 仮） | 8（#210 仮） | 未指定 | 幅は未実装のため、深さで止める |
+| `beam` | 100,000（#210 仮） | 8（#210 仮） | 未指定 | 幅は `SearchOptions` で決め、深さで止める |
 
 退けた案:
 
 - 4ファミリで同じ既定値にする案。ファミリごとに1手あたりの探索量が桁違いなので退けます。
-- `min_confidence` を 0.5 程度に下げる案。訪問割合が半分程度で止まると最善手が揺れるため退けます（未計測の判断。baseline で確かめます）。
+- `min_confidence` を 0.5 程度に下げる案。訪問割合が半分程度で止まると最善手が揺れるため退けます（未計測の判断。対局で確かめます）。
 - 既定の `max_nodes` を置かず、呼び出し側に必ず指定させる案（前版の方針）。Strategy として既定で呼べないため、仮の値を置いて #210 で置き換える方を採りました。
 
 ## Strategy への接続（#205 の契約）
@@ -76,13 +124,13 @@
 
 - `Progress` は、累計ノード数、到達深さ、信頼度を持ちます。
 - 判定の順序は、計算予算、深さ、信頼度です。予算に達した探索は、他の条件を見ずに止めます。
-- 信頼度は 0 以上 1 以下の有限値です。MCTS では `visit_share_confidence(最善の子の訪問数, 子の訪問数の合計)` を使います。αβ・Expectimax・Beam の信頼度は、各探索が定義する値を渡します。定義は未実装です（依存: #208 の evaluator / confidence 契約）。
+- 信頼度は 0 以上 1 以下の有限値です。ファミリごとの定義は「信頼度の定義」の節にあります。
 - `run_until_stop` は、判定、step の実行、経過の検査を繰り返します。step の累計ノード数は必ず増える必要があります。増えない step は無限ループになるため拒否します。
 - 予算は反復の前に判定するため、最後の反復で上限を超えることがあります。
 - 時間の上限（`max_time`、ミリ秒、1ms 以上）は、停止条件の中で最後に判定します。経過時間（`Progress::elapsed`、0 以上）は呼び出し側が計測して渡します。判定関数の中では時計を読みません。経過時間は減らないことが必要で、減る step は `invalid_argument` です（#210）。
 - 時間の判定を最後にするのは、ノード数・深さ・信頼度だけで決まる停止が、時計の値に依らず同じ結果になるためです。時間の上限を先に判定する案は、同じ設定でも実行速度で止まる理由が変わるため退けました。
 - `FamilyStrategy::decide` の `time_limit` は、decide の開始から `steady_clock` で測り、各反復の後に `Progress::elapsed` へ入れます。時計を読むのは `decide` だけで、判定関数は読みません（#210）。
-- 反復の途中では止まりません。上限を反復1回分の時間だけ超えることがあります。反復関数に期限を渡す契約は未実装です（依存: #208）。
+- `FamilyStrategy` 自体は反復の途中で止めません。`search_algorithms.hpp` の反復関数は、要求の `time_limit` で途中でも打ち切ります。`FamilyConfig::max_time` だけを指定した場合は、反復の境界で止まります。
 
 ## 規則
 
@@ -91,25 +139,14 @@
 - 経過の信頼度が範囲外なら `invalid_argument` です。
 - step が空、深さが減る、ノード数が増えない場合は `invalid_argument` です。
 
-## 未実施（依存先）
+## 未接続（依存先）
 
-- 代表ゲーム（将棋、Othello、Tetris など）の baseline を取ること（依存: #208 の共通 Strategy 契約、対局ランナー）。
-- 既存 `AlphaBetaSearch` と `UctStrategy` の探索ループを `run_until_stop` に接続すること（依存: #208）。
-- Expectimax の chance node と Beam の幅制御（依存: #208、Game Adapter 契約）。
-- ファミリごとの既定値（上の表）の置き換え（依存: 上記 baseline）。
-- 信頼度の定義の統一（αβ・Expectimax・Beam の信頼度は反復関数が返す値のみ。定義は #208 の confidence 契約）。
-- StrategyEngine への接続（依存: #205 の StrategyEngine、#208 の Game Adapter）。
+次は、他の Issue の実装に繋ぐ口だけを残しています。
 
-## 仕様不足（#210）
+- #208 の Game Adapter 共通契約から `SearchGame` への変換（Chess・Othello・麻雀・Tetris を含む）。
+- 既存の `AlphaBetaSearch` と `tree_strategy` の PUCT への接続（#208 の evaluator 契約）。
 
-完了条件（共通設定・停止条件・confidence・compute budget 対応の定義と、代表ゲームでの baseline）のうち、次は依存先の仕様が無いため未完了です。
-
-- 代表ゲームの baseline: 対局ランナーと Game Adapter の共通契約（#208）が必要です。必要な仕様は、局面の合法手列挙、終局判定、対局の勝敗と手数の記録、同じ予算での複数ファミリの対戦方法です。
-- αβ・MCTS の既存探索ループの `run_until_stop` への接続: #208 の evaluator / confidence 契約が必要です。必要な仕様は、各反復が使ったノード数を返す規則と、MCTS の訪問数の取り方です。
-- Expectimax の chance node と Beam の幅制御: #208 の chance event 契約と Game Adapter 契約が必要です。必要な仕様は、確率的な分岐の表現と、各深さで残す候補数の決め方です。
-- 既定値の置き換え（上の表の仮の値）: 上の baseline が必要です。現状の値はすべて #210 の仮の値です。
-- `FamilyStrategy::decide` の `time_limit` による途中停止: 反復の境界での停止は実装済みです。反復の途中で止めるには、反復関数に期限を渡す契約が必要です（依存: #208 の Strategy 契約）。
-- 信頼度の統一定義: #208 の confidence 契約が必要です。
+対局の勝敗による比較と、仮の値（#210）の選び直しは、この baseline の後続の作業です。
 
 ## 検査
 
@@ -133,3 +170,9 @@
 - 同じ予算の設定を4つのファミリで回すと、同じ反復回数で止まること。
 - MCTS の信頼度閾値、αβ の深さ上限で止まること。
 - ノード数が増えない step、深さが減る step、空の step の拒否。
+
+`kadoka_search_family_algorithms_test`（CTest 登録）で次を確かめます。
+
+- 取り合いゲーム（Nim）で4ファミリが必勝手を選ぶこと、枝刈りが全幅よりノードを増やさないこと。
+- 偶然の分岐で Expectimax と MCTS が期待値の高い手を選ぶこと。
+- 予算1、Strategy の再利用、信頼度の更新、反復の途中の時間打ち切り、不正な調整値の拒否。

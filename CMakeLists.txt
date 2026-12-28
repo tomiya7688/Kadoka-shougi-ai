@@ -491,6 +491,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_search_family_strategy_test tests/search_family_strategy_test.cpp)
   target_link_libraries(kadoka_search_family_strategy_test PRIVATE kadoka_shogi_search_family)
   add_test(NAME kadoka_search_family_strategy_test COMMAND kadoka_search_family_strategy_test)
+
+  # { 責務: [kadoka_search_family_algorithms_test: 4ファミリの反復関数・偶然の分岐・予算と時間の打ち切りを検証する], 依存: [kadoka_shogi_search_family] }
+  add_executable(kadoka_search_family_algorithms_test tests/search_family_algorithms_test.cpp)
+  target_link_libraries(kadoka_search_family_algorithms_test PRIVATE kadoka_shogi_search_family)
+  add_test(NAME kadoka_search_family_algorithms_test COMMAND kadoka_search_family_algorithms_test)
 endif()
 
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
@@ -713,6 +718,10 @@ add_library(kadoka_shogi_strategy_engine tools/strategy_engine/src/shogi_connect
 target_include_directories(kadoka_shogi_strategy_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/strategy_engine/include ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
 
 target_link_libraries(kadoka_shogi_strategy_engine PUBLIC kadoka_shogi_core kadoka_shogi_yukimura kadoka_shogi_merry_slime)
+
+# { 責務: [kadoka_search_family_baseline: 将棋の固定局面で4ファミリを同じノード予算で計測する（Issue #210）], 依存: [kadoka_shogi_search_family] [kadoka_shogi_strategy_engine] }
+add_executable(kadoka_search_family_baseline tools/search_family/src/baseline_main.cpp)
+target_link_libraries(kadoka_search_family_baseline PRIVATE kadoka_shogi_search_family kadoka_shogi_strategy_engine)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_strategy_engine_test: 登録・識別・契約違反の拒否、将棋の合法手と ExpertManifest の変換、ユキムラの時間制限つき決定、専門AI実行器の型への接続を検証する], 依存: [kadoka_shogi_strategy_engine] [kadoka_shogi_search_family] }
