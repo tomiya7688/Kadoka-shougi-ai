@@ -476,19 +476,24 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
-# { 責務: [kadoka_shogi_search_family: 探索ファミリ共通の Searcher v1 の契約と αβ 実装（AlphaBetaSearcher）を提供する], 依存: [kadoka_shogi_alpha_beta] }
+# { 責務: [kadoka_shogi_search_family: 探索ファミリ共通の Searcher v1 の契約と αβ・MCTS・Expectimax・Beam の実装を提供する], 依存: [kadoka_shogi_alpha_beta, kadoka_shogi_tree_strategy] }
 add_library(kadoka_shogi_search_family tools/search_family/src/searcher.cpp
-                                       tools/search_family/src/alpha_beta_searcher.cpp)
+                                       tools/search_family/src/alpha_beta_searcher.cpp
+                                       tools/search_family/src/shogi_game_model.cpp)
 
 target_include_directories(kadoka_shogi_search_family PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_family/include)
 
-target_link_libraries(kadoka_shogi_search_family PUBLIC kadoka_shogi_alpha_beta)
+target_link_libraries(kadoka_shogi_search_family PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_tree_strategy)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_search_family_test: 共通設定の値域・αβ実装の完了率と停止理由・方式の不一致を検証する], 依存: [kadoka_shogi_search_family] }
   add_executable(kadoka_search_family_test tests/search_family_test.cpp)
   target_link_libraries(kadoka_search_family_test PRIVATE kadoka_shogi_search_family)
   add_test(NAME kadoka_search_family_test COMMAND kadoka_search_family_test)
+  # { 責務: [kadoka_search_family_baseline_test: MCTS・Expectimax・Beam の検証と将棋の baseline の出力], 依存: [kadoka_shogi_search_family, kadoka_shogi_core] }
+  add_executable(kadoka_search_family_baseline_test tests/search_family_baseline_test.cpp)
+  target_link_libraries(kadoka_search_family_baseline_test PRIVATE kadoka_shogi_search_family)
+  add_test(NAME kadoka_search_family_baseline_test COMMAND kadoka_search_family_baseline_test)
 endif()
 
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }

@@ -13,7 +13,7 @@ namespace kadoka::search_family {
 
 // {
 //   責務: [SearchFamily: 探索の方式の種類を表す],
-//   補足: [AlphaBeta: Minimax/NegaMax/Alpha-Beta（反復深化）。Mcts: MCTS/UCT/PUCT。Expectimax: chance-node を含む期待値探索。BeamBestFirst: Beam/best-first。v1 で実装があるのは AlphaBeta だけ（他は #210 の残件）]
+//   補足: [AlphaBeta: Minimax/NegaMax/Alpha-Beta（反復深化）。Mcts: MCTS/UCT/PUCT。Expectimax: chance-node を含む期待値探索。BeamBestFirst: Beam/best-first。4方式すべてに実装がある]
 // }
 enum class SearchFamily { AlphaBeta, Mcts, Expectimax, BeamBestFirst };
 
@@ -26,7 +26,7 @@ enum class StopReason { Completed, NodeLimit, TimeLimit, NoAction };
 // {
 //   責務: [ComputeBudget: 1回の探索に使ってよい計算量の上限を保持する],
 //   フィールド: [node_limit: 探索ノード数の上限（1以上、既定1000000）] [time_limit_ms: 時間の上限（ミリ秒、1以上。空なら時間制限なし。既定は空）],
-//   補足: [MCTS の反復回数や Beam の幅は、v1 では対象外（#210 の残件で、node_limit を流用するかを決める）]
+//   補足: [MCTS では反復回数の上限。他の方式では生成する状態の数の上限。Beam の幅は BeamSearcher の構築時に指定する]
 // }
 struct ComputeBudget {
     std::int64_t node_limit = 1000000;
@@ -56,8 +56,8 @@ void validate_settings(const SearchSettings& settings);
 // {
 //   責務: [SearchReport: 探索の結果（指す手・評価値・深さ・停止理由・完了率・信頼度）を保持する],
 //   フィールド: [best_action: 指す手（無ければ空）] [score: 評価値（手番側の視点）] [depth_reached: 完了した最大の深さ] [nodes: 探索したノード数]
-//   [completion_ratio: depth_reached / max_depth（0以上1以下）。探索がどこまで進んだかを表し、正しさの確率ではない]
-//   [confidence: 信頼度（0以上1以下）。family が校正済みの値を出す時だけ入る。v1 の AlphaBeta は空（#210 の baseline で定義する）]
+//   [completion_ratio: 0以上1以下。MCTS は反復回数 / node_limit、他は depth_reached / max_depth。正しさの確率ではない]
+//   [confidence: 信頼度（0以上1以下）。family が校正済みの値を出す時だけ入る。現状は全方式が空（校正は #212）]
 //   [stop_reason: 探索が止まった理由]
 // }
 template <class Action> struct SearchReport {
