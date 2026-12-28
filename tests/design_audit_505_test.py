@@ -94,6 +94,32 @@ class DesignAudit505Test(unittest.TestCase):
                 self.assertNotIn(key, seen, f"{cells[0]} と {seen.get(key)}")
                 seen[key] = cells[0]
 
+    # { "責務": "353 件の台帳の判定が監査表と矛盾しないことを確かめる", "処理": "判定ごとに統合先の実在と 59 件との対応を調べる", "引数": "なし", "戻り値": "なし" }
+    def test_candidate_ledger_is_consistent(self):
+        header, rows = load("pure_ledger")
+        self.assertEqual(["id", "source", "disposition", "into", "reason"], header)
+        self.assertEqual(353, len({cells[0] for cells in rows}))
+        pure = {cells[0] for cells in load("pure")[1]}
+        named = {cells[0].split("-")[0] for cells in load("named")[1]}
+        for identifier, _, disposition, into, reason in rows:
+            self.assertTrue(reason, identifier)
+            self.assertEqual(identifier in pure, disposition == "independent", identifier)
+            if disposition in ("independent", "preset"):
+                self.assertIn(into, pure, identifier)
+            elif disposition == "named":
+                self.assertTrue(set(into.split()) <= named, identifier)
+            else:
+                self.assertIn(disposition, ("part", "out"), identifier)
+
+    # { "責務": "追加提案が判定基準を満たし 59 件と重ならないことを確かめる", "処理": "提案の全行を violations に掛けて識別子を比較する", "引数": "なし", "戻り値": "なし" }
+    def test_proposals_satisfy_criteria(self):
+        header, rows = load("pure_proposals")
+        self.assertEqual(COLUMNS, header)
+        pure = {cells[0] for cells in load("pure")[1]}
+        for cells in rows:
+            self.assertEqual([], violations(cells), cells[0])
+            self.assertNotIn(cells[0], pure)
+
     # { "責務": "検査が違反を実際に検出することを確かめる", "処理": "壊した行を検査して違反が出ることを見る", "引数": "なし", "戻り値": "なし" }
     def test_violations_are_detected(self):
         base = load("pure")[1][0]

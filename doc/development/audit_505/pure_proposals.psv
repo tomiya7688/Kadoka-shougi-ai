@@ -1,0 +1,7 @@
+id|name|issue|learn|preset|info|growth|time|objective|state|inference|training|failure|experiment|adoption
+pure_gumbel_search|gumbel search|#232|learned|mcts-puct|B1|G1|T2|少ないsimulationで方策を改善する|方策logitとQ、Gumbel雑音、根の候補集合|根でGumbel-Top-kと逐次半減、内部は改善方策で展開|自己対局の改善方策を方策教師、結果を価値教師、seedを記録|候補数kが小さく良手を落とす|同じsimulation数のpure_mcts_puctとの対局|低い予算の勝率がpure_mcts_puctを超える
+pure_deep_cfr|deep cfr|#230|learned|none|B1|G1|T0|後悔をnetworkで近似して平均戦略を得る|抽象情報集合、advantage networkとstrategy network|固定したstrategy networkの合法分布から抽選|外部抽出の後悔と戦略をreservoirへ保存し二乗誤差で回帰|完全情報の将棋で抽象化が粗いと弱い|小木の可搾取性とpure_cfrとの比較|同じ抽象化のpure_cfrより可搾取性が小さい
+pure_nfsp|nfsp|#231|learned|none|B1|G3|T0|最良応答と平均方策を分けて混合戦略を学ぶ|Q networkと平均方策network、2種のbuffer|固定した平均方策から合法抽選|最良応答はQの TD 損失、平均方策は自分の行動の交差entropy、過去世代を相手に残す|最良応答が弱く平均も弱い|過去世代への勝率と行動分布の推移|過去世代の集合に対する最悪勝率が改善する
+pure_distributional_value|distributional value|#260|learned|none|B1|G1|T0|結果の分布を学び手を選ぶ|後継局面ごとの勝・引分・負の分布|分布の期待値で選び、危険度の選好は別preset|対局結果の分類損失、対局単位で分割|分布の校正不良|同じ胴体のpure_valueとの校正と対局|校正誤差が下がり勝率がpure_valueを下回らない
+pure_opponent_modeling|opponent modeling|#243|learned|none|B2|G1|T0|相手の着手分布を推定して応じる|相手別の履歴と着手予測、confidence|予測分布の期待値で1手を評価し、confidenceが低ければ基準方策|対局IDで分けた相手の着手の交差entropy、対局中は更新しない|少数の観測で誤って搾取する|相手を知らない基準方策との先後ペア|既知の相手で勝率が上がり未知の相手で下がらない
+pure_learned_search|learned search|#255|learned|alpha-beta|B1|G1|T1|延長と削減を学んで読む|nodeの特徴とextend・normal・reduce・pruneのscore|alpha-betaで予測に従い深さを調整し、不確実なら通常の深さ|固定深さの再探索の結果を教師にした分類|重要な応手をpruneする|戦術fixtureと同予算のalpha-beta|同予算で到達深さと勝率が改善し戦術fixtureが後退しない

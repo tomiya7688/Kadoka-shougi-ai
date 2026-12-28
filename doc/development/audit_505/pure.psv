@@ -31,7 +31,7 @@ pure_reinforce|reinforce|#473|learned|none|B1|G1|T0|方策勾配で勝率を上�
 pure_actor_critic|actor critic|#473|learned|none|B1|G1|T0|価値で方策更新を安定化|actorとcritic|actor推論|advantage方策損失、TD値損失、entropy|criticの偏り|reinforce比較|分散と収束が改善
 pure_ppo|ppo|#473|learned|none|B1|G1|T0|比率clipで安定に方策改善|旧方策と現方策|actor推論|clip損失とGAE、固定rollout batch|clip過小で学べない|clip幅の比較|世代が改善
 pure_supervised_policy|supervised policy|#473|learned|none|B2|G1|T0|教師手を模倣する|盤面平面と合法mask|logit argmax|教師着手CE、外部と自己を区別、対局分割|模倣で自己改善しない|top-k精度と対局|heldout一致が改善
-pure_cfr|cfr|#473|learned|none|B0|G1|T2|後悔最小化の平均戦略を得る|抽象情報集合と後悔|平均戦略から抽選|反実仮想後悔の蓄積、抽象化を明示|抽象化で将棋を表せない|小木の可搾取性|可搾取性が減る
+pure_cfr|cfr|#473|learned|none|B1|G1|T2|後悔最小化の平均戦略を得る|抽象情報集合と後悔|平均戦略から抽選|反実仮想後悔の蓄積、抽象化を明示|抽象化で将棋を表せない|小木の可搾取性|可搾取性が減る
 pure_muzero|muzero|#473|learned|none|B1|G1|T2|学習した遷移で計画する|表現・遷移・予測|潜在MCTS|reward・value・policyの展開損失|潜在誤差の蓄積|AlphaZeroとの同予算|規則遷移なしで競る
 pure_alphazero|alphazero|#473|learned|mcts-puct|B1|G1|T2|自己対局のみで強くなる|PV networkと探索木|PUCT|MCTS訪問分布と終局結果の教師|世代間の後退|過去世代戦|世代が改善
 pure_expert_iteration|expert iteration|#473|learned|mcts-puct|B1|G1|T2|expertとstudentを反復で強化|student方策と探索|student誘導の探索|固定expert探索の教師でstudent、次世代expert|expert固定で停滞|反復回数別|反復で改善
@@ -44,17 +44,17 @@ pure_uncertainty_random|uncertainty random|#473|optional|none|B1|G1|T0|不確実
 pure_random_branch_point|random branch point|#473|none|none|B0|G0|T1|指定plyの分岐を抽出する|探索の分岐点|指定位置でseed抽出、根選択と区別|非学習|根選択と混同|分岐seed再現|抽出位置が設定通り
 pure_beam_search|beam search|#474|none|none|B0|G0|T1|幅制限で有望線を追う|beam候補|深さごとに上位幅を保持|非学習|正解線を幅で切る|幅別とalpha-beta比較|予算内で改善
 pure_flat_monte_carlo|flat monte carlo|#475|none|none|B0|G0|T2|根手ごとのplayout勝率で指す|根手の勝敗数|各根手へplayoutを配分し勝率最大|非学習|少数playoutのばらつき|playout数別|randomを上回る
-pure_decision_tree|decision tree|#476|learned|none|B2|G1|T0|決定木で手を採点|手の特徴|木の分類値が最大の手|教師手の二値分類、不純度で分割|過学習|深さ別heldout|heldout一致が基準超
-pure_random_forest|random forest|#477|learned|none|B2|G1|T0|木の平均で安定に採点|手の特徴とbootstrap|木の平均最大|bootstrap標本と特徴subsampleで学習|木が相関し改善しない|木数別とtree比較|単一木より改善
-pure_gradient_boosting|gradient boosting|#478|learned|none|B2|G1|T0|残差を順に学び採点|手の特徴と加法model|加法scoreの最大|逐次の残差勾配、shrinkage|過学習|round別heldout|forestと同条件で比較改善
-pure_svm|svm|#479|learned|none|B2|G1|T0|margin最大の分類で指す|正規化特徴|decision値最大|教師手対他手のhinge損失|尺度未正規化で崩れる|kernel別|一致率改善
-pure_knn|knn|#480|learned|none|B2|G2|T0|近い局面の教師で指す|特徴の索引|k近傍の多数決、未知はfallback|教師局面の保持のみ|距離が意味を持たない|k別と距離別|fallback率が低く改善
-pure_naive_bayes|naive bayes|#481|learned|none|B2|G1|T0|独立仮定の確率で指す|離散特徴の頻度|事後確率最大|平滑化した頻度推定|独立仮定の破れとゼロ頻度|平滑化別|基準randomを超える
+pure_decision_tree|decision tree|#476|learned|none|B2|G1|T0|単一の回帰木の値で指す|手番視点の固定特徴|終局を優先し、各後継の値の負が最大の手|自己対局と由来を分けた外部棋譜の結果yを教師にCART回帰、深さ8、葉の最小32件、対局単位分割|過学習と葉の値の粗さ|深さ別のheldout誤差と同予算の対局|heldout誤差と勝率が定数予測の基準を超える
+pure_random_forest|random forest|#477|learned|none|B2|G1|T0|独立した回帰木の平均で分散を抑える|手番視点の固定特徴|各後継の平均予測の負が最大の手|対局単位のbootstrap標本と特徴の部分抽出で64本を回帰|木が相関し改善しない|単一の回帰木との同予算比較と木の本数別|単一の木よりheldout誤差と勝率が改善する
+pure_gradient_boosting|gradient boosting|#478|learned|none|B2|G1|T0|残差を順に学んだ加算予測で指す|手番視点の固定特徴と加法model|各後継の base+ηΣ木 の負が最大の手|訓練yの平均を初期値に二乗誤差の残差へ深さ3の木を逐次適合、heldoutで早期停止|過学習|round別のheldout誤差と回帰forestとの同条件比較|forestと同条件でheldout誤差か勝率が改善する
+pure_svm|svm|#479|learned|none|B2|G1|T0|margin型の回帰で値を推定して指す|訓練分割だけで標準化した固定特徴|各後継の回帰値の負が最大の手|自己対局と由来を分けた棋譜の結果を教師に線形SVR(C=1, epsilon=0.1)、RBFは別preset|尺度の未正規化と定数列で崩れる|線形とRBFのpresetの推論時間とheldout誤差|heldout誤差と勝率が定数予測の基準を超える
+pure_knn|knn|#480|learned|none|B2|G2|T0|近い局面の結果で値を推定して指す|標準化した特徴の索引|各後継をk=16のL2近傍の結果の距離重み平均で評価し負が最大の手、空の索引は静的評価|訓練局面と結果の保持のみ、対局IDで分割し漏洩を防ぐ|距離が勝敗と対応しない、索引が大きく遅い|k別の誤差と総当たり検索の推論時間|静的評価へのfallback率が下がり勝率が基準を超える
+pure_naive_bayes|naive bayes|#481|learned|none|B2|G1|T0|特徴の独立仮定の事後確率で値を推定して指す|離散化特徴の勝・引分・負の頻度と未知bin|各後継のP(win)-P(loss)の負が最大の手|訓練分割だけで離散化しLaplace α=1で頻度推定|独立仮定の破れとゼロ頻度|平滑化別の校正と対局|校正誤差と勝率が定数予測の基準を超える
 pure_best_first_search|best first search|#482|none|none|B0|G0|T2|最良の葉を優先展開|優先度queue|評価順に展開し根へ伝播|非学習|偏った展開で反証を逃す|展開数別とalpha-beta比較|同予算で改善
 pure_ssstar|ssstar|#483|none|none|B0|G0|T2|SSS*でminimax値を得る|OPEN list|best-firstで上界を更新|非学習|memory爆発|alpha-beta値一致とmemory|値一致
-pure_simulated_annealing|simulated annealing|#484|none|none|B0|G0|T2|温度で局所解を脱して手順を探す|手順列と温度|近傍を確率受理し根手を返す|非学習|冷却が速く局所解|冷却schedule別|randomを上回り停止
-pure_tabu_search|tabu search|#485|none|none|B0|G0|T2|直近の近傍を禁じて探索|tabu list|近傍最良の非tabu手順へ移動|非学習|tabu長の過不足|tabu長別|循環を避け改善
-pure_cma_es|cma es|#486|learned|none|B1|G3|T0|連続評価重みを分布探索|平均と共分散|最良の重みで固定評価|対局勝率を目的に分布更新|評価ノイズで迷走|次元別の収束|固定戦で改善
-pure_cross_entropy_method|cross entropy method|#487|learned|none|B1|G3|T0|上位標本へ分布を寄せる|重み分布|最良重みで評価|elite比率で平均と分散を更新|分散の早期消失|elite比率別|CMA-ESと比較改善
+pure_simulated_annealing|simulated annealing|#484|none|none|B0|G0|T2|温度で局所解を脱して手順を探す|根手と温度、別に保持する最良手|別の合法根手を近傍にし固定深さminimax値でexp(Δ/T)受理、最良手を返す|非学習|冷却が速く局所解、全候補評価との差が出ない|冷却schedule別|randomを上回り停止
+pure_tabu_search|tabu search|#485|none|none|B0|G0|T2|直近の近傍を禁じて探索|根手とtabu FIFO(tenure 5)、最良手|未評価を優先した非tabuの根手を固定深さminimaxで評価し、最良更新だけaspiration解除|非学習|重複なし抽出へ退化する|tenure別の選択経路の差|循環を避け改善
+pure_cma_es|cma es|#486|learned|alpha-beta|B1|G3|T1|連続評価重みを分布探索|平均と共分散|学習した平均重みを固定したalpha-betaの反復深化|固定相手との先後ペア対局の得点を目的に平均・共分散・step sizeを更新し、heldoutで昇格を判定|評価ノイズで迷走|次元別の収束|固定戦で改善
+pure_cross_entropy_method|cross entropy method|#487|none|none|B0|G0|T2|根手の抽出分布をelite頻度で寄せて指す|合法根手のカテゴリ分布と最良手|反復ごとに64手を抽出し固定深さminimaxで評価、上位20%で p←0.7p+0.3×elite頻度、探索下限を付けて再正規化|非学習。分布は1手の探索内だけで使う|分布の早期消失、重複試行を計算量に数える誤り|同じ評価回数の一様抽出との比較|一様抽出より少ない評価回数で同じ最良手に届く
 pure_thompson_sampling|thompson sampling|#488|none|none|B0|G0|T2|事後標本で根手を選ぶ|根手のBeta事後|標本最大の手へplayout|非学習|打切り報酬で偏る|打切りの扱いと回数別|事後が観測に一致
 pure_exp3|exp3|#489|none|none|B0|G0|T2|敵対的banditで根手を選ぶ|重みと選択確率|指数重みで抽選し不偏推定で更新|非学習|確率が小さく推定が爆発|γ別のregret|regretが下限的に有界

@@ -15,6 +15,8 @@
 | [pure.psv](audit_505/pure.psv)         | [手法単体AIの構築キュー](PURE_TECHNIQUE_AI_QUEUE.md)の名前なし候補                           | 59  |
 | [data_gen.psv](audit_505/data_gen.psv) | [#500](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/500) のデータ生成参加者 | 60  |
 
+ほかに、候補の判定を記録する [pure_ledger.psv](audit_505/pure_ledger.psv)（353件）と、追加提案の [pure_proposals.psv](audit_505/pure_proposals.psv)（6件、監査表と同じ列）があります。内容は [Pure 候補の再監査](AUDIT_505_PURE.md) に書きます。
+
 `data_gen.psv` は `tools/design_audit/expand_data_gen.py --write` で生成します。直接は編集しません。
 
 列は `id|name|issue|learn|preset|info|growth|time|objective|state|inference|training|failure|experiment|adoption` です。後ろの7列は、順に目的関数、状態表現、推論・探索、学習（教師・損失・データ配分）、失敗モード、比較実験、固有能力の採用条件です。
@@ -63,7 +65,7 @@
 監査表の行は、次の2段階で扱います。
 
 - **一次監査**: 表の行があり、検査を通る状態です。名前付き個体の行は、Issue 本文の冒頭と見出しから作っています。
-- **監査済み**: Issue の本文全文と関連する子 Issue を読み、設計書に「再監査（#505）」の節がある状態です。データ生成参加者は、[#500](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/500) が設計の正本であるため、本文全文を読んで行を作った状態を監査済みとします（#505）。一次監査は監査済みに数えません。
+- **監査済み**: Issue の本文全文と関連する子 Issue を読み、設計書に「再監査（#505）」の節がある状態です。データ生成参加者は、[#500](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/500) が設計の正本であるため、本文全文を読んで行を作った状態を監査済みとします（#505）。名前なし59件は、候補ごとの着手仕様（[43件](PURE_43_CANDIDATE_SPEC.md)、[16件](PURE_REFERENCE_AI_DESIGN.md)）と #473・#474〜#489・#493 の本文を照合して行を直した状態を監査済みとします（#505）。一次監査は監査済みに数えません。
 
 ## 仕様の判断
 
@@ -78,4 +80,5 @@
 ## 関連
 
 - [全AI再監査の台帳](AUDIT_505_LEDGER.md)
+- [Pure 候補の再監査](AUDIT_505_PURE.md)
 - [手法 preset の契約](../ai/PRESET_CONTRACT_V1.md)
