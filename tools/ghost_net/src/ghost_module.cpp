@@ -1,5 +1,6 @@
 #include "kadoka/ghost/ghost_module.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
@@ -10,6 +11,7 @@ namespace kadoka::shogi::ghost {
 namespace {
 
 constexpr std::uint64_t kBoardSquares = 9 * 9;
+constexpr int kBoardSide = 9;
 
 /*
 {
@@ -330,6 +332,93 @@ std::optional<std::string> board_ghost_chain_spec_error(const BoardGhostChainSpe
         previous_out = stage.out_channels;
     }
     return std::nullopt;
+}
+
+/*
+{
+  "責務": { "ghost_module_forward": "Ghost Module の順伝播（primary・cheap・連結）を 9x9 の flat 配列で計算する（#401）" },
+  "処理": ["形状と長さを検査する", "primary の線形結合を作る", "ghost を depthwise で作る（intrinsic_only なら省く）"],
+  "引数": {
+    "spec": "形状",
+    "weights": "重みとバイアス",
+    "input": "入力面",
+    "intrinsic_only": "ghost を切るか",
+    "relu": "ReLU を掛けるか"
+  },
+  "戻り値": { "output": "out_channels * 81 の配列" },
+  "エラー": "不正な形状・長さは std::invalid_argument"
+}
+*/
+std::vector<float> ghost_module_forward(const GhostModuleSpec& spec, const GhostModuleWeights& weights,
+                                        const std::vector<float>& input, bool intrinsic_only, bool relu) {
+    const GhostModuleCost cost = ghost_module_cost(spec);
+    const std::size_t in = spec.in_channels;
+    const std::size_t intrinsic = cost.intrinsic_channels;
+    const std::size_t ghost = cost.ghost_channels;
+    const int kernel = static_cast<int>(spec.cheap_kernel);
+    const int pad = kernel / 2;
+    constexpr std::size_t kSquares = kBoardSquares;
+
+    if (weights.primary.size() != in * intrinsic) {
+        throw std::invalid_argument("primary の長さは in_channels * intrinsic_channels にする");
+    }
+    if (weights.cheap.size() != ghost * static_cast<std::size_t>(kernel * kernel)) {
+        throw std::invalid_argument("cheap の長さは ghost_channels * cheap_kernel * cheap_kernel にする");
+    }
+    if ((!weights.primary_bias.empty() && weights.primary_bias.size() != intrinsic) ||
+        (!weights.cheap_bias.empty() && weights.cheap_bias.size() != ghost)) {
+        throw std::invalid_argument("bias の長さは対応するチャンネル数にする（空はバイアスなし）");
+    }
+    if (input.size() != in * kSquares) {
+        throw std::invalid_argument("input の長さは in_channels * 81 にする");
+    }
+
+    std::vector<float> output(static_cast<std::size_t>(spec.out_channels) * kSquares, 0.0f);
+
+    for (std::size_t i = 0; i < intrinsic; ++i) {
+        float* target = &output[i * kSquares];
+        if (!weights.primary_bias.empty()) {
+            std::fill(target, target + kSquares, weights.primary_bias[i]);
+        }
+        for (std::size_t c = 0; c < in; ++c) {
+            const float w = weights.primary[i * in + c];
+            for (std::size_t sq = 0; sq < kSquares; ++sq) {
+                target[sq] += w * input[c * kSquares + sq];
+            }
+        }
+        if (relu) {
+            std::transform(target, target + kSquares, target, [](float v) { return std::max(v, 0.0f); });
+        }
+    }
+
+    if (intrinsic_only) {
+        return output;
+    }
+    for (std::size_t g = 0; g < ghost; ++g) {
+        // ghost_feature_plan と同じ対応規則（#401）
+        const std::size_t source = g / (spec.ratio - 1);
+        const float* filter = &weights.cheap[g * static_cast<std::size_t>(kernel * kernel)];
+        const float* plane = &output[source * kSquares];
+        float* target = &output[(intrinsic + g) * kSquares];
+        std::fill(target, target + kSquares, weights.cheap_bias.empty() ? 0.0f : weights.cheap_bias[g]);
+        // primary と同じく重みを外側に回し、行内をベクトル化できる形にする（ゼロ詰めは範囲の制限で表す）
+        for (int kr = 0; kr < kernel; ++kr) {
+            for (int kc = 0; kc < kernel; ++kc) {
+                const float value = filter[kr * kernel + kc];
+                const int dr = kr - pad;
+                const int dc = kc - pad;
+                for (int r = std::max(0, -dr); r < std::min(kBoardSide, kBoardSide - dr); ++r) {
+                    for (int col = std::max(0, -dc); col < std::min(kBoardSide, kBoardSide - dc); ++col) {
+                        target[r * kBoardSide + col] += value * plane[(r + dr) * kBoardSide + col + dc];
+                    }
+                }
+            }
+        }
+        if (relu) {
+            std::transform(target, target + kSquares, target, [](float v) { return std::max(v, 0.0f); });
+        }
+    }
+    return output;
 }
 
 } // namespace kadoka::shogi::ghost

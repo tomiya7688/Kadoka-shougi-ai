@@ -3,8 +3,10 @@
 
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace kadoka::shogi::ghost;
@@ -351,6 +353,104 @@ int main() {
             thrown = true;
         }
         assert(thrown);
+    }
+
+    {
+        // ratio 1 は ghost を作らない。単位行列の primary は入力をそのまま返す。
+        const GhostModuleSpec spec{.in_channels = 2, .out_channels = 2, .ratio = 1, .cheap_kernel = 3};
+        const GhostModuleWeights weights{.primary = {1.0f, 0.0f, 0.0f, 1.0f}, .cheap = {}};
+        std::vector<float> input(2 * 81);
+        for (std::size_t i = 0; i < input.size(); ++i) {
+            input[i] = static_cast<float>(i % 7) - 3.0f;
+        }
+        assert(ghost_module_forward(spec, weights, input, false) == input);
+    }
+
+    {
+        // 全 1 の入力と全 1 の 3x3 cheap（ゼロ詰め）は、角 4・辺 6・中央 9 になる。
+        const GhostModuleSpec spec{.in_channels = 1, .out_channels = 2, .ratio = 2, .cheap_kernel = 3};
+        const GhostModuleWeights weights{.primary = {1.0f}, .cheap = std::vector<float>(9, 1.0f)};
+        const std::vector<float> input(81, 1.0f);
+        const std::vector<float> output = ghost_module_forward(spec, weights, input, false);
+        assert(output.size() == 2 * 81);
+        assert(output[0] == 1.0f && output[80] == 1.0f);
+        assert(output[81 + 0] == 4.0f);
+        assert(output[81 + 1] == 6.0f);
+        assert(output[81 + 4 * 9 + 4] == 9.0f);
+    }
+
+    {
+        // 5x5 cheap も同じ入力で、角 9・辺中央 15・中央 25 になる。
+        const GhostModuleSpec spec{.in_channels = 1, .out_channels = 2, .ratio = 2, .cheap_kernel = 5};
+        const GhostModuleWeights weights{.primary = {1.0f}, .cheap = std::vector<float>(25, 1.0f)};
+        const std::vector<float> output = ghost_module_forward(spec, weights, std::vector<float>(81, 1.0f), false);
+        assert(output[81 + 0] == 9.0f);
+        assert(output[81 + 4] == 15.0f);
+        assert(output[81 + 4 * 9 + 4] == 25.0f);
+    }
+
+    {
+        // ghost g は intrinsic (g / (ratio - 1)) を写す。ratio 4 で out 8 なら intrinsic 2、ghost 6（#401）。
+        const GhostModuleSpec spec{.in_channels = 1, .out_channels = 8, .ratio = 4, .cheap_kernel = 3};
+        std::vector<float> cheap(6 * 9, 0.0f);
+        for (std::size_t g = 0; g < 6; ++g) {
+            cheap[g * 9 + 4] = 1.0f; // 中心だけ 1 の恒等 cheap op
+        }
+        const GhostModuleWeights weights{.primary = {1.0f, 2.0f}, .cheap = cheap};
+        const std::vector<float> output = ghost_module_forward(spec, weights, std::vector<float>(81, 3.0f), false);
+        assert(output[0 * 81 + 40] == 3.0f);
+        assert(output[1 * 81 + 40] == 6.0f);
+        for (std::size_t g = 0; g < 6; ++g) {
+            const float expected = (g / 3 == 0) ? 3.0f : 6.0f;
+            assert(output[(2 + g) * 81 + 40] == expected);
+        }
+    }
+
+    {
+        // intrinsic_only は ghost の位置をゼロにし、intrinsic 部分は full と一致する。
+        const GhostModuleSpec spec{.in_channels = 1, .out_channels = 4, .ratio = 2, .cheap_kernel = 3};
+        const GhostModuleWeights weights{.primary = {1.0f, 2.0f}, .cheap = std::vector<float>(18, 1.0f)};
+        const std::vector<float> input(81, 1.0f);
+        const std::vector<float> full = ghost_module_forward(spec, weights, input, false);
+        const std::vector<float> intrinsic = ghost_module_forward(spec, weights, input, true);
+        assert(intrinsic.size() == full.size());
+        for (std::size_t i = 0; i < 2 * 81; ++i) {
+            assert(intrinsic[i] == full[i]);
+        }
+        for (std::size_t i = 2 * 81; i < 4 * 81; ++i) {
+            assert(intrinsic[i] == 0.0f);
+        }
+    }
+
+    {
+        // 重みや入力の長さが形状と合わない場合は std::invalid_argument を投げる。
+        const GhostModuleSpec spec{.in_channels = 1, .out_channels = 2, .ratio = 2, .cheap_kernel = 3};
+        const GhostModuleWeights good{.primary = {1.0f}, .cheap = std::vector<float>(9, 1.0f)};
+        const GhostModuleWeights bad_primary{.primary = {1.0f, 2.0f}, .cheap = std::vector<float>(9, 1.0f)};
+        const GhostModuleWeights bad_cheap{.primary = {1.0f}, .cheap = std::vector<float>(8, 1.0f)};
+        const std::vector<float> input(81, 1.0f);
+        const std::vector<float> short_input(80, 1.0f);
+        int thrown = 0;
+        for (const auto& [w, in] :
+             {std::pair{bad_primary, input}, std::pair{bad_cheap, input}, std::pair{good, short_input}}) {
+            try {
+                static_cast<void>(ghost_module_forward(spec, w, in, false));
+            } catch (const std::invalid_argument&) {
+                ++thrown;
+            }
+        }
+        assert(thrown == 3);
+    }
+
+    {
+        // バイアスと ReLU: 負の primary 出力は 0 になり、ghost はバイアスを足した後に ReLU を掛ける（#401）
+        const GhostModuleSpec spec{.in_channels = 1, .out_channels = 2, .ratio = 2, .cheap_kernel = 3};
+        const GhostModuleWeights weights{
+            .primary = {-1.0f}, .cheap = std::vector<float>(9, 1.0f), .primary_bias = {0.5f}, .cheap_bias = {2.0f}};
+        const std::vector<float> output =
+            ghost_module_forward(spec, weights, std::vector<float>(81, 1.0f), false, true);
+        assert(output[0] == 0.0f);
+        assert(output[81 + 40] == 2.0f);
     }
 
     return 0;

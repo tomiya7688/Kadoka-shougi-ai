@@ -129,6 +129,7 @@ target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kado
 add_library(kadoka_shogi_ghost_net tools/ghost_net/src/ghost_module.cpp)
 
 target_include_directories(kadoka_shogi_ghost_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ghost_net/include)
+target_sources(kadoka_shogi_ghost_net PRIVATE tools/ghost_net/src/board_ghost_net.cpp)
 
 add_library(kadoka_shogi_pure_thompson tools/pure_thompson/src/thompson_sampling.cpp
                                        tools/pure_thompson/src/thompson_engine.cpp)
@@ -488,6 +489,15 @@ add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
 target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/alpha_beta/include)
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_ghost_player: Board-GhostNet の Raw / Integrated / Full を Core と共通αβ探索へ接続する（Issue #401）], 依存: [kadoka_shogi_ghost_net] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_ghost_player tools/ghost_net/src/ghost_player.cpp)
+target_include_directories(kadoka_shogi_ghost_player PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ghost_net/include)
+target_link_libraries(kadoka_shogi_ghost_player PUBLIC kadoka_shogi_ghost_net kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_ghost_net_bench: Board-GhostNet の CPU benchmark と重みファイルの推論（Issue #401）], 依存: [kadoka_shogi_ghost_player] }
+add_executable(kadoka_shogi_ghost_net_bench tools/ghost_net/bench/ghost_net_bench.cpp)
+target_link_libraries(kadoka_shogi_ghost_net_bench PRIVATE kadoka_shogi_ghost_player)
 
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
@@ -1032,6 +1042,13 @@ if(BUILD_TESTING)
   add_executable(ghost_net_test tests/ghost_net_test.cpp)
   target_link_libraries(ghost_net_test PRIVATE kadoka_shogi_ghost_net)
   add_test(NAME ghost_net_test COMMAND ghost_net_test)
+
+  add_executable(board_ghost_net_test tests/board_ghost_net_test.cpp)
+  target_link_libraries(board_ghost_net_test PRIVATE kadoka_shogi_ghost_player)
+  add_test(NAME board_ghost_net_test COMMAND board_ghost_net_test)
+  add_test(NAME ghostnet_torch_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ghostnet_torch_test.py
+                   $<TARGET_FILE:kadoka_shogi_ghost_net_bench>)
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
   target_link_libraries(pure_flat_monte_carlo_test PRIVATE kadoka_shogi_pure_flat_monte_carlo)

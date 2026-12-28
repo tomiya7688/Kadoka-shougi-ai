@@ -1,6 +1,6 @@
 """方策・価値モデル（PyTorch）。盤面を (C, H, W) の面として受け取り、方策ロジットと価値を返す。
 
-種類: resnet（畳み込み残差網）、transformer（マスごとのトークン）、residual_mlp（平坦な残差 MLP）。
+種類: resnet（畳み込み残差網）、transformer（マスごとのトークン）、residual_mlp（平坦な残差 MLP）、ghostnet（Board-GhostNet、Issue #401）。
 NNUE 系は疎な特徴の入力が要るため、この版では未実装（Issue #428）。
 """
 
@@ -12,13 +12,15 @@ from typing import Any, Tuple
 import torch
 from torch import nn
 
-KINDS = ("resnet", "transformer", "residual_mlp")
+from .ghostnet import BoardGhostNet, GhostNetConfig
+
+KINDS = ("resnet", "transformer", "residual_mlp", "ghostnet")
 
 
 # {
 #   "責務": {"ModelSpec": "モデルの種類と大きさを表す"},
 #   "フィールド": {
-#     "kind": "resnet / transformer / residual_mlp",
+#     "kind": "resnet / transformer / residual_mlp / ghostnet",
 #     "in_shape": "入力の面 (C, H, W)。入力行は C*H*W 個の平坦な値",
 #     "policy_dim": "方策の出力次元",
 #     "width": "チャンネル数・埋め込み幅",
@@ -152,10 +154,10 @@ class ResidualMLPPV(nn.Module):
 
 # {
 #   "責務": {"build_model": "ModelSpec からモデルを作る"},
-#   "処理": ["種類を検査する", "対応するクラスを作る"],
+#   "処理": ["種類を検査する", "対応するクラスを作る", "ghostnet は width を段の幅、depth を段数にし、expand を 2 倍にする"],
 #   "引数": {"spec": "ModelSpec"},
 #   "戻り値": {"model": "nn.Module。forward(x) は (logits, value)"},
-#   "エラー": {"ValueError": "未知の種類"}
+#   "エラー": {"ValueError": "未知の種類、または ghostnet の盤面が 9x9 でない"}
 # }
 def build_model(spec: ModelSpec) -> nn.Module:
     if spec.kind == "resnet":
@@ -164,4 +166,11 @@ def build_model(spec: ModelSpec) -> nn.Module:
         return TransformerPV(spec)
     if spec.kind == "residual_mlp":
         return ResidualMLPPV(spec)
+    if spec.kind == "ghostnet":
+        c, h, w = spec.in_shape
+        if (h, w) != (9, 9) or spec.policy_dim % 81 != 0:
+            raise ValueError("ghostnet は 9x9 の入力と 81 の倍数の policy_dim が必要です")
+        return BoardGhostNet(GhostNetConfig(
+            input_channels=c, width=spec.width, expand_channels=2 * spec.width, blocks=spec.depth,
+            policy_channels=spec.policy_dim // 81))
     raise ValueError(f"モデルの種類が未知です: {spec.kind}（{KINDS}）")

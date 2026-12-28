@@ -299,4 +299,47 @@ struct BoardGhostChainSpec {
 */
 [[nodiscard]] std::optional<std::string> board_ghost_chain_spec_error(const BoardGhostChainSpec& spec);
 
+/*
+{
+  "責務": { "GhostModuleWeights": "Ghost Module の primary conv と cheap op の重みを保持する（#401）" },
+  "フィールド": {
+    "primary": "1x1 primary conv の重み。primary[intrinsic * in_channels + c] の flat 配列",
+    "cheap": "cheap op（depthwise）の重み。cheap[g * k * k + kr * k + kc] の flat 配列",
+    "primary_bias": "intrinsic ごとのバイアス。空ならバイアスなし",
+    "cheap_bias": "ghost ごとのバイアス。空ならバイアスなし"
+  },
+  "補足": ["ghost g の元の intrinsic は ghost_feature_plan の規則（g / (ratio - 1)）に従う（#401）"]
+}
+*/
+struct GhostModuleWeights {
+    std::vector<float> primary;
+    std::vector<float> cheap;
+    std::vector<float> primary_bias{};
+    std::vector<float> cheap_bias{};
+};
+
+/*
+{
+  "責務": { "ghost_module_forward": "9x9 盤面の入力に primary conv・cheap op・連結を行い、Ghost Module の出力を計算する（#401）" },
+  "処理": [
+    "形状と重み・入力の長さを検査する",
+    "1x1 primary conv で intrinsic 特徴を作り、relu が真なら ReLU を掛ける",
+    "ghost g を intrinsic (g / (ratio - 1)) の depthwise（ゼロ詰め、stride 1）で作り、relu が真なら ReLU を掛ける",
+    "intrinsic の後ろに ghost を連結する。intrinsic_only なら ghost の位置は 0 のままにする"
+  ],
+  "引数": {
+    "spec": "Ghost Module の形状",
+    "weights": "primary と cheap の重みとバイアス",
+    "input": "input[c * 81 + sq] の flat 配列（sq は行 * 9 + 列）。長さは in_channels * 81",
+    "intrinsic_only": "真なら ghost を切った推論",
+    "relu": "真なら intrinsic と ghost の両方に ReLU を掛ける（expand 用）。偽なら線形（project 用）"
+  },
+  "戻り値": { "output": "output[c * 81 + sq] の flat 配列。長さは out_channels * 81" },
+  "エラー": "形状・長さが合わなければ std::invalid_argument を投げる"
+}
+*/
+[[nodiscard]] std::vector<float> ghost_module_forward(const GhostModuleSpec& spec, const GhostModuleWeights& weights,
+                                                      const std::vector<float>& input, bool intrinsic_only,
+                                                      bool relu = false);
+
 } // namespace kadoka::shogi::ghost
