@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <string>
@@ -618,6 +620,31 @@ void test_reference_templates_match_spec() {
     }
 }
 
+/*
+{
+  "責務": {
+    "test_gui_catalog_matches_registry": "画面が読むテンプレート一覧が、参照テンプレートの直列化と一致することを確認する"
+  },
+  "処理": [
+    "参照テンプレートを登録して直列化する",
+    "ui/training_template/templates.json を読み、末尾の改行を除いて比較する"
+  ],
+  "副作用": {
+    "g_checks": "検査件数を増やす",
+    "g_failures": "不一致の時に増やす"
+  }
+}
+*/
+void test_gui_catalog_matches_registry() {
+    TrainingTemplateRegistry registry;
+    register_reference_training_templates(registry);
+    std::ifstream file(KADOKA_TRAINING_TEMPLATES_JSON, std::ios::binary);
+    std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    while (!content.empty() && (content.back() == '\n' || content.back() == '\r'))
+        content.pop_back();
+    check(content == serialize_training_template_registry(registry), "画面の一覧が参照テンプレートと一致する");
+}
+
 } // namespace
 
 int main() {
@@ -626,6 +653,7 @@ int main() {
     test_persistence();
     test_deserialize_errors();
     test_reference_templates_match_spec();
+    test_gui_catalog_matches_registry();
 
     std::cout << "training_template_registry_test: " << (g_checks - g_failures) << "/" << g_checks
               << " checks passed\n";

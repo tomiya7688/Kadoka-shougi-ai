@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>学習テンプレートから作る</title>
+    <link rel="stylesheet" href="../alpha_beta_preset/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <h1>学習テンプレートから作る</h1>
+        <p class="lead">テンプレートを選び、値を調整して、選択 JSON を作ります。学習は実行しません。</p>
+      </header>
+
+      <section class="card" aria-labelledby="template-title">
+        <h2 id="template-title">テンプレート</h2>
+        <select id="template-select" class="output" aria-label="学習テンプレート"></select>
+        <p class="muted" id="template-info"></p>
+      </section>
+
+      <section class="card" aria-labelledby="param-title">
+        <h2 id="param-title">ハイパーパラメータ</h2>
+        <div id="param-rows"></div>
+        <label><input type="checkbox" id="auto-lr" /> 学習率をデータから自動推定する</label>
+      </section>
+
+      <section class="card" aria-labelledby="output-title">
+        <h2 id="output-title">選択 JSON</h2>
+        <div class="output-row">
+          <input type="text" id="json-output" class="output" readonly aria-label="選択結果の JSON" />
+          <button type="button" id="copy-button" class="button button-accent">コピー</button>
+        </div>
+        <p class="status" id="copy-status" role="status"></p>
+        <p class="error" id="error-box" role="alert"></p>
+      </section>
+    </main>
+    <script src="app.js" defer></script>
+  </body>
+</html>

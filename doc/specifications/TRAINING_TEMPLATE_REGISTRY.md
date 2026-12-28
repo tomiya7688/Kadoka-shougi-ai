@@ -212,6 +212,18 @@ Registryは次の性質を持ちます。
 - 全ての個体同士の対局を指す: 候補の得点率に影響しない対局まで指すため、対局の計算量を無駄にします。退けました（#428）。
 - Glicko の rating を評価値にする: rating は対局の順序に依るため、同じ対局結果でも順序で値が変わります。得点率を使い、rating は別に記録します（#428）。
 
+## テンプレートの選択画面と学習率の自動推定
+
+| 項目 | 仕様 |
+| --- | --- |
+| 画面 | `ui/training_template/`。`tools/ui_server/serve.py` で配信します。テンプレートを選び、範囲内の値を入れて、選択 JSON（`kadoka.training_selection` 版1）を作ります。学習は実行しません |
+| 一覧 | `templates.json` は参照テンプレートの直列化と同じ内容です。`training_template_registry_test` が一致を検査します |
+| 選択の検査 | `python3 -m tools.learning_core.template_selection 選択.json`。未登録・範囲外・未知の項目・整数でない値は終了コード 2 で拒否します。`supervised`・`policy_value` は `TrainConfig` の引数も出力します |
+| TD | 選択と検査はできますが、学習器の設定にはできません（共通 Trainer I/F: #43・#211） |
+| 学習率 `auto` | `--data`（x・pi・v の npz）・`--in-shape`・`--policy-dim` を指定します。最大 4096 行で短い学習（2 エポック、検証 25%）を行い、[1e-5, 1e-1] を格子と黄金分割で探して、検証損失が最小の値を選びます |
+| 既定値の測定 | `python3 -m tools.learning_core.template_probe <項目>` で、合成データの候補ごとの検証損失を測ります。合成データの結果は実データの最良値を保証しないため、登録の既定値は変えていません（#66） |
+| 試験 | CTest `training_template_selection_test` |
+
 ## 学習ジョブの実行器（run_heavy_slot）
 
 学習ジョブを同時に1件だけ、1コアに固定して実行し、学習率の探索結果を残す実行器です。入口は `tools/heavy_job/run_heavy_slot.sh <job.json>` で、本体は `tools/heavy_job/heavy_slot.py` です。
@@ -294,6 +306,9 @@ Registryは次の性質を持ちます。
 | 実行器    | `tools/heavy_job/run_heavy_slot.sh`（ロックと入口）                                    |
 | 実行器    | `tools/heavy_job/heavy_slot.py`（学習率の探索と result.json）                          |
 | 試験      | `tests/heavy_slot_test.py`（CTest `heavy_slot_test`）                                |
+| 画面      | `ui/training_template/`（テンプレートの選択画面と一覧） |
+| 学習側     | `tools/learning_core/template_selection.py`・`lr_estimator.py`・`template_probe.py` |
+| 試験      | `tests/training_template_selection_test.py`（CTest `training_template_selection_test`） |
 
 既存の学習recipeは `architecture_id` と有効設定JSONを扱います。本Registryのテンプレートは、その前段として「どの学習方式を、どの範囲で行えるか」を宣言します。
 

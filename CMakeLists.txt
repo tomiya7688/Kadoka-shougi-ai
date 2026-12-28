@@ -885,7 +885,16 @@ if(BUILD_TESTING)
 
   add_executable(training_template_registry_test tests/training_template_registry_test.cpp)
   target_link_libraries(training_template_registry_test PRIVATE kadoka_shogi_training_recipe)
+  target_compile_definitions(
+    training_template_registry_test
+    PRIVATE KADOKA_TRAINING_TEMPLATES_JSON="${CMAKE_CURRENT_SOURCE_DIR}/ui/training_template/templates.json")
   add_test(NAME training_template_registry_test COMMAND training_template_registry_test)
+
+  # {"責務": {"training_template_selection_test": "学習テンプレート画面の配信・選択の検査・学習率の自動推定を CTest に登録する（Issue #66）"}}
+  add_test(
+    NAME training_template_selection_test
+    COMMAND ${Python3_EXECUTABLE} -m unittest ${CMAKE_CURRENT_SOURCE_DIR}/tests/training_template_selection_test.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
   add_executable(training_template_search_test tests/training_template_search_test.cpp)
   target_link_libraries(training_template_search_test PRIVATE kadoka_shogi_training_recipe)
