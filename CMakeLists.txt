@@ -714,11 +714,25 @@ add_library(kadoka_shogi_attack_metrics tools/attack_metrics/src/attack_metrics.
 
 target_include_directories(kadoka_shogi_attack_metrics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/attack_metrics/include)
 
+# { 責務: [kadoka_shogi_attack_runner: 固定 SFEN 集合から対局を実行し攻撃性能の記録を作る], 依存: [kadoka_shogi_attack_metrics] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_attack_runner tools/attack_metrics/src/attack_runner.cpp)
+target_link_libraries(kadoka_shogi_attack_runner PUBLIC kadoka_shogi_attack_metrics kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_attack_metrics_runner: 基準探索と候補を固定 SFEN 集合で比較するコマンド], 依存: [kadoka_shogi_attack_runner] }
+add_executable(kadoka_attack_metrics_runner tools/attack_metrics/src/attack_runner_main.cpp)
+target_link_libraries(kadoka_attack_metrics_runner PRIVATE kadoka_shogi_attack_runner)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_attack_metrics_test: 手計算の期待値・Wilson区間の参照値・不正入力の拒否をCTestで検証する], 依存: [kadoka_shogi_attack_metrics] }
   add_executable(kadoka_attack_metrics_test tests/attack_metrics_test.cpp)
   target_link_libraries(kadoka_attack_metrics_test PRIVATE kadoka_shogi_attack_metrics)
   add_test(NAME kadoka_attack_metrics_test COMMAND kadoka_attack_metrics_test)
+
+  # { 責務: [kadoka_attack_runner_test: 固定 SFEN 集合の詰み手数・先後反転・対局記録を検証する], 依存: [kadoka_shogi_attack_runner] }
+  add_executable(kadoka_attack_runner_test tests/attack_runner_test.cpp)
+  target_link_libraries(kadoka_attack_runner_test PRIVATE kadoka_shogi_attack_runner)
+  add_test(NAME kadoka_attack_runner_test
+           COMMAND kadoka_attack_runner_test ${CMAKE_CURRENT_SOURCE_DIR}/tools/attack_metrics/positions/attack_positions_v1.tsv)
 
   # { 責務: [kadoka_risk_search_strategy_test: 最悪ケース・CVaR・候補選択・不正入力を検証する], 依存: [kadoka_shogi_risk_search] }
   add_executable(kadoka_risk_search_strategy_test tests/risk_search_strategy_test.cpp)
