@@ -1256,19 +1256,62 @@ if(BUILD_TESTING)
   add_test(NAME mei_core_test COMMAND mei_core_test)
 endif()
 
+# { 責務: [kadoka_shogi_board_delta: 着手前後の盤面変化量（BoardDelta）の共通計算器を提供する（Issue #382）], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
+add_library(kadoka_shogi_board_delta tools/dynamic_machine/src/board_delta.cpp)
+
+add_dependencies(kadoka_shogi_board_delta kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_board_delta PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dynamic_machine/include)
+
+target_link_libraries(kadoka_shogi_board_delta PUBLIC kadoka_shogi_core)
+
 # { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
-add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp
-                                         tools/dynamic_machine/src/dynamic_machine.cpp)
+add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/dynamic_machine.cpp)
 
 add_dependencies(kadoka_shogi_dynamic_machine kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_dynamic_machine
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dynamic_machine/include)
 
-target_link_libraries(kadoka_shogi_dynamic_machine PUBLIC kadoka_shogi_core)
+target_link_libraries(kadoka_shogi_dynamic_machine PUBLIC kadoka_shogi_board_delta)
 
 if(BUILD_TESTING)
   add_executable(dynamic_machine_test tests/dynamic_machine_test.cpp)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
+endif()
+
+# { 責務: [kadoka_shogi_ai_contracts: 公式AIが共有する CandidateSelector・寿命管理・SearchEvidence・LeagueDBSnapshot を提供する（Issue #382）], 依存: [kadoka_shogi_core] [kadoka_shogi_move_selector] [kadoka_shogi_alpha_beta] [kadoka_shogi_specialty] }
+add_library(
+  kadoka_shogi_ai_contracts
+  tools/ai_contracts/src/candidate_selector.cpp tools/ai_contracts/src/context_lifecycle.cpp
+  tools/ai_contracts/src/search_evidence.cpp tools/ai_contracts/src/league_db_snapshot.cpp)
+
+target_include_directories(kadoka_shogi_ai_contracts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_contracts/include)
+
+target_link_libraries(kadoka_shogi_ai_contracts PUBLIC kadoka_shogi_core kadoka_shogi_move_selector
+                                                       kadoka_shogi_alpha_beta kadoka_shogi_specialty)
+
+# { 責務: [kadoka_shogi_representative_ai: 分類 B と E の代表 AI を提供する（Issue #382）], 依存: [kadoka_shogi_ai_contracts] }
+add_library(kadoka_shogi_representative_ai tools/representative_ai/src/representative_engines.cpp)
+
+target_include_directories(kadoka_shogi_representative_ai
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/representative_ai/include)
+
+target_link_libraries(kadoka_shogi_representative_ai PUBLIC kadoka_shogi_ai_contracts)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_ai_contracts_test: 共有契約と5分類の代表AIを検証する], 依存: [kadoka_shogi_representative_ai] [kadoka_shogi_rom] [kadoka_shogi_pure_best_first] [kadoka_shogi_pure_cma_es_engine] }
+  add_executable(kadoka_ai_contracts_test tests/ai_contracts_test.cpp)
+  target_link_libraries(
+    kadoka_ai_contracts_test PRIVATE kadoka_shogi_representative_ai kadoka_shogi_rom kadoka_shogi_pure_best_first
+                                     kadoka_shogi_pure_cma_es_engine)
+  add_test(NAME kadoka_ai_contracts_test COMMAND kadoka_ai_contracts_test)
+
+  # { 責務: [kadoka_core_isolation_test: Core が AI 固有の部品へ依存しないことを検査する], 依存: [Python3] }
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME kadoka_core_isolation_test COMMAND ${Python3_EXECUTABLE}
+                                                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_core_isolation_test.py)
+  endif()
 endif()

@@ -18,8 +18,8 @@
 監査の結果、共有部品は次の3点が重要です。
 
 1. 既存の共有部品は十分に存在します（Evaluator、MoveSelector、ScoreFusion、RiskSearch、DatasetRegistry、CheckpointManager、RatingStore、PresetCatalog など）。新しい公式AI向けに再実装する必要はありません。
-2. Issue #382 が挙げた共有契約のうち、`CandidateSelector`、`SearchEvidence`、`LeagueDBSnapshot` 読み取り、永続 Context の寿命、`ValueDistribution` は**リポジトリに存在しません**（未実装）。
-3. Trainer は3系統（C++ `reference_trainer`、C++ `trainer_v1`、Python `learning_core/trainer.py`）あり、統合は未決定です。
+1. Issue #382 が挙げた共有契約のうち、`CandidateSelector`、`SearchEvidence`、`LeagueDBSnapshot` 読み取り、永続 Context の寿命、`ValueDistribution` は**リポジトリに存在しません**（未実装）。
+1. Trainer は3系統（C++ `reference_trainer`、C++ `trainer_v1`、Python `learning_core/trainer.py`）あり、統合は未決定です。
 
 本文書は監査と分類だけを定めます。既存の C++ / Python は変更しません。
 
@@ -160,29 +160,18 @@ Issue #382 の意図に従い、「機械学習か」ではなく次の問いで
 - 学習系（願いの大樹 #197、ユナ #316 など）、E 系（賢者メリースライム #16、DB 系 #345/#346/#351、Preset 系）: 学習ループまたは上位 system が identity のため、対象外です。
 - PlayerObservation 経路（まる #203、かどか #216）: 合法手列挙を前提にできないため、対象外です。
 
-## 仕様不足（#382）
+## 後続の実装（#382）
 
-完了条件のうち、次の項目は依存先が未実装のため、本作業では実装していません。インターフェース（型・関数の宣言）は、主担当の判断が出るまで作りません。
+監査の時点で無かった共有契約は、[公式AIの共有契約 v1](SHARED_AI_CONTRACTS_V1.md) で実装しました。上の「共有契約の現状」は監査の時点の記録です。主分類は [分類表](../ai_catalog/ARCHITECTURE_CLASSES.md) が正本です。
 
-- AI catalog への primary architecture class の付与: 依存: カタログの書式に class 欄を設けるかの判断（未解決事項の追加が必要）。本文書の分類表が付与の根拠です。
-- CandidateSelector 共通 I/F: 依存: 未解決事項 4（新設するか、MoveSelector を拡張するか）。
-- Turn / Episode / Persistent lifecycle: 依存: 永続 Context の保存先の決定（#307 の OpponentModelStore、#310 の FailureStore など）。EpisodeState 以外の寿命は未実装です。
-- SearchEvidence: 依存: `alpha_beta::SearchResult` を共通型へ統合する方針の決定（未解決事項 5）。
-- LeagueDBSnapshot 共通 reader: 依存: #345/#346/#351 の LeagueDBSnapshot の形式（未実装）。
-- BoardDelta 共通 calculator: 依存: 他 AI（#359/#360 以外）からの共有利用の確認（未確認）。
-- 代表 AI の各 class からの1体実装: 依存: 上記の共有契約の決定。
-- 同一 rule / runtime / search 基盤の再利用と、AI 固有ロジックが Core へ入らないこと: 依存: 上記の契約と、境界を検査するテストの方式（未決定）。
+## 未解決事項（監査の範囲）
 
-## 未解決事項（主担当の判断）
-
-1. `PolicyValueModel`、`FeatureEncoder`、`ScalingHarness`、`SearchIntegration` の名前は、リポジトリに無い。Issue の名前と実体の対応を確定してください（仮の対応は上の表。#382）。
-2. Trainer の3系統の統合（`reference_trainer`、`trainer_v1`、`learning_core/trainer.py`）。統合の要否と正本を決めてください（#382）。
-3. `ThompsonSelector`、`PureTree`、`BadMoveEvaluator`、`OpeningProvider` の主分類。上では判断保留としました（#382）。
-4. `CandidateSelector` の I/F（候補の生成・評価 provider・RNG・上限を受ける形）を新設するか、`MoveSelector` を拡張するか（#382）。
-5. `SearchEvidence`、`LeagueDBSnapshot`、`ValueDistribution`、永続 Context は未実装です。後続 Issue で扱います（#382）。
+1. `PolicyValueModel`、`FeatureEncoder`、`ScalingHarness`、`SearchIntegration` の名前は、リポジトリにありません。#382 の完了条件には含まれないため、対応の確定は行っていません。
+1. Trainer の3系統の統合は、#382 の完了条件に含まれないため、行っていません。
+1. `ValueDistribution` は未実装です。真昼のほうき星（#308）で扱います。
 
 ## 検証
 
-- 本文書は読み取りの結果です。既存の C++ / Python は変更していません。
+- 本文書の監査は読み取りの結果です。後続の実装は共有契約の設計書に記録します。
 - 文書の検査（`tools/check_docs.py`、`tools/check_links.py`、`tools/check_shortcuts.py`、整形）は作業の完了時に実行します。
 - 本文書に仮の値はありません。数値の閾値は含みません。
