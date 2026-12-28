@@ -38,16 +38,16 @@ v2 では、盤外の文脈値、相対位置バイアス、比較実験、長�
  -> value = P(勝) − P(負)
 ```
 
-| 要素             | 内容           | 既定         | 根拠（Issue #402）                                   |
-| -------------- | ------------ | ---------- | ------------------------------------------------ |
-| `cnn_blocks`   | 残差ブロック数      | 6          | Hihiru-M 初期候補。sweep は 3/6/10（Issue 本文）           |
-| `cnn_channels` | CNN のチャンネル数  | 128        | Hihiru-M 初期候補の CNN channels 128                  |
-| `dim`          | トークン幅 D      | 192        | Hihiru-M 初期候補 D=192。CNN 出力は 1x1 畳み込みで D に合わせる    |
-| `attn_layers`  | Attention 層数 | 2          | Hihiru-M 初期候補。sweep は 1/2/4                      |
-| `heads`        | ヘッド数         | 6          | Hihiru-M 初期候補。192 は 6 で割り切れる（D が heads の約数である必要） |
-| `fusion`       | 融合           | sequential | 本命 A。B residual は比較用に実装済み。C interleaved は未実装     |
-| `context`      | 文脈トークン       | none       | 対照（none）、比較 A（broadcast）、比較 B（global_token） |
-| `pos`          | 位置符号         | learned    | learned、file_rank（筋と段の和）、relative（相対位置バイアス）、none（対照）        |
+| 要素             | 内容           | 既定         | 根拠（Issue #402）                                       |
+| -------------- | ------------ | ---------- | ---------------------------------------------------- |
+| `cnn_blocks`   | 残差ブロック数      | 6          | Hihiru-M 初期候補。sweep は 3/6/10（Issue 本文）               |
+| `cnn_channels` | CNN のチャンネル数  | 128        | Hihiru-M 初期候補の CNN channels 128                      |
+| `dim`          | トークン幅 D      | 192        | Hihiru-M 初期候補 D=192。CNN 出力は 1x1 畳み込みで D に合わせる        |
+| `attn_layers`  | Attention 層数 | 2          | Hihiru-M 初期候補。sweep は 1/2/4                          |
+| `heads`        | ヘッド数         | 6          | Hihiru-M 初期候補。192 は 6 で割り切れる（D が heads の約数である必要）     |
+| `fusion`       | 融合           | sequential | 本命 A。B residual は比較用に実装済み。C interleaved は未実装         |
+| `context`      | 文脈トークン       | none       | 対照（none）、比較 A（broadcast）、比較 B（global_token）          |
+| `pos`          | 位置符号         | learned    | learned、file_rank（筋と段の和）、relative（相対位置バイアス）、none（対照） |
 
 既定値は初期値であり、実測で調整します。既定の FFN 比は 4 倍、ドロップアウトは 0 です。Issue #402 に値の指定がないため、初期値として固定し、学習実行（#428）の後に見直します（仕様不足 5）。
 
@@ -82,17 +82,17 @@ HybridGain = Rating(Hybrid) − max(Rating(CNNOnly), Rating(AttentionOnly))
 
 ## 採用した仕様と理由
 
-| 点             | 採用                                                                                       | 退けた案と理由                                                               |
-| ------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| 持駒などの入力       | 入力行の末尾に `context_dim` 個の値を並べる。`features.py` は持駒 14・手番 1・同一局面回数 1 の 16 個                     | 持駒を升の面に固定する案は、broadcast と文脈トークンの比較ができません                              |
-| 盤面の向き         | 常に手番側から見た向き（後手番は 180 度回転）                                                                | 絶対座標の案は、同じ形を先後で 2 回学ぶことになります                                          |
-| 相対位置バイアス      | ヘッドごとに 17×17 の表を全層で共有し、Attention のスコアに足す。文脈トークンには足さない                                    | 層ごとの表は重みが増え、位置符号の比較が同 parameter から離れます                                |
-| 同 parameter 比較 | 融合の重み数に近い整数の CNN ブロック数・Attention 層数を選ぶ                                                    | 幅を変える案は、D の比較と混ざります。`cnn_only` は文脈トークンを使えないため、文脈値がある時は 3 条件とも broadcast |
-| 長距離課題         | 7 分類の 1 手詰め。期待手は Core の合法手で数えた全ての詰み手                                                     | 人手で「最善手」を決める案は、正解を機械で確かめられません                                         |
-| Integrated    | 方策の上位 8 手を 1 手読みし、方策確率と子局面の価値を半々で混ぜる（初期値は Issue #402 で調整）                                 | 独自の深い探索は Full の比較と重なります                                               |
-| 効率の王者         | 同じ持ち時間と装置で、batch1 の推論時間が予算内の融合の最高レーティング                                                  | レーティングを時間で割る案は、レーティングの原点に結果が左右されます                                    |
-| Dashboard     | 静的 HTML を 1 枚出力する                                                                         | 専用サーバは #323 の画面方針と重なります                                               |
-| C（interleaved） | 作らない（Issue 本文で research 扱い）                                                              | —                                                                     |
+| 点              | 採用                                                                      | 退けた案と理由                                                                 |
+| -------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| 持駒などの入力        | 入力行の末尾に `context_dim` 個の値を並べる。`features.py` は持駒 14・手番 1・同一局面回数 1 の 16 個 | 持駒を升の面に固定する案は、broadcast と文脈トークンの比較ができません                                |
+| 盤面の向き          | 常に手番側から見た向き（後手番は 180 度回転）                                               | 絶対座標の案は、同じ形を先後で 2 回学ぶことになります                                            |
+| 相対位置バイアス       | ヘッドごとに 17×17 の表を全層で共有し、Attention のスコアに足す。文脈トークンには足さない                   | 層ごとの表は重みが増え、位置符号の比較が同 parameter から離れます                                  |
+| 同 parameter 比較 | 融合の重み数に近い整数の CNN ブロック数・Attention 層数を選ぶ                                  | 幅を変える案は、D の比較と混ざります。`cnn_only` は文脈トークンを使えないため、文脈値がある時は 3 条件とも broadcast |
+| 長距離課題          | 7 分類の 1 手詰め。期待手は Core の合法手で数えた全ての詰み手                                    | 人手で「最善手」を決める案は、正解を機械で確かめられません                                           |
+| Integrated     | 方策の上位 8 手を 1 手読みし、方策確率と子局面の価値を半々で混ぜる（初期値は Issue #402 で調整）               | 独自の深い探索は Full の比較と重なります                                                 |
+| 効率の王者          | 同じ持ち時間と装置で、batch1 の推論時間が予算内の融合の最高レーティング                                 | レーティングを時間で割る案は、レーティングの原点に結果が左右されます                                      |
+| Dashboard      | 静的 HTML を 1 枚出力する                                                       | 専用サーバは #323 の画面方針と重なります                                                 |
+| C（interleaved） | 作らない（Issue 本文で research 扱い）                                             | —                                                                       |
 
 注意の距離（チェビシェフ）、ヘッド間の違い（全変動距離）、FFN 比 4、ドロップアウト 0、比較実験の学習率 1e-3 は初期値で、Issue #402 の実測で見直します。
 
@@ -107,30 +107,30 @@ HybridGain = Rating(Hybrid) − max(Rating(CNNOnly), Rating(AttentionOnly))
 
 ## 接続部分（未接続）
 
-| 接続先                                                | 口                                       | 接続後に測るもの                                             |
-| -------------------------------------------------- | --------------------------------------- | ---------------------------------------------------- |
-| #397〜#401 の feature schema・action encoding・WDL 教師   | `features.py`、`Adapter.action_index`、`policy_dim`（CLI の 2187 は仮の値、Issue #402） | 実データでの 3 条件・文脈・位置符号の比較                               |
-| #428 の学習実行                                          | `compare_variants` に渡す教師テンソル              | 学習比較、Elo                                             |
-| #217 Core の局面・合法手・終局                                | `Adapter`、`run_long_range_suite` の選択器     | 対局                                                   |
-| #397〜#401 の共有探索                                     | `choose_move` の `search`                | Full の Rating と eval/s、search batching latency        |
-| #317 の Registry                                    | `PARTICIPANTS`                          | 参加登録                                                 |
-| #323 の GUI                                         | `render_dashboard` の出力                  | 画面への組み込み                                             |
-| GTX1080 の実機                                        | `benchmark --device cuda`               | GTX1080 benchmark（この環境に GPU が無く未計測）                    |
+| 接続先                                               | 口                                                                             | 接続後に測るもの                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------- |
+| #397〜#401 の feature schema・action encoding・WDL 教師 | `features.py`、`Adapter.action_index`、`policy_dim`（CLI の 2187 は仮の値、Issue #402） | 実データでの 3 条件・文脈・位置符号の比較                         |
+| #428 の学習実行                                        | `compare_variants` に渡す教師テンソル                                                  | 学習比較、Elo                                       |
+| #217 Core の局面・合法手・終局                              | `Adapter`、`run_long_range_suite` の選択器                                         | 対局                                             |
+| #397〜#401 の共有探索                                   | `choose_move` の `search`                                                      | Full の Rating と eval/s、search batching latency |
+| #317 の Registry                                   | `PARTICIPANTS`                                                                | 参加登録                                           |
+| #323 の GUI                                        | `render_dashboard` の出力                                                        | 画面への組み込み                                       |
+| GTX1080 の実機                                       | `benchmark --device cuda`                                                     | GTX1080 benchmark（この環境に GPU が無く未計測）            |
 
 ## 完了条件の状態
 
-| 完了条件（Issue #402）                                    | 状態                                       |
-| --------------------------------------------------- | ---------------------------------------- |
-| LocalBoardCNN、tokenizer、full self-attention、PV heads | 実装済み                                     |
-| context token experiment                            | 比較の仕組みは実装済み。実データの実験は未実施                  |
-| positional encoding comparison                      | 4 条件と比較の仕組みは実装済み。実データの比較は未実施              |
-| CNN-only / Attention-only ablation                  | 実装済み                                     |
-| HybridGain                                          | 式と判定は実装済み。Rating の実測は未実施                 |
-| long-range challenge suite                          | 実装済み                                     |
-| Raw / Integrated / Full                             | 実装済み（Full の探索は接続部分）                      |
-| batch1 / batched benchmark                          | 実装済み                                     |
-| GTX1080 benchmark                                   | 未実施（実機が必要）                               |
-| Pure / Reference、Hihiru Dashboard                   | 実装済み（Registry と GUI への接続は未接続）             |
+| 完了条件（Issue #402）                                     | 状態                            |
+| ---------------------------------------------------- | ----------------------------- |
+| LocalBoardCNN、tokenizer、full self-attention、PV heads | 実装済み                          |
+| context token experiment                             | 比較の仕組みは実装済み。実データの実験は未実施       |
+| positional encoding comparison                       | 4 条件と比較の仕組みは実装済み。実データの比較は未実施  |
+| CNN-only / Attention-only ablation                   | 実装済み                          |
+| HybridGain                                           | 式と判定は実装済み。Rating の実測は未実施      |
+| long-range challenge suite                           | 実装済み                          |
+| Raw / Integrated / Full                              | 実装済み（Full の探索は接続部分）           |
+| batch1 / batched benchmark                           | 実装済み                          |
+| GTX1080 benchmark                                    | 未実施（実機が必要）                    |
+| Pure / Reference、Hihiru Dashboard                    | 実装済み（Registry と GUI への接続は未接続） |
 
 ## 検証
 
