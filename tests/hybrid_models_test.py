@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from learning_core.hybrid_models import (  # noqa: E402
     HybridSpec,
+    _relative_index,
     attention_entropy,
     average_attention_distance,
     build_hybrid,
@@ -41,7 +42,7 @@ class HybridModelShapeTest(unittest.TestCase):
         for mode in ("hybrid", "cnn_only", "attention_only"):
             for fusion in ("sequential", "residual"):
                 for context in ("none", "global_token"):
-                    for pos in ("learned", "file_rank", "none"):
+                    for pos in ("learned", "file_rank", "relative", "none"):
                         with self.subTest(mode=mode, fusion=fusion, context=context, pos=pos):
                             model = build_hybrid(_small(mode=mode, fusion=fusion, context=context, pos=pos)).eval()
                             logits, value = model(x)
@@ -124,7 +125,7 @@ class HybridSpecValidationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             _small(context="side")
         with self.assertRaises(ValueError):
-            _small(pos="relative")
+            _small(pos="diagonal")
         with self.assertRaises(ValueError):
             _small(dim=18, heads=4)
         with self.assertRaises(ValueError):
@@ -178,6 +179,51 @@ class AttentionDiagnosticTest(unittest.TestCase):
             average_attention_distance(torch.zeros(1, 8, 8))
         with self.assertRaises(ValueError):
             head_diversity(torch.zeros(1, 81, 81))
+
+
+class RelativePositionTest(unittest.TestCase):
+    # {"責務": {"test_relative_index_range": "相対位置の添字が 0 から 288 に収まり、同じ升は同じ添字になることを確かめる"}, "処理": ["添字の形と範囲を確かめる", "対角（同じ升）の添字が中心の値 144 になることを確かめる", "同じ筋と段の差の組は同じ添字になることを確かめる"], "引数": {}, "戻り値": []}
+    def test_relative_index_range(self):
+        index = _relative_index()
+        self.assertEqual(tuple(index.shape), (81, 81))
+        self.assertEqual(int(index.min()), 0)
+        self.assertEqual(int(index.max()), 288)
+        self.assertTrue(bool((index.diagonal() == 144).all()))
+        # 升 0 と 1（筋の差 1）と、升 10 と 11（同じ差）の添字は一致する
+        self.assertEqual(int(index[0, 1]), int(index[10, 11]))
+
+    # {"責務": {"test_zero_table_matches_no_position": "表が 0 のままなら位置符号なし（none）と同じ出力になることを確かめる"}, "処理": ["relative のモデルを作って none へ重みを移す", "表が 0 のとき両者の方策と価値が一致することを確かめる"], "引数": {}, "戻り値": []}
+    def test_zero_table_matches_no_position(self):
+        torch.manual_seed(0)
+        relative = build_hybrid(_small(pos="relative")).eval()
+        none = build_hybrid(_small(pos="none")).eval()
+        none.load_state_dict(relative.state_dict(), strict=False)
+        x = torch.randn(2, IN_SHAPE[0] * 81)
+        with torch.no_grad():
+            rel_logits, rel_value = relative(x)
+            none_logits, none_value = none(x)
+        self.assertTrue(torch.allclose(rel_logits, none_logits, atol=1e-6))
+        self.assertTrue(torch.allclose(rel_value, none_value, atol=1e-6))
+
+    # {"責務": {"test_bias_changes_output": "表を変えると出力が変わり、文脈トークンがあるとバイアスの形が 82x82 になることを確かめる"}, "処理": ["表を 0 と乱数にして出力を比べる", "文脈トークンありのマスクの形と先頭の行が 0 であることを確かめる"], "引数": {}, "戻り値": []}
+    def test_bias_changes_output(self):
+        torch.manual_seed(1)
+        model = build_hybrid(_small(pos="relative", context="global_token")).eval()
+        x = torch.randn(2, IN_SHAPE[0] * 81)
+        with torch.no_grad():
+            before, _ = model(x)
+            model.rel_table.normal_()
+            after, _ = model(x)
+            mask = model._attention_bias(2)
+        self.assertFalse(torch.allclose(before, after, atol=1e-6))
+        self.assertEqual(tuple(mask.shape), (2 * 2, 82, 82))
+        self.assertTrue(bool((mask[:, 0, :] == 0).all()))
+        self.assertTrue(bool((mask[:, :, 0] == 0).all()))
+
+    # {"責務": {"test_no_table_without_attention": "cnn_only では相対位置の表を作らないことを確かめる"}, "処理": ["cnn_only の relative で rel_table が None であることを確かめる"], "引数": {}, "戻り値": []}
+    def test_no_table_without_attention(self):
+        model = build_hybrid(_small(mode="cnn_only", pos="relative"))
+        self.assertIsNone(model.rel_table)
 
 
 if __name__ == "__main__":

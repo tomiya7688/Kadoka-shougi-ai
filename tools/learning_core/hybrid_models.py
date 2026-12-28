@@ -12,14 +12,16 @@ from typing import Any, Tuple
 
 import torch
 from torch import nn
+from torch.nn import functional as F
 
 from .models import _ResBlock
 
 MODES = ("hybrid", "cnn_only", "attention_only")
 FUSIONS = ("sequential", "residual")
 CONTEXTS = ("none", "global_token")
-POSITIONS = ("learned", "file_rank", "none")
+POSITIONS = ("learned", "file_rank", "relative", "none")
 BOARD_SIDE = 9
+RELATIVE_SPAN = 2 * BOARD_SIDE - 1  # 筋・段の差は -8 から 8 の 17 通り
 
 
 # {
@@ -34,12 +36,13 @@ BOARD_SIDE = 9
 #     "heads": "Attention のヘッド数。dim の約数",
 #     "fusion": "sequential（CNN → Attention → ヘッド）/ residual（エンコーダ出力に CNN トークンを足してからヘッド）",
 #     "context": "none（盤面升のみ）/ global_token（学習する文脈トークンを先頭に置く。cnn_only では使わない）",
-#     "pos": "learned（81 升の学習埋め込み）/ file_rank（筋と段の埋め込みの和）/ none（対照）"
+#     "pos": "learned（81 升の学習埋め込み）/ file_rank（筋と段の埋め込みの和）/ relative（升の組ごとの相対位置バイアスを注意に足す。全層で共有し、ヘッドごとに持つ）/ none（対照）"
 #   },
 #   "補足": [
 #     "既定値は初期値で、実測に基づく調整は Issue #402 で行う",
 #     "持駒の入力形式は共有 feature schema（#397-#401 と調整中）が未確定のため、この版では盤面面だけを使う",
-#     "C（interleaved）融合と相対位置バイアスは未実装。依存: 共有 feature schema と学習実行（#428）"
+#     "relative は注意の全層で同じバイアス表を使う（層ごとの表は未実装）。使う場合は attention の mode のみ有効",
+#     "C（interleaved）融合は未実装。依存: 共有 feature schema と学習実行（#428）"
 #   ]
 # }
 @dataclass(frozen=True)
@@ -135,6 +138,8 @@ class BoardTokenizer(nn.Module):
 #     "cnn": "局所 CNN（CNN を使う mode のみ）",
 #     "embed": "升ごとの線形埋め込み（attention_only のみ）",
 #     "tokenizer": "位置符号",
+#     "rel_table": "相対位置バイアス表（pos が relative で Attention を使う mode のみ）。(heads, 17*17)、初期値 0",
+#     "rel_index": "升の組ごとの相対位置の表への添字（81, 81）",
 #     "global_token": "文脈トークン（context が global_token のときのみ）",
 #     "encoder": "Attention のエンコーダ（Attention を使う mode のみ）",
 #     "norm": "出力の正規化",
@@ -164,6 +169,11 @@ class HybridPV(nn.Module):
             self.encoder = nn.TransformerEncoder(layer, spec.attn_layers, enable_nested_tensor=False)
         else:
             self.encoder = None
+        # 相対位置バイアスは Attention の注意に足す（初期値 0 なので最初は位置符号なしと同じ）
+        self.rel_table = None
+        if spec.pos == "relative" and has_attn:
+            self.rel_table = nn.Parameter(torch.zeros(spec.heads, RELATIVE_SPAN * RELATIVE_SPAN))
+            self.register_buffer("rel_index", _relative_index())
         self.norm = nn.LayerNorm(spec.dim)
         self.policy = nn.Sequential(nn.Linear(spec.dim, 4), nn.Flatten(), nn.Linear(4 * h * w, spec.policy_dim))
         self.wdl = nn.Sequential(nn.Linear(spec.dim, 64), nn.ReLU(), nn.Linear(64, 3))
@@ -180,10 +190,28 @@ class HybridPV(nn.Module):
         tokens = self.tokenizer(tokens)
         if self.global_token is not None:
             tokens = torch.cat([self.global_token.expand(n, -1, -1), tokens], dim=1)
-        z = self.encoder(tokens) if self.encoder is not None else tokens
+        if self.encoder is None:
+            z = tokens
+        elif self.rel_table is not None:
+            z = self.encoder(tokens, mask=self._attention_bias(n))
+        else:
+            z = self.encoder(tokens)
         if self.fusion == "residual" and self.encoder is not None:
             z = z + tokens
         return self.norm(z)
+
+    # {
+    #   "責務": {"_attention_bias": "相対位置バイアスを注意のマスクの形にする（全層で共有する）"},
+    #   "処理": ["升の組の相対位置で表を引き、(heads, 81, 81) にする", "文脈トークンがあれば先頭の行と列に 0 を足す", "バッチごとに並べて (N*heads, L, L) にする"],
+    #   "引数": {"n": "バッチの大きさ"},
+    #   "戻り値": {"bias": "(N*heads, L, L)。L は 81 または 82（文脈トークンあり）。MultiheadAttention の attn_mask の形"}
+    # }
+    def _attention_bias(self, n: int) -> Any:
+        bias = self.rel_table[:, self.rel_index]
+        if self.global_token is not None:
+            bias = F.pad(bias, (1, 0, 1, 0))
+        heads, length = bias.shape[0], bias.shape[1]
+        return bias.unsqueeze(0).expand(n, -1, -1, -1).reshape(n * heads, length, length)
 
     # {"責務": {"forward_heads": "トークンから方策ロジットと WDL のロジットを出す"}, "処理": ["文脈トークンを除いた升で方策を作る", "文脈トークンか升の平均で WDL を作る"], "引数": {"z": "(N, 81 または 82, dim)"}, "戻り値": {"logits": "(N, policy_dim)", "wdl_logits": "(N, 3)。0 が勝・1 が分・2 が負"}}
     def forward_heads(self, z: Any) -> Tuple[Any, Any]:
@@ -201,6 +229,18 @@ class HybridPV(nn.Module):
         logits, wdl_logits = self.forward_wdl(x)
         probs = torch.softmax(wdl_logits, dim=1)
         return logits, probs[:, 0] - probs[:, 2]
+
+
+# {
+#   "責務": {"_relative_index": "81 升の組ごとに相対位置バイアス表への添字を作る"},
+#   "処理": ["升の筋と段の差に 8 を足して 0 から 16 の範囲にする", "筋の差と段の差を 17 進数の一つの添字にまとめる"],
+#   "引数": {},
+#   "戻り値": {"index": "(81, 81) の整数テンソル。0 から 288 の範囲"}
+# }
+def _relative_index() -> Any:
+    coords = _square_coordinates()
+    diff = coords[:, None, :] - coords[None, :, :] + (BOARD_SIDE - 1)
+    return diff[..., 0] * RELATIVE_SPAN + diff[..., 1]
 
 
 # {
