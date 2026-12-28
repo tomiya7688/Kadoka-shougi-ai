@@ -417,6 +417,24 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_linear_eval_test COMMAND kadoka_linear_eval_test)
 endif()
 
+# { 責務: [kadoka_shogi_linear_eval_training: 局面特徴・PV抽出・Engine・再探索学習・checkpoint・Champion系譜と学習CLIを提供する（Issue #439）], 依存: [kadoka_shogi_linear_eval] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] [kadoka_shogi_champion_gate] [kadoka_dataset_splitter] [kadoka_shogi_checkpoint_store] }
+add_library(kadoka_shogi_linear_eval_training tools/linear_eval/src/position_features.cpp
+                                              tools/linear_eval/src/pv_search.cpp tools/linear_eval/src/training.cpp)
+target_link_libraries(
+  kadoka_shogi_linear_eval_training
+  PUBLIC kadoka_shogi_linear_eval kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_best_manifest
+         kadoka_shogi_champion_gate kadoka_dataset_splitter kadoka_shogi_checkpoint_store)
+
+add_executable(kadoka_linear_eval_train tools/linear_eval/src/main.cpp)
+target_link_libraries(kadoka_linear_eval_train PRIVATE kadoka_shogi_linear_eval_training)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_linear_eval_training_test: 特徴の対称性と差分一致、PV抽出、学習、checkpoint、昇格とrollbackを検証する], 依存: [kadoka_shogi_linear_eval_training] }
+  add_executable(kadoka_linear_eval_training_test tests/kadoka_linear_eval_training_test.cpp)
+  target_link_libraries(kadoka_linear_eval_training_test PRIVATE kadoka_shogi_linear_eval_training)
+  add_test(NAME kadoka_linear_eval_training_test COMMAND kadoka_linear_eval_training_test)
+endif()
+
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
 add_library(kadoka_dataset_splitter tools/dataset_split/src/dataset_splitter.cpp)
 
