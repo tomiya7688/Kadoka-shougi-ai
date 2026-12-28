@@ -2,14 +2,14 @@
 
 - 目的: 学習出力のスコアから実際の着手を選ぶ部分を差し替え可能にする共通インターフェース `MoveSelector` と、その2つの実装（argmax、top-k 抽選）、代わりの選択器による fallback の仕様を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-28
 - 親ページ: [学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)
 
 > **この文書は日本語正本（canonical document）です。**
 
 ## 要約
 
-学習モデルは、候補手ごとにスコアを出します。`MoveSelector` は、そのスコア付き候補から1手を選ぶ共通の入口です。方式は次の3つです。
+学習モデルは、候補手ごとにスコアを出します。`MoveSelector` は、そのスコア付き候補から1手を選ぶ共通の入口です。方式は次の4つです。
 
 - `ArgmaxSelector`: 最高点の手を選びます。同点は先に並んだ手を選びます。
 - `TopKSelector`: 点数の高い上位 k 手の中から、seed で決まる乱数で1手を選びます。
@@ -29,7 +29,7 @@
 | `MoveSelector`                              | 抽象クラス                                                                              | `name()` で表示名を返し、`select(candidates)` で1手を返します。                     |
 | `ArgmaxSelector`                            | 実装                                                                                 | 状態を持ちません。                                                           |
 | `TopKSelector(k, seed)`                     | 実装                                                                                 | `k` が 0 のときは `std::invalid_argument` になります。                         |
-| `NearBestRandomizer(threshold, rate, seed, weighting)` | 閾値 `threshold` は 0 以上の有限値、確率 `rate` は 0 以上 1 以下です。`weighting` は `uniform`（既定）か `linear_gap` です。範囲外は `std::invalid_argument` です。 |                                                                     |
+| `NearBestRandomizer(threshold, rate, seed, weighting)` | 実装 | 閾値 `threshold` は 0 以上の有限値、確率 `rate` は 0 以上 1 以下です。`weighting` は `uniform`（既定）か `linear_gap` です。範囲外は `std::invalid_argument` です。 |
 | `FallbackSelector(primary, fallback)`       | 組み合わせ                                                                              | どちらかが空のときは `std::invalid_argument` になります。表示名は `主+fallback(代わり)` です。 |
 
 ## 規則
