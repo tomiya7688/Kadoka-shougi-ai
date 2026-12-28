@@ -1,6 +1,8 @@
 #include "kadoka/best/promotion_evidence.hpp"
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -145,6 +147,30 @@ int main() {
               (void)deserialize_promotion_ledger(R"({"format":"kadoka.promotion_ledger","version":2,"events":[]})");
           }),
           "version");
+
+    // ファイル保存と読み込み。一時ファイルを残さず、失敗時は既存を変えない
+    namespace fs = std::filesystem;
+    const fs::path directory = fs::temp_directory_path() / "kadoka_promotion_ledger_test";
+    fs::remove_all(directory);
+    fs::create_directories(directory);
+    const fs::path file = directory / "ledger.json";
+    check(throws<std::runtime_error>([&] { (void)load_promotion_ledger(file); }), "no file");
+    save_promotion_ledger(PromotionLedger{}, file);
+    save_promotion_ledger(ledger, file);
+    check(serialize_promotion_ledger(load_promotion_ledger(file)) == json, "file round trip");
+    check(!fs::exists(directory / "ledger.json.tmp"), "no temporary");
+    fs::create_directory(directory / "ledger.json.tmp");
+    check(throws<std::runtime_error>([&] { save_promotion_ledger(PromotionLedger{}, file); }), "write failure");
+    check(serialize_promotion_ledger(load_promotion_ledger(file)) == json, "kept after failure");
+    fs::remove_all(directory);
+    std::ofstream(directory) << "{";
+    check(throws<std::runtime_error>([&] { (void)load_promotion_ledger(directory); }), "broken file");
+    fs::remove(directory);
+
+    // 片側下限: 下限を平均差より上にすると不合格になる
+    PromotionPolicy strict = policy;
+    strict.min_lower_bound = 0.05;
+    check(has(evaluate_promotion(good_evidence(), strict), "failed:lower_bound"), "lower bound");
 
     std::cout << (failures == 0 ? "OK" : "NG") << '\n';
     return failures == 0 ? 0 : 1;

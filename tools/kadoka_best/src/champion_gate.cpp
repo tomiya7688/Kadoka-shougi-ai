@@ -18,6 +18,17 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#include <algorithm>
+#include <fcntl.h>
+#include <io.h>
+#include <sys/stat.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 namespace kadoka::best {
 namespace {
 
@@ -1262,28 +1273,7 @@ ChampionGateHistory deserialize_champion_gate_history(std::string_view json) {
 void save_champion_gate_history(const ChampionGateHistory& history, const std::filesystem::path& path) {
     // 文書の生成が失敗した時は、ファイルに触れずに例外を伝える
     const std::string json = serialize_champion_gate_history(history);
-    std::filesystem::path temporary = path;
-    temporary += ".tmp";
-    {
-        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        if (!out)
-            throw std::runtime_error("履歴の一時ファイルを作成できません: " + temporary.string());
-        out.write(json.data(), static_cast<std::streamsize>(json.size()));
-        out.close();
-        if (!out) {
-            std::error_code remove_error;
-            std::filesystem::remove(temporary, remove_error);
-            throw std::runtime_error("履歴の一時ファイルへの書き込みに失敗しました: " + temporary.string());
-        }
-    }
-    // 同じフォルダ内の rename で置き換え、途中で壊れた文書を残さない
-    std::error_code rename_error;
-    std::filesystem::rename(temporary, path, rename_error);
-    if (rename_error) {
-        std::error_code remove_error;
-        std::filesystem::remove(temporary, remove_error);
-        throw std::runtime_error("履歴ファイルを置き換えできません: " + path.string());
-    }
+    detail::replace_file_durably(path, json);
 }
 
 ChampionGateHistory load_champion_gate_history(const std::filesystem::path& path) {
@@ -1295,5 +1285,71 @@ ChampionGateHistory load_champion_gate_history(const std::filesystem::path& path
         throw std::runtime_error("履歴ファイルの読み込みに失敗しました: " + path.string());
     return deserialize_champion_gate_history(text);
 }
+
+namespace detail {
+namespace {
+
+// {"責務": {"write_and_sync": "一時ファイルへ全バイトを書き込み、記憶装置へ確定してから閉じる"},
+// "引数": {"path": "一時ファイル", "content": "内容"}, "戻り値": ["全て成功すれば true"]}
+bool write_and_sync(const std::filesystem::path& path, std::string_view content) {
+#ifdef _WIN32
+    const int file = ::_wopen(path.c_str(), _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY, _S_IREAD | _S_IWRITE);
+#else
+    const int file = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+#endif
+    if (file < 0)
+        return false;
+    bool ok = true;
+    while (ok && !content.empty()) {
+#ifdef _WIN32
+        const auto chunk = static_cast<unsigned int>(std::min<std::size_t>(content.size(), 1U << 30));
+        const int written = ::_write(file, content.data(), chunk);
+#else
+        const ssize_t written = ::write(file, content.data(), content.size());
+        if (written < 0 && errno == EINTR)
+            continue;
+#endif
+        ok = written > 0;
+        if (ok)
+            content.remove_prefix(static_cast<std::size_t>(written));
+    }
+#ifdef _WIN32
+    ok = ok && ::_commit(file) == 0;
+    return ::_close(file) == 0 && ok;
+#else
+    ok = ok && ::fsync(file) == 0;
+    return ::close(file) == 0 && ok;
+#endif
+}
+
+} // namespace
+
+void replace_file_durably(const std::filesystem::path& path, std::string_view content) {
+    std::filesystem::path temporary = path;
+    temporary += ".tmp";
+    std::error_code remove_error;
+    if (!write_and_sync(temporary, content)) {
+        std::filesystem::remove(temporary, remove_error);
+        throw std::runtime_error("一時ファイルを保存できません: " + temporary.string());
+    }
+    // 同じフォルダ内の rename で置き換え、途中で壊れた文書を残さない
+    std::error_code rename_error;
+    std::filesystem::rename(temporary, path, rename_error);
+    if (rename_error) {
+        std::filesystem::remove(temporary, remove_error);
+        throw std::runtime_error("ファイルを置き換えできません: " + path.string());
+    }
+#ifndef _WIN32
+    // rename の記録を確定する。置き換えは完了しているため、失敗は呼び出し元へ伝えない
+    const std::filesystem::path parent = path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
+    const int directory = ::open(parent.c_str(), O_RDONLY | O_CLOEXEC);
+    if (directory >= 0) {
+        (void)::fsync(directory);
+        (void)::close(directory);
+    }
+#endif
+}
+
+} // namespace detail
 
 } // namespace kadoka::best

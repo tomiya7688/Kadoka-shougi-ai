@@ -6,7 +6,9 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <fstream>
 #include <initializer_list>
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 
@@ -613,6 +615,21 @@ PromotionLedger deserialize_promotion_ledger(std::string_view json) {
     } catch (const js::ParseError& error) {
         throw std::runtime_error("JSON構文エラー: " + error.message());
     }
+}
+
+void save_promotion_ledger(const PromotionLedger& ledger, const std::filesystem::path& path) {
+    // 文書の生成が失敗した時は、ファイルに触れない
+    detail::replace_file_durably(path, serialize_promotion_ledger(ledger));
+}
+
+PromotionLedger load_promotion_ledger(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw std::runtime_error("台帳ファイルを開けません: " + path.string());
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad())
+        throw std::runtime_error("台帳ファイルの読み込みに失敗しました: " + path.string());
+    return deserialize_promotion_ledger(text);
 }
 
 } // namespace kadoka::best

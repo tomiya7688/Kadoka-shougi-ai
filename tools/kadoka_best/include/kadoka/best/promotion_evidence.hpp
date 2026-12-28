@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <set>
@@ -93,7 +94,7 @@ struct PromotionEvidence {
     "max_minor・max_major・max_critical": "重大度ごとの許容回帰数", "min_regression_cases": "必要な回帰局面数",
     "max_resource_increase": "資源の相対増加の上限", "max_calibration_increase": "較正誤差の増加の上限"
   },
-  "補足": "得点率差と局数の既定値は tools/kadoka_best/estimate_promotion_thresholds.py の合成データで推定。他は仮の値（Issue #50）"
+  "補足": "得点率差・片側下限・局数の既定値は tools/kadoka_best/estimate_promotion_thresholds.py の合成データで推定。他は仮の値（Issue #50）"
 }
 */
 struct PromotionPolicy {
@@ -103,7 +104,7 @@ struct PromotionPolicy {
     std::uint64_t min_games_per_matchup = 200;
     double min_overall_delta = 0.01;
     double confidence_z = 1.645;
-    double min_lower_bound = -0.03; // 仮の値（Issue #50）
+    double min_lower_bound = -0.03;
     double max_matchup_drop = 0.10;
     std::uint64_t max_minor = 2; // 仮の値（Issue #50）
     std::uint64_t max_major = 0;
@@ -222,5 +223,15 @@ class PromotionLedger {
 // {"責務": {"deserialize_promotion_ledger": "操作を再生して台帳を復元し、保存結果との一致を確かめる"},
 // "引数": {"json": "文書"}, "戻り値": ["台帳"], "エラー": {"std::runtime_error": "構文・形式・版・内容の不正や改ざん"}}
 [[nodiscard]] PromotionLedger deserialize_promotion_ledger(std::string_view json);
+
+// {"責務": {"save_promotion_ledger": "台帳をファイルへ永続化して置き換える（Issue #50）"},
+// "引数": {"ledger": "台帳", "path": "保存先"}, "副作用": ["成功時は保存先を置き換え、失敗時は変更しない"],
+// "エラー": {"std::invalid_argument": "台帳を文書にできない", "std::runtime_error": "書き込みや置き換えの失敗"}}
+void save_promotion_ledger(const PromotionLedger& ledger, const std::filesystem::path& path);
+
+// {"責務": {"load_promotion_ledger": "台帳ファイルを読み込み、操作の再生で検証して復元する（Issue #50）"},
+// "引数": {"path": "読み込むファイル"}, "戻り値": ["台帳"],
+// "エラー": {"std::runtime_error": "ファイルが無い、読めない、壊れている、改ざんされている"}}
+[[nodiscard]] PromotionLedger load_promotion_ledger(const std::filesystem::path& path);
 
 } // namespace kadoka::best

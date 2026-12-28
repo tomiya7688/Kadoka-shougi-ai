@@ -175,7 +175,7 @@ struct SafetyMetricRule {
 }
 */
 struct GateThresholds {
-    std::uint64_t min_games_champion = 100; // 仮の値（Issue #50で仕様確認）
+    std::uint64_t min_games_champion = 100;  // 仮の値（Issue #50で仕様確認）
     std::uint64_t min_games_candidate = 100; // 仮の値（Issue #50で仕様確認）
     double min_score_rate = 0.5;
     double min_rating_margin = 0.0;
@@ -578,7 +578,7 @@ class ChampionGateHistory {
   },
   "処理": [
     "1: serialize_champion_gate_history で文書を作る（失敗時はファイルに触れない）",
-    "2: 一時ファイルへ書き込み、閉じて内容を確定する",
+    "2: detail::replace_file_durably で一時ファイルへ書き込み、fsync する",
     "3: 一時ファイルを保存先へ置き換える"
   ],
   "副作用": [
@@ -588,7 +588,7 @@ class ChampionGateHistory {
   "エラー": {
     "std": ":invalid_argument: 履歴内の決定が保存できない場合（serialize_champion_gate_history と同じ）",
     "std::runtime_error": "一時ファイルの作成・書き込み・置き換えに失敗した場合",
-    "補足": "fsync による電源断への耐性は未対応です（Issue #50 の後続で扱います）"
+    "補足": "置き換え後のフォルダの fsync は可能な環境だけで行います（Issue #50）"
   }
 }
 */
@@ -616,5 +616,32 @@ void save_champion_gate_history(const ChampionGateHistory& history, const std::f
 }
 */
 [[nodiscard]] ChampionGateHistory load_champion_gate_history(const std::filesystem::path& path);
+
+namespace detail {
+
+/*
+{
+  "責務": {
+    "replace_file_durably": "内容を同じフォルダの一時ファイルへ書いて永続化し、保存先を置き換える（Issue #50）"
+  },
+  "引数": {
+    "path": "保存先のファイルパス",
+    "content": "書き込むバイト列"
+  },
+  "処理": [
+    "1: path に .tmp を付けた一時ファイルへ全バイトを書き込む",
+    "2: POSIX は fsync、Windows は _commit で内容を確定する",
+    "3: 一時ファイルを保存先へ rename する",
+    "4: POSIX は親フォルダも fsync する（置き換え済みのため失敗は例外にしない）"
+  ],
+  "副作用": ["失敗時は一時ファイルを削除し、既存の保存先は変更しない"],
+  "エラー": {
+    "std::runtime_error": "一時ファイルの作成・書き込み・永続化・置き換えの失敗"
+  }
+}
+*/
+void replace_file_durably(const std::filesystem::path& path, std::string_view content);
+
+} // namespace detail
 
 } // namespace kadoka::best
