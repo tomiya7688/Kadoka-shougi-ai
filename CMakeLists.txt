@@ -354,6 +354,17 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_full_engine: 合法手生成・悪手評価・Score Fusion・安全手選択・least-bad fallback を1つの着手決定パイプラインへ接続する（Full Engine v1）], 依存: [kadoka_shogi_core] [kadoka_shogi_bad_move_evaluator] [kadoka_shogi_score_fusion] }
+add_library(kadoka_shogi_full_engine tools/full_engine/src/full_engine.cpp)
+
+add_dependencies(kadoka_shogi_full_engine kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_full_engine
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/full_engine/include)
+
+target_link_libraries(kadoka_shogi_full_engine PUBLIC kadoka_shogi_core kadoka_shogi_bad_move_evaluator
+                                                      kadoka_shogi_score_fusion)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -462,6 +473,11 @@ if(BUILD_TESTING)
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
+
+  # { 責務: [kadoka_full_engine_test: 安全手選択・least-bad fallback・信頼度下限・risk統合・評価数上限と中断・唯一応手・決定性を検証する], 依存: [kadoka_shogi_full_engine] }
+  add_executable(kadoka_full_engine_test tests/full_engine_test.cpp)
+  target_link_libraries(kadoka_full_engine_test PRIVATE kadoka_shogi_full_engine)
+  add_test(NAME kadoka_full_engine_test COMMAND kadoka_full_engine_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
