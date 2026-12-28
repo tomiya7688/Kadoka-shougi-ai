@@ -1149,8 +1149,7 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
-  add_test(NAME release_gate_test COMMAND ${Python3_EXECUTABLE}
-                                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_gate_test.py)
+  add_test(NAME release_gate_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_gate_test.py)
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
 endif()

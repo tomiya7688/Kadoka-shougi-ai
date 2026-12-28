@@ -12,16 +12,16 @@
 
 ## 対象の成果物
 
-| 成果物                                                   | 生成元の workflow                                    | checksum | attestation | 状態                             |
-| ----------------------------------------------------- | ------------------------------------------------ | -------- | ----------- | ------------------------------ |
-| `KadokaShougiAI-linux-x86_64.tar.gz`（Linux 配布一式）      | `.github/workflows/release-artifacts.yml`        | 実装済み     | 実装済み        | 実装済み（CI の検証を含む）                |
-| `SHA256SUMS`（上記 tar.gz の checksum 一覧）                 | 同上                                               | 実装済み     | 実装済み        | 実装済み                           |
-| `VERIFY.md`（利用者向けの検証手順。Release notes にも同じ内容を使う） | 同上 | 実装済み | 実装済み | 実装済み |
-| Windows の .exe / .dll（Authenticode）                   | `.github/workflows/windows-build.yml`（開発用の成果物のみ） | 未実装（#152。Authenticode 証明書の調達待ち） | 未実装（#152。証明書の調達待ち） | 未実装。公開配布の経路ではありません |
-| macOS の .app / .pkg / .dmg（Developer ID、notarization） | なし                                               | 未実装（#152。Developer ID 証明書の調達待ち） | 未実装（#152。Developer ID 証明書の調達待ち） | 未実装（#152。証明書の調達待ち） |
-| Android の APK / AAB、container image、Python package 等  | なし（この repo は生成していません）                            | —        | —           | 対象外（生成していないため。生成する時に #152 で追加） |
-| CI の試験出力（`training-smoke-output`、`user-model-e2e-output`） | `.github/workflows/ci.yml`                  | 対象外    | 対象外       | 配布物ではない（試験の出力） |
-| リリース前E2E検査の報告（`release-e2e-report`）              | `.github/workflows/release-e2e.yml`              | 対象外    | 対象外       | 配布物ではない（検査の報告） |
+| 成果物                                                       | 生成元の workflow                                    | checksum                        | attestation                     | 状態                             |
+| --------------------------------------------------------- | ------------------------------------------------ | ------------------------------- | ------------------------------- | ------------------------------ |
+| `KadokaShougiAI-linux-x86_64.tar.gz`（Linux 配布一式）          | `.github/workflows/release-artifacts.yml`        | 実装済み                            | 実装済み                            | 実装済み（CI の検証を含む）                |
+| `SHA256SUMS`（上記 tar.gz の checksum 一覧）                     | 同上                                               | 実装済み                            | 実装済み                            | 実装済み                           |
+| `VERIFY.md`（利用者向けの検証手順。Release notes にも同じ内容を使う）           | 同上                                               | 実装済み                            | 実装済み                            | 実装済み                           |
+| Windows の .exe / .dll（Authenticode）                       | `.github/workflows/windows-build.yml`（開発用の成果物のみ） | 未実装（#152。Authenticode 証明書の調達待ち） | 未実装（#152。証明書の調達待ち）              | 未実装。公開配布の経路ではありません             |
+| macOS の .app / .pkg / .dmg（Developer ID、notarization）     | なし                                               | 未実装（#152。Developer ID 証明書の調達待ち） | 未実装（#152。Developer ID 証明書の調達待ち） | 未実装（#152。証明書の調達待ち）             |
+| Android の APK / AAB、container image、Python package 等      | なし（この repo は生成していません）                            | —                               | —                               | 対象外（生成していないため。生成する時に #152 で追加） |
+| CI の試験出力（`training-smoke-output`、`user-model-e2e-output`） | `.github/workflows/ci.yml`                       | 対象外                             | 対象外                             | 配布物ではない（試験の出力）                 |
+| リリース前E2E検査の報告（`release-e2e-report`）                       | `.github/workflows/release-e2e.yml`              | 対象外                             | 対象外                             | 配布物ではない（検査の報告）                 |
 
 Linux の tar.gz は `cmake --install` の結果（`stage`）を、ファイル順・所有者・時刻を固定して作ります。archive の名前は `KadokaShougiAI-linux-x86_64` です。
 
@@ -30,11 +30,11 @@ Linux の tar.gz は `cmake --install` の結果（`stage`）を、ファイル�
 `release-artifacts.yml` は次の順で処理します。
 
 1. 追跡中のファイルに秘密鍵・鍵ストアが無いことを確かめる（`release_gate.py secrets`。通常の CI でも実行する）。
-1. `cmake` で Release 構成を build し、`cmake --install` で `build/stage` へ配置して tar.gz にまとめる。
-1. `VERIFY.md` を `dist/` へ置き、tar.gz と `VERIFY.md` の `SHA256SUMS` を作る。
-1. `actions/attest-build-provenance` で3ファイル全てに attestation を付ける（`id-token: write`、`attestations: write` は job に限る）。
-1. release gate（`release_gate.py verify`）で検証する。
-1. gate が成功した場合だけ、`dist/` を workflow artifact（`kadoka-linux-distribution`、保存 30 日）として上げる。
+2. `cmake` で Release 構成を build し、`cmake --install` で `build/stage` へ配置して tar.gz にまとめる。
+3. `VERIFY.md` を `dist/` へ置き、tar.gz と `VERIFY.md` の `SHA256SUMS` を作る。
+4. `actions/attest-build-provenance` で3ファイル全てに attestation を付ける（`id-token: write`、`attestations: write` は job に限る）。
+5. release gate（`release_gate.py verify`）で検証する。
+6. gate が成功した場合だけ、`dist/` を workflow artifact（`kadoka-linux-distribution`、保存 30 日）として上げる。
 
 この workflow は GitHub Release へ公開しません。
 
@@ -51,12 +51,12 @@ Linux の tar.gz は `cmake --install` の結果（`stage`）を、ファイル�
 
 ## 採用した案と理由
 
-| 判断 | 採用 | 退けた案と理由 |
-| --- | --- | --- |
-| gate の形 | 1つの script にまとめて試験する | workflow に `gh` の行を並べる案。過不足や未対応の種類を拒否できず、試験もできない |
-| 公開の自動化 | しない。公開する場合は gate に成功した `dist/` だけを手動で使う | tag で Release を自動作成する案。`contents: write` の追加と外部公開の判断が必要になる |
-| 署名者の確認 | `--signer-workflow` まで指定する | `--repo` だけの案。同じリポジトリの別の workflow が作った成果物も通る |
-| SBOM | 生成しない（外部の依存ライブラリを同梱していないため、対象外） | 生成する案。生成する時に対応の検証も追加する |
+| 判断      | 採用                                      | 退けた案と理由                                                    |
+| ------- | --------------------------------------- | ---------------------------------------------------------- |
+| gate の形 | 1つの script にまとめて試験する                    | workflow に `gh` の行を並べる案。過不足や未対応の種類を拒否できず、試験もできない           |
+| 公開の自動化  | しない。公開する場合は gate に成功した `dist/` だけを手動で使う | tag で Release を自動作成する案。`contents: write` の追加と外部公開の判断が必要になる |
+| 署名者の確認  | `--signer-workflow` まで指定する              | `--repo` だけの案。同じリポジトリの別の workflow が作った成果物も通る               |
+| SBOM    | 生成しない（外部の依存ライブラリを同梱していないため、対象外）         | 生成する案。生成する時に対応の検証も追加する                                     |
 
 ## Windows の検証 gate
 
