@@ -770,8 +770,8 @@ if(BUILD_TESTING)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
 
   # 内部表現の linear probe 診断の検査（#289）
-  add_test(NAME representation_probe_test
-           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/representation_probe_test.py)
+  add_test(NAME representation_probe_test COMMAND ${Python3_EXECUTABLE}
+                                                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/representation_probe_test.py)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
