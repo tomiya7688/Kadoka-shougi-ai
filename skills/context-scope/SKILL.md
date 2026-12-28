@@ -5,6 +5,8 @@ description: Kadoka Shougi AI のIssue調査や実装時、必要なコード・
 
 # Context scope
 
+> **日本語正本**: 本ページは日本語の正本（canonical document）です。
+
 - 最初にIssueの目的、必要な変更、完了条件を各1行で定める。`AI_CONTEXT.md`と`doc/architecture/CONTEXT_ROUTING.md`から対象の経路を選ぶ。
 - `rg --files`で候補を探し、`rg -n`で関係箇所を絞る。対象の実装、仕様、テストを読み、判断に足りないときだけ隣接範囲へ広げる。
 - 目的、変更場所、確認方法がそろったら探索を止める。検索結果の抜粋だけで意味を決めず、必要な原典を読む。

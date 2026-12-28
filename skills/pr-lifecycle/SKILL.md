@@ -5,6 +5,8 @@ description: Kadoka Shougi AI の実装を最新リモート基点のPRとして
 
 # PR lifecycle
 
+> **日本語正本**: 本ページは日本語の正本（canonical document）です。
+
 詳細は[PR作業手順](../../doc/development/PR_WORKFLOW.md)を参照する。
 
 1. 作業前とマージ直前に`git fetch --prune origin`。未保存変更を保護し、Issue・公開PR・依存先を確認する。「次」では未完了PRを依存元から一件処理する。

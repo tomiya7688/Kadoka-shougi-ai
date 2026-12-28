@@ -34,7 +34,7 @@
 
 - ソース: `runtime/src/turn_runner.cpp` と `runtime/include/`
 - テスト: `tests/runtime_turn_runner_test.cpp`
-- 文書: `doc/specifications/ENGINE_RUNTIME.md`、`doc/architecture/ARCHITECTURE.md`
+- 文書: `doc/specifications/ENGINE_RUNTIME.ja.md`、`doc/architecture/ARCHITECTURE.md`
 - 不変条件: エンジンの出力は、coreの合法性で検証されるまで非権威的です。
 
 ## protocol
@@ -50,7 +50,7 @@ CLI/USIと外部アダプタ。
 
 具体的なAI、探索、評価、学習の実装。
 
-- ソース: 存在する場合は `engines/`
+- ソース: `engines/`（計画中）。ディレクトリがない間は、`tools/` 配下の対象 AI の実装
 - 契約: エンジンのインターフェース + `SearchLimits` / `SearchResult`
 - 検証: 固定SFENと、該当する場合は固定の制限・シード。広範囲の自己対局の前に、同一の入力で決定的な出力を比較する。
 - 性能: 同一の入力で、探索・評価のホットパスをベンチマークする。
