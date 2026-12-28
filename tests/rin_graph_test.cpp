@@ -166,6 +166,45 @@ void test_gnn_encode() {
 }
 
 /* {
+  "責務": { "test_each_relation_ablation": "関係の種類を1つずつ無効にすると、その関係の寄与だけが埋め込みに現れることを確認する（Issue #403 の relation ablations）" },
+  "処理": [
+    "駒打ちのある局面で、全関係を有効にした埋め込みを基準にする",
+    "関係を1種類だけ無効にした設定を3通り作り、各々が基準と異なる埋め込みを返すことを確認する",
+    "全関係を無効にした設定が、どの1関係だけ無効にした設定とも一致しないことを確認する"
+  ],
+  "副作用": { "なし": "テスト内の値だけを使う" }
+}
+*/
+void test_each_relation_ablation() {
+    const Position position = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b P 1");
+    const PositionGraph graph = build_position_graph(position);
+    assert(count_edges(graph, EdgeType::HandCanDrop) > 0);
+    assert(count_edges(graph, EdgeType::Occupies) > 0);
+    assert(count_edges(graph, EdgeType::Adjacent) > 0);
+
+    RelationalGnnConfig config;
+    config.seed = 11;
+    const NodeEmbeddings full = RelationalGnn(config).encode(graph);
+
+    for (std::size_t relation = 0; relation < kEdgeTypeCount; ++relation) {
+        RelationalGnnConfig only_this_off = config;
+        only_this_off.relation_enabled[relation] = false;
+        const NodeEmbeddings ablated = RelationalGnn(only_this_off).encode(graph);
+        /* { "補足": "関係を1つ外すと、その関係の辺を持つ升か持駒の埋め込みが基準から変わる" } */
+        assert(ablated != full);
+    }
+
+    RelationalGnnConfig all_off = config;
+    all_off.relation_enabled = {false, false, false};
+    const NodeEmbeddings self_only = RelationalGnn(all_off).encode(graph);
+    for (std::size_t relation = 0; relation < kEdgeTypeCount; ++relation) {
+        RelationalGnnConfig only_this_off = config;
+        only_this_off.relation_enabled[relation] = false;
+        assert(RelationalGnn(only_this_off).encode(graph) != self_only);
+    }
+}
+
+/* {
   "責務": { "test_invalid_config": "次元が0の設定を拒否することを確認する" },
   "処理": ["hidden_dim が0の設定で例外になることを確認する"],
   "副作用": { "なし": "テスト内の値だけを使う" }
@@ -259,6 +298,7 @@ int main() {
     test_drop_edges();
     test_square_index();
     test_gnn_encode();
+    test_each_relation_ablation();
     test_invalid_config();
     test_policy_value();
     test_drop_move_scoring();
