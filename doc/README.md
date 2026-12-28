@@ -152,8 +152,10 @@
 | [作業単位の一括実行（設計から評価まで）](development/DELIVERY_WORKFLOW.md)                     | 「次」で設計・実装・評価を一括で行う手順と評価ゲート      |
 | [AI 構築キューと並列担当の手順](development/AI_BUILD_QUEUE.md)                           | キューの AI を担当ごとに並列で作る手順と完了の定義     |
 | [欠落リストの一覧（先頭10体）](development/GAP_LISTS.md)                                 | AI 構築キューの先頭10体の欠落リスト（未承認）       |
-| [手法単体AI（Tomiya pure）の構築キュー](development/PURE_TECHNIQUE_AI_QUEUE.md)         | 名前なしの手法単体AI 86件の一覧と判断保留 8件      |
+| [手法単体AI（Tomiya pure）の構築キュー](development/PURE_TECHNIQUE_AI_QUEUE.md)         | 名前なしの手法単体AI の一覧（照合後58体）      |
 | [名前なしReference AIの個別設計（#474〜#489）](development/PURE_REFERENCE_AI_DESIGN.md) | 16件の目的・設計・完了条件の転記と欠落リスト         |
+| [名前なしAIの個別設計（#493 の42体）](development/PURE_REFERENCE_AI_METHODS.md) | 個別Issueを持たない42体の着手・学習・比較 |
+| [名前なしAIの対応台帳（#473）](development/PURE_REFERENCE_AI_COVERAGE.md) | 確定58体と、全候補の対応・対象外理由 |
 | [第1次 Tomiya AI リーグ 参加者名簿](development/FIRST_LEAGUE_ROSTER.md)               | 名前付き101体と名前なし手法単体59体（未実装）の名簿    |
 | [Codex ワークフロー](development/CODEX_WORKFLOW.md)                               | Codex に実装を任せる場面とタスクの形           |
 | [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                          | PRバックログの判断と理由                   |

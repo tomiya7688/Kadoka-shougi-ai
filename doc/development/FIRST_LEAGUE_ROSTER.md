@@ -5,7 +5,7 @@
 
 ## 要約
 
-第1次リーグの参加者は、名前付きAI（本文確認済み、Issue 単位99件＋Shougi man Lv1〜Lv4の3体＋湯のみコウモリ1体で計103体）と、名前なし手法単体AI 59 体です。この名簿は、Issue の一覧から作った作業用の一覧です。名前付きAIは、一覧の作成時点でタイトルだけから判定しており、本文での確認が済んでいません。名前なしAIは、まだ実装されていないため、実装が完了するまでリーグに入れません。
+第1次リーグの参加者は、名前付きAI（本文確認済み、Issue 単位99件＋Shougi man Lv1〜Lv4の3体＋湯のみコウモリ1体で計103体）と、名前なし手法単体AI 58 体です。この名簿は、Issue の一覧から作った作業用の一覧です。名前付きAIは、一覧の作成時点でタイトルだけから判定しており、本文での確認が済んでいません。名前なしAIは、まだ実装されていないため、実装が完了するまでリーグに入れません。
 
 ## 名前付きAI（本文確認済み）
 
@@ -114,7 +114,7 @@ Issue 本文で確認した名前付きAIです（242件の open Issue を判定
 | 川のおばけ きらりちゃん        | [#469](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/469)                                                               | 本文で固有名の1体のAIとして説明                                       |
 | おばけのヒイラギ            | [#470](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/470)                                                               | 本文で固有名の1体のAIとして説明                                       |
 
-## 名前なし手法単体AI（59体、未実装）
+## 名前なし手法単体AI（58体、未実装）
 
 | 識別子                                  | 名前（提案）                                  |
 | ------------------------------------ | --------------------------------------- |
@@ -149,7 +149,6 @@ Issue 本文で確認した名前付きAIです（242件の open Issue を判定
 | `pure_reinforce`                     | Tomiya reinforce AI                     |
 | `pure_actor_critic`                  | Tomiya actor critic AI                  |
 | `pure_ppo`                           | Tomiya ppo AI                           |
-| `pure_supervised_policy`             | Tomiya supervised policy AI             |
 | `pure_cfr`                           | Tomiya cfr AI                           |
 | `pure_muzero`                        | Tomiya muzero AI                        |
 | `pure_alphazero`                     | Tomiya alphazero AI                     |

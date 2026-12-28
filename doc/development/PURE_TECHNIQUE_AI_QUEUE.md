@@ -11,6 +11,8 @@
 
 各 AI は [AI構築キュー](AI_BUILD_QUEUE.md) の規則に従って作ります。設計書にある項目を、コストを理由に省きません。
 
+重複照合の結果、`pure_supervised_policy` は `pure_policy` に統合し、確定は58体です。下の表は照合前の59件です。詳細は [名前なしAIの対応台帳](PURE_REFERENCE_AI_COVERAGE.md) を見てください。
+
 ## 第6次 維持13件（既存設計と照合して残す）
 
 | 識別子                                  | 名前（提案）                                       |
