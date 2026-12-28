@@ -3,7 +3,7 @@
 - 目的: 全公式AI（名前付き103体、名前なし手法単体59候補）を既存の Engine・ParticipantRegistry・AI 構築キューへ接続するための監査結果と、設計欠落の一覧を示します。
 - 状態: 監査文書（設計の承認はまだ行っていません）
 - 承認: 未承認（主担当の判断待ち）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-28
 
 > **本ページは日本語正本（canonical document）です。** 関連: [AI 実装接続のレビュー（開発側の全件表）](../development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md)、[AI 構築キュー](../development/AI_BUILD_QUEUE.md)、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)。
 
@@ -117,6 +117,74 @@ K-01〜K-13 は、[開発側の全件表](../development/AI_IMPLEMENTATION_CONNE
 | --------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | 欠落リストがある（先頭10体） | 10  | かたいやつ、湯のみコウモリ、つめるやつ、願いの大樹、番犬ヌーヌー、おばけ まる、おばけ かどか、まだない世界、砂漠のおてんば姫、雪の村の死神ユキムラ。[欠落リストの一覧](../development/GAP_LISTS.md)に、未確認と未実装の件数があります。 |
 | 欠落リストが未作成       | 93  | K-13。Issue 本文の照合が必要です。このうち、賢者メリースライム（#443、K-11）は依存先が未確定です。Shougi man Lv1〜Lv4（#361、4体）は Lv 別の設計が未分割です。                                |
+
+### 5.4 手法単体59件の照合表（#498）
+
+完全一致の照合（5.2節）を、1件ごとに示します。設計書の別名・試験名は、接頭辞による推定です。推定は未確認であり、重複の判定ではありません（K-17）。
+
+| 台帳の識別子                               | 個別設計     | 設計書の別名・試験名（推定、未確認）                                                                                          | 判定                     |
+| ------------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `pure_continual_learning`            | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_decision_transformer`          | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_trajectory_transformer`        | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_episodic_memory`               | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_information_gain_search`       | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_meta_learning`                 | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_novelty_search`                | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_quality_diversity`             | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_successor_features_gpi`        | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_uniform_random`                | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_softmax_move_sampling`         | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_epsilon_greedy`                | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_genetic_programming_evaluator` | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_minimax`                       | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_alpha_beta`                    | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_mcts_uct`                      | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_mcts_puct`                     | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_proof_number_search`           | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_evaluation`                    | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_policy`                        | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_value`                         | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_policy_value`                  | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_tree`                          | なし       | `pure_tree_test`                                                                                            | 個別設計なし（K-10）           |
+| `pure_random_avoid`                  | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_td_lambda`                     | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_q_learning`                    | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_sarsa`                         | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_dqn`                           | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_reinforce`                     | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_actor_critic`                  | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_ppo`                           | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_supervised_policy`             | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_cfr`                           | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_muzero`                        | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_alphazero`                     | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_expert_iteration`              | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_nnue`                          | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_median_rank_random`            | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_median_score_random`           | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_topk_random`                   | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_rank_sampling`                 | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_uncertainty_random`            | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_random_branch_point`           | なし       | -                                                                                                           | 個別設計なし（K-10）           |
+| `pure_beam_search`                   | あり（#474） | -                                                                                                           | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_flat_monte_carlo`              | あり（#475） | `pure_flat_monte_carlo_league`, `pure_flat_monte_carlo_match_test`, `pure_flat_monte_carlo_test`            | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_decision_tree`                 | あり（#476） | -                                                                                                           | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_random_forest`                 | あり（#477） | -                                                                                                           | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_gradient_boosting`             | あり（#478） | -                                                                                                           | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_svm`                           | あり（#479） | -                                                                                                           | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_knn`                           | あり（#480） | -                                                                                                           | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_naive_bayes`                   | あり（#481） | -                                                                                                           | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_best_first_search`             | あり（#482） | `pure_best_first`, `pure_best_first_core_test`, `pure_best_first_match_test`, `pure_best_first_search_test` | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_ssstar`                        | あり（#483） | -                                                                                                           | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_simulated_annealing`           | あり（#484） | `pure_annealing_engine`, `pure_simulated_annealing_match`, `pure_simulated_annealing_test`                  | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_tabu_search`                   | あり（#485） | `pure_tabu_engine`, `pure_tabu_match`, `pure_tabu_participant`, `pure_tabu_search_test`                     | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_cma_es`                        | あり（#486） | `pure_cma_es_test`, `pure_cma_es_training`                                                                  | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_cross_entropy_method`          | あり（#487） | -                                                                                                           | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_thompson_sampling`             | あり（#488） | `pure_thompson`, `pure_thompson_league`, `pure_thompson_test`                                               | 個別設計あり（承認状態は対象一覧の表を参照） |
+| `pure_exp3`                          | あり（#489） | -                                                                                                           | 個別設計あり（承認状態は対象一覧の表を参照） |
+
+台帳にない設計書の識別子は、上の別名に含めました。判断に残すもの（Negamax・PVS・NegaScout は対象外、Expectimax は確率モデルを明示する実験に限る）は、台帳の「判断に残すもの」に従います。
 
 ## 6. 仮の値（#498）
 
