@@ -56,7 +56,7 @@ registry保存先はアプリケーション専用ディレクトリとし、同
 メモリMiB、スレッド数を順に照合します。異なる値は最初の不一致項目を返します。
 未知の形式は使用可能と判定しません。実際のruntimeロードや安全性検査は別の境界です。
 
-`kadoka_model_registry_test` はJSON往復、非互換形式・API、重複版、再読込、
+`kadoka_model_registry_test` はJSON往復、非互換の形式・形式版・API・runtime・資源、重複版、再読込、
 削除、破損・不正入力の拒否を検査します。
 
 ## Issue #10 本文との対応
