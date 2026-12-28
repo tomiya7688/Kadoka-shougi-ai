@@ -30,7 +30,7 @@
 ## 採用判定（学習の仕組みの内部関数）
 
 - `decide_adoption` は、目的指標が学習前より大きく、安全指標が学習前から許容量以上に下がっていなければ `adopt`、それ以外は `revert` を返します。
-- この判定は、[League Learning Adoption Gate v1](LEAGUE_LEARNING_ADOPTION_V1.md) の CLI（`--metric`、`--min-gain`、`--min-games`、`undetermined`）とは別の規則です。どちらを採用するかは「仕様不足（#428）」節の 2 で決めます。
+- この判定は、[League Learning Adoption Gate v1](LEAGUE_LEARNING_ADOPTION_V1.md) の CLI（`--metric`、`--min-gain`、`--min-games`、`undetermined`）とは別の規則です。採用の正本は Adoption Gate の CLI とし、この関数は正本の判定には使いません（「仕様不足（#428）の決定」節の 2）。
 
 ## 更新式と学習率・許容量の推定（Issue #428）
 
@@ -56,16 +56,27 @@
 - `run_in_slot` の結果（`exit_code`、`timed_out`、`elapsed_sec`、`core`、`lock_path`）は `append_result` で JSON 行として追記します。
 - サイクルの記録（データセット ID、学習前後のチェックポイント、学習前後の指標、判定）は `build_cycle_record` が組み立てます。ファイルへの保存は [Learning Cycle Record v1](LEARNING_CYCLE_RECORD_V1.md) の CLI が行います。
 
-## 仕様不足（#428）
+## 仕様不足（#428）の決定
 
-次の項目は設計書に決まりがなく、コードの暫定値と既存の設計書が食い違っています。推測で決めず、ここに書いて Issue #428 で決めます。
+次の項目は、選べる案を比べて決めました。決定の根拠は各項の「根拠」に書きます。学習本体の実測で結果が変わる場合は、同じ項に Issue #428 を書いて再決定します。
 
-1. **N 局ごとの既定値**: 既存の [League Learning Trigger v1](LEAGUE_LEARNING_TRIGGER_V1.md) は既定値を置かないと定めています。`learn_cycle.py` は既定値を置かず、`every_n` を必須にしました。実測で既定値を決めるかは #428 で決めます。
-2. **採用判定の規則**: `learn_cycle.decide_adoption` は「目的指標の厳密な改善と安全指標の許容量」で判定し、`--min-gain` と `undetermined` を持ちません。既存の Adoption Gate は `--metric` と `--min-gain` と `--min-games` で判定します。どちらを正本にするか、または統合するかが未決定です。現時点では `learn_cycle` を既存の CLI の代わりに使ってはいけません。
-3. **時間上限の既定値**: `DEFAULT_TIME_LIMIT_SEC`（3600 秒）は暫定値です。学習の種類ごとの上限を、学習プロファイルのどこに書くかも未決定です。
-4. **学習の枠のロックの場所**: 既定のロックは一時フォルダに置きます。複数のユーザーや複数のマシンで枠をどう共有するかは未決定です（クラウドに共有キューは無いため、現時点では単一マシンだけを想定します）。
-5. **枠の待ち時間**: `DEFAULT_LOCK_WAIT_SEC`（600 秒）は暫定値です。
-6. **学習率と許容量**: 固定値は置かず、`learn_update.py` の推定（BB 式、Armijo 条件、雑音の標準偏差）で決めます。残るのは推定の係数 `k = 2` と Armijo の `c = 1e-4`、縮小率 `0.5` の 3 つで、いずれも統計・最適化の標準値です。学習本体の実測で妥当性を確かめるまで、この節の採用は未確認です。
+1. **N 局ごとの既定値**: 決定: 既定値を置かず、`every_n` を必須にします。
+   - 案 A: 既定値を置く（例: 10 局）。案 B: 必須にする。
+   - 根拠: [League Learning Trigger v1](LEAGUE_LEARNING_TRIGGER_V1.md) が既定値を置かないと定めています。既定値を決めるには学習の実測が要り、実測は学習本体（依存: #43）が無いと行えません。根拠の無い既定値は手抜き禁止の規則に反するため、案 B を採ります。
+2. **採用判定の規則**: 決定: 採用の正本は [League Learning Adoption Gate v1](LEAGUE_LEARNING_ADOPTION_V1.md) の CLI（`adoption_gate.py`）とします。
+   - 案 A: `learn_cycle.decide_adoption` を正本にする。案 B: Adoption Gate を正本にする。案 C: 両方を統合する。
+   - 根拠: Adoption Gate は対局数が `min-games` に満たないとき `undetermined` を返し、少ない対局の雑音で採用しません。`decide_adoption` には対局数の下限が無く、雑音で採用しうるため、正本にしません。統合（案 C）は変更が大きく、学習本体の無い今は行いません。
+   - 未解決: Adoption Gate は安全指標の悪化を理由欄に書くだけで、判定には使いません。安全指標を判定に入れるには、`decide_adoption` の許容量の規則を Adoption Gate に取り込む変更が要り、別の作業として残します（#428 の完了条件 3 の未達の理由）。
+   - `learn_cycle.decide_adoption` は、この決定の後も正本の判定には使いません。
+3. **時間上限の既定値**: 決定: 既定値は `DEFAULT_TIME_LIMIT_SEC`（3600 秒）のまま暫定とし、Issue #428 で実測して決めます。
+   - 根拠: 学習の時間は学習本体が無いと測れません。測らずに値を変えると根拠の無い値になるため、既定値は変えません。学習の種類ごとの上限を学習プロファイルのどこに書くかは、学習プロファイルの設計（[Learning Profile v1](LEARNING_PROFILE_V1.md)）で決めます。
+4. **学習の枠のロックの場所**: 決定: 既定は一時フォルダの `kadoka-learn-slot.lock` とし、単一マシンだけを対象にします。
+   - 案 A: 一時フォルダ。案 B: リポジトリ内に置く。案 C: 共有の場所に置く。
+   - 根拠: クラウドに共有キューは無く、同時に複数の学習を起動しない規則があります。単一マシンでは一時フォルダで十分です。複数マシンの共有は、共有キューの仕組みが決まった後に決めます。
+5. **枠の待ち時間**: 決定: `DEFAULT_LOCK_WAIT_SEC`（600 秒）を暫定とし、Issue #428 で決めます。
+   - 根拠: 学習 1 件の時間上限（項 3）と揃える必要がありますが、項 3 が未測定のため、先に値を決めません。
+6. **学習率と許容量**: 決定: 固定値は置かず、`learn_update.py` の推定で決めます。残る係数（`k = 2`、Armijo の `c = 1e-4`、縮小率 `0.5`）は、統計と最適化の標準値として採ります。
+   - 根拠: 標準値は学習結果に依らず、実測での調整は行いません。学習本体の実測で妥当性を確かめるまで、この節の採用は未確認です。
 
 ## 完了条件の判定（Issue #428、2026-12-28 時点）
 
@@ -77,10 +88,10 @@ main の既存部品（`tools/league_dataset`、`tools/league_learning`）と、
 | 2. 終局ごと・N 局ごとの契機が動く | 一部 | `tools/league_learning/learning_trigger.py`（per_game、every_n）、`learn_cycle.should_trigger` | 契機で学習サイクルを起動する部分が無い。N の既定値は仕様不足 1 |
 | 3. 学習前後を同じ条件で比べ、悪化した更新を採用しない | 一部 | `tools/league_learning/adoption_gate.py`（1 指標の改善判定）、`learn_cycle.decide_adoption`（安全指標の許容量） | 同一条件の対局の自動生成が未実施（usi_match との接続）。判定規則の統合は仕様不足 2 |
 | 4. 使ったデータセットとチェックポイントを記録する | 達成（部品） | `tools/league_learning/learning_cycle_record.py`、`learn_cycle.build_cycle_record` | 実サイクルの記録は完了条件 5 の後 |
-| 5. 1 つの AI で 3 回以上の学習サイクルを回す | 未実施 | 学習本体が main に無い（`reference_trainer` は煙試験のみ） | 依存: 学習本体。関連 Issue は [#43](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/43) と [#100](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/100)。実学習を担当する Issue は未確認 |
-| 6. 学習の時間・計算資源の上限を設定で指定できる | 達成 | `time_limit.py`（`KADOKA_LEARN_TIME_LIMIT_SEC`）、`learn_slot.py`（flock、taskset、nice 19、`KADOKA_LEARN_CORE`） | 既定値 3600 秒と 600 秒は暫定（#428） |
+| 5. 1 つの AI で 3 回以上の学習サイクルを回す | 未実施（依存で停止） | 学習本体が main に無い（`reference_trainer` は煙試験のみ） | 依存先: [#43](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/43)（Trainer 共通 I/F と reference trainer、open）。CI の煙試験は [#100](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/100)（open） |
+| 6. 学習の時間・計算資源の上限を設定で指定できる | 達成 | `time_limit.py`（`KADOKA_LEARN_TIME_LIMIT_SEC`）、`learn_slot.py`（flock、taskset、nice 19、`KADOKA_LEARN_CORE`） | 既定値 3600 秒と 600 秒は暫定（#428、未測定） |
 
-重複について: `learn_cycle` の契機と採用判定は、main の `learning_trigger` と `adoption_gate` と同じ役割を持ちます。どちらを正本にするかは仕様不足 2 で決めるまで、既存の CLI を置き換えません。
+重複について: `learn_cycle` の契機と採用判定は、main の `learning_trigger` と `adoption_gate` と同じ役割を持ちます。決定（「仕様不足（#428）の決定」節の 2）により、採用の正本は `adoption_gate` とし、`learn_cycle` の採用判定は既存の CLI を置き換えません。
 
 ## 未対応
 
