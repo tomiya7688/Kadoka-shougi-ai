@@ -79,13 +79,27 @@
 1. **学習率と許容量**: 決定: 固定値は置かず、`learn_update.py` の推定で決めます。残る係数（`k = 2`、Armijo の `c = 1e-4`、縮小率 `0.5`）は、統計と最適化の標準値として採ります。
    - 根拠: 標準値は学習結果に依らず、実測での調整は行いません。学習本体の実測で妥当性を確かめるまで、この節の採用は未確認です。
 
+## Dataset Registry への接続（Issue #428）
+
+`cycle_launch.py` は、書き出した学習データを [Dataset Content Manifest v2](DATASET_MANIFEST_V2.md) に公開してから学習します。`--registry-dir` と `--registry-cli` は必須で、既定値は置きません。
+
+| 論点              | 採用                                                                                                     | 退けた案と理由                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| Python からの呼び出し  | C++ の CLI `kadoka_dataset_publish` が `ManifestRegistry::publish` を呼びます。                                | Python で保存形式を書き直す案は、漏洩検査と排他が二重になります。                                                |
+| `game_id` などの不足 | `export_games.py` が manifest の `games` に `game_id` と `series_id` を足し、取り込み側が局数の一致を検査して、足りなければ公開せずに止めます。 | 取り込み側で止めるだけの案は、接続が常に失敗します。取り込み側で識別子を作る案は、書き出し後のデータに `opening_moves` が無く、連戦を判定できません。 |
+| `game_id`       | 入力行の SHA-256 と同じ行の出現回数です。                                                                              | usi_match の `game` は実行ごとに 0 から始まります。行番号は、ファイルを連結すると変わります。                           |
+| `series_id`     | 開始局面の手順（`opening_moves`）の SHA-256、無ければ `game_id` です。                                                   | 対局ごとにする案は、先後入替の組が学習と評価に分かれます。同じ開始局面は用途をまたいで使えなくなりますが、安全側を採ります。                      |
+| 同じ内容の再公開        | 用途、利用条件、生成元、内容が一致する公開済みの ID を再利用します。                                                                   | 失敗にする案は、学習失敗後の再起動が、新しい対局が無い限り通りません。                                                 |
+
+内容 hash の開始局面は `startpos` です（usi_match は常に平手の初期局面から指します）。出所は `self_play` だけです。出所ごとの上限（`verify_source_quota`）と、学習と評価の分離の事前検査（`verify_separation`）は呼んでいません。公開時の漏洩検査は行われます。
+
 ## 完了条件の判定（Issue #428、2026-12-28 時点）
 
 main の既存部品（`tools/league_dataset`、`tools/league_learning`）と、このブランチの `tools/learning_core` を合わせて判定しました。判定は実装と試験の有無に基づき、学習の実測は含みません。
 
 | 完了条件                         | 判定         | 根拠                                                                                                                                                                                   | 未解決・依存先                                                                                                                                                                                                 |
 | ---------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. 対局結果を学習データとして保存する         | 一部         | `tools/league_dataset/export_games.py`（games.jsonl から学習データと manifest を作る。`cycle_launch.py` のデータ段階で呼ぶ）                                                                                | Dataset Registry への接続は未実施（単位 A）。依存先: [#547](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/547)（Dataset Registry。main の `tools/dataset_registry` は C++ library のみで、Python から登録する CLI が無い）        |
+| 1. 対局結果を学習データとして保存する         | 達成（起動部品）   | `export_games.py`（学習データと manifest）、`registry_publish.py` と `kadoka_dataset_publish`（Dataset Registry への公開）。`cycle_launch.py` が学習の前に両方を実行します。試験 `cycle_launch_test`（CTest、Linux）      | 依存先 [#547](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/547)（Content Manifest v2）。実際のリーグ対戦を使う実サイクルは完了条件 5 の後                                                                                   |
 | 2. 終局ごと・N 局ごとの契機が動く          | 達成（起動部品）   | `tools/league_learning/cycle_launch.py` が契機判定（`learning_trigger.should_trigger`）→ 学習データの書き出し → 学習コマンドの枠内実行 → 成功時だけ累計を更新、の順に進めます。試験 `tests/league_learning/cycle_launch_test.py`      | リアルタイムは後続の単位 C。学習コマンドは利用者が `--train-cmd` で指定し、既定値は置きません（学習本体は依存 #43）                                                                                                                                    |
 | 3. 学習前後を同じ条件で比べ、悪化した更新を採用しない | 一部         | `tools/league_learning/match_pair.py`（学習前後の評価先だけが違う usi_match の設定 2 つを作る。試験 `tests/league_learning/match_pair_test.py`）、`adoption_gate.py`（`--guard` で安全指標の許容量を判定。試験 GuardJudgeTest） | 対局の実行は `tools/usi_match` の CLI を利用者が起動します（対局の自動実行は未実施。LeagueMatchPlayer の実体は main に無い）。学習の実測は依存 #43                                                                                                     |
 | 4. 使ったデータセットとチェックポイントを記録する   | 達成（部品）     | `tools/league_learning/learning_cycle_record.py`、`learn_cycle.build_cycle_record`、`cycle_launch.py` の記録（dataset_id と実行結果を JSON 行で追記）                                                 | 実サイクルの記録は完了条件 5 の後                                                                                                                                                                                      |
@@ -97,8 +111,8 @@ main の既存部品（`tools/league_dataset`、`tools/league_learning`）と、
 ## 起動の手順（Issue #428）
 
 1. `tools/league_learning/cycle_launch.py` を `--policy per_game` または `--policy every_n --every-n N` で起動します。契機に達していなければ終了コード 1 で何も書きません。
-1. 契機に達したら、学習データを `--out-dir` に書き、`--train-cmd`（JSON 配列）を `taskset -c <core> nice -n 19` の枠内で実行します。時間上限は `KADOKA_LEARN_TIME_LIMIT_SEC` です。
-1. 学習データの書き出しと学習コマンドの両方が成功したときだけ、状態 JSON の `last_trigger_total` を更新します。失敗（終了コード 3）では更新しないため、次の起動で再び契機になります。同じ `--dataset-id` は再利用できません（上書きしない規則）。
+1. 契機に達したら、学習データを `--out-dir` に書き、`--registry-cli`（`kadoka_dataset_publish`）で `--registry-dir` の Dataset Registry に公開します。公開を拒否されたら学習せず、終了コード 3 で止まります。成功したら `--train-cmd`（JSON 配列）を `taskset -c <core> nice -n 19` の枠内で実行します。時間上限は `KADOKA_LEARN_TIME_LIMIT_SEC` です。
+1. 学習データの書き出し、Registry への公開、学習コマンドのすべてが成功したときだけ、状態 JSON の `last_trigger_total` を更新します。失敗（終了コード 3）では更新しないため、次の起動で再び契機になります。同じ `--dataset-id` は再利用できません（上書きしない規則）。別の ID で同じ内容を書き出し直した場合は、公開済みの ID を再利用し、記録の `registry_dataset_id` に残します。
 1. 学習前後の比較は、`match_pair.py --base <config> --before-eval-dir <A> --after-eval-dir <B> --out-dir <D>` で before.json と after.json を作り、`tools/usi_match` に渡して対局し、`adoption_gate.py --guard <指標>=<許容量>` で判定します。許容量は呼び出し側が決めて渡し、既定値は置きません。
 
 ## 未対応

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""学習サイクルを契機で起動する CLI。累計の判定 → 学習データの書き出し → 学習コマンドを枠の中で実行、の順に進める。
+"""学習サイクルを契機で起動する CLI。累計の判定 → 学習データの書き出し → Dataset Registry への公開 → 学習コマンドを枠の中で実行、の順に進める。
 
 学習本体（学習器）は main に無いため、学習コマンドは利用者が --train-cmd で指定します（既定値は置きません。依存: #43）。
 学習前後の対局と採用判定は、match_pair.py・usi_match・adoption_gate.py の既存の手順で行います。
-状態ファイルの累計は、3 段階がすべて成功したときだけ更新します（失敗時は次回に再び契機になります）。
+状態ファイルの累計は、書き出し・公開・学習がすべて成功したときだけ更新します（失敗時は次回に再び契機になります）。
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import learning_trigger  # noqa: E402
 from learning_core import learn_slot  # noqa: E402
 from learning_core import time_limit  # noqa: E402
 from league_dataset import export_games  # noqa: E402
+from league_dataset import registry_publish  # noqa: E402
 
 # 終了コード。0 は起動して完了、1 は契機に達していない、2 は入力の不備、3 は段階の失敗。
 EXIT_DONE = 0
@@ -96,12 +97,12 @@ def write_state(path: Path, state: dict) -> None:
 
 
 # {
-#   "責務": {"launch": "契機を判定し、学習データを書き出し、学習コマンドを枠の中で実行して状態を更新する"},
-#   "処理": ["状態と契機を判定し、契機に達していなければ no_trigger を返す", "export_games で学習データを書き出す", "学習コマンドを run_in_slot で実行し、結果を記録に追記する", "成功（終了 0 かつ時間超過なし）のときだけ累計を更新する"],
+#   "責務": {"launch": "契機を判定し、学習データを書き出して Registry へ公開し、学習コマンドを枠の中で実行して状態を更新する"},
+#   "処理": ["状態と契機を判定し、契機に達していなければ no_trigger を返す", "公開 CLI の存在を確かめる", "export_games で学習データを書き出す", "Dataset Registry へ公開し、失敗したら学習しない", "学習コマンドを run_in_slot で実行し、結果を記録に追記する", "成功（終了 0 かつ時間超過なし）のときだけ累計を更新する"],
 #   "引数": {"args": "parse_args の結果"},
-#   "戻り値": {"outcome": "status（done・no_trigger・failed）、reason、dataset_id、exit_code を持つ辞書"},
-#   "副作用": {"ファイル": "学習データ、記録ファイル、状態ファイルを書く", "プロセス": "学習コマンドを 1 つ枠の中で起動する"},
-#   "エラー": {"LaunchError": "学習コマンドの形式が不正なとき", "TriggerError": "契機の入力が不正なとき", "ExportError": "学習データの書き出しに失敗したとき"}
+#   "戻り値": {"outcome": "status（done・no_trigger・failed）、reason、dataset_id、exit_code を持つ辞書。起動した時は registry_dataset_id も持つ"},
+#   "副作用": {"ファイル": "学習データ、Registry、記録ファイル、状態ファイルを書く", "プロセス": "公開 CLI と、学習コマンドを枠の中で起動する"},
+#   "エラー": {"PublishError": "Registry への公開を拒否されたとき", "LaunchError": "学習コマンドの形式が不正なとき、または公開 CLI が無いとき", "TriggerError": "契機の入力が不正なとき", "ExportError": "学習データの書き出しに失敗したとき"}
 # }
 def launch(args: argparse.Namespace) -> dict:
     if args.every_n is not None and args.policy != "every_n":
@@ -117,8 +118,11 @@ def launch(args: argparse.Namespace) -> dict:
     if not decision["trigger"]:
         return {"status": "no_trigger", "reason": decision["reason"], "dataset_id": None, "exit_code": None}
 
+    if not args.registry_cli.is_file():
+        raise LaunchError(f"--registry-cli の実行ファイルがありません: {args.registry_cli}")
     export_args = build_export_args(args)
     manifest = export_games.export(export_args)
+    registered = registry_publish.publish(args.registry_cli, args.registry_dir, args.out_dir, manifest)
 
     limit_sec = time_limit.time_limit_from_environ()
     result = learn_slot.run_in_slot(
@@ -127,13 +131,19 @@ def launch(args: argparse.Namespace) -> dict:
         core=learn_slot.core_from_environ(),
         lock_path=os.environ.get(learn_slot.LOCK_ENV, learn_slot.DEFAULT_LOCK_PATH),
     )
-    record = dict(result, dataset_id=manifest["dataset_id"], trigger_reason=decision["reason"])
+    record = dict(
+        result,
+        dataset_id=manifest["dataset_id"],
+        registry_dataset_id=registered,
+        trigger_reason=decision["reason"],
+    )
     learn_slot.append_result(str(args.record), record)
     if result["timed_out"] or result["exit_code"] != 0:
         return {
             "status": "failed",
             "reason": "学習コマンドが失敗したか、時間上限を超えたため、累計は更新しません",
             "dataset_id": manifest["dataset_id"],
+            "registry_dataset_id": registered,
             "exit_code": result["exit_code"],
         }
 
@@ -143,6 +153,7 @@ def launch(args: argparse.Namespace) -> dict:
         "status": "done",
         "reason": decision["reason"],
         "dataset_id": manifest["dataset_id"],
+        "registry_dataset_id": registered,
         "exit_code": result["exit_code"],
     }
 
@@ -164,6 +175,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--dataset-id", required=True, help="Dataset ID（毎回の起動で新しい ID を指定する。既存の ID は上書きしない）")
     parser.add_argument("--license", required=True, help="利用条件（空文字不可。既定値はありません）")
     parser.add_argument("--role", required=True, choices=export_games.ROLES, help="用途")
+    parser.add_argument("--registry-dir", required=True, type=Path, help="Dataset Registry の保存先（既定値はありません）")
+    parser.add_argument("--registry-cli", required=True, type=Path, help="kadoka_dataset_publish の実行ファイル（CMake でビルドする）")
     parser.add_argument("--train-cmd", required=True, help="学習コマンドの JSON 配列（既定値はありません。学習本体は #43）")
     parser.add_argument("--record", required=True, type=Path, metavar="JSONL", help="実行結果を追記する JSON 行のファイル")
     return parser.parse_args(argv)
@@ -183,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     except (LaunchError, learning_trigger.TriggerError) as error:
         print(str(error), file=sys.stderr)
         return EXIT_INPUT_ERROR
-    except (export_games.ExportError, OSError, ValueError, RuntimeError) as error:
+    except (export_games.ExportError, registry_publish.PublishError, OSError, ValueError, RuntimeError) as error:
         print(f"段階の失敗: {error}", file=sys.stderr)
         return EXIT_STEP_FAILED
     print(json.dumps(outcome, ensure_ascii=False))

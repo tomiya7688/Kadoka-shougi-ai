@@ -112,15 +112,37 @@ def to_game_record(row: dict) -> dict:
 
 
 # {
+#   "責務": {"game_identity": "Dataset Registry の漏洩検査に使う game_id と series_id を、入力行から作る"},
+#   "処理": ["入力行の SHA-256 と同じ行の出現回数から game_id を作る", "opening_moves があれば開始局面の手順の SHA-256 を series_id にする", "無ければ series_id は game_id にする"],
+#   "引数": {"line": "games.jsonl の1行", "row": "その行を読んだ辞書", "seen": "行の hash ごとの出現回数（更新する）"},
+#   "戻り値": {"identity": "game_id と series_id を持つ辞書"},
+#   "副作用": {"seen": "出現回数を加算する"},
+#   "補足": ["usi_match の game は実行ごとに 0 から始まり一意でないため使わない", "同じ開始局面の対局（先後入替の組）は同じ連戦とし、用途をまたげないようにする（#428）"]
+# }
+def game_identity(line: str, row: dict, seen: dict[str, int]) -> dict:
+    digest = hashlib.sha256(line.strip().encode("utf-8")).hexdigest()[:32]
+    seen[digest] = seen.get(digest, 0) + 1
+    game_id = f"{digest}-{seen[digest]}"
+    opening = row.get("opening_moves")
+    series_id = game_id
+    if isinstance(opening, list) and opening:
+        position = " ".join(["startpos"] + [str(move) for move in opening])
+        series_id = "opening-" + hashlib.sha256(position.encode("utf-8")).hexdigest()[:32]
+    return {"game_id": game_id, "series_id": series_id}
+
+
+# {
 #   "責務": {"load_games": "games.jsonl を読み、書き出す対局と除外数を集める"},
-#   "処理": ["各ファイルを行ごとに読む", "空行は無視する", "JSON として読めない行はエラーにする", "書き出し対象は収集し、対象外は数える"],
+#   "処理": ["各ファイルを行ごとに読む", "空行は無視する", "JSON として読めない行はエラーにする", "書き出し対象は識別子と一緒に収集し、対象外は数える"],
 #   "引数": {"paths": "games.jsonl のパスの列"},
-#   "戻り値": {"games": "書き出す対局データの配列", "skipped_count": "対象外の行数"},
+#   "戻り値": {"games": "書き出す対局データの配列", "identities": "games と同じ順の game_id と series_id", "skipped_count": "対象外の行数"},
 #   "エラー": {"ExportError": "ファイルが読めない、または JSON として不正な行があるとき"},
 #   "補足": ["不正な行を黙って飛ばすと、データを失ったことに気づけないためエラーにする"]
 # }
-def load_games(paths: list[Path]) -> tuple[list[dict], int]:
+def load_games(paths: list[Path]) -> tuple[list[dict], list[dict], int]:
     games: list[dict] = []
+    identities: list[dict] = []
+    seen: dict[str, int] = {}
     skipped_count = 0
     for path in paths:
         try:
@@ -138,9 +160,10 @@ def load_games(paths: list[Path]) -> tuple[list[dict], int]:
                 raise ExportError(f"オブジェクトではない行です: {path}:{line_no}")
             if is_exportable(row):
                 games.append(to_game_record(row))
+                identities.append(game_identity(line, row, seen))
             else:
                 skipped_count += 1
-    return games, skipped_count
+    return games, identities, skipped_count
 
 
 # {
@@ -190,14 +213,14 @@ def build_manifest(
 
 # {
 #   "責務": {"export": "games.jsonl とマニフェストを出力先へ書き出す"},
-#   "処理": ["入力を読み対象行を集める", "対象が0件ならファイルを作らずエラーにする", "既存の出力があれば上書きせずエラーにする", "games.jsonl を書き、その SHA-256 を求める", "マニフェストを書く"],
+#   "処理": ["入力を読み対象行を集める", "対象が0件ならファイルを作らずエラーにする", "マニフェストに対局ごとの game_id と series_id を入れる", "既存の出力があれば上書きせずエラーにする", "games.jsonl を書き、その SHA-256 を求める", "マニフェストを書く"],
 #   "引数": {"args": "検査済みの CLI 引数"},
 #   "戻り値": {"manifest": "書き出したマニフェストの辞書"},
 #   "副作用": {"出力先": "--out-dir に games.jsonl と manifest.json を作る（無ければディレクトリも作る）"},
 #   "エラー": {"ExportError": "全行が対象外のとき、出力が既に存在するとき、読み込みに失敗したとき"}
 # }
 def export(args: argparse.Namespace) -> dict:
-    games, skipped_count = load_games([Path(p) for p in args.games_files])
+    games, identities, skipped_count = load_games([Path(p) for p in args.games_files])
     if not games:
         raise ExportError("書き出せる対局が1件もありません（全行がスキップされました）")
 
@@ -213,6 +236,9 @@ def export(args: argparse.Namespace) -> dict:
     games_sha256 = hashlib.sha256(data).hexdigest()
     created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest = build_manifest(args, games_sha256, len(games), skipped_count, created_at)
+
+    # games.jsonl の行と同じ順。Registry への公開（registry_publish.py）が使う。
+    manifest["games"] = identities
 
     out_dir.mkdir(parents=True, exist_ok=True)
     games_path.write_bytes(data)

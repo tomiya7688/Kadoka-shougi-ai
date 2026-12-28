@@ -202,6 +202,20 @@ add_dependencies(kadoka_shogi_dataset_registry kadoka_rule_check)
 target_include_directories(kadoka_shogi_dataset_registry
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
 
+# { 責務: [kadoka_dataset_publish: 学習サイクルの学習データをDataset Registryへ公開するCLI], 依存: [kadoka_shogi_dataset_registry]
+# [kadoka_shogi_dataset_transformer] [kadoka_shogi_json] }
+add_executable(kadoka_dataset_publish tools/dataset_registry/src/dataset_publish_cli.cpp)
+target_link_libraries(kadoka_dataset_publish PRIVATE kadoka_shogi_dataset_registry kadoka_shogi_dataset_transformer
+                                                     kadoka_shogi_json)
+
+# 学習枠はflockとtasksetを使うため、起動CLIの試験はLinuxだけで登録する
+if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_test(NAME cycle_launch_test COMMAND ${Python3_EXECUTABLE}
+                                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/league_learning/cycle_launch_test.py)
+  set_tests_properties(cycle_launch_test PROPERTIES ENVIRONMENT
+                                                    "KADOKA_DATASET_PUBLISH_CLI=$<TARGET_FILE:kadoka_dataset_publish>")
+endif()
+
 # { 責務: [kadoka_shogi_checkpoint_store: 学習checkpointの保存と復元を提供する] 引数: [checkpoint_store.cpp: 保存形式と公開処理の実装] 戻り値:
 # [kadoka_shogi_checkpoint_store: C++20ライブラリtarget] }
 add_library(kadoka_shogi_checkpoint_store tools/checkpoint_store/src/checkpoint_store.cpp)

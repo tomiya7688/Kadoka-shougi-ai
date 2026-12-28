@@ -1,7 +1,7 @@
 # Dataset Content Manifest v2
 
 - 目的: Dataset の内容、複数の親、評価データの漏洩防止、同時公開の扱いを定めます。
-- 状態: 現行（v2、Registry ライブラリのみ。生成側との接続は未実装）
+- 状態: 現行（v2。学習サイクルの自己対局データは接続済み）
 - 最終確認日: 2026-12-28
 - 関連: [Dataset Registry v1](DATASET_REGISTRY_V1.md)、[League Dataset Export v1](LEAGUE_DATASET_EXPORT_V1.md)、[Dataset Splitter v1](DATASET_SPLITTER_V1.md)
 
@@ -26,10 +26,10 @@
 `publish(manifest, data_directory)` は次のいずれかで `std::invalid_argument` を出し、何も公開しません。
 
 1. shard の実ファイルがない、または byte 数か SHA-256 が違う。ファイル名はディレクトリ外を指せない文字だけを認めます。
-2. 親がない、祖先をたどる途中で用途が違う Dataset がある、世代が違う。v1 の祖先もたどります。
-3. 同じ `content_sha256` が別の ID で公開済み。
-4. 用途（`training`、`validation`、`benchmark`、`league_eval`）が違う公開済み manifest と、shard hash、`game_id`、`series_id`、対局内容 hash のどれかが一致する。
-5. 同じ対局内容に別の出所を宣言する、または `derived` の対局の出所がどの祖先にもない。
+1. 親がない、祖先をたどる途中で用途が違う Dataset がある、世代が違う。v1 の祖先もたどります。
+1. 同じ `content_sha256` が別の ID で公開済み。
+1. 用途（`training`、`validation`、`benchmark`、`league_eval`）が違う公開済み manifest と、shard hash、`game_id`、`series_id`、対局内容 hash のどれかが一致する。
+1. 同じ対局内容に別の出所を宣言する、または `derived` の対局の出所がどの祖先にもない。
 
 同じ ID の manifest があれば、上書きせず `false` を返します。壊れた manifest が 1 件でもあると、漏洩を確認できないため公開を拒否します。壊れたファイルは内容を確かめてから手動で除きます。
 
@@ -64,7 +64,7 @@ v1 の record はそのまま読めます。v1 の ID に内容を追加する�
 
 ## 限界と依存先
 
-- 生成側との接続は未実装です（依存先 #428）。`export_games.py` は `game_id`、`series_id`、内容 hash を出さず、Registry への公開もしません。
+- 生成側との接続は、学習サイクル（[Learning Cycle Core v1](LEARNING_CYCLE_CORE_V1.md)、#428）の自己対局データだけです。`export_games.py` 単体の CLI は公開しません。
 - shard の中身と `games` の対応は、生成側の申告です。Registry は shard の形式を解釈しません。対応の検査は、形式を知る取り込み側（#428）で行います。
 - 対局の内容 hash は完全一致です。反転などの加工は、系譜の宣言がなければ検出できません。
 - shard は読み込み時に全体をメモリへ置き、上限は 1 GiB です。manifest の上限は 64 MiB です。超える内容は Dataset を分けます。

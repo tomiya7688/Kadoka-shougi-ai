@@ -22,6 +22,8 @@ import cycle_launch  # noqa: E402
 OK_CMD = json.dumps([sys.executable, "-c", "pass"])
 FAIL_CMD = json.dumps([sys.executable, "-c", "import sys; sys.exit(3)"])
 SLOW_CMD = json.dumps([sys.executable, "-c", "import time; time.sleep(30)"])
+# CMake でビルドした公開 CLI。CTest が設定する。
+PUBLISH_CLI = os.environ.get("KADOKA_DATASET_PUBLISH_CLI", "")
 
 
 # {
@@ -60,6 +62,7 @@ def make_case(root: Path, finished: int, last: int, policy: str, train_cmd: str,
         "--games-file", str(games), "--out-dir", str(root / "data"),
         "--dataset-id", "launch_case_1", "--license", "internal-test", "--role", "training",
         "--train-cmd", train_cmd, "--record", str(root / "record.jsonl"),
+        "--registry-dir", str(root / "registry"), "--registry-cli", PUBLISH_CLI,
     ]
     if every_n is not None:
         argv += ["--every-n", every_n]
@@ -72,6 +75,63 @@ def make_case(root: Path, finished: int, last: int, policy: str, train_cmd: str,
 
 
 class LaunchTest(unittest.TestCase):
+    # {
+    #   "責務": {"setUp": "公開 CLI の指定が無ければ、理由を示して失敗させる"},
+    #   "処理": ["環境変数の実行ファイルがあるか確かめる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def setUp(self) -> None:
+        self.assertTrue(Path(PUBLISH_CLI).is_file(), "KADOKA_DATASET_PUBLISH_CLI にビルドした kadoka_dataset_publish を指定してください")
+
+    # {
+    #   "責務": {"test_dataset_is_published_and_reused_on_retry": "Registry への公開と、学習失敗後の再起動で同じ内容を再利用することを確かめる"},
+    #   "処理": ["学習が失敗する起動で公開する", "別の dataset_id で再起動する", "Registry の manifest が 1 件で、記録が最初の ID を指すことを確かめる"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "副作用": {"ファイル": "一時フォルダに入力と出力を書く"}
+    # }
+    def test_dataset_is_published_and_reused_on_retry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            case = make_case(root, finished=2, last=0, policy="per_game", train_cmd=FAIL_CMD)
+            with mock.patch.dict(os.environ, case["env"]):
+                self.assertEqual(run_cli(case["argv"])[0], 3)
+                argv = list(case["argv"])
+                argv[argv.index("launch_case_1")] = "launch_case_2"
+                argv[argv.index(FAIL_CMD)] = OK_CMD
+                code, out, err = run_cli(argv)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["registry_dataset_id"], "launch_case_1")
+            self.assertEqual([p.name for p in (root / "registry").glob("*.manifest")], ["launch_case_1.manifest"])
+
+    # {
+    #   "責務": {"test_leak_stops_before_training": "評価用に公開済みの対局を学習に使うと、学習せず終了コード 3 になることを確かめる"},
+    #   "処理": ["同じ対局を benchmark で公開する", "別の ID の training で起動する", "終了コード 3、記録なし、累計不変を確かめる"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "副作用": {"ファイル": "一時フォルダに入力と出力を書く"}
+    # }
+    def test_leak_stops_before_training(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case = make_case(Path(tmp), finished=2, last=0, policy="per_game", train_cmd=OK_CMD)
+            evaluation = list(case["argv"])
+            evaluation[evaluation.index("training")] = "benchmark"
+            with mock.patch.dict(os.environ, case["env"]):
+                self.assertEqual(run_cli(evaluation)[0], 0)
+                case["state"].write_text(json.dumps({"finished_games_total": 4, "last_trigger_total": 2}), encoding="utf-8")
+                case["record"].unlink()
+                argv = list(case["argv"])
+                argv[argv.index("launch_case_1")] = "launch_case_2"
+                # 評価用と一部だけ重なる内容にする。
+                with (Path(tmp) / "games.jsonl").open("a", encoding="utf-8") as games:
+                    games.write(json.dumps({"moves": ["5g5f"], "result": "draw", "reason": "max_plies", "plies": 1}) + "\n")
+                code, _, err = run_cli(argv)
+            self.assertEqual(code, 3)
+            self.assertIn("leak", err)
+            self.assertFalse(case["record"].exists())
+            self.assertEqual(json.loads(case["state"].read_text(encoding="utf-8"))["last_trigger_total"], 2)
+
     # {
     #   "責務": {"test_no_trigger_keeps_state": "契機に達していないとき、終了コード 1 で何も書かないことを確かめる"},
     #   "処理": ["累計 1、前回 0、N=5 の every_n で起動する", "終了コード 1、状態不変、学習データなしを確かめる"],
