@@ -1,0 +1,6 @@
+/* League 画面の追加の見た目。共通の見た目は ../alpha_beta_preset/style.css を使う。 */
+.check-list { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin: 0.75rem 0; }
+.check { display: inline-flex; align-items: center; gap: 0.25rem; }
+.field { display: block; margin-top: 0.75rem; }
+.clickable { cursor: pointer; }
+.clickable:hover { background: rgba(0, 0, 0, 0.05); }

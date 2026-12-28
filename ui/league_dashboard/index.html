@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>League 順位・相性ダッシュボード</title>
+    <link rel="stylesheet" href="../alpha_beta_preset/style.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <h1>League 順位・相性ダッシュボード</h1>
+        <p class="lead">対局結果ストア（JSON Lines）を <code>tools/league_dashboard/league_view.py</code> で表示データにしてから、そのファイルを選びます。対局や Rating の計算は行いません。</p>
+      </header>
+
+      <section class="card" aria-labelledby="load-title">
+        <h2 id="load-title">表示データ</h2>
+        <input type="file" id="file-input" accept=".json,application/json" aria-label="League 表示データの JSON" />
+        <p class="status" id="summary" role="status"></p>
+        <p class="error" id="error-box" role="alert"></p>
+      </section>
+
+      <section class="card" aria-labelledby="select-title">
+        <h2 id="select-title">参加者と持ち時間</h2>
+        <p class="muted">選んだ参加者どうしの対局だけで、順位と相性を計算します。</p>
+        <div class="output-row">
+          <button type="button" id="select-all" class="button">全選択</button>
+          <button type="button" id="clear-all" class="button">全解除</button>
+        </div>
+        <div id="participant-list" class="check-list"></div>
+        <label class="field">持ち時間
+          <select id="time-select" aria-label="持ち時間"><option value="__all__">すべての持ち時間</option></select>
+        </label>
+      </section>
+
+      <section class="card" aria-labelledby="standings-title">
+        <h2 id="standings-title">順位表</h2>
+        <label class="field">並べ方
+          <select id="sort-select" aria-label="並べ方">
+            <option value="winRate">勝率順</option>
+            <option value="games">対局数順</option>
+            <option value="id">ID 順</option>
+          </select>
+        </label>
+        <p class="muted">行をクリックすると、その参加者の詳細を開きます。少数局の結果は確定した強さとみなしません。</p>
+        <div id="standings"></div>
+      </section>
+
+      <section class="card" aria-labelledby="matrix-title">
+        <h2 id="matrix-title">相性の表（勝-負-分 / 勝率）</h2>
+        <div id="matrix"></div>
+      </section>
+
+      <section class="card" aria-labelledby="detail-title">
+        <h2 id="detail-title">詳細</h2>
+        <div id="detail"></div>
+      </section>
+    </main>
+    <script src="league_logic.js" defer></script>
+    <script src="app.js" defer></script>
+  </body>
+</html>
