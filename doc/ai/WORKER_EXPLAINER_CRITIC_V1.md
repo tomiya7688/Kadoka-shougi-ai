@@ -24,15 +24,15 @@ Worker が候補手を1つ出し、Explainer がその手を擁護する説明�
 
 ## 境界
 
-| 境界 | 役割 | v1 の実装 |
-| --- | --- | --- |
-| `WorkerPolicy` | 候補手を出す | 契約のみ。実体は呼び出し側（学習済みモデルや探索）。未実装（依存: 学習済み Worker、探索） |
-| `ExplainerPolicy` | 説明と claim を作る | 契約のみ。未実装（依存: 学習済み Explainer、探索） |
-| `CriticPolicy` | 反証と判定を返す | 契約のみ。未実装（依存: 学習済み Critic） |
-| `ClaimVerifier` | claim を道具で確かめる | 契約のみ。CoreRuleCheck などの実体は未実装（依存: Core、探索、教師エンジン） |
-| `DebateController` | 上限・予算・突き返し先・fallback を決める | 実装済み |
-| `CounterexampleMemory` | 反例を（局面パターン, 手）で保存する | 実装済み（メモリ内と JSON Lines の保存・復元。保存先のファイル管理は未実装） |
-| `CriticPool` | 過去世代と held-out の Critic を分けて選ぶ | 選択規則のみ実装 |
+| 境界                     | 役割                             | v1 の実装                                            |
+| ---------------------- | ------------------------------ | ------------------------------------------------- |
+| `WorkerPolicy`         | 候補手を出す                         | 契約のみ。実体は呼び出し側（学習済みモデルや探索）。未実装（依存: 学習済み Worker、探索） |
+| `ExplainerPolicy`      | 説明と claim を作る                  | 契約のみ。未実装（依存: 学習済み Explainer、探索）                   |
+| `CriticPolicy`         | 反証と判定を返す                       | 契約のみ。未実装（依存: 学習済み Critic）                         |
+| `ClaimVerifier`        | claim を道具で確かめる                 | 契約のみ。CoreRuleCheck などの実体は未実装（依存: Core、探索、教師エンジン）  |
+| `DebateController`     | 上限・予算・突き返し先・fallback を決める      | 実装済み                                              |
+| `CounterexampleMemory` | 反例を（局面パターン, 手）で保存する            | 実装済み（メモリ内と JSON Lines の保存・復元。保存先のファイル管理は未実装）      |
+| `CriticPool`           | 過去世代と held-out の Critic を分けて選ぶ | 選択規則のみ実装                                          |
 
 ## 役割の契約
 
@@ -44,27 +44,27 @@ Worker が候補手を1つ出し、Explainer がその手を擁護する説明�
 
 claim は種類（`ClaimKind`）ごとに、使う検証道具の並びが決まります（`tools_for`）。
 
-| claim の種類 | 使う道具（順に） |
-| --- | --- |
-| Tactical | TacticalSolver, SearchPv |
-| Strategic | SearchPv, ValueDelta |
-| RuleCheck | CoreRuleCheck |
-| Counterfactual | Counterfactual, ActualRollout |
-| ValueDelta | ValueDelta, TeacherEngine |
-| Other | TeacherEngine, LaterGameOutcome |
+| claim の種類      | 使う道具（順に）                        |
+| -------------- | ------------------------------- |
+| Tactical       | TacticalSolver, SearchPv        |
+| Strategic      | SearchPv, ValueDelta            |
+| RuleCheck      | CoreRuleCheck                   |
+| Counterfactual | Counterfactual, ActualRollout   |
+| ValueDelta     | ValueDelta, TeacherEngine       |
+| Other          | TeacherEngine, LaterGameOutcome |
 
 1つの claim の状態は `aggregate_claim_status` で決まります。道具の1つでも Refuted なら Refuted、無く1つでも Verified なら Verified、それ以外は Unverified です。`VerificationTool::None` の結果は、何と報告されても無視します。したがって言語だけの根拠は Verified になりません。
 
 ## 拒否の区別
 
-| 事象 | 突き返し先 | 記録される失敗分類 |
-| --- | --- | --- |
-| Explainer が根拠を作れない（`cannot_justify`） | Worker | WORKER_UNJUSTIFIABLE |
-| 合法でない手、または除外済みの手を提案した | Worker | WORKER_UNJUSTIFIABLE |
-| Critic が説明の欠陥を指摘した（ExplanationFlaw） | Explainer（修正） | 反駁された claim があれば EXPLAINER_HALLUCINATION、無ければ EXPLANATION_NOT_FAITHFUL |
-| 必須の claim が未検証、または反駁された | 説明の欠陥として扱う（ExplanationFlaw） | 同上 |
-| Critic が手の欠陥を指摘した（MoveFlaw） | Worker（反例を記憶） | WRONG_MOVE_PERSUASIVE_REASON |
-| 説明の修正が上限に達した | Worker | DEBATE_LOOP |
+| 事象                                   | 突き返し先                       | 記録される失敗分類                                                              |
+| ------------------------------------ | --------------------------- | ---------------------------------------------------------------------- |
+| Explainer が根拠を作れない（`cannot_justify`） | Worker                      | WORKER_UNJUSTIFIABLE                                                   |
+| 合法でない手、または除外済みの手を提案した                | Worker                      | WORKER_UNJUSTIFIABLE                                                   |
+| Critic が説明の欠陥を指摘した（ExplanationFlaw）  | Explainer（修正）               | 反駁された claim があれば EXPLAINER_HALLUCINATION、無ければ EXPLANATION_NOT_FAITHFUL |
+| 必須の claim が未検証、または反駁された              | 説明の欠陥として扱う（ExplanationFlaw） | 同上                                                                     |
+| Critic が手の欠陥を指摘した（MoveFlaw）          | Worker（反例を記憶）               | WRONG_MOVE_PERSUASIVE_REASON                                           |
+| 説明の修正が上限に達した                         | Worker                      | DEBATE_LOOP                                                            |
 
 「根拠を作れない」は説明の欠陥として Explainer へ戻しません。Issue の基本ループの図どおり、Worker へ戻します。
 
@@ -72,13 +72,13 @@ claim は種類（`ClaimKind`）ごとに、使う検証道具の並びが決ま
 
 Critic の判定は、次の順に直してから使います。上の行が優先です。
 
-| 順 | 条件 | 扱い |
-| --- | --- | --- |
-| 1 | MoveFlaw だが、反証の筋も反例も無い | ExplanationFlaw へ格下げ（反例記憶に残さない） |
-| 2 | 根拠のある MoveFlaw | Move Reject（反例記憶に残す） |
-| 3 | Accept だが、`validate_explanation` が問題を返した | ExplanationFlaw |
-| 4 | Accept だが、反駁された claim か未検証の必須 claim がある | ExplanationFlaw |
-| 5 | Accept で、上に当たらない | 採用 |
+| 順   | 条件                                       | 扱い                              |
+| --- | ---------------------------------------- | ------------------------------- |
+| 1   | MoveFlaw だが、反証の筋も反例も無い                   | ExplanationFlaw へ格下げ（反例記憶に残さない） |
+| 2   | 根拠のある MoveFlaw                           | Move Reject（反例記憶に残す）            |
+| 3   | Accept だが、`validate_explanation` が問題を返した | ExplanationFlaw                 |
+| 4   | Accept だが、反駁された claim か未検証の必須 claim がある  | ExplanationFlaw                 |
+| 5   | Accept で、上に当たらない                         | 採用                              |
 
 ## 討論の制御
 
@@ -129,34 +129,34 @@ Critic の判定は、次の順に直してから使います。上の行が優�
 
 ## 完了条件の対応状況（Issue #332）
 
-| 完了条件 | 状態 | 実装場所 / テスト |
-| --- | --- | --- |
-| role contracts | 実装 | `WorkerPolicy`・`ExplainerPolicy`・`CriticPolicy` / テスト `kadoka_wec_test` |
-| explanation representation interface | 部分（claim の共通形と検査を実装） | `Explanation`・`RepresentationKind`・`validate_explanation`（信頼度の範囲、claim の識別子の空と重複、claim 不足を検出）/ テスト `validate_explanation`。各表現の生成と `predicate` の語彙は未実装（依存: #208 Game Adapter、#210 探索） |
-| explanation vs move rejection | 実装 | `DebateController::decide`（突き返し先と失敗分類）/ テスト |
-| claim grounding/verification | 部分 | `tools_for`・`aggregate_claim_status`・必須 claim の強制。道具の実体（TacticalSolver など）は未実装（依存: #208 Game Adapter、#210 探索、教師エンジン）。合成局面（石取り）の試験で流れを確認 |
-| adversarial training loop | 未実装（依存: #208、#210、対局による評価） | 学習ループは無し（依存: #208 の Trainer / Adapter 契約、#210）。反例の保存先（`CounterexampleMemory`）のみ |
-| historical/held-out critics | 部分 | `CriticPool`（選択規則）/ テスト。学習中の使い方は未実装（依存: 学習基盤） |
-| counterexample memory | 実装 | `CounterexampleMemory`・再利用・JSON Lines の保存と復元 / テスト。保存先のファイル管理は未実装（依存: 学習基盤の保存規則） |
-| deadline/fallback | 実装 | 計算予算と `FallbackBestSoFar` / テスト。壁時計の期限は採らない（計算予算で決定的に止める） |
-| distillation | 部分 | `DistilledFastPath`（反例表の閾値）/ テスト。学習による蒸留は未実装（依存: 学習基盤） |
-| Pure/Reference | 部分 | `make_pure_reference_config`・`kPureReferenceName`。対局による評価は未実施（依存: 対局評価基盤） |
-| #323 integration | 部分 | `DebateTrace`・`trace_to_json`。画面表示は未実装（依存: #323 の表示側） |
+| 完了条件                                 | 状態                         | 実装場所 / テスト                                                                                                                                                                           |
+| ------------------------------------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| role contracts                       | 実装                         | `WorkerPolicy`・`ExplainerPolicy`・`CriticPolicy` / テスト `kadoka_wec_test`                                                                                                              |
+| explanation representation interface | 部分（claim の共通形と検査を実装）       | `Explanation`・`RepresentationKind`・`validate_explanation`（信頼度の範囲、claim の識別子の空と重複、claim 不足を検出）/ テスト `validate_explanation`。各表現の生成と `predicate` の語彙は未実装（依存: #208 Game Adapter、#210 探索） |
+| explanation vs move rejection        | 実装                         | `DebateController::decide`（突き返し先と失敗分類）/ テスト                                                                                                                                          |
+| claim grounding/verification         | 部分                         | `tools_for`・`aggregate_claim_status`・必須 claim の強制。道具の実体（TacticalSolver など）は未実装（依存: #208 Game Adapter、#210 探索、教師エンジン）。合成局面（石取り）の試験で流れを確認                                              |
+| adversarial training loop            | 未実装（依存: #208、#210、対局による評価） | 学習ループは無し（依存: #208 の Trainer / Adapter 契約、#210）。反例の保存先（`CounterexampleMemory`）のみ                                                                                                      |
+| historical/held-out critics          | 部分                         | `CriticPool`（選択規則）/ テスト。学習中の使い方は未実装（依存: 学習基盤）                                                                                                                                        |
+| counterexample memory                | 実装                         | `CounterexampleMemory`・再利用・JSON Lines の保存と復元 / テスト。保存先のファイル管理は未実装（依存: 学習基盤の保存規則）                                                                                                     |
+| deadline/fallback                    | 実装                         | 計算予算と `FallbackBestSoFar` / テスト。壁時計の期限は採らない（計算予算で決定的に止める）                                                                                                                            |
+| distillation                         | 部分                         | `DistilledFastPath`（反例表の閾値）/ テスト。学習による蒸留は未実装（依存: 学習基盤）                                                                                                                               |
+| Pure/Reference                       | 部分                         | `make_pure_reference_config`・`kPureReferenceName`。対局による評価は未実施（依存: 対局評価基盤）                                                                                                            |
+| #323 integration                     | 部分                         | `DebateTrace`・`trace_to_json`。画面表示は未実装（依存: #323 の表示側）                                                                                                                                |
 
 ## 仕様の決定
 
 Issue 本文だけでは決まらない点は、次のように決めました。
 
-| 論点 | 決定 | 理由 | 退けた案 |
-| --- | --- | --- | --- |
-| 根拠を作れない手の戻し先 | Worker | Issue の基本ループ図と一致し、同じ手の口論を避けられます | Explainer へ戻す（作れない根拠の作り直しは捏造を促します） |
-| 主張の検証可能な形 | `predicate` と `arguments` の文字列 | ゲームに依存せず、語彙を #208 側で定められます | 表示文の解析（言語だけで真偽を判定することになります）。ゲーム固有の型（#208 の前に固定できません） |
-| 必須 claim の無い説明 | 採用しない | 何も立証せずに採用されるためです | 任意の claim の検証で可とする（必須でない主張だけで通ります） |
-| 根拠の無い MoveFlaw | ExplanationFlaw へ格下げ | Issue は、手が悪いと証明されていない場合を Explanation Reject としています | そのまま Move Reject（誤った反例が記憶に残ります）。無視して Accept（懸念を捨てます） |
-| 反証された手の fallback | 他に合法手があれば選ばない | 反証で危険と示した手を指すと、審理の意味が失われます | 評価値だけの best-so-far |
-| 上限と予算の既定値 | 呼び出し側が指定できる暫定値（#332） | 実測前に固定しないためです。対局評価で調整します | 既定値を持たない（Pure/Reference が作れません） |
-| 予算の単位 | 呼び出し回数の単位 | 決定的で試験が安定します | 壁時計（時間に依存します）。ノード数は #210 の接続時に `cost_per_call` へ反映します |
-| Pure/Reference の名称 | `pure_worker_explainer_critic_v1` | Issue の候補の先頭で、3役の構成を表します | 他の2候補（手法の一部だけを表します） |
+| 論点                 | 決定                                | 理由                                                 | 退けた案                                                  |
+| ------------------ | --------------------------------- | -------------------------------------------------- | ----------------------------------------------------- |
+| 根拠を作れない手の戻し先       | Worker                            | Issue の基本ループ図と一致し、同じ手の口論を避けられます                    | Explainer へ戻す（作れない根拠の作り直しは捏造を促します）                    |
+| 主張の検証可能な形          | `predicate` と `arguments` の文字列    | ゲームに依存せず、語彙を #208 側で定められます                         | 表示文の解析（言語だけで真偽を判定することになります）。ゲーム固有の型（#208 の前に固定できません）  |
+| 必須 claim の無い説明     | 採用しない                             | 何も立証せずに採用されるためです                                   | 任意の claim の検証で可とする（必須でない主張だけで通ります）                    |
+| 根拠の無い MoveFlaw     | ExplanationFlaw へ格下げ              | Issue は、手が悪いと証明されていない場合を Explanation Reject としています | そのまま Move Reject（誤った反例が記憶に残ります）。無視して Accept（懸念を捨てます）  |
+| 反証された手の fallback   | 他に合法手があれば選ばない                     | 反証で危険と示した手を指すと、審理の意味が失われます                         | 評価値だけの best-so-far                                    |
+| 上限と予算の既定値          | 呼び出し側が指定できる暫定値（#332）              | 実測前に固定しないためです。対局評価で調整します                           | 既定値を持たない（Pure/Reference が作れません）                       |
+| 予算の単位              | 呼び出し回数の単位                         | 決定的で試験が安定します                                       | 壁時計（時間に依存します）。ノード数は #210 の接続時に `cost_per_call` へ反映します |
+| Pure/Reference の名称 | `pure_worker_explainer_critic_v1` | Issue の候補の先頭で、3役の構成を表します                           | 他の2候補（手法の一部だけを表します）                                   |
 
 ## 依存先と止めた範囲
 
