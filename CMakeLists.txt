@@ -431,6 +431,20 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_human_policy_test COMMAND kadoka_human_policy_test)
 endif()
 
+# { 責務: [kadoka_shogi_human_policy_pipeline: 低負荷取得・人間棋譜の抽出・Lv別データセット・方策の学習と評価・表示データ・Pure登録を提供する（Issue #361）], 依存: [kadoka_shogi_human_policy kadoka_shogi_core kadoka_shogi_preset_catalog] }
+add_library(kadoka_shogi_human_policy_pipeline tools/human_policy/src/fetcher.cpp tools/human_policy/src/games.cpp
+                                               tools/human_policy/src/policy.cpp)
+
+target_link_libraries(kadoka_shogi_human_policy_pipeline PUBLIC kadoka_shogi_human_policy kadoka_shogi_core
+                                                                kadoka_shogi_preset_catalog)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_human_policy_pipeline_test: 取得器・抽出・データセット・学習・評価・登録を偽の取得元と合成棋譜で検証する], 依存: [kadoka_shogi_human_policy_pipeline] }
+  add_executable(kadoka_human_policy_pipeline_test tests/human_policy_pipeline_test.cpp)
+  target_link_libraries(kadoka_human_policy_pipeline_test PRIVATE kadoka_shogi_human_policy_pipeline)
+  add_test(NAME kadoka_human_policy_pipeline_test COMMAND kadoka_human_policy_pipeline_test)
+endif()
+
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 
