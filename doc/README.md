@@ -265,6 +265,8 @@
 
 運用手順は [OPERATION.md](ai_catalog/OPERATION.md)
 
+Preset と個体の対応表（#302 と #505 の照合）は [PRESET_INDIVIDUAL_MAP_302.md](ai_catalog/PRESET_INDIVIDUAL_MAP_302.md)
+
 ## 判断記録
 
 - 判断記録（ADR）は、重要な判断ごとに1ファイルで残します。形式は [ADR_TEMPLATE](../.claude/cloud-rules/ADR_TEMPLATE.md) を使います。
