@@ -28,9 +28,9 @@ struct TrainingExample {
 {
   "責務": { "TrainingConfig": "学習の設定（乱数の種・epoch数・チェックポイント間隔）を保持する" },
   "フィールド": {
-    "seed": "乱数の種（再現のため結果の識別に使う）",
-    "epochs": "学習する epoch 数（既定 1。0 は拒否する）",
-    "checkpoint_interval_epochs": "チェックポイントを作る epoch の間隔（既定 1。0 は拒否する）"
+    "seed": "乱数の種（既定 0。再現のため結果の識別に使う。仮の値: #43）",
+    "epochs": "学習する epoch 数（既定 1。0 は拒否する。仮の値: #43）",
+    "checkpoint_interval_epochs": "チェックポイントを作る epoch の間隔（既定 1。0 は拒否する。仮の値: #43）"
   }
 }
 */
