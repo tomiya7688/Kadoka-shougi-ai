@@ -650,6 +650,7 @@ add_library(
   tools/specialty/src/flow_objective.cpp
   tools/specialty/src/flow_state.cpp
   tools/specialty/src/flow_meter.cpp
+  tools/specialty/src/flow_decision.cpp
   tools/specialty/src/fear_transform.cpp
   tools/specialty/src/fear_components.cpp
   tools/specialty/src/fear_horizon.cpp
@@ -703,6 +704,20 @@ if(BUILD_TESTING)
   add_executable(kadoka_fear_lab_test tests/fear_lab_test.cpp)
   target_link_libraries(kadoka_fear_lab_test PRIVATE kadoka_shogi_fear_lab)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
+endif()
+
+# { 責務: [kadoka_shogi_flow_lab: 流砂の番人（#372）の ablation・Pure / Reference・ベンチマーク・Flow Meter 用データを提供する], 依存: [kadoka_shogi_specialty] }
+add_library(kadoka_shogi_flow_lab tools/flow_lab/src/flow_lab.cpp)
+
+target_include_directories(kadoka_shogi_flow_lab PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/flow_lab/include)
+
+target_link_libraries(kadoka_shogi_flow_lab PUBLIC kadoka_shogi_specialty)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_flow_lab_test: 流れの状態・転換点・選択・ablation・参照実装・指標・JSON を検証する], 依存: [kadoka_shogi_flow_lab] }
+  add_executable(kadoka_flow_lab_test tests/flow_lab_test.cpp)
+  target_link_libraries(kadoka_flow_lab_test PRIVATE kadoka_shogi_flow_lab)
+  add_test(NAME kadoka_flow_lab_test COMMAND kadoka_flow_lab_test)
 endif()
 
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
