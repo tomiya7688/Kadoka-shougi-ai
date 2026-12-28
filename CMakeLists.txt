@@ -424,7 +424,8 @@ target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools
 target_link_libraries(kadoka_blame PUBLIC kadoka_shogi_bad_move_label)
 
 # { 責務: [kadoka_foreshadow: 遅延寄与・反実仮想の因果・即効性の分離・安全下限からの罰則で伏線スコアを計算し、候補から手を選ぶ（#371 仮の値）], 依存: [標準ライブラリのみ] }
-add_library(kadoka_foreshadow tools/foreshadow/src/foreshadow.cpp)
+add_library(kadoka_foreshadow tools/foreshadow/src/foreshadow.cpp tools/foreshadow/src/reanalysis.cpp
+                              tools/foreshadow/src/search.cpp tools/foreshadow/src/report.cpp)
 
 target_include_directories(kadoka_foreshadow PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/foreshadow/include)
 
@@ -433,6 +434,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_foreshadow_test tests/foreshadow_test.cpp)
   target_link_libraries(kadoka_foreshadow_test PRIVATE kadoka_foreshadow)
   add_test(NAME kadoka_foreshadow_test COMMAND kadoka_foreshadow_test)
+
+  # { 責務: [kadoka_foreshadow_pipeline_test: 再解析・予測器・選択的探索・頑健性・参照実装・出力・指標を検証する], 依存: [kadoka_foreshadow] }
+  add_executable(kadoka_foreshadow_pipeline_test tests/foreshadow_pipeline_test.cpp)
+  target_link_libraries(kadoka_foreshadow_pipeline_test PRIVATE kadoka_foreshadow)
+  add_test(NAME kadoka_foreshadow_pipeline_test COMMAND kadoka_foreshadow_pipeline_test)
 endif()
 
 # { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する], 依存: [] }

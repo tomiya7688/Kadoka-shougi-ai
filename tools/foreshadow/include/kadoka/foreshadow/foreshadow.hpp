@@ -283,21 +283,37 @@ struct ForeshadowGraphEdge {
 
 /*
 {
-  "責務": { "ForeshadowGraph": "着手と将来の事象を二部グラフとして保持し、遅延寄与の辺で結ぶ（対局後の説明に使う）" },
+  "責務": { "ForeshadowChainEdge": "着手から後の着手へ向かう連鎖（a_1 -> a_7）の辺を保持する" },
+  "フィールド": {
+    "from_index": "ForeshadowGraph::move_ids 上の先の着手の添字",
+    "to_index": "ForeshadowGraph::move_ids 上の後の着手の添字",
+    "dependency": "後の着手が先の着手に依存する強さ（0より大きく1以下）"
+  }
+}
+*/
+struct ForeshadowChainEdge {
+    std::size_t from_index = 0;
+    std::size_t to_index = 0;
+    double dependency = 0.0;
+};
+
+/*
+{
+  "責務": { "ForeshadowGraph": "着手と将来の事象をグラフとして保持し、遅延寄与の辺と着手間の連鎖の辺で結ぶ（対局後の説明に使う）" },
   "フィールド": {
     "move_ids": "着手の識別子の一覧（入力の順。同じ識別子が複数あっても位置で区別する）",
     "events": "重複を除いた将来事象の一覧。(ply, kind) の組で同一視する",
-    "edges": "正の遅延寄与を持つ着手から事象への辺の一覧（入力の順）"
+    "edges": "正の遅延寄与を持つ着手から事象への辺の一覧（入力の順）",
+    "chain_edges": "着手から後の着手への連鎖の辺。先の手数から後の手数へ向くため循環しない"
   },
-  "補足": [
-    "着手同士の連鎖（a_1 -> a_7 -> ...）は、入力に着手間の因果がないため含めない。再解析パイプラインの後続単位で追加する"
-  ]
+  "補足": [ "chain_edges は再解析（reanalyze_game）が依存の観測から追加する。build_foreshadow_graph は空にする" ]
 }
 */
 struct ForeshadowGraph {
     std::vector<std::string> move_ids;
     std::vector<FutureEvent> events;
     std::vector<ForeshadowGraphEdge> edges;
+    std::vector<ForeshadowChainEdge> chain_edges;
 };
 
 /*
