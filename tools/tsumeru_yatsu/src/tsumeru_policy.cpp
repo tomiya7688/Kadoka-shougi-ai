@@ -71,8 +71,9 @@ TsumeruRegistration make_tsumeru_registration() {
     registration.display_name = "つめるやつ";
     registration.objective = "攻撃（詰み・必至・寄せ）に限る。防御評価は含まない";
     registration.requires_learning = false;
-    /* 予定する依存。Core と αβ 探索の境界だけを使い、守備専用の依存は含めない */
-    registration.dependencies = {"kadoka_shogi_core", "kadoka_shogi_alpha_beta"};
+    /* 独立プレイヤーの依存。守備専用の依存は含めない */
+    registration.dependencies = {"kadoka_shogi_core", "kadoka_shogi_runtime", "kadoka_shogi_ai_package",
+                                 "kadoka_shogi_best_manifest"};
     return registration;
 }
 

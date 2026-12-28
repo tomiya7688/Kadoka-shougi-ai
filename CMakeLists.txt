@@ -532,6 +532,30 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tsumeru_yatsu_policy_test COMMAND kadoka_tsumeru_yatsu_policy_test)
 endif()
 
+# { 責務: [kadoka_shogi_tsumeru_player: つめるやつの独立プレイヤー・観測境界・登録情報を提供する（Issue #196）], 依存: [kadoka_shogi_tsumeru_policy] [kadoka_shogi_ai_package] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_tsumeru_player tools/tsumeru_yatsu/src/tsumeru_player.cpp)
+target_link_libraries(
+  kadoka_shogi_tsumeru_player PUBLIC kadoka_shogi_tsumeru_policy kadoka_shogi_core kadoka_shogi_runtime
+                                     kadoka_shogi_ai_package kadoka_shogi_best_manifest)
+
+# { 責務: [防御専用の部品がつめるやつに直接リンクされたら構成を失敗させる（Issue #196）], 依存: [kadoka_shogi_tsumeru_player] }
+get_target_property(tsumeru_links kadoka_shogi_tsumeru_player LINK_LIBRARIES)
+if(tsumeru_links MATCHES "katai|defense")
+  message(FATAL_ERROR "kadoka_shogi_tsumeru_player に防御専用の依存が混入しています: ${tsumeru_links}")
+endif()
+
+# { 責務: [kadoka_tsumeru_yatsu_match: 固定seedの対局と観測JSONの境界を再現する（Issue #196）], 依存: [kadoka_shogi_tsumeru_player] }
+add_executable(kadoka_tsumeru_yatsu_match tools/tsumeru_yatsu/match/main.cpp)
+target_link_libraries(kadoka_tsumeru_yatsu_match PRIVATE kadoka_shogi_tsumeru_player)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_tsumeru_yatsu_player_test: 合法着手・打切り・観測境界・固定seed対局・登録を検証する（Issue #196）], 依存: [kadoka_shogi_tsumeru_player] }
+  add_executable(kadoka_tsumeru_yatsu_player_test tests/tsumeru_yatsu_player_test.cpp)
+  target_link_libraries(kadoka_tsumeru_yatsu_player_test PRIVATE kadoka_shogi_tsumeru_player)
+  add_test(NAME kadoka_tsumeru_yatsu_player_test COMMAND kadoka_tsumeru_yatsu_player_test)
+  add_test(NAME kadoka_tsumeru_yatsu_match_test COMMAND kadoka_tsumeru_yatsu_match 1 80 20000)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)

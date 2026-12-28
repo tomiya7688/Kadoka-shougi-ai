@@ -158,9 +158,9 @@ struct DependencyReport {
     "display_name": "表示名",
     "objective": "AIの目的。攻撃（詰み・必至・寄せ）に限る",
     "requires_learning": "学習を必須にするか。非学習型のため false",
-    "dependencies": "予定する依存モジュール。守備専用の依存を含んではならない"
+    "dependencies": "依存モジュール。守備専用の依存を含んではならない"
   },
-  "補足": ["統合（Core・Registry への実登録）は #190〜#195 の完了後に行う。本構造体は登録情報の純粋な部分だけを持つ"]
+  "補足": ["共通 Registry の個体は tsumeru_player.hpp の make_tsumeru_participant が作る。本構造体は登録情報の純粋な部分だけを持つ"]
 }
 */
 struct TsumeruRegistration {
@@ -174,7 +174,7 @@ struct TsumeruRegistration {
 /*
 {
   "責務": { "make_tsumeru_registration": "つめるやつの登録情報を作る" },
-  "戻り値": { "registration": "登録ID・表示名・目的・非学習・予定する依存を設定した登録情報" },
+  "戻り値": { "registration": "登録ID・表示名・目的・非学習・依存を設定した登録情報" },
   "副作用": ["なし"],
   "エラー": {
     "なし": "例外は送出しない"
