@@ -29,9 +29,9 @@ RandomAvoid は、局面の合法手ごとの悪さ（`badness`）を悪手評�
 
 ## preset（悪手回避の強度）
 
-| preset     | unsafe_threshold | 意味                                                   |
-| ---------- | ---------------- | ------------------------------------------------------ |
-| `loose`    | 0.8              | 重大な悪手（悪さ 0.8 以上）だけ除く。回避は弱い        |
+| preset     | unsafe_threshold | 意味                                      |
+| ---------- | ---------------- | --------------------------------------- |
+| `loose`    | 0.8              | 重大な悪手（悪さ 0.8 以上）だけ除く。回避は弱い              |
 | `standard` | 0.5              | `SafetySelectionConfig` の既定値と同じ。回避は中くらい |
 | `strict`   | 0.2              | 小さな悪さでも除く。回避は強い                         |
 
@@ -62,21 +62,21 @@ RandomAvoid は、局面の合法手ごとの悪さ（`badness`）を悪手評�
 
 設定は `RandomFamilyConfig`（schema は `kadoka.random_family.v1`）です。全項目を文字列の表へ保存し、表から復元できます。未知のキーと版違いは拒否します。
 
-| 方式                   | 分布の作り方                                                                       |
-| ---------------------- | ---------------------------------------------------------------------------------- |
-| uniform（R0）          | 全合法手に一様                                                                     |
-| filtered_uniform（R1） | 悪さが threshold 未満の手に一様。全部が以上なら least-bad 集合                     |
-| softmax（R2）          | `exp(eval / T)`。T が 0 なら最善手                                                 |
-| top_k（R3）            | 評価上位 k 手に一様。adaptive な k は未実装（#207）                                |
-| epsilon_greedy（R4）   | 確率 epsilon で一様、残りは最善手。対局数で指数減衰できる                          |
-| rank（R5）             | `exp(-lambda * 順位)`                                                              |
+| 方式                   | 分布の作り方                                                                    |
+| -------------------- | ------------------------------------------------------------------------- |
+| uniform（R0）          | 全合法手に一様                                                                   |
+| filtered_uniform（R1） | 悪さが threshold 未満の手に一様。全部が以上なら least-bad 集合                                |
+| softmax（R2）          | `exp(eval / T)`。T が 0 なら最善手                                               |
+| top_k（R3）            | 評価上位 k 手に一様。adaptive な k は未実装（#207）                                       |
+| epsilon_greedy（R4）   | 確率 epsilon で一様、残りは最善手。対局数で指数減衰できる                                         |
+| rank（R5）             | `exp(-lambda * 順位)`                                                       |
 | confidence（R6）       | epsilon を `max(1 - confidence, 1 - 上位2手の差 / gap_scale, disagreement)` にする |
-| phase（R7）            | 序盤・中盤・終盤で別の epsilon。逆の preset も設定で作れる                         |
-| search_budget（R8）    | 着手は最善手。思考量だけを下限と上限の間で抽選し、探索側が使う                     |
-| evaluator_mix（R9）    | 手ごとに Dirichlet(alpha) で評価軸の重みを抽選して softmax                         |
-| persona（R10）         | 対局ごとに9つの棋風から1つを選んで softmax                                         |
-| opening（R11）         | 抽選した手数未満は softmax、以後は最善手                                           |
-| branch（R12）          | 抽選した1手数だけ softmax、他は最善手                                              |
+| phase（R7）            | 序盤・中盤・終盤で別の epsilon。逆の preset も設定で作れる                                     |
+| search_budget（R8）    | 着手は最善手。思考量だけを下限と上限の間で抽選し、探索側が使う                                           |
+| evaluator_mix（R9）    | 手ごとに Dirichlet(alpha) で評価軸の重みを抽選して softmax                                |
+| persona（R10）         | 対局ごとに9つの棋風から1つを選んで softmax                                                |
+| opening（R11）         | 抽選した手数未満は softmax、以後は最善手                                                  |
+| branch（R12）          | 抽選した1手数だけ softmax、他は最善手                                                   |
 
 - 強い方策の評価値は呼び出し側が `Candidate.eval` で与えます。無い場合は `default_candidates`（悪さの符号反転）を使います。filtered_uniform は、この規約（評価値は悪さの符号反転）を前提にします。
 - 珍しさ（`rarity`）は棋譜の履歴を持つ呼び出し側が与えます。与えなければ rare_move は差が出ません。
@@ -84,13 +84,13 @@ RandomAvoid は、局面の合法手ごとの悪さ（`badness`）を悪手評�
 
 ## 評価軸 variant
 
-| variant     | 悪さの定義                                        |
-| ----------- | ------------------------------------------------- |
-| material    | 相手の1回の取りで失う駒の最大価値 / 10            |
-| king_safety | 相手に1手詰めがあれば1、王手があれば0.5           |
-| tactical    | 同じマスの取り返しと自分の取りを差し引いた損 / 10 |
-| mobility    | 自分の擬似合法手が減った割合                      |
-| balanced    | 上の順に重み 0.35・0.35・0.2・0.1（仮の値 #207）  |
+| variant     | 悪さの定義                              |
+| ----------- | ---------------------------------- |
+| material    | 相手の1回の取りで失う駒の最大価値 / 10             |
+| king_safety | 相手に1手詰めがあれば1、王手があれば0.5             |
+| tactical    | 同じマスの取り返しと自分の取りを差し引いた損 / 10        |
+| mobility    | 自分の擬似合法手が減った割合                     |
+| balanced    | 上の順に重み 0.35・0.35・0.2・0.1（仮の値 #207） |
 
 - balanced は重み付き平均を使います。案として「最大値」も比べましたが、Issue が固定重みの混合を求めるため平均にしました。ただし平均では詰まされる手が薄まるため、king の重みがある場合は1手詰めを許す手を1にします。
 - 任意の重みは `WeightedVariantEvaluator` で作れます（RandomAvoid-Mix の拡張口）。重みそのものを保存し、hash だけにはしません。
