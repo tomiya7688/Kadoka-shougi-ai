@@ -1,8 +1,8 @@
 # 冬眠する図書館 v1（Continual Learning 基幹）
 
 - 目的: Issue #557（冬眠する図書館：Continual Learning発展型AI）の基幹部として、世代ごとの重みの所有、凍結、再生標本庫、蒸留項の仕様と既定値を定めます。
-- 状態: 基幹 v1 実装（学習の核のみ。Engine 接続、League 登録、棋力評価は未実装。達成状況は後述）
-- 最終確認日: 2026-12-24
+- 状態: v1 実装（学習の核、将棋接続、Engine、測定、League 登録の形。#473 の純粋版との直接比較は依存待ち。達成状況は後述）
+- 最終確認日: 2026-12-28
 
 ## 要約
 
@@ -14,12 +14,12 @@ v1 の基幹は、線形モデルに次の3つを入れたものです。
 - 世代ごとの再生標本庫（replay）。一様抽出で容量内に保ちます。
 - 凍結した直前の重みを教師とする蒸留項（distillation）。再生標本の出力を教師の出力へ寄せます。
 
-忘却量は、旧世代 holdout の平均二乗誤差の学習前後の差で測ります。実装は `tools/dormant_library/`、テストは `tests/kadoka_dormant_library_test.cpp` です。
+忘却量は、旧世代 holdout の平均二乗誤差の学習前後の差で測ります。将棋の特徴・独立データ・モデル版・Engine・測定は `dormant_ai` が担います。実装は `tools/dormant_library/`、テストは `tests/kadoka_dormant_library_test.cpp` と `tests/kadoka_dormant_ai_test.cpp` です。
 
 ## 目的と非目標
 
 - 目的: 新世代の学習で、旧世代の holdout の誤差が増えにくい仕組みの核を、決定的に再現できる形で持つこと。
-- 非目標（v1）: 将棋の特徴量、Engine 接続、League 登録、時間制御、棋力比較。これらは [#557](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/557) の残件です。
+- 非目標（v1）: 正式な大会参加（別承認）、学習の途中状態（標本庫）の保存と再開。[#557](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/557) では固定モデルだけを保存します。
 - 非目標: 忘却を目的とする仕組み。[#392](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/392) の意図的忘却とは目的が逆です。
 
 ## 用語と前提
@@ -62,6 +62,56 @@ v1 の基幹は、線形モデルに次の3つを入れたものです。
 - 忘却量は `学習後の平均二乗誤差 − 学習前の平均二乗誤差` です。正なら忘却、負なら改善です。
 - 同じ holdout で学習前後を測ります。新世代の棋力は、将棋の評価の対局（#557 の残件）で測ります。
 
+## 将棋への接続
+
+仕様が割れる点は、次のように案を比べて決めました（#557）。
+
+| 論点 | 採用 | 退けた案と理由 |
+| --- | --- | --- |
+| 特徴量 | 盤上の生駒・成駒と持ち駒の枚数差、玉安全差の 21 個（手番側の視点） | 駒の位置の一覧は次元が大きく、少ないデータと重みの所有の効果を切り分けにくいため |
+| 教師 | Core の駒得または玉安全の評価を使う深さ 1 の αβ 探索の値 | 対局の勝敗はノイズと計算量が大きいため。外部棋譜は補助の扱いのため |
+| 世代・相手・戦型 | recipe の教師の種類と開始局面の SFEN で切り替える | 対局相手を学習に入れると、未見相手の測定が成り立たないため |
+| 学習データ | seed 付きの無作為対局。holdout は学習例と同じ局面を含まない | 学習と評価の局面が重なると忘却量が小さく見えるため |
+| 同予算 | 勾配更新の回数を揃え、再生しない種類は新例を繰り返す | epochs を揃えると、再生する側だけ更新が多くなるため |
+| モデル版 | 版付きテキストに特徴 schema・設定・recipe の sha256・重み・所有を保存 | バイナリは照合と差分の確認がしにくいため |
+| 対局と League | `pure_cma_es` の共通の対局・League 関数を使う | 同じ処理の重複を避けるため。ログの見出しと例外文は `pure_cma_es` のままです |
+
+- Engine（`DormantEngine`）はモデルの写しを固定して使います。合法手の先頭を fallback にし、深さ・ノード・時間の上限と中断要求で止めます。
+- ablation は `full`、`no_isolation`、`no_distill`、`no_replay`、`pure` の 5 種類です。蒸留は再生標本にだけ掛かるため、`no_replay` は蒸留も無効になります。
+- `pure` は 3 手法をすべて外した逐次学習で、[#473](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/473) の `pure_continual_learning` の実装までの代わりです。実装後は、その Engine を `measure_against` の相手に渡します（#473）。
+- 名称と Registry 上の識別子 `dormant_library_cl` は提案です。正式な参加は別の承認が必要です。
+
+## 測定結果
+
+`kadoka_dormant_library_eval` を 1 コアで実行した値です（#557）。条件は、3 世代（各 200 局面、holdout 50）、深さ 1、先後 4 組（8 局）、最大 80 手です。時間の値は実行環境に依存します。
+
+| 種類 | 更新回数 | 再生メモリ（概算バイト） | 忘却量（世代1・2） | 最終の holdout 誤差（世代1・2・3） |
+| --- | --- | --- | --- | --- |
+| full | 19000 | 124800 | -0.167・-0.017 | 0.270・0.550・1.366 |
+| no_isolation | 19000 | 124800 | -0.188・-0.050 | 0.248・0.519・1.328 |
+| no_distill | 19000 | 124800 | -0.175・-0.021 | 0.261・0.540・1.355 |
+| no_replay | 19000 | 0 | 0.466・0.478 | 0.903・1.008・1.100 |
+| pure | 19000 | 0 | 0.271・0.343 | 0.708・0.866・0.701 |
+
+| full の相手 | 勝・分・負 | 未決着 | 1手の平均・p95（ミリ秒） | ノード数 |
+| --- | --- | --- | --- | --- |
+| pure | 0・8・0 | 8 | 57・169 | 30722 |
+| 駒得の固定 αβ | 1・5・2 | 5 | 208・683 | 30079 |
+| `pure_cma_es` の基準重み | 1・6・1 | 6 | 117・385 | 27326 |
+
+読み取れることは次のとおりです。
+
+- この条件では、再生がある種類は世代1・2の忘却がなく、再生がない種類は忘却しました。
+- 所有や蒸留を外した方が誤差はわずかに小さく、この条件では両手法の利点を確認できませんでした。
+- 世代3の誤差は `full`（1.366）が `pure`（0.701）より大きく、旧世代の保持と新世代の獲得が両立していません。重みの所有割合・λ・学習率の調整は残る課題です（#557）。
+- 実行時は他の処理と 1 コアを共有していました（経過 4 分 45 秒、CPU 時間 19 秒）。時間の値は速度の評価に使えません（#557）。
+
+この条件は局数が少なく、棋力の差は判断できません。結果は測定の仕組みの確認として扱います（#557）。
+
+## 重複の照合
+
+2026-12-28 に `tools/`・`engine/`・`runtime/` のコードを replay（reservoir）・distill・蒸留で検索し、該当は `tools/dormant_library/` だけでした。[#473](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/473) の純粋版はコードがありません。[#392](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/392) は意図的な忘却で、目的が逆です。
+
 ## 完了条件の達成状況（Issue #557）
 
 | 完了条件 | 状況 |
@@ -70,17 +120,20 @@ v1 の基幹は、線形モデルに次の3つを入れたものです。
 | 凍結世代の重みが、以後の学習で変わらないこと | 実装済み（単体試験 `test_isolation`） |
 | 蒸留の有無で旧世代の忘却量が変わること | 単体試験で確認（`test_distillation_reduces_forgetting`、単純な線形問題のみ） |
 | 不正入力・状態の順序違いの拒否 | 実装済み（単体試験 `test_invalid_usage`） |
-| 将棋の特徴量と教師（Core 由来のデータ） | 未実装（#557） |
-| Engine 接続（時間・取り消し・合法手 fallback） | 未実装（#557） |
-| League 登録、設定とモデル版、独立データ recipe | 未実装（#557） |
-| `pure_continual_learning` との同予算比較、固有手法の除去 ablation | 未実装（#557） |
-| 先後交換、未見相手、速度・メモリ・棋力の測定 | 未実装（#557） |
-| 既存の名前付きAIとの重複の照合（本文・コード） | 未実施（#557）。v1 は `tools/dormant_library/` の新規追加で、既存の Engine 実装は変えていません |
+| 将棋の特徴量と教師（Core 由来のデータ） | 実装済み（`shogi_features`、`make_generation_data`） |
+| Engine 接続（時間・取り消し・合法手 fallback） | 実装済み（`DormantEngine`） |
+| League 登録の形、設定とモデル版、独立データ recipe | 実装済み（`make_dormant_participant`、`serialize_model`、`serialize_recipes`）。正式参加は別承認 |
+| 同予算比較、固有手法の除去 ablation | 実装済み（`train_generations`）。`pure_continual_learning` 本体との比較は依存待ち（#473） |
+| 先後交換、未見相手、速度・メモリ・棋力の測定 | 実装済み（`measure_against`、`replay_bytes`）。少数局の確認だけで、棋力の結論は未確定（#557） |
+| 既存の名前付きAIとの重複の照合（本文・コード） | 実施済み（上の「重複の照合」） |
+
+相手の `alpha_beta` 駒得と `pure_cma_es` の基準重みは、学習の対局には使っていません。ただし教師と同じ評価関数を含むため、完全に独立した相手ではありません（#557）。
 
 ## 検証
 
 - 単体試験: `kadoka_dormant_library_test`。標本庫の容量・再現性、設定の範囲、学習の減少、凍結の不変性、蒸留による忘却の低減、不正入力を確かめます。
-- 実行: `cmake --build <build-dir> --target kadoka_dormant_library_test -j2` のあと、`ctest -R kadoka_dormant_library_test` で確かめます。
+- 単体試験: `kadoka_dormant_ai_test`。データの再現性、ablation の更新回数、モデルの往復と版の拒否、Engine の fallback と中断、測定、League 登録を確かめます。
+- 実行: `cmake --build <build-dir> --target kadoka_dormant_library_test kadoka_dormant_ai_test kadoka_dormant_library_eval` のあと、`ctest -R kadoka_dormant` で確かめます。
 - 文書の検査: `python3 tools/check_docs.py doc` と `python3 tools/check_links.py doc/ai/DORMANT_LIBRARY_CL_V1.md`。
 
 ## 関連

@@ -521,6 +521,18 @@ target_link_libraries(
   PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
          kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_dormant_ai: 冬眠する図書館の将棋接続（特徴・データ・モデル版・Engine・競技個体・測定）を提供する（Issue #557）], 依存: [kadoka_shogi_dormant_library] [kadoka_shogi_pure_cma_es_training] }
+add_library(kadoka_shogi_dormant_ai tools/dormant_library/src/dormant_ai.cpp)
+
+set_target_properties(kadoka_shogi_dormant_ai PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_dormant_ai PUBLIC kadoka_shogi_dormant_library kadoka_shogi_pure_cma_es_training)
+
+# { 責務: [kadoka_dormant_library_eval: ablation と対局の測定を表示する（Issue #557）], 依存: [kadoka_shogi_dormant_ai] }
+add_executable(kadoka_dormant_library_eval tools/dormant_library/src/evaluate_main.cpp)
+
+target_link_libraries(kadoka_dormant_library_eval PRIVATE kadoka_shogi_dormant_ai)
+
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
 
@@ -756,6 +768,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_dormant_library_test tests/kadoka_dormant_library_test.cpp)
   target_link_libraries(kadoka_dormant_library_test PRIVATE kadoka_shogi_dormant_library)
   add_test(NAME kadoka_dormant_library_test COMMAND kadoka_dormant_library_test)
+
+  # { 責務: [kadoka_dormant_ai_test: データ・ablation・モデル版・Engine・測定・League 登録を検証する（Issue #557）], 依存: [kadoka_shogi_dormant_ai] }
+  add_executable(kadoka_dormant_ai_test tests/kadoka_dormant_ai_test.cpp)
+  target_link_libraries(kadoka_dormant_ai_test PRIVATE kadoka_shogi_dormant_ai)
+  add_test(NAME kadoka_dormant_ai_test COMMAND kadoka_dormant_ai_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
