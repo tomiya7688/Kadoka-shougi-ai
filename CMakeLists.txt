@@ -161,6 +161,20 @@ set_target_properties(kadoka_shogi_mine_fox_league PROPERTIES WINDOWS_EXPORT_ALL
 target_link_libraries(kadoka_shogi_mine_fox_league PUBLIC kadoka_shogi_mine_fox kadoka_shogi_runtime
                                                           kadoka_shogi_best_manifest)
 
+# { 責務: [kadoka_shogi_mine_fox_package: コンの Player API・外部プロセス・checkpoint ファイルの実行口を提供する（Issue #504）], 依存: [kadoka_shogi_mine_fox] [kadoka_shogi_runtime] }
+add_library(kadoka_shogi_mine_fox_package tools/mine_fox/src/fox_package.cpp)
+set_target_properties(kadoka_shogi_mine_fox_package PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_mine_fox_package PUBLIC kadoka_shogi_mine_fox kadoka_shogi_runtime)
+
+# { 責務: [kadoka_mine_fox_ai: AI Package として起動されるコンの実行ファイル（Issue #504）], 依存: [kadoka_shogi_mine_fox_package] }
+add_executable(kadoka_mine_fox_ai tools/mine_fox/app/package_main.cpp)
+target_link_libraries(kadoka_mine_fox_ai PRIVATE kadoka_shogi_mine_fox_package)
+
+# { 責務: [kadoka_mine_fox_experiment: 世代ごとの学習効果を測る実験の実行ファイル（Issue #504）], 依存: [kadoka_shogi_mine_fox_league] [kadoka_shogi_mine_fox_package] }
+add_executable(kadoka_mine_fox_experiment tools/mine_fox/app/experiment_main.cpp)
+target_link_libraries(kadoka_mine_fox_experiment PRIVATE kadoka_shogi_mine_fox_league kadoka_shogi_mine_fox_package)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1046,6 +1060,14 @@ if(BUILD_TESTING)
   add_executable(mine_fox_test tests/mine_fox_test.cpp)
   target_link_libraries(mine_fox_test PRIVATE kadoka_shogi_mine_fox kadoka_shogi_mine_fox_league)
   add_test(NAME mine_fox_test COMMAND mine_fox_test)
+
+  # { 責務: [mine_fox_package_test: コンの Player API・外部プロセス実行・manifest・世代実験を検証する（Issue #504）] }
+  add_executable(mine_fox_package_test tests/mine_fox_package_test.cpp)
+  target_link_libraries(mine_fox_package_test PRIVATE kadoka_shogi_mine_fox_package kadoka_shogi_mine_fox_league
+                                                      kadoka_shogi_ai_package)
+  add_test(NAME mine_fox_package_test
+           COMMAND mine_fox_package_test $<TARGET_FILE:kadoka_mine_fox_ai>
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tools/mine_fox/package/manifest_permissions.json)
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
   target_link_libraries(pure_flat_monte_carlo_test PRIVATE kadoka_shogi_pure_flat_monte_carlo)

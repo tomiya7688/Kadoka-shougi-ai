@@ -1,0 +1,6 @@
+{
+  "schema": "kadoka.ai_package_manifest_permissions",
+  "version": 1,
+  "permissions": [],
+  "resources": [{ "kind": "cpu_cores", "amount": 1, "reason": "着手選択と学習を1コアで行うため（#504）" }]
+}

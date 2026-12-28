@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace kadoka::shogi::mine_fox {
 
@@ -72,5 +73,73 @@ struct ComparisonReport {
 */
 [[nodiscard]] ComparisonReport run_comparison(Engine& fox, Engine& opponent, std::uint32_t games,
                                               const Position& opening, const runtime::MatchLimits& limits);
+
+/*
+{
+  "責務": { "ExperimentConfig": "世代ごとの学習と同条件の対局比較の設定を保持する" },
+  "フィールド": {
+    "generations": "世代数（暫定 preset、#504）",
+    "self_play": "1世代ぶんの自己対局の設定",
+    "evaluation_games": "世代ごとの比較対局数（暫定 preset、#504）",
+    "limits": "比較対局の共通上限"
+  }
+}
+*/
+struct ExperimentConfig {
+    std::uint32_t generations{3};
+    SelfPlayConfig self_play{};
+    std::uint32_t evaluation_games{2};
+    runtime::MatchLimits limits{};
+};
+
+/*
+{
+  "責務": { "GenerationRecord": "1世代ぶんの学習量・記憶量・対局結果を保持する" },
+  "フィールド": {
+    "generation": "学習後の世代番号",
+    "self_play": "自己対局の集計",
+    "metrics": "学習後の経験表の指標",
+    "comparison": "学習後のコンと相手の対局集計"
+  }
+}
+*/
+struct GenerationRecord {
+    std::uint64_t generation{0};
+    SelfPlayReport self_play{};
+    StoreMetrics metrics{};
+    ComparisonReport comparison{};
+};
+
+/*
+{
+  "責務": { "run_generation_experiment": "自己対局学習と比較対局を世代ごとに繰り返して記録する" },
+  "処理": [
+    "1世代ぶん run_self_play で学習する",
+    "学習後の store を使うコンと相手を run_comparison で対局させる。比較中は学習しない",
+    "比較対局のコンは Greedy にし、学習した見積りだけで指す"
+  ],
+  "引数": {
+    "store": "学習対象の経験表（null 不可）",
+    "opponent": "相手 Engine。湯のみコウモリ（#57・#58）はここへ渡す",
+    "config": "実験の設定",
+    "opening": "開始局面"
+  },
+  "戻り値": { "records": "世代順の記録" },
+  "副作用": { "store": "学習され、世代が進む", "opponent": "search が呼ばれる" },
+  "エラー": { "std::invalid_argument": "store が null、世代数か比較対局数が 0、または自己対局の設定が不正" }
+}
+*/
+[[nodiscard]] std::vector<GenerationRecord> run_generation_experiment(const std::shared_ptr<ExperienceStore>& store,
+                                                                      Engine& opponent, const ExperimentConfig& config,
+                                                                      const Position& opening);
+
+/*
+{
+  "責務": { "experiment_to_tsv": "実験記録を見出し行つきの TSV にする" },
+  "引数": { "records": "世代順の記録" },
+  "戻り値": { "tsv": "世代・局面数・経験数・集約率・再利用率・概算バイト数・勝敗・手数" }
+}
+*/
+[[nodiscard]] std::string experiment_to_tsv(const std::vector<GenerationRecord>& records);
 
 } // namespace kadoka::shogi::mine_fox
