@@ -480,7 +480,8 @@ endif()
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp
                                     tools/alpha_beta/src/feature_accumulator.cpp
-                                    tools/alpha_beta/src/evaluator_comparison.cpp)
+                                    tools/alpha_beta/src/evaluator_comparison.cpp
+                                    tools/alpha_beta/src/small_mlp_evaluator.cpp)
 
 target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/alpha_beta/include)
 
@@ -557,6 +558,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_evaluator_comparison_test tests/evaluator_comparison_test.cpp)
   target_link_libraries(kadoka_evaluator_comparison_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_evaluator_comparison_test COMMAND kadoka_evaluator_comparison_test)
+
+  # { 責務: [kadoka_small_mlp_evaluator_test: 小さな MLP の評価（既知の値、ReLU、丸め、上下限、不正入力、有限性）を検証する], 依存: [kadoka_shogi_alpha_beta] }
+  add_executable(kadoka_small_mlp_evaluator_test tests/small_mlp_evaluator_test.cpp)
+  target_link_libraries(kadoka_small_mlp_evaluator_test PRIVATE kadoka_shogi_alpha_beta)
+  add_test(NAME kadoka_small_mlp_evaluator_test COMMAND kadoka_small_mlp_evaluator_test)
 
   # { 責務: [kadoka_usi_go_time_test: go の時間指定（movetime・wtime/btime・byoyomi）の解析を検証する], 依存: [kadoka_shogi_core] }
   add_executable(kadoka_usi_go_time_test tests/usi_go_time_test.cpp)
