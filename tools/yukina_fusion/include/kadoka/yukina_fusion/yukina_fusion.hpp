@@ -6,7 +6,7 @@
   "依存": ["標準ライブラリのみ"],
   "補足": [
     "学習・推論のフレームワークには依存しない。CNN枝とGNN枝の射影済みの特徴を入力とする",
-    "Rin GraphSchema（#403）とPolicy/WDL（学習基盤）は未実装のため、本ファイルの対象外（#404）"
+    "Policy/WDLと推論はnetwork.hpp。Rin GraphSchema（#403）への接続は未接続（#404）"
   ]
 }
 */
@@ -24,7 +24,7 @@ namespace kadoka::yukina_fusion {
 /*
 {
   "責務": { "kPureCnnGnnFusionV1": "Pure #317の比較参加者 pure_cnn_gnn_fusion_v1 の識別子" },
-  "補足": ["識別子の値は#317の本文どおり。レジストリ本体は本件の対象外（#404）"]
+  "補足": ["識別子の値は#317の本文どおり。Registry登録はreport.hpp（#404）"]
 }
 */
 inline constexpr std::string_view kPureCnnGnnFusionV1 = "pure_cnn_gnn_fusion_v1";
@@ -32,7 +32,7 @@ inline constexpr std::string_view kPureCnnGnnFusionV1 = "pure_cnn_gnn_fusion_v1"
 /*
 {
   "責務": { "kPureSquareGatedFusionV1": "Pure #317の比較参加者 pure_square_gated_fusion_v1 の識別子" },
-  "補足": ["識別子の値は#317の本文どおり。レジストリ本体は本件の対象外（#404）"]
+  "補足": ["識別子の値は#317の本文どおり。Registry登録はreport.hpp（#404）"]
 }
 */
 inline constexpr std::string_view kPureSquareGatedFusionV1 = "pure_square_gated_fusion_v1";
@@ -40,7 +40,7 @@ inline constexpr std::string_view kPureSquareGatedFusionV1 = "pure_square_gated_
 /*
 {
   "責務": { "kPureDualBranchPolicyValueV1": "Pure #317の比較参加者 pure_dual_branch_policy_value_v1 の識別子" },
-  "補足": ["識別子の値は#317の本文どおり。Policy/WDL本体は依存先のため未実装（#404）"]
+  "補足": ["識別子の値は#317の本文どおり。推論の切り替えはreport.hppのparticipant_requestが持つ（#404）"]
 }
 */
 inline constexpr std::string_view kPureDualBranchPolicyValueV1 = "pure_dual_branch_policy_value_v1";
@@ -48,7 +48,7 @@ inline constexpr std::string_view kPureDualBranchPolicyValueV1 = "pure_dual_bran
 /*
 {
   "責務": { "kPureCnnGnnGuidedSearchV1": "Pure #317の比較参加者 pure_cnn_gnn_guided_search_v1 の識別子" },
-  "補足": ["識別子の値は#317の本文どおり。探索側の本体は本件の対象外（#404）"]
+  "補足": ["識別子の値は#317の本文どおり。探索はnetwork.hppの1手先読み（#404）"]
 }
 */
 inline constexpr std::string_view kPureCnnGnnGuidedSearchV1 = "pure_cnn_gnn_guided_search_v1";

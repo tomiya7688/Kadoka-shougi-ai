@@ -1,21 +1,15 @@
 # 案山子のユキナ v1（CNN・GNN 融合の部品）
 
 - 目的: Issue #404（案山子のユキナ: CNNの盤面形状とGNNの関係表現を融合する強豪 Hybrid AI）の設計と、完了条件ごとの達成状況を定めます。
-- 状態: 部品の一部のみ実装（学習・対局・Policy/WDL は未着）
-- 最終確認日: 2026-12-25
+- 状態: CPU推論・着手決定・診断まで実装（学習、GPU推論、GUI画面は未接続）
+- 最終確認日: 2026-12-28
 - 関連文書: [シーソー v1](SEESAW_V1.md)（同じ Core 局面を使う参照 AI）、[AI 構成 Build Queue](../development/AI_BUILD_QUEUE.md)（#404 の位置づけ）
 
 ## 要約
 
 案山子のユキナは、9x9 の CNN 枝と、盤面の関係グラフを読む GNN 枝を並列に持ち、同じ升の特徴を升ごとのゲートで融合して Policy/Value を出す Hybrid AI です。単なるアンサンブルではなく、着手前に内部表現を融合して共同で判断することを目指します。
 
-現時点で実装したのは次の3つです。
-
-1. 升整列ゲート融合（`SquareGatedFusion`）: 射影済みの CNN 特徴と GNN の SquareNode 特徴を、升ごとのゲート `z_s = sigmoid(W[c_s; g_s] + b)` で `f_s = z_s * c_s + (1 - z_s) * g_s` と融合します。ゲートの升平均を診断に出します。
-2. FusionGain と不一致記録（`fusion_gain`・`make_disagreement_record`）。
-3. 盤面の関係グラフ（`build_relation_graph`）: Core 局面から、升・駒・持駒のノードと、配置・利き・守り・飛び筋・持駒の打てる升の辺を純粋関数で作ります。
-
-学習・Policy/WDL・対局 runner・Rin GraphSchema（#403）は未着のため、本文書の対象外です。
+実装したのは、関係グラフ、CNN 枝、GNN 枝、升整列ゲート融合、Policy/WDL、単独枝の ablation、FusionGain、不一致データ、参加者登録、Dashboard 用 JSON、CPU の推論時間計測です。重みは seed から作る未学習の値なので、棋力は示していません。
 
 ## 目的と非目標
 
@@ -23,14 +17,39 @@
 - 非目標: 片方の枝だけで強くなる構成（片方の形骸化）。勝率のみを根拠にした設計変更。
 - 既定値: 次元（CNN 128ch、GNN D=128、融合 D=192）は Issue 本文の初期設定の提案値です。実測前のため、`yukina_fusion.hpp` の定数として置き、実測後に見直します（#404）。
 
-## 依存先（main に無いもの）
+## 依存先と未接続の口
 
-| 依存先 | 状態 | 本実装での扱い |
+| 依存先 | 未接続の内容 | 接続する口 |
 | --- | --- | --- |
-| 熊のリン GraphSchema（#403） | 未着 | 関係の種類とノードの種類は暫定定義（`NodeKind`・`RelationKind`）。#403 のマージ後に共有スキーマへ置き換え、フォークしません（#404） |
-| Policy/WDL（学習基盤） | 未着 | 融合後の特徴の出力先は作りません。`SquareGatedFusion::fuse` までを対象にします（#404） |
-| 学習・対局 runner | 未着 | 学習・対局は実行しません。FusionGain の入力となる同予算の対局結果は外から与えます（#404） |
-| Core 局面（#217 の履歴・合法手・終局判定） | main にあり | `Position`・`Piece`・`hand_count` を読み取りだけに使います |
+| 熊のリン GraphSchema（#403、main に無い） | 共有スキーマへの差し替え。フォークはしません | `RelationGraph`・`NodeKind`・`RelationKind`（暫定） |
+| 学習基盤と重み形式（main に無い） | 学習済み重みの読み込み、branch dropout | `YukinaNetwork` の重み列 |
+| 対局 runner の結果 | 同予算・固定時間のレーティング | `fusion_gain`・`yukina_dashboard_json` の `ratings` |
+| GPU 推論 backend | GTX1080 の実測 | `LatencySplit` と `kadoka_yukina_benchmark` |
+| Dashboard 画面（#323）、Merry（#16） | 表示とルーティング | `yukina_dashboard_json`・`Evaluation` |
+| 行動の共有符号化（main に無い） | Policy 出力の共有 index | 着手は USI 文字列 |
+
+## ネットワーク（`network.hpp`）
+
+- 入力の向き: 手番側が下段に来るように盤面を 180 度回し、駒と持駒を自他で表します。先後で同じ重みを使えます（反転の試験あり）。
+- CNN 枝: 43 面、3x3 の stem と残差ブロック。既定は 128ch x 6 です。
+- GNN 枝: ノード特徴 29 次元。関係 5 種を順方向と逆方向に分け、受け手ごとの平均を関係別の重みで足します。既定は D=128 x 4 層です。逆方向を加える理由は、升から駒へ情報が戻らないと駒ノードが周囲を知れないためです。
+- 非升ノード: 辺で升へ伝える方式と、駒・持駒ノードの attention pool を全升へ足す方式を `NonSquarePooling` で比べます。
+- 融合: 両枝を D=192 へ射影します。`Fusion`（升ゲート、本命）、`Late`、`CnnOnly`、`GnnOnly` を選べます。
+- Late の定義: 両枝の全升平均を結合した 1 本のベクトル `z` と、学習対象の升位置ベクトル `p_s` の積 `z * p_s` を升特徴にします。升ごとに枝を混ぜる案は Fusion との差が消え、平均をそのまま使う案は着手を区別できないため退けました。Cross fusion（案 C）は v0 の本命でなく完了条件にも無いため作っていません。
+- Policy/WDL: 合法手だけを対象に、移動元と移動先の升特徴の内積と駒種・成り・打ちの偏りを softmax します。WDL は全升平均から出します。
+- 枝の欠損: 融合方式で片方が使えなければ残りの単独枝へ切り替え、`fallback` を立てます。両方無ければ例外です。
+- 着手決定 `decide`: 単一局面の推論が基本です。`search_width` があれば Policy 上位の手を子局面の `勝ち - 負け`（相手から見た値を反転）で比べ、詰みは勝ちにします。停止理由は完了・上限・取消・合法手なしです。上限や取消では、そこまでの最良手を返します。履歴に依存する千日手は見ません（#404）。
+
+## 参加者・不一致データ・Dashboard（`report.hpp`）
+
+- 参加者: #317 の Pure 4 件と ablation 3 件（Reference として扱います）を Raw / Integrated / Full の 3 層で Registry に登録します（21 個体）。family は `yukina_pure` と `yukina` です。層ごとの挙動の差は #382 の探索統合で決まるため、今は同じ推論を使い、設定 hash で区別します（#404）。
+- guided search の参加者は上位 8 手の読み直し、dual branch の参加者は `Late` を使います。8 は実測前の提案値です（#404）。
+- 不一致データ: CNN 単独と GNN 単独の最善手が違う局面を、局面キーの重複なしで集めます。保存形式は版の行と 3 欄の TSV です。
+- Dashboard JSON（`kadoka.yukina_dashboard.v1`）: 3 方式の最善手・WDL・融合との全変動距離、ゲート heatmap、両枝の升ごとの差、関係の寄与、区間時間、FusionGain（無ければ null）を出します。
+
+## CPU の推論時間（参考値）
+
+2026-12-28、クラウドの CPU 1 コア、Release、平手、3 回平均の値です。CNN 1588 ms、GNN 318 ms、融合 88 ms、Policy/WDL 0.2 ms でした。最適化していない素朴な実装の値で、GTX1080 の値ではありません（#404）。
 
 ## 升整列ゲート融合（実装済み）
 
@@ -42,7 +61,7 @@
 ## FusionGain と不一致記録（実装済み）
 
 - `fusion_gain`: `Rating(Yukina) - max(Rating(CNN-only), Rating(GNN-only))` を返します。正なら融合が単独枝の最良を上回ります。同予算での比較が前提です。固定時間での比較は呼び出し側が同条件にします（#404）。
-- `make_disagreement_record`: CNN 枝と GNN 枝の最善手（USI 形式）が異なる局面を1件の記録にします。どちらかが候補を持たない場合は判定しません。保存先は本関数の対象外です（#404）。
+- `make_disagreement_record`: CNN 枝と GNN 枝の最善手（USI 形式）が異なる局面を1件の記録にします。どちらかが候補を持たない場合は判定しません。蓄積は `DisagreementDataset`、保存は `serialize_disagreements` が行います。
 
 ## 盤面の関係グラフ（実装済み）
 
@@ -80,29 +99,29 @@
 
 | 完了条件 | 状態 | 根拠・残り |
 | --- | --- | --- |
-| shared Rin GraphSchema | 未達（暫定） | #403 未着。`NodeKind`・`RelationKind` は暫定。#403 後に置換 |
-| CNN branch | 未達 | 学習基盤（Policy/WDL）未着 |
-| GNN branch | 未達 | メッセージパッシングは未実装。関係グラフの構築のみ |
-| square alignment | 部分達成 | 升IDを Core の添字と一致させた（関係グラフ、試験あり）。CNN 側の配置との接続は未実装 |
-| gated fusion | 達成（部品） | `SquareGatedFusion`。試験あり |
-| Policy/WDL | 未達 | 学習基盤未着 |
-| CNN/GNN ablations | 未達 | 学習・対局 runner 未着 |
-| FusionGain | 達成（関数） | `fusion_gain`。対局結果の供給は未着 |
-| disagreement dataset | 部分達成 | 記録の判定まで。保存先は未実装 |
-| GTX1080 benchmark | 未達 | 実測は学習・推論の runner 未着のため未実施 |
-| Raw/Integrated/Full | 未達 | 対局の枠組み未着 |
-| Pure/Reference | 未達 | 参加者 Registry 未登録 |
-| Yukina Dashboard | 未達 | #323 の GUI 未着 |
+| shared Rin GraphSchema | 残り（接続） | #403 が main に無いため暫定定義 |
+| CNN branch | 達成 | `YukinaNetwork`（未学習の重み） |
+| GNN branch | 達成 | 関係別メッセージ伝播 |
+| square alignment | 達成 | 両枝を同じ向きの升順へ整列 |
+| gated fusion | 達成 | `SquareGatedFusion` |
+| Policy/WDL | 達成 | 合法手の Policy と WDL（未学習） |
+| CNN/GNN ablations | 達成 | `FusionMode`、関係の除去 |
+| FusionGain | 達成 | `fusion_gain`。対局結果の供給は接続 |
+| disagreement dataset | 達成 | 収集・重複除外・保存と復元 |
+| GTX1080 benchmark | 残り（接続） | CPU の計測のみ。GPU backend が無い |
+| Raw/Integrated/Full | 達成（登録） | 層別の個体 ID。層ごとの挙動差は #382 の接続 |
+| Pure/Reference | 達成 | Registry 登録と推論の切り替え |
+| Yukina Dashboard | 達成（データ） | JSON 出力。画面は #323 の接続 |
 
 ## 仕様不足（推測せず未決のまま残すもの）
 
 - 関係の種類の正式な集合（Rin GraphSchema）: #403 の本文と schema が main に無いため、本文書の5種類は暫定です。
 - 持駒ノードの粒度（色単位か、駒種単位か）: Issue 本文に記載がありません。本実装は色単位です。
-- 合法性を考慮した Hand 辺・Attack 辺の扱い: Issue 本文に記載がありません。本実装は擬似合法です。
-- 融合後の出力次元（D=192）と CNN 次元の接続方法: 提案値のみで、射影層の仕様がありません。
-- Disagreement の保存形式と上限: 保存先の仕様がありません。
+- 合法性を考慮した Hand 辺・Attack 辺の扱い: Issue 本文に記載がありません。本実装は擬似合法です。Policy は合法手だけを使います。
+- 不一致データの件数の上限: 指定が無いため設けていません。
 
 ## 検証
 
 - `kadoka_yukina_relation_graph_test`: 平手の節点数と辺の数、升IDの配置、飛び筋の長さと止まり方、馬・龍の利き、歩の向き（手番ごと）、持駒の辺、Core の `is_square_attacked` との全81升・両色の一致（4局面）を確かめます。
 - `kadoka_yukina_fusion_test`: 既存のゲート融合・FusionGain・不一致記録の試験です。
+- `kadoka_yukina_network_test`: 4 方式の出力と決定性、枝の欠損、関係と pooling の切り替え、先後反転、停止理由、1 手詰め、参加者登録、不一致データの保存と復元、Dashboard JSON を確かめます。

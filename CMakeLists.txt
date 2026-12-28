@@ -665,6 +665,26 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_yukina_relation_graph_test COMMAND kadoka_yukina_relation_graph_test)
 endif()
 
+# { 責務: [kadoka_shogi_yukina_network: 案山子のユキナのCNN枝・GNN枝・融合・Policy/WDL・着手決定をCPU推論する（Issue #404）], 依存: [kadoka_shogi_core] [kadoka_shogi_yukina_fusion] [kadoka_shogi_yukina_relation_graph] }
+add_library(kadoka_shogi_yukina_network tools/yukina_fusion/src/network.cpp)
+target_link_libraries(kadoka_shogi_yukina_network PUBLIC kadoka_shogi_core kadoka_shogi_yukina_fusion
+                                                         kadoka_shogi_yukina_relation_graph)
+
+# { 責務: [kadoka_shogi_yukina_report: 参加者登録・不一致データの保存・Dashboard用JSONを提供する（Issue #404）], 依存: [kadoka_shogi_yukina_network] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_yukina_report tools/yukina_fusion/src/report.cpp)
+target_link_libraries(kadoka_shogi_yukina_report PUBLIC kadoka_shogi_yukina_network kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_yukina_benchmark: Yukina-Mの推論時間を区間ごとに測る], 依存: [kadoka_shogi_yukina_network] }
+add_executable(kadoka_yukina_benchmark tools/yukina_fusion/src/benchmark_main.cpp)
+target_link_libraries(kadoka_yukina_benchmark PRIVATE kadoka_shogi_yukina_network)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_yukina_network_test: 方式・先後反転・停止理由・登録・保存・JSONを検証する], 依存: [kadoka_shogi_yukina_report] }
+  add_executable(kadoka_yukina_network_test tests/yukina_network_test.cpp)
+  target_link_libraries(kadoka_yukina_network_test PRIVATE kadoka_shogi_yukina_report)
+  add_test(NAME kadoka_yukina_network_test COMMAND kadoka_yukina_network_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
