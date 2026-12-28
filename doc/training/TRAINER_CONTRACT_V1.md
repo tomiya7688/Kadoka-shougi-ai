@@ -37,7 +37,7 @@
 | Policy+Value                             | `LearningFamily::policy_value`。方策と Value の更新式を組み合わせる（新しい式は無し）                   | 学習器を実装                              |
 | Offline RL / advantage-weighted learning | `LearningFamily::offline_rl`。`advantage_weight` と `weighted_td0_update`         | 学習器を実装（データはファイルで指定）                 |
 | Self-play / league learning              | `LearningFamily::self_play`。`self_play_outcome_targets`                         | 学習器を実装。リーグとの接続は未実装                  |
-| Distillation                             | `LearningFamily::distillation`。`distillation_gradient`                          | 学習器を実装（教師の論理値はデータで渡す）。教師モデルの読込は未実装  |
+| Distillation                             | `LearningFamily::distillation`。`distillation_gradient`                          | 学習器を実装（教師の論理値はデータで渡す）。教師モデルの読込は未実装（依存先 #292、#279。いずれも open）  |
 | Multi-task / curriculum                  | `LearningFamily::multi_task`。`multi_task_loss`                                  | 学習器を実装。カリキュラムの進行は未実装                |
 | Ensemble                                 | `LearningFamily::ensemble`。`integrated_update`                                  | 学習器を実装（構成要素の管理と保存を含む）               |
 | 軽量 reference implementation              | `LinearSgdTrainer`（[学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)） | 実装済み（テスト: `reference_trainer_test`） |
@@ -215,14 +215,14 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 - 試験で使う学習率 0.1・0.5、有利さ 2.0、重み 0.5 などは手計算用の値です（#211 仮）。実験の規模の値は実験計画で定めます。
 - 重み付き学習: `source_strength × confidence` を各更新へ掛けます。系統ごとの掛け方は「決定した仕様（#211）」に書きます。
 - TD(lambda) の逐次更新（`td_lambda_trace_step`）は合成データと手計算で試験します（手計算は学習率 0.5、割引 1、λ 0.5 の 2 手）。
-- 未実装（依存先）: Self-play のリーグ登録（#428）、Distillation の教師モデルの読込（依存先の Issue 未特定。候補 #292、#279）、Multi-task のカリキュラムの進行（#263）。
+- 未実装（依存先）: Self-play のリーグ登録（#428）、Distillation の教師モデルの読込（依存先 #292、#279。いずれも open のため止めます）、Multi-task のカリキュラムの進行（#263）。
 
 ## 未実装（依存先）
 
 依存先の Issue がある項目は、ここで止めます（依存先を本書では作りません）。
 
 - 自己対局のリーグ登録（依存先: [#428](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/428)「Kadokaリーグ対戦から各AIを学習させる」）。
-- 蒸留の教師モデルの読込（依存先: Issue 番号は本文から特定できませんでした。候補は [#292](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/292)「Cross-game Teacher Distillation」と [#279](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/279)「Privileged Teacher」です。確認が必要です）。
+- 蒸留の教師モデルの読込（依存先: [#292](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/292)「Cross-game Teacher Distillation」と [#279](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/279)「Privileged Teacher / Deployable Student」。2件とも open で未完のため、ここで止めます。どちらを前提にするかは Issue 側で決めます。本書では依存先を作りません）。
 - 多課題のカリキュラムの進行（依存先: [#263](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/263)「Adaptive Dataset Curriculum」）。
 - 学習と検証の分割、dataset の登録（依存先: [#547](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/547)「Dataset Registry」）。学習器の CLI は系列単位の 1/4 を自動調整に使い、全体の分割は呼び出し側の責務です。
 - Game Adapter（#208）への接続。
