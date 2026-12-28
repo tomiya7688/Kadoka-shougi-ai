@@ -47,7 +47,7 @@ Level level_of(std::int32_t rating, const BandConfig& bands) {
 {
   "責務": {"split_of_player": "対局者を区分へ再現可能に割り当てる"},
   "処理": ["seedの8バイトと対局者キーをFNV-1aで畳み込み、上位を混ぜて100で割る"],
-  "引数": {"player_key": "仮名化した対局者キー", "split": "分割の設定"},
+  "引数": {"player_key": "ハッシュ化した対局者キー", "split": "分割の設定"},
   "戻り値": {"split": "区分"}
 }
 */
