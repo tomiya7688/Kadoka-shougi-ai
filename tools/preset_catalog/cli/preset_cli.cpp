@@ -12,53 +12,17 @@
 
 using namespace kadoka::shogi;
 
-namespace {
-
 /*
 {
   "責務": {
-    "builtin_catalog": "CLI が既定で使う Preset カタログ（軽量の既定値つき）を作る"
-  },
-  "戻り値": { "catalog": "alpha-beta と mcts-puct を登録したカタログ" },
-  "補足": [
-    "全手法の登録は各手法の Issue で追加する。ここでは契約の動作確認に必要な2件だけ置く（#302）"
-  ]
-}
-*/
-preset_catalog::PresetCatalog builtin_catalog() {
-    preset_catalog::PresetCatalog catalog;
-    ai_package::PresetManifest ab;
-    ab.id = "alpha-beta";
-    ab.version = "1";
-    ab.compatible_games = {"shogi"};
-    ab.required_capabilities = {"legal_moves"};
-    ab.learning = ai_package::LearningMode::none;
-    ab.config = "{\"depth\":3}";
-    catalog.register_preset({ab, "{\"depth\":8}"});
-    ai_package::PresetManifest mcts;
-    mcts.id = "mcts-puct";
-    mcts.version = "1";
-    mcts.compatible_games = {"shogi"};
-    mcts.required_capabilities = {"legal_moves", "position_encoding"};
-    mcts.learning = ai_package::LearningMode::trainable;
-    mcts.config = "{\"playouts\":200}";
-    catalog.register_preset({mcts, "{\"playouts\":5000}"});
-    return catalog;
-}
-
-} // namespace
-
-/*
-{
-  "責務": {
-    "main": "preset CLI の入口。[--config <file>] list / show <id> [--heavy] / compose <name> <id>... / select <file> / train <id> <samples> <root> <dataset-version> [--key-mode history_aware|position_only] を処理する"
+    "main": "preset CLI の入口。[--config <file>] list / techniques / show <id> [--heavy] / compose <name> <id>... / select <file> / train <id> <samples> <root> <dataset-version> [--key-mode history_aware|position_only] を処理する"
   },
   "戻り値": { "code": "成功 0、使い方の誤りや検証失敗 1" }
 }
 */
 int main(int argc, char** argv) {
     try {
-        auto catalog = builtin_catalog();
+        auto catalog = preset_catalog::builtin_catalog();
         std::vector<std::string> args(argv + 1, argv + argc);
         // 先頭の --config <file> で、config ファイルの Preset を追加登録する
         while (args.size() >= 2 && args[0] == "--config") {
@@ -66,14 +30,23 @@ int main(int argc, char** argv) {
             args.erase(args.begin(), args.begin() + 2);
         }
         if (args.empty()) {
-            std::fprintf(stderr, "usage: preset_cli [--config <file>] list | show <id> [--heavy] | compose <name> "
-                                 "<id>... | select <file> | train <id> <samples> <root> <dataset-version> "
-                                 "[--key-mode history_aware|position_only]\n");
+            std::fprintf(stderr,
+                         "usage: preset_cli [--config <file>] list | techniques | show <id> [--heavy] | compose <name> "
+                         "<id>... | select <file> | train <id> <samples> <root> <dataset-version> "
+                         "[--key-mode history_aware|position_only]\n");
             return 1;
         }
         if (args[0] == "list") {
             for (const auto& id : catalog.list())
                 std::printf("%s\n", id.c_str());
+            return 0;
+        }
+        if (args[0] == "techniques") {
+            // 公開対象の手法を、登録済みか未登録（対応 Issue 番号つき）かで表示する
+            for (const auto& row : preset_catalog::technique_listing(catalog)) {
+                std::printf("%s\t%s\t%d\t%s\n", row.technique_id.c_str(), row.registered ? "registered" : "pending",
+                            row.issue, row.title.c_str());
+            }
             return 0;
         }
         if (args[0] == "show" && args.size() >= 2) {

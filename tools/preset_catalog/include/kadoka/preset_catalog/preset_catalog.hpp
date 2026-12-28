@@ -351,4 +351,54 @@ void load_preset_config_file(const std::string& path, PresetCatalog& catalog);
 [[nodiscard]] kadoka::best::Participant
 make_selection_participant(const std::string& json, const PresetCatalog& presets, const std::string& game);
 
+/*
+{
+  "責務": {
+    "builtin_catalog": "同梱の Preset カタログ（軽量の既定値と重い config つき）を作る。CLI の既定カタログ"
+  },
+  "戻り値": {
+    "catalog": "alpha-beta と mcts-puct を登録したカタログ（全手法の登録は各手法の Issue で追加する）"
+  }
+}
+*/
+[[nodiscard]] PresetCatalog builtin_catalog();
+
+/*
+{
+  "責務": {
+    "TechniqueListing": "既存手法の公開状況を1件表す（登録済みか、未登録なら対応する Issue 番号）"
+  },
+  "フィールド": {
+    "technique_id": "Technique ID（登録済みなら PresetCatalog の ID と一致する）",
+    "title": "手法の表示名",
+    "registered": "対象のカタログに登録済みなら true",
+    "issue": "未登録の時に登録を追加する Issue 番号。登録済みの時は 0"
+  }
+}
+*/
+struct TechniqueListing {
+    std::string technique_id{};
+    std::string title{};
+    bool registered{false};
+    int issue{0};
+};
+
+/*
+{
+  "責務": {
+    "technique_listing": "Issue #302 の公開対象の手法を、指定カタログでの登録状況つきで返す"
+  },
+  "引数": {
+    "catalog": "登録状況を調べるカタログ"
+  },
+  "戻り値": {
+    "listing": "手法の一覧（表の順）。registered と issue は互いに排他（登録済みは issue 0、未登録は issue 1 以上）"
+  },
+  "補足": [
+    "一覧に無い Preset を登録しても一覧は変わらない。テストで builtin_catalog の全 ID が一覧に含まれることを確認する"
+  ]
+}
+*/
+[[nodiscard]] std::vector<TechniqueListing> technique_listing(const PresetCatalog& catalog);
+
 } // namespace kadoka::shogi::preset_catalog

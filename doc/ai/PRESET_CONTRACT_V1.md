@@ -2,7 +2,7 @@
 
 - 目的: 一般的な AI 手法を Preset として誰でも選び、組み合わせ、学習し、保存できる契約を定めます。
 - 状態: 一部実装済み（Issue #302）。manifest、checkpoint、Preset カタログ、公式 AI の分離、参考 Preset、custom AI の AI Pool 登録、CLI、config ファイル読込、GUI の Preset 選択画面、GUI の選択結果から custom AI を作る処理、Preset から学習テンプレートを Trainer v1 の入口で実行する経路（CLI の train）を実装済みです。全手法の Preset 登録は未達です（手法ごとの Issue で追加します）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-28
 
 > 要約: AI 手法は、特定の名前付き公式 AI に閉じ込めず、Technique（一般的な手法）と Preset（設定を含む名前付きの部品）として提供します。名前付きの公式 AI（賢者メリースライム、願いの大樹など）は、Preset を組み合わせた個体として扱い、Preset の実装には依存させません。学習が必要な Preset は未学習の状態から学習でき、checkpoint の保存、読み込み、リセットができます。
 
@@ -92,7 +92,7 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 - `can_start_training` は `learning` が `trainable` の時だけ真です。未学習の状態では `PresetCheckpointStore::load()` が空を返し、そこから学習を始めて save できます。
 - `export_official_reference` は公式 AI を `kind: official_reference` の Preset（ID は `ref_` + 公式 AI ID、版は `ref-1`）として書き出します。公式 AI の版は config の `source_version` に記録するだけで、参考 Preset の版や checkpoint とは別です。checkpoint は `users/` 配下に置かれます。
 - `make_custom_participant` は Preset の組み合わせから、AI Pool（`ParticipantRegistry`）へ登録できる個体（kind は experimental、family は `custom`）を作ります。選んだ config（軽量か重いか）が個体 ID に反映されます。`official-` で始まる名前は拒否します。
-- CLI は `preset_cli list`、`preset_cli show <id> [--heavy]`、`preset_cli compose <name> <id>...`、`preset_cli select <file>`（GUI の選択結果から custom AI を作り、個体 ID を表示）、`preset_cli train <id> <samples.jsonl> <root> <dataset-version> [--key-mode history_aware|position_only]`（学習テンプレートを1回実行し、checkpoint のパスを表示）です。内蔵カタログは契約の確認用の 2 件（alpha-beta、mcts-puct）だけで、各手法の登録は手法ごとの Issue で追加します（#302）。
+- CLI は `preset_cli list`、`preset_cli show <id> [--heavy]`、`preset_cli compose <name> <id>...`、`preset_cli select <file>`（GUI の選択結果から custom AI を作り、個体 ID を表示）、`preset_cli train <id> <samples.jsonl> <root> <dataset-version> [--key-mode history_aware|position_only]`（学習テンプレートを1回実行し、checkpoint のパスを表示）です。内蔵カタログ（`builtin_catalog`）は契約の確認用の 2 件（alpha-beta、mcts-puct）だけで、各手法の登録は手法ごとの Issue で追加します（#302）。`preset_cli techniques` は公開対象の手法の登録状況と対応 Issue を表示します（下記）。
 
 ## config ファイルと GUI（実装済み）
 
@@ -120,11 +120,35 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 | 不正な sample     | add_json_lines が全件を検査してから取り込むため、不正行があれば学習器は変わらない                    | 途中までの取り込みを防ぐため                                              |
 | 学習器の範囲         | Trainer v1 は経路つき sample の件数・結果の集計で、手法固有の学習（ネットワークの学習など）は含まない        | 手法ごとの学習は手法の Issue で接続する（下記の未実装を参照）                          |
 
+## 既存手法の公開一覧（実装済み、#302）
+
+- 実装は `tools/preset_catalog/src/preset_catalog.cpp` の `technique_listing`、テストは `tests/preset_catalog_test.cpp`、CLI は `preset_cli techniques`（CTest の `preset_cli_techniques_test`）です。
+- 一覧は #302 の本文に挙がる一般的な手法を表にし、カタログに登録済みなら状態を `registered`、未登録なら対応する Issue 番号を示します。登録済みの手法は表の Issue 番号を 0 として扱い、未登録の手法は登録を追加する Issue 番号を 1 以上で示します。
+- 同梱カタログの全 ID が一覧に含まれることと、未登録の手法を登録すると状態が `registered` に変わることをテストで確認します。
+- 判断理由: 一覧は手法ごとの config を決めず、ID・表示名・Issue 番号だけを持ちます。config は各手法の Issue で決めます（config を仮に置くと、学習や評価の結果と食い違うため）。
+
+| Technique ID | 手法 | 状態 | 登録を追加する Issue |
+| --- | --- | --- | --- |
+| alpha-beta | Alpha-Beta | registered | - |
+| mcts-puct | MCTS / PUCT | registered | - |
+| muzero-world-model | MuZero / World Model | pending | #221 |
+| gumbel-alphazero | Gumbel AlphaZero / Gumbel MuZero | pending | #232 |
+| cfr | CFR / CFR+ / Discounted CFR | pending | #229 |
+| deep-cfr | Deep CFR | pending | #230 |
+| td-policy-value | TD / Policy-Value（学習ファミリ共通） | pending | #211 |
+| policy-distillation | Policy Distillation | pending | #241 |
+| nnue | NNUE | pending | #244 |
+| transformer | Transformer / Game Sequence Model | pending | #245 |
+| quality-diversity | Quality-Diversity / MAP-Elites | pending | #236 |
+| confidence-router | Confidence Router / Meta-selector | pending | #213 |
+
 ## 未実装（#302）
 
 - 学習テンプレートの登録（training_template_registry）は未実装です（#66）。現状は Preset から Trainer v1 を直接呼びます。
+- 完全な Technique Manifest（情報の種類、役割、層、学習・推論の費用、ハードウェア、出典など）は未実装です（#209）。現在の Preset manifest は #209 の全項目ではなく、#302 の契約に必要な項目だけを持ちます。#209 で項目を増やす時は、schema 版を上げて互換を確認します。
+- 探索ファミリの共通 Strategy（Expectimax、Beam を含む）は未実装です（#210）。
 - 手法固有の学習器との接続は未実装です。`mcts-puct` を `train` で実行しても、保存されるのは Trainer v1 の統計であり、MCTS の学習ではありません（#210）。
-- 手法ごとの Preset 登録は、内蔵カタログに alpha-beta と mcts-puct の 2 件だけです。次の手法は、対応する Issue で追加します（#302）。
+- 手法ごとの Preset 登録は、内蔵カタログに alpha-beta と mcts-puct の 2 件だけです（公開一覧の 10 件は未登録）。次の手法は、対応する Issue で追加します（#302）。
   - MuZero / World Model: #221
   - Gumbel AlphaZero / Gumbel MuZero: #232
   - CFR / CFR+ / Discounted CFR: #229
@@ -133,6 +157,8 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
   - Transformer / Game Sequence Model: #245
   - Policy Distillation: #241
   - TD / Policy-Value などの学習 family の共通 Trainer: #211
+  - Quality-Diversity / MAP-Elites: #236
+  - Confidence Router / Meta-selector: #213
 
 ## 公式 AI との関係
 

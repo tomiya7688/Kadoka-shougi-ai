@@ -421,4 +421,106 @@ kadoka::best::Participant make_selection_participant(const std::string& input, c
     return make_custom_participant(name->text, parts, presets, game);
 }
 
+namespace {
+
+/*
+{
+  "責務": {
+    "TechniqueEntry": "公開対象の手法1件の定義（ID・表示名・未登録の時の Issue 番号）"
+  },
+  "フィールド": {
+    "technique_id": "Technique ID",
+    "title": "表示名",
+    "issue": "未登録の時に登録を追加する Issue 番号（1 以上）"
+  }
+}
+*/
+struct TechniqueEntry {
+    const char* technique_id;
+    const char* title;
+    int issue;
+};
+
+// Issue #302 の公開対象の手法。未登録の時に登録を追加する Issue 番号を書く（alpha-beta と mcts-puct は #302 の契約で登録する）。
+constexpr TechniqueEntry kTechniques[] = {
+    {"alpha-beta", "Alpha-Beta", 302},
+    {"mcts-puct", "MCTS / PUCT", 302},
+    {"muzero-world-model", "MuZero / World Model", 221},
+    {"gumbel-alphazero", "Gumbel AlphaZero / Gumbel MuZero", 232},
+    {"cfr", "CFR / CFR+ / Discounted CFR", 229},
+    {"deep-cfr", "Deep CFR", 230},
+    {"td-policy-value", "TD / Policy-Value（学習ファミリ共通）", 211},
+    {"policy-distillation", "Policy Distillation", 241},
+    {"nnue", "NNUE", 244},
+    {"transformer", "Transformer / Game Sequence Model", 245},
+    {"quality-diversity", "Quality-Diversity / MAP-Elites", 236},
+    {"confidence-router", "Confidence Router / Meta-selector", 213},
+};
+
+} // namespace
+
+/*
+{
+  "責務": {
+    "builtin_catalog": "同梱の Preset カタログ（軽量の既定値と重い config つき）を作る。CLI の既定カタログ"
+  },
+  "戻り値": {
+    "catalog": "alpha-beta と mcts-puct を登録したカタログ（全手法の登録は各手法の Issue で追加する）"
+  }
+}
+*/
+PresetCatalog builtin_catalog() {
+    PresetCatalog catalog;
+    PresetManifest ab;
+    ab.id = "alpha-beta";
+    ab.version = "1";
+    ab.compatible_games = {"shogi"};
+    ab.required_capabilities = {"legal_moves"};
+    ab.learning = LearningMode::none;
+    ab.config = "{\"depth\":3}";
+    catalog.register_preset({ab, "{\"depth\":8}"});
+    PresetManifest mcts;
+    mcts.id = "mcts-puct";
+    mcts.version = "1";
+    mcts.compatible_games = {"shogi"};
+    mcts.required_capabilities = {"legal_moves", "position_encoding"};
+    mcts.learning = LearningMode::trainable;
+    mcts.config = "{\"playouts\":200}";
+    catalog.register_preset({mcts, "{\"playouts\":5000}"});
+    return catalog;
+}
+
+/*
+{
+  "責務": {
+    "technique_listing": "Issue #302 の公開対象の手法を、指定カタログでの登録状況つきで返す"
+  },
+  "引数": {
+    "catalog": "登録状況を調べるカタログ"
+  },
+  "戻り値": {
+    "listing": "手法の一覧（表の順）。登録済みは issue 0、未登録は issue 1 以上"
+  },
+  "処理": [
+    "表の各手法について catalog.find で登録の有無を調べる",
+    "登録済みなら issue を 0 にし、未登録なら表の Issue 番号を返す"
+  ],
+  "補足": [
+    "表に無い Preset は一覧に出ない。builtin_catalog の全 ID が表に含まれることをテストで確認する"
+  ]
+}
+*/
+std::vector<TechniqueListing> technique_listing(const PresetCatalog& catalog) {
+    std::vector<TechniqueListing> listing;
+    for (const auto& technique : kTechniques) {
+        TechniqueListing row;
+        row.technique_id = technique.technique_id;
+        row.title = technique.title;
+        row.registered = catalog.find(technique.technique_id) != nullptr;
+        row.issue = row.registered ? 0 : technique.issue;
+        listing.push_back(row);
+    }
+    return listing;
+}
+
 } // namespace kadoka::shogi::preset_catalog

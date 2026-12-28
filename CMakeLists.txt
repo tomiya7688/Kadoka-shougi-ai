@@ -927,6 +927,8 @@ if(BUILD_TESTING)
   target_link_libraries(preset_catalog_test PRIVATE kadoka_shogi_preset_catalog kadoka_shogi_preset_checkpoint)
   add_test(NAME preset_catalog_test COMMAND preset_catalog_test)
   add_test(NAME preset_cli_list_test COMMAND preset_cli list)
+  # { 責務: [preset_cli_techniques_test: 公開対象の手法一覧を CLI が表示できることをCTestに登録する], 依存: [preset_cli] }
+  add_test(NAME preset_cli_techniques_test COMMAND preset_cli techniques)
   add_test(NAME preset_cli_compose_test COMMAND preset_cli compose my-mix alpha-beta mcts-puct)
   # { 責務: [preset_cli_select_test: GUI の選択結果 JSON から custom AI を CLI で作れることをCTestに登録する], 依存: [preset_cli] }
   add_test(NAME preset_cli_select_test COMMAND preset_cli select

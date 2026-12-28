@@ -4,8 +4,10 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 using namespace kadoka::shogi;
 
@@ -288,6 +290,45 @@ int main() {
             R"({"schema":"kadoka.preset_selection","schema_version":1,"parts":[{"preset_id":"sel-mcts","config":"lightweight"}]})",
             "selection missing name");
         rejects("{", "selection broken json");
+    }
+
+    // 同梱カタログと公開対象の手法一覧（#302）。
+    {
+        using ai_package::LearningMode;
+        const auto builtin = preset_catalog::builtin_catalog();
+        const auto ids = builtin.list();
+        check(ids == std::vector<std::string>({"alpha-beta", "mcts-puct"}), "builtin catalog ids");
+        for (const auto& id : ids) {
+            const auto* entry = builtin.find(id);
+            check(entry != nullptr && !entry->heavy_config.empty(), "builtin preset has heavy config: " + id);
+            check(entry != nullptr && ai_package::validate_preset_manifest(entry->manifest).empty(),
+                  "builtin manifest valid: " + id);
+        }
+
+        const auto listing = preset_catalog::technique_listing(builtin);
+        check(listing.size() == 12, "technique listing covers the public list");
+        std::set<std::string> seen;
+        for (const auto& row : listing) {
+            check(seen.insert(row.technique_id).second, "technique id unique: " + row.technique_id);
+            check(row.registered == (row.issue == 0), "registered and issue are exclusive: " + row.technique_id);
+            check(row.registered || row.issue >= 1, "pending technique has an issue: " + row.technique_id);
+            check(row.registered || builtin.find(row.technique_id) == nullptr,
+                  "pending technique is not registered: " + row.technique_id);
+        }
+        for (const auto& id : ids) {
+            bool found = false;
+            for (const auto& row : listing)
+                found = found || (row.technique_id == id && row.registered);
+            check(found, "builtin preset is listed as registered: " + id);
+        }
+
+        // 未登録の手法を登録すると、一覧の状態が登録済みへ変わる。
+        auto extended = builtin;
+        extended.register_preset(make_preset("muzero-world-model", LearningMode::trainable, {"legal_moves"}, ""));
+        for (const auto& row : preset_catalog::technique_listing(extended)) {
+            if (row.technique_id == "muzero-world-model")
+                check(row.registered && row.issue == 0, "registering a pending technique updates the listing");
+        }
     }
 
     return g_failures == 0 ? 0 : 1;
