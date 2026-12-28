@@ -111,7 +111,7 @@ class ConfidenceAwareFusion final : public ScoreFusion {
   public:
     /* {
       "責務": "[ConfidenceAwareFusion: 悲観値を受け取り検査する]",
-      "引数": {"pessimistic_value": "[信頼度0の評価を置き換える危険度。既定値は合成データで推定した仮の値]"},
+      "引数": {"pessimistic_value": "[信頼度0の評価を置き換える危険度。既定値は合成データで推定した仮の値（#199）]"},
       "副作用": "[なし]",
       "エラー": "[非有限ならinvalid_argument]"
     } */
