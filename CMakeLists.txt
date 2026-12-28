@@ -1211,8 +1211,10 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
 endif()
 
-# { 責務: [kadoka_shogi_plan_consistency: 諸葛亮二世（#375）の計画の一貫性・Commitment・PlanSwitchCost・緊急改訂・CoherenceScore・階層計画・PlanGenerator（候補の生成）の純粋な計算を提供する（盤面・探索には依存しない）], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_plan_consistency tools/plan_consistency/src/plan_consistency.cpp)
+# { 責務: [kadoka_shogi_plan_consistency: 諸葛亮二世（#375）の計画の一貫性・Commitment・PlanSwitchCost・緊急改訂・CoherenceScore・階層計画・PlanGenerator（候補の生成）・対局内の計画の状態・Pure/Reference の純粋な計算を提供する（盤面・探索には依存しない）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_plan_consistency
+            tools/plan_consistency/src/plan_consistency.cpp tools/plan_consistency/src/plan_session.cpp
+            tools/plan_consistency/src/plan_reference.cpp)
 
 target_include_directories(kadoka_shogi_plan_consistency PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/plan_consistency/include)
 
@@ -1221,6 +1223,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_plan_consistency_test tests/plan_consistency_test.cpp)
   target_link_libraries(kadoka_plan_consistency_test PRIVATE kadoka_shogi_plan_consistency)
   add_test(NAME kadoka_plan_consistency_test COMMAND kadoka_plan_consistency_test)
+
+  # { 責務: [kadoka_plan_session_test: 対局内の計画の状態（実着手のみの反映・改訂の理由）、timeline、区間の学習データ、GrandPlan、Pure/Reference、方針固定を突く場面を検証する], 依存: [kadoka_shogi_plan_consistency] }
+  add_executable(kadoka_plan_session_test tests/plan_session_test.cpp)
+  target_link_libraries(kadoka_plan_session_test PRIVATE kadoka_shogi_plan_consistency)
+  add_test(NAME kadoka_plan_session_test COMMAND kadoka_plan_session_test)
 endif()
 
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }

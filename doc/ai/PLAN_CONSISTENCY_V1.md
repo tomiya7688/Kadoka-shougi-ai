@@ -1,8 +1,8 @@
 # 諸葛亮二世（計画の一貫性）v1
 
 - 目的: 一度立てた作戦を継続し、計画の変更にコストを課す公式AI「諸葛亮二世」（Issue #375）の純粋な計算部品を定めます。計画の状態・一貫性・継続の強さ（Commitment）・計画変更の費用・緊急時の改訂・一貫性の集計を、盤面や探索に依存しない形で提供します。
-- 状態: 一部実装（純粋な計算部品と、テンプレートからの候補の生成をテスト付きで CMake に登録済み）。局面からの計画の生成、Core（#217）への接続、学習データ、対局による比較、#323 の表示は未実装です。状態の詳細は「完了条件の状態」に書きます。
-- 最終確認日: 2026-12-25
+- 状態: 一部実装（計算部品、対局内の計画の状態、timeline と学習データの出力、Pure/Reference の設定、合成場面の測定をテスト付きで CMake に登録済み）。Core（#217）・Registry（#317）・学習・対局評価・GUI（#323）との接続は未接続です。状態の詳細は「完了条件の状態」に書きます。
+- 最終確認日: 2026-12-28
 - 関連: [後悔を最小化する選択（Minimax Regret）（v1）](../training/MINIMAX_REGRET_V1.md)（#374。同じ構成の「場合ごとの差」を扱う別の方式）、[ノットマイナス v1](tree/NOT_MINUS_V1.md)（候補手を評価値で選ぶ既存の方式）
 
 > **この文書は日本語正本（canonical document）です。**
@@ -31,15 +31,13 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
   - PlanGenerator の純粋な部分（戦略テンプレートと局面の事実の集合から、実現度・危険度・スコアを求めて候補を降順に並べる）と、採用した候補から計画の状態（PlanState）を作る関数。局面の事実は呼び出し側が渡す。
   - 緊急局面の判定（王手・詰みの脅威・大駒損の閾値）。事実は呼び出し側が渡す純粋関数。
   - 計画の区間分割（付与済みの手ごとの計画の識別子から、連続する区間と平均の区間長を求める）。
-- 未実装（依存を明記）:
-  - PlanGenerator の局面からの入力作り（盤面から事実の集合を作り、戦略テンプレートの内容を定める）: 依存は Core の局面情報（#217）と、探索で得た主要計画の定義。候補の生成と採用は実装済み。
-  - 局面からの PlanConsistency の入力作り（候補手ごとの前進の成分を盤面から求める部分）: 依存は Core（#217）の盤面と合法手。
-  - 階層計画の上位計画を生成する部分（GrandPlan の作成と、局面からの手段の列の作成）: 依存は PlanGenerator（上位計画の生成）と Core（#217）。
-  - 実着手のみで PlanState を更新する対局内の接続（探索枝の隔離を含む）: 依存は対局の制御（#217 の履歴と終局判定）。
-  - plan segmentation dataset（棋譜へ計画を付与し、学習データを生成する部分）: 依存は学習基盤（学習データの生成と learning 系の部品）。区間分割の純粋な部分は実装済み。
-  - anti-commitment benchmark（方針固定を突く対策型の相手）と対局による比較: 依存は対局評価（League）。
-  - Pure/Reference 登録（`pure_plan_consistency_v1` などの6件）と FIRST_LEAGUE_ROSTER への追記: 依存は Pure 登録の仕組みと対局評価。
-  - #323 のタイムライン表示（Plan A/B の区間、revision、EMERGENCY の tag）: 依存は GUI（#323）。
+  - 対局内の計画の状態（実着手だけで更新）、改訂の理由の記録、手書きテンプレートと GrandPlan、timeline、区間の学習データ、指標、Pure/Reference の6件の設定、方針固定を突く合成場面（次節以降）。
+- 未接続（他 Issue の実装に繋ぐ口）:
+  - 盤面と合法手から事実の集合・寄与の成分・緊急の事実を作る部分（#217）。
+  - Pure/Reference の Registry への登録と FIRST_LEAGUE_ROSTER への追記（#317）。
+  - 区間の学習データを使う学習（学習基盤）。
+  - 実対局による Rating・固執の損失の測定（対局評価）。
+  - GUI への表示（#323）。
 
 ## 構成
 
@@ -66,7 +64,7 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
 
 | 項目                                             | 式・値                                             | 根拠                                                   |
 | ---------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------- |
-| PlanConsistency                                | 目的の前進 + 中間目標の前進 + 陣形の整合 + 後の準備 - 矛盾（各成分は0以上1以下） | Issue #375 の式どおり                                     |
+| PlanConsistency | 達成（式と候補手の選択）。盤面からの成分は未接続（#217） | `test_consistency_and_cost`・`test_candidate_selection` |
 | PlanSwitchCost                                 | 放棄した準備 + 陣形の不適合 + 失った手番 + 継続の費用                 | Issue #375 の式どおり                                     |
 | lambda（`kReferenceConsistencyWeight`）          | 30（評価値の単位。センチポーン相当）                             | Issue #375 の例（評価差 17 程度の桁で一貫性 0.8 を選ぶ）に合わせる          |
 | mu（`kReferenceSwitchCostWeight`）               | 30（評価値の単位）                                      | Issue #375 の例に合わせる。lambda と同じ桁                       |
@@ -88,6 +86,45 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
 - 候補手: 緊急時は `Score(a) = BoardValue(a)` とします。通常時は lambda と mu の重みで加減します。同点は添字の小さい候補を採ります（決定的）。
 - 改訂: 反証の積算が閾値以下なら続けます（緊急時も同じ）。閾値を超え、緊急時なら費用を無視して改訂します。通常時は、代わりの計画の盤面の利得が `mu * PlanSwitchCost` を超える時だけ改訂します。超えなければ続けます。
 - Commitment: 進捗・中間目標の達成で増え、相手の対策・戦術的反証・評価値の低下で減ります。時間経過で小さく増えます。結果は0以上1以下に切り詰めます。
+
+## 対局内の計画の状態（PlanSession）
+
+`PlanSession`（`plan_session.hpp`）が計画を保持します。`decide` は状態を変えないため、探索の枝は隔離されます。`commit` は直前の判断だけを受け付け、実着手の観測（達成した中間目標・証拠・相手の対策など）を反映して記録します。取消と合法手なし（終局）は停止理由として返します。
+
+改訂は代わりの計画がある時だけ行い、次の順で理由を決めて記録します。
+
+| 理由 | 条件 | 費用 |
+|---|---|---|
+| completed（達成） | 中間目標を全て達成 | 放棄した準備に数えない |
+| infeasible（継続不能） | 直前の観測が継続不能 | 閾値と費用の判定を省く |
+| evidence / emergency | 反証が閾値を超える（`decide_revision`） | 通常は費用を上回る利得が必要、緊急は無視 |
+
+- 改訂の閾値は `threshold * (0.5 + commitment)` です。Commitment が高いほど変えにくくなり、中立値 0.5 では元の閾値と同じです。Commitment を変更費用へ足す案は、費用の `commitment_cost` と二重に数えるため退けました。
+- 改訂する手番の候補手は、新しい計画への寄与で比べ、候補ごとの変更費用は引きません（改訂の判定で考慮済みのためです）。
+- 着手の tag は、緊急、改訂、矛盾が前進の和を超える、目的か中間目標の前進、陣形か準備の寄与、中立の順で決めます。
+
+## 最初の PlanGenerator と GrandPlan
+
+`handcrafted_templates` は Issue #375 の例の7件（玉頭攻め・右辺突破・飛車交換・歩の前進・角の封じ込め・玉の囲い・終盤への移行）を返します。事実の名前、価値、想定寿命（5・10・20 ply）は仮の値です（#375）。`build_grand_plan` は指定順の計画から階層計画を作り、`advance_grand_plan` は中間目標を全て達成した時に次の計画へ進めます。探索や学習で計画を作る案は、接続先が必要なため、手書きの方式を最初にしました。
+
+## timeline・学習データ・指標
+
+- `render_timeline` は区間ごとに1行の `=` を出し、改訂の理由と緊急の手数を添えます。
+- `plan_segment_dataset` は1手1行の JSON Lines（game_id・ply・segment・plan_id・move・tag・revision）を返します。
+- `measure_trajectory` は CoherenceScore、区間の平均手数、達成率、理由のある改訂の割合、2区間前の計画へ戻る割合（不要な切り替え）、放棄した準備の合計を返します。
+
+## Pure/Reference と方針固定を突く場面
+
+| 機械名 | 設定 |
+|---|---|
+| `pure_plan_consistency_v1` | 一貫性だけ。改訂なし |
+| `pure_plan_commitment_v1` | 一貫性だけ。改訂も緊急の保護もなし（固執の極端） |
+| `pure_plan_switch_cost_v1` | 変更費用だけ。閾値は固定 |
+| `pure_hierarchical_plan_v1` | GrandPlan を使い、反証の改訂はなし（達成で次の計画へ） |
+| `pure_plan_revision_v1` | 既定の重みで、閾値を固定して改訂 |
+| `pure_strategic_coherence_v1` | 盤面だけで選び、一貫性は集計だけ（計画 OFF の比較） |
+
+`run_anti_commitment` は、途中の手番から相手が計画を対策する決定的な合成場面です。計画の手と最善の手の2候補を与え、対策後に計画の手を指した回数と失った値を測ります。場面の値は仮の値です（#375）。実対局の強さを示すものではありません。試験は `tests/plan_session_test.cpp`（`kadoka_plan_session_test`）です。
 
 ## PlanGenerator の既定値（Issue #375 の仕様不足の項目）
 
@@ -123,19 +160,19 @@ Issue #375 の本文に次の点は定まっていません。推測で決めず
 | 完了条件（Issue #375）          | 状態                                                       | テスト                                                    |
 | ------------------------- | -------------------------------------------------------- | ------------------------------------------------------ |
 | PlanState contract        | 実装済み（検証・初期値・中間目標の達成率）                                    | `test_plan_contract`・`test_subgoal_progress`           |
-| first PlanGenerator       | 一部実装（テンプレートと事実からの候補の生成・スコア・降順、計画の状態の作成）。局面からの事実の作成と計画テンプレートの内容は未実装（依存: Core（#217）と探索で得た主要計画） | `test_plan_generator`                                  |
-| PlanConsistency           | 実装済み（式と候補手の選択）。盤面からの成分の算出は未実装（依存: Core（#217））            | `test_consistency_and_cost`・`test_candidate_selection` |
+| first PlanGenerator | 達成（手書きテンプレート7件と候補の生成）。局面の事実を作る接続は未接続（#217） | `test_plan_generator`・`test_library` |
+| PlanConsistency | 達成（式と候補手の選択）。盤面からの成分は未接続（#217） | `test_consistency_and_cost`・`test_candidate_selection` |
 | Commitment controller     | 実装済み（1手の更新と切り詰め）                                         | `test_commitment`                                      |
 | PlanSwitchCost            | 実装済み（4成分の和）                                              | `test_consistency_and_cost`                            |
 | Plan Revision             | 実装済み（閾値・費用・改訂後の状態）                                       | `test_revision`                                        |
 | Emergency Revision        | 実装済み（判定と候補手の重みの無効化）。緊急局面の判定は純粋関数として実装済み（`test_emergency`）。盤面からの王手・詰み・大駒損の算出は未実装（依存: Core の王手・詰み判定（#217）） | `test_revision`・`test_candidate_selection`             |
-| hierarchical plan         | 一部実装（階層の契約・手段の入れ替え・上位計画の維持の判定）。GrandPlan の生成は未実装（依存: PlanGenerator） | `test_hierarchy`                                       |
-| CoherenceScore            | 実装済み（tag からの集計）。棋譜からの tag の付与は未実装（依存: 対局の記録）             | `test_coherence`                                       |
-| plan segmentation dataset | 一部実装（付与済みの計画の列の区間分割と平均の区間長、`test_segmentation`）。棋譜への計画の付与と学習データ生成は未実装（依存: 学習基盤）                                    | `test_segmentation`                                      |
-| anti-commitment benchmark | 未実装（依存: 対局評価）                                            | なし                                                     |
-| Pure/Reference            | 未実装（依存: Pure 登録と対局評価）                                    | なし                                                     |
-| #323 Plan timeline        | 未実装（依存: GUI（#323））                                       | なし                                                     |
-| benchmark                 | 未実装（依存: 対局評価）                                            | なし                                                     |
+| hierarchical plan | 達成（契約・手段の入れ替え・GrandPlan の作成と進行）。局面の事実は未接続（#217） | `test_hierarchy`・`test_library` |
+| CoherenceScore | 達成（寄与からの tag の付与と集計） | `test_coherence`・`test_session` |
+| plan segmentation dataset | 達成（区間分割と JSON Lines 出力）。学習への利用は未接続（学習基盤） | `test_segmentation`・`test_session` |
+| anti-commitment benchmark | 達成（合成場面）。実対局は未接続（対局評価） | `test_references` |
+| Pure/Reference | 達成（6件の設定）。Registry 登録は未接続（#317） | `test_references` |
+| #323 Plan timeline | 一部達成（timeline のデータと文字表示）。GUI は未接続（#323） | `test_session` |
+| benchmark | 一部達成（指標と合成場面）。Rating など実対局の測定は未接続（対局評価） | `test_session`・`test_references` |
 
 ## 検証
 
