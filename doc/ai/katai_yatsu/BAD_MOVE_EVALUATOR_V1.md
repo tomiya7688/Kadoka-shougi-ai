@@ -22,7 +22,7 @@
 
 `confidence` は安全である確率ではなく、そのスコア自体の信頼度です。`badness = 0.9`、`confidence = 0.2` は「危険そうだが判定に自信がない」を意味します。既存の `ConfidenceScorer` とは意味が異なるため、必要になったら後続Issueで adapter を定義します。
 
-## I/F
+## インターフェース（I/F）
 
 - `BadMoveScore`: `move`、`badness`、`risk`（任意）、`collapse`（任意）、`confidence`。
 - `BadMoveEvaluation`: `moves`（入力の合法手と1対1に対応する `BadMoveScore` の列）。

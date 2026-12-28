@@ -109,7 +109,7 @@ pipelineはrecognition前に:
 
 を検証する。
 
-## 取得失敗（capture failure）
+## キャプチャ失敗（capture failure）
 
 ```cpp
 enum class ObservationCaptureFailure {
@@ -306,7 +306,7 @@ pipeline resultはgeneric statusに加えて:
 
 など別々の回復処理を行える。
 
-## 正規化された状態の検証（normalized state validation）
+## 正規化した状態の検証（normalized state validation）
 
 `validate_observed_game_state()` はAPI経路と画面認識経路で共有する。
 
