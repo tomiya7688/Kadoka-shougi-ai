@@ -239,6 +239,15 @@ target_include_directories(kadoka_shogi_preset_catalog PUBLIC ${CMAKE_CURRENT_SO
 
 target_link_libraries(kadoka_shogi_preset_catalog PUBLIC kadoka_shogi_ai_package kadoka_shogi_best_manifest)
 
+# { 責務: [kadoka_shogi_technique_reference: Pure / Reference AI の共通manifest・個体ID・League登録・比較・provenanceの契約を提供する（Issue #317）], 依存: [kadoka_rule_check kadoka_shogi_preset_catalog] }
+add_library(kadoka_shogi_technique_reference tools/technique_reference/src/reference_ai.cpp)
+set_target_properties(kadoka_shogi_technique_reference PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+add_dependencies(kadoka_shogi_technique_reference kadoka_rule_check)
+target_include_directories(kadoka_shogi_technique_reference
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/technique_reference/include)
+target_link_libraries(kadoka_shogi_technique_reference PUBLIC kadoka_shogi_preset_catalog kadoka_shogi_best_manifest
+                                                              kadoka_shogi_json)
+
 # { 責務: [kadoka_shogi_preset_training: Presetの学習テンプレートをTrainer v1の入口で実行し、Preset checkpointとして保存する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_preset_checkpoint kadoka_shogi_trainer_v1 kadoka_shogi_ai_package kadoka_shogi_preset_catalog] }
 add_library(kadoka_shogi_preset_training tools/preset_training/src/preset_training.cpp)
@@ -926,6 +935,10 @@ if(BUILD_TESTING)
   add_executable(preset_catalog_test tests/preset_catalog_test.cpp)
   target_link_libraries(preset_catalog_test PRIVATE kadoka_shogi_preset_catalog kadoka_shogi_preset_checkpoint)
   add_test(NAME preset_catalog_test COMMAND preset_catalog_test)
+  # { 責務: [technique_reference_test: Pure / Reference AI の契約をCTestに登録する], 依存: [kadoka_shogi_technique_reference] }
+  add_executable(technique_reference_test tests/technique_reference_test.cpp)
+  target_link_libraries(technique_reference_test PRIVATE kadoka_shogi_technique_reference)
+  add_test(NAME technique_reference_test COMMAND technique_reference_test)
   add_test(NAME preset_cli_list_test COMMAND preset_cli list)
   add_test(NAME preset_cli_compose_test COMMAND preset_cli compose my-mix alpha-beta mcts-puct)
   # { 責務: [preset_cli_select_test: GUI の選択結果 JSON から custom AI を CLI で作れることをCTestに登録する], 依存: [preset_cli] }
