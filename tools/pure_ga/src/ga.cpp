@@ -633,4 +633,57 @@ GaState deserialize(const std::string& text, const GenomeSchema& schema) {
     return state;
 }
 
+// {
+//   責務: [aggregate_fitness: 対局結果の列を1個体の適応度へ集約する],
+//   処理: [
+//     "結果が1件以上あり、得点が0以上1以下、減点の重みが0以上の有限値か検査する",
+//     "得点の平均を求める",
+//     "反則減点と異常終了減点の1局あたりの平均を、得点の平均から引く"
+//   ],
+//   引数: [records: 対局結果の列・penalty: 減点の重み],
+//   戻り値: [適応度（大きいほど良い）],
+//   エラー: [std::invalid_argument: 結果が空、得点が範囲外、または減点の重みが不正な場合]
+// }
+double aggregate_fitness(const std::vector<MatchRecord>& records, const FitnessPenalty& penalty) {
+    if (records.empty()) {
+        throw std::invalid_argument("対局結果が空です");
+    }
+    if (!std::isfinite(penalty.per_illegal_move) || !std::isfinite(penalty.per_crash) ||
+        penalty.per_illegal_move < 0.0 || penalty.per_crash < 0.0) {
+        throw std::invalid_argument("減点の重みが不正です");
+    }
+    double score_sum = 0.0;
+    double illegal_sum = 0.0;
+    double crash_count = 0.0;
+    for (const MatchRecord& record : records) {
+        if (!std::isfinite(record.score) || record.score < 0.0 || record.score > 1.0) {
+            throw std::invalid_argument("得点は0以上1以下である必要があります");
+        }
+        score_sum += record.score;
+        illegal_sum += static_cast<double>(record.illegal_moves);
+        if (record.crashed) {
+            crash_count += 1.0;
+        }
+    }
+    const auto n = static_cast<double>(records.size());
+    const double mean_score = score_sum / n;
+    const double illegal_penalty = penalty.per_illegal_move * illegal_sum / n;
+    const double crash_penalty = penalty.per_crash * crash_count / n;
+    return mean_score - illegal_penalty - crash_penalty;
+}
+
+// {
+//   責務: [is_genetic_collapse: 現世代の多様性が閾値を下回ったか（遺伝的崩壊の疑い）を判定する],
+//   処理: ["平均の個体間距離が min_mean_distance 未満なら true を返す"],
+//   引数: [metrics: 多様性指標・min_mean_distance: 許容する最小の平均個体間距離],
+//   戻り値: [崩壊の疑いがあれば true],
+//   エラー: [std::invalid_argument: 閾値が負または有限でない場合]
+// }
+bool is_genetic_collapse(const DiversityMetrics& metrics, double min_mean_distance) {
+    if (!std::isfinite(min_mean_distance) || min_mean_distance < 0.0) {
+        throw std::invalid_argument("閾値は0以上の有限値である必要があります");
+    }
+    return metrics.mean_pairwise_distance < min_mean_distance;
+}
+
 } // namespace kadoka::pure_ga

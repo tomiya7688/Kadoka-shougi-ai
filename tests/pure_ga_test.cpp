@@ -1,6 +1,7 @@
 #include "kadoka/pure_ga/ga.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -321,6 +322,62 @@ void test_diversity() {
     require(metrics.mean_pairwise_distance > 0.0, "diversity: 初期集団の距離が0です");
 }
 
+// {
+//   責務: [test_fitness_aggregation: 対局結果の集約（平均得点と減点）と不正入力の拒否を検証する],
+//   処理: [1: 既知の結果列の適応度を期待値と比べる 2: 不正な入力が invalid_argument になることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   エラー: [期待と異なる場合は std::runtime_error]
+// }
+void test_fitness_aggregation() {
+    using kadoka::pure_ga::FitnessPenalty;
+    using kadoka::pure_ga::MatchRecord;
+    const std::vector<MatchRecord> records = {
+        {1.0, 0, false},
+        {0.0, 2, false},
+        {0.5, 0, true},
+    };
+    const FitnessPenalty penalty{0.01, 0.5};
+    const double expected = 0.5 - 0.01 * 2.0 / 3.0 - 0.5 / 3.0;
+    const double actual = kadoka::pure_ga::aggregate_fitness(records, penalty);
+    require(std::abs(actual - expected) < 1e-12, "aggregate_fitness: 集約の値が期待と一致しません");
+
+    const auto rejects = [&](const std::vector<MatchRecord>& r, const FitnessPenalty& p) {
+        try {
+            static_cast<void>(kadoka::pure_ga::aggregate_fitness(r, p));
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    require(rejects({}, penalty), "aggregate_fitness: 空の結果を拒否していません");
+    require(rejects({{1.5, 0, false}}, penalty), "aggregate_fitness: 範囲外の得点を拒否していません");
+    require(rejects(records, FitnessPenalty{-0.1, 0.5}), "aggregate_fitness: 負の減点を拒否していません");
+}
+
+// {
+//   責務: [test_collapse: 遺伝的崩壊の判定（平均距離と閾値の比較）と不正な閾値の拒否を検証する],
+//   処理: [1: 距離が閾値未満なら崩壊とみなす 2: 負の閾値を拒否する],
+//   引数: [],
+//   戻り値: [],
+//   エラー: [期待と異なる場合は std::runtime_error]
+// }
+void test_collapse() {
+    kadoka::pure_ga::DiversityMetrics metrics;
+    metrics.mean_pairwise_distance = 0.01;
+    require(kadoka::pure_ga::is_genetic_collapse(metrics, 0.05),
+            "is_genetic_collapse: 距離が閾値未満なのに崩壊と判定しません");
+    require(!kadoka::pure_ga::is_genetic_collapse(metrics, 0.0),
+            "is_genetic_collapse: 距離が閾値以上なのに崩壊と判定しました");
+    bool rejected = false;
+    try {
+        static_cast<void>(kadoka::pure_ga::is_genetic_collapse(metrics, -1.0));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "is_genetic_collapse: 負の閾値を拒否していません");
+}
+
 } // namespace
 
 int main() {
@@ -334,6 +391,8 @@ int main() {
         test_checkpoint_rejects();
         test_invalid_usage();
         test_diversity();
+        test_fitness_aggregation();
+        test_collapse();
     } catch (const std::exception& e) {
         std::cerr << "pure_ga_test failed: " << e.what() << '\n';
         return 1;

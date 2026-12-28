@@ -309,4 +309,62 @@ std::string serialize(const GaState& state);
 */
 GaState deserialize(const std::string& text, const GenomeSchema& schema);
 
+/*
+{
+  "責務": { "MatchRecord": "1局の結果（得点・反則数・異常終了）を表す。対局基盤に依存せず、呼び出し側が値を詰める" },
+  "フィールド": {
+    "score": "得点（勝ち1、引き分け0.5、負け0。0以上1以下）",
+    "illegal_moves": "反則の回数",
+    "crashed": "異常終了した場合 true"
+  },
+  "補足": ["対局基盤（#217・#206）との接続は後続段。Issue #393 の未実装欄を参照"]
+}
+*/
+struct MatchRecord {
+    double score = 0.0;
+    std::uint32_t illegal_moves = 0;
+    bool crashed = false;
+};
+
+/*
+{
+  "責務": { "FitnessPenalty": "適応度の減点の重みを表す（反則と異常終了）" },
+  "フィールド": {
+    "per_illegal_move": "反則1回あたりの減点（仮の値 #393）",
+    "per_crash": "異常終了1回あたりの減点（仮の値 #393）"
+  },
+  "補足": ["数値は仮の値。実測後に定義する（Issue #393 の採用条件）"]
+}
+*/
+struct FitnessPenalty {
+    double per_illegal_move = 0.01;
+    double per_crash = 0.5;
+};
+
+/*
+{
+  "責務": { "aggregate_fitness": "対局結果の列を1個体の適応度へ集約する（平均得点から反則・異常終了の1局あたりの平均減点を引く）" },
+  "処理": [
+    "結果が1件以上あり、得点が0以上1以下で、減点の重みが0以上の有限値か検査する",
+    "得点の平均を求める",
+    "反則減点と異常終了減点の1局あたりの平均を、得点の平均から引く"
+  ],
+  "引数": { "records": "対局結果の列", "penalty": "減点の重み" },
+  "戻り値": { "fitness": "適応度（大きいほど良い）" },
+  "エラー": { "std::invalid_argument": "結果が空、得点が範囲外、または減点の重みが不正な場合" }
+}
+*/
+double aggregate_fitness(const std::vector<MatchRecord>& records, const FitnessPenalty& penalty);
+
+/*
+{
+  "責務": { "is_genetic_collapse": "現世代の多様性が閾値を下回ったか（遺伝的崩壊の疑い）を判定する" },
+  "処理": ["平均の個体間距離が min_mean_distance 未満なら崩壊の疑いありとする"],
+  "引数": { "metrics": "多様性指標", "min_mean_distance": "許容する最小の平均個体間距離（0以上。仮の値 #393）" },
+  "戻り値": { "collapsed": "崩壊の疑いがあれば true" },
+  "エラー": { "std::invalid_argument": "閾値が負または有限でない場合" }
+}
+*/
+bool is_genetic_collapse(const DiversityMetrics& metrics, double min_mean_distance);
+
 } // namespace kadoka::pure_ga
