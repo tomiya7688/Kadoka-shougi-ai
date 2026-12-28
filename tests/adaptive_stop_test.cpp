@@ -15,13 +15,29 @@ using ms = std::chrono::milliseconds;
 
 const kadoka::confidence::DefaultConfidenceScorer kScorer;
 
-// {"責務": {"require": "条件が偽なら失敗させる"}, "引数": {"condition": "条件", "message": "理由"}, "エラー": {"std::runtime_error": "条件が偽"}}
+/*
+{
+  "責務": {"require": "条件が偽なら失敗させる"},
+  "処理": ["条件が偽なら失敗させる"],
+  "引数": {"condition": "条件", "message": "理由"},
+  "戻り値": [],
+  "エラー": {"std::runtime_error": "条件が偽"}
+}
+*/
 void require(const bool condition, const std::string& message) {
     if (!condition)
         throw std::runtime_error(message);
 }
 
-// {"責務": {"require_invalid": "invalid_argument が投げられることを確かめる"}, "引数": {"action": "実行する処理", "message": "理由"}, "エラー": {"std::runtime_error": "例外が出ない"}}
+/*
+{
+  "責務": {"require_invalid": "invalid_argument が投げられることを確かめる"},
+  "処理": ["invalid_argument が投げられることを確かめる"],
+  "引数": {"action": "実行する処理", "message": "理由"},
+  "戻り値": [],
+  "エラー": {"std::runtime_error": "例外が出ない"}
+}
+*/
 template <typename Action> void require_invalid(const Action& action, const std::string& message) {
     try {
         action();
@@ -31,7 +47,14 @@ template <typename Action> void require_invalid(const Action& action, const std:
     throw std::runtime_error(message);
 }
 
-// {"責務": {"observe": "試験用の観測を作る"}, "引数": {"depth": "深さ", "file": "最善手の移動先の筋", "score": "評価値", "second": "次善手の評価値"}, "戻り値": {"observation": "観測"}}
+/*
+{
+  "責務": {"observe": "試験用の観測を作る"},
+  "処理": ["試験用の観測を作る"],
+  "引数": {"depth": "深さ", "file": "最善手の移動先の筋", "score": "評価値", "second": "次善手の評価値"},
+  "戻り値": {"observation": "観測"}
+}
+*/
 IterationObservation observe(const unsigned depth, const int file = 1, const int score = 0, const int second = -900) {
     IterationObservation observation;
     observation.depth = depth;
@@ -44,7 +67,14 @@ IterationObservation observe(const unsigned depth, const int file = 1, const int
     return observation;
 }
 
-// {"責務": {"policy": "低いconfidence閾値の試験用方針を作る"}, "引数": {"mode": "停止モード"}, "戻り値": {"policy": "方針"}}
+/*
+{
+  "責務": {"policy": "低いconfidence閾値の試験用方針を作る"},
+  "処理": ["低いconfidence閾値の試験用方針を作る"],
+  "引数": {"mode": "停止モード"},
+  "戻り値": {"policy": "方針"}
+}
+*/
 AdaptiveSearchPolicy policy(const SearchStopMode mode) {
     AdaptiveSearchPolicy value;
     value.mode = mode;
@@ -54,7 +84,15 @@ AdaptiveSearchPolicy policy(const SearchStopMode mode) {
     return value;
 }
 
-// {"責務": {"test_defaults_and_limits": "既定値と方針・制限の検査を確かめる"}, "エラー": {"std::runtime_error": "期待と異なる"}}
+/*
+{
+  "責務": {"test_defaults_and_limits": "既定値と方針・制限の検査を確かめる"},
+  "処理": ["既定値と方針・制限の検査を確かめる"],
+  "引数": {},
+  "戻り値": [],
+  "エラー": {"std::runtime_error": "期待と異なる"}
+}
+*/
 void test_defaults_and_limits() {
     require(AdaptiveSearchPolicy{}.mode == SearchStopMode::Full, "default is inf");
     const auto full = resolve_limits({});
@@ -74,7 +112,15 @@ void test_defaults_and_limits() {
     require_invalid([&] { validate(con); }, "con rejects time_limit");
 }
 
-// {"責務": {"test_convergence": "conが連続安定でのみ停止し、infは停止しないことを確かめる"}, "エラー": {"std::runtime_error": "期待と異なる"}}
+/*
+{
+  "責務": {"test_convergence": "conが連続安定でのみ停止し、infは停止しないことを確かめる"},
+  "処理": ["conが連続安定でのみ停止し、infは停止しないことを確かめる"],
+  "引数": {},
+  "戻り値": [],
+  "エラー": {"std::runtime_error": "期待と異なる"}
+}
+*/
 void test_convergence() {
     AdaptiveStopController con(policy(SearchStopMode::Convergence), kScorer);
     require(!con.on_iteration(observe(1)) && !con.on_iteration(observe(2)) && !con.on_iteration(observe(3)),
@@ -102,7 +148,15 @@ void test_convergence() {
     require(cancelled.poll(ms(0), 0) == StopReason::Cancelled, "cancel is honored");
 }
 
-// {"責務": {"test_confidence": "不一致と候補差がconfidenceと早期終了へ反映されることを確かめる"}, "エラー": {"std::runtime_error": "期待と異なる"}}
+/*
+{
+  "責務": {"test_confidence": "不一致と候補差がconfidenceと早期終了へ反映されることを確かめる"},
+  "処理": ["不一致と候補差がconfidenceと早期終了へ反映されることを確かめる"],
+  "引数": {},
+  "戻り値": [],
+  "エラー": {"std::runtime_error": "期待と異なる"}
+}
+*/
 void test_confidence() {
     auto calm = observe(5);
     calm.evaluation = HybridScore{};
@@ -127,7 +181,15 @@ void test_confidence() {
     require(!narrow.diagnostics().stop_reason, "narrow gap keeps searching");
 }
 
-// {"責務": {"test_time": "時間上限の手前の停止、早期終了、MatchClockとの整合を確かめる"}, "エラー": {"std::runtime_error": "期待と異なる"}}
+/*
+{
+  "責務": {"test_time": "時間上限の手前の停止、早期終了、MatchClockとの整合を確かめる"},
+  "処理": ["時間上限の手前の停止、早期終了、MatchClockとの整合を確かめる"],
+  "引数": {},
+  "戻り値": [],
+  "エラー": {"std::runtime_error": "期待と異なる"}
+}
+*/
 void test_time() {
     AdaptiveStopController timed(policy(SearchStopMode::Time), kScorer);
     require(!timed.poll(ms(949), 1), "continues before margin");
@@ -158,7 +220,14 @@ void test_time() {
 
 } // namespace
 
-// {"責務": {"main": "全試験を実行する"}, "戻り値": {"code": "成功は0、失敗は1"}}
+/*
+{
+  "責務": {"main": "全試験を実行する"},
+  "処理": ["全試験を実行する"],
+  "引数": {},
+  "戻り値": {"code": "成功は0、失敗は1"}
+}
+*/
 int main() {
     try {
         test_defaults_and_limits();

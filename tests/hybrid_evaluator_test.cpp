@@ -10,24 +10,52 @@ namespace {
 using namespace kadoka::hybrid;
 namespace ab = kadoka::alpha_beta;
 
-// {"責務": {"require": "条件が偽なら失敗させる"}, "引数": {"condition": "条件", "message": "理由"}, "エラー": {"std::runtime_error": "条件が偽"}}
+/*
+{
+  "責務": {"require": "条件が偽なら失敗させる"},
+  "処理": ["条件が偽なら失敗させる"],
+  "引数": {"condition": "条件", "message": "理由"},
+  "戻り値": [],
+  "エラー": {"std::runtime_error": "条件が偽"}
+}
+*/
 void require(const bool condition, const std::string& message) {
     if (!condition)
         throw std::runtime_error(message);
 }
 
-// {"責務": {"FixedLearned": "固定の出力を返す試験用の学習評価"}, "フィールド": {"output": "返す値"}}
+/*
+{
+  "責務": {"FixedLearned": "固定の出力を返す試験用の学習評価"},
+  "フィールド": {"output": "返す値"}
+}
+*/
 class FixedLearned final : public LearnedEvaluator {
   public:
     std::optional<LearnedEvaluation> output{};
 
-    // {"責務": {"evaluate": "固定値を返す"}, "引数": {"position": "未使用"}, "戻り値": {"output": "固定値"}}
+    /*
+    {
+      "責務": {"evaluate": "固定値を返す"},
+      "処理": ["固定値を返す"],
+      "引数": {"position": "未使用"},
+      "戻り値": {"output": "固定値"}
+    }
+    */
     std::optional<LearnedEvaluation> evaluate(const kadoka::shogi::Position&) const override {
         return output;
     }
 };
 
-// {"責務": {"test_fusion": "融合、欠損fallback、不一致度、破棄を検査する"}, "エラー": {"std::runtime_error": "期待と異なる"}}
+/*
+{
+  "責務": {"test_fusion": "融合、欠損fallback、不一致度、破棄を検査する"},
+  "処理": ["融合、欠損fallback、不一致度、破棄を検査する"],
+  "引数": {},
+  "戻り値": [],
+  "エラー": {"std::runtime_error": "期待と異なる"}
+}
+*/
 void test_fusion() {
     const kadoka::score_fusion::WeightedFusion fusion;
     const HybridConfig config;
@@ -67,7 +95,15 @@ void test_fusion() {
     throw std::runtime_error("zero handcrafted weight must be rejected");
 }
 
-// {"責務": {"test_search_integration": "αβ探索に接続し、静的主体の決定性と融合の経由を検査する"}, "エラー": {"std::runtime_error": "期待と異なる"}}
+/*
+{
+  "責務": {"test_search_integration": "αβ探索に接続し、静的主体の決定性と融合の経由を検査する"},
+  "処理": ["αβ探索に接続し、静的主体の決定性と融合の経由を検査する"],
+  "引数": {},
+  "戻り値": [],
+  "エラー": {"std::runtime_error": "期待と異なる"}
+}
+*/
 void test_search_integration() {
     const kadoka::score_fusion::WeightedFusion fusion;
     const ab::MaterialEvaluator material;
@@ -94,7 +130,14 @@ void test_search_integration() {
 
 } // namespace
 
-// {"責務": {"main": "全試験を実行する"}, "戻り値": {"code": "成功は0、失敗は1"}}
+/*
+{
+  "責務": {"main": "全試験を実行する"},
+  "処理": ["全試験を実行する"],
+  "引数": {},
+  "戻り値": {"code": "成功は0、失敗は1"}
+}
+*/
 int main() {
     try {
         test_fusion();

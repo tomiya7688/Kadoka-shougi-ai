@@ -10,11 +10,15 @@
 namespace kadoka::hybrid {
 namespace {
 
-// {
-//   "責務": {"validate_convergence": "収束の閾値を検査する"},
-//   "引数": {"config": "閾値"},
-//   "エラー": {"std::invalid_argument": "範囲外"}
-// }
+/*
+{
+  "責務": {"validate_convergence": "収束の閾値を検査する"},
+  "処理": ["収束の閾値を検査する"],
+  "引数": {"config": "閾値"},
+  "戻り値": [],
+  "エラー": {"std::invalid_argument": "範囲外"}
+}
+*/
 void validate_convergence(const ConvergenceConfig& config) {
     if (!std::isfinite(config.min_confidence) || config.min_confidence < 0.0 || config.min_confidence > 1.0)
         throw std::invalid_argument("min_confidence must be within [0, 1]");
@@ -24,20 +28,26 @@ void validate_convergence(const ConvergenceConfig& config) {
         throw std::invalid_argument("stable_iterations must be 1 or more");
 }
 
-// {
-//   "責務": {"same_move": "2つの指し手が同じかを判定する"},
-//   "引数": {"a": "手", "b": "手"},
-//   "戻り値": {"same": "同じならtrue"}
-// }
+/*
+{
+  "責務": {"same_move": "2つの指し手が同じかを判定する"},
+  "処理": ["2つの指し手が同じかを判定する"],
+  "引数": {"a": "手", "b": "手"},
+  "戻り値": {"same": "同じならtrue"}
+}
+*/
 bool same_move(const shogi::Move& a, const shogi::Move& b) {
     return a.from == b.from && a.to == b.to && a.drop_piece == b.drop_piece && a.promote == b.promote;
 }
 
-// {
-//   "責務": {"mode_name": "停止モードの表示名を返す"},
-//   "引数": {"mode": "停止モード"},
-//   "戻り値": {"name": "time / con / inf"}
-// }
+/*
+{
+  "責務": {"mode_name": "停止モードの表示名を返す"},
+  "処理": ["停止モードの表示名を返す"],
+  "引数": {"mode": "停止モード"},
+  "戻り値": {"name": "time / con / inf"}
+}
+*/
 const char* mode_name(const SearchStopMode mode) {
     switch (mode) {
     case SearchStopMode::Time:
@@ -50,11 +60,14 @@ const char* mode_name(const SearchStopMode mode) {
     return "unknown";
 }
 
-// {
-//   "責務": {"reason_name": "停止理由の表示名を返す"},
-//   "引数": {"reason": "停止理由（空可）"},
-//   "戻り値": {"name": "表示名。空なら none"}
-// }
+/*
+{
+  "責務": {"reason_name": "停止理由の表示名を返す"},
+  "処理": ["停止理由の表示名を返す"],
+  "引数": {"reason": "停止理由（空可）"},
+  "戻り値": {"name": "表示名。空なら none"}
+}
+*/
 const char* reason_name(const std::optional<StopReason>& reason) {
     if (!reason)
         return "none";
@@ -75,10 +88,14 @@ const char* reason_name(const std::optional<StopReason>& reason) {
     return "unknown";
 }
 
-// {
-//   "責務": {"append": "任意の値を key=value で追記する"},
-//   "引数": {"out": "出力先", "key": "名前", "value": "値（空なら none）"}
-// }
+/*
+{
+  "責務": {"append": "任意の値を key=value で追記する"},
+  "処理": ["任意の値を key=value で追記する"],
+  "引数": {"out": "出力先", "key": "名前", "value": "値（空なら none）"},
+  "戻り値": []
+}
+*/
 template <typename T> void append(std::ostream& out, const char* key, const std::optional<T>& value) {
     out << ' ' << key << '=';
     if (value)

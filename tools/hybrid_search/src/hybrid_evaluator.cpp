@@ -8,20 +8,26 @@
 namespace kadoka::hybrid {
 namespace {
 
-// {
-//   "責務": {"is_probability": "値が0以上1以下の有限値かを判定する"},
-//   "引数": {"value": "検査する値"},
-//   "戻り値": {"valid": "範囲内ならtrue"}
-// }
+/*
+{
+  "責務": {"is_probability": "値が0以上1以下の有限値かを判定する"},
+  "処理": ["値が0以上1以下の有限値かを判定する"],
+  "引数": {"value": "検査する値"},
+  "戻り値": {"valid": "範囲内ならtrue"}
+}
+*/
 bool is_probability(const double value) {
     return std::isfinite(value) && value >= 0.0 && value <= 1.0;
 }
 
-// {
-//   "責務": {"clamp_cp": "cp値を上限内の整数に丸める"},
-//   "引数": {"value": "丸める前のcp値（有限値）"},
-//   "戻り値": {"cp": "丸めた値"}
-// }
+/*
+{
+  "責務": {"clamp_cp": "cp値を上限内の整数に丸める"},
+  "処理": ["cp値を上限内の整数に丸める"],
+  "引数": {"value": "丸める前のcp値（有限値）"},
+  "戻り値": {"cp": "丸めた値"}
+}
+*/
 int clamp_cp(const double value) {
     const double limit = kMaxEvaluationCp;
     return static_cast<int>(std::llround(std::clamp(value, -limit, limit)));
