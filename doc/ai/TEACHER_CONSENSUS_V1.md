@@ -53,6 +53,7 @@
 - 既存の relabeler の検査（`kadoka_relabeler_test`）と本仕様の検査は対象が異なるため、既存の検査は変更しません。
 - 2026-12-25 の再確認（Issue #563）: `kadoka_teacher_consensus_test` は ctest で成功し、固定seed 563 の結果は上記の値と一致しました。
 - 2026-12-25 の互換性確認（Issue #563）: main との差分は追加のみで、既存の CMake 行・既存ソースは変更していません。既存の relabeler 検査はソースを変えないため対象外としました。
+- 2026-12-28 の再確認（Issue #563）: `kadoka_teacher_consensus_test` を `taskset -c 0`・`-j1` でビルドし ctest で成功（終了コード0）。固定seed 563 の結果は cases=500、with_consensus=491、agreeing_sum=1005、evaluated_sum=1361 で、上記と一致しました。
 - 性能の改善は行いません。入力は候補手数と教師数の二乗程度の比較で、教師内順位は全比較で求めます。
 
 ## 未実装・今後
