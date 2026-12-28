@@ -31,6 +31,27 @@ const char* result_name(runtime::GameResult result) {
     return "unknown";
 }
 
+/*
+{
+  "責務": { "truncation_name": "打ち切りの扱いを設定 hash 用の固定名にする" },
+  "引数": { "policy": "打ち切りの扱い" },
+  "戻り値": { "name": "固定名" }
+}
+*/
+const char* truncation_name(TruncationPolicy policy) {
+    switch (policy) {
+    case TruncationPolicy::Half:
+        return "half";
+    case TruncationPolicy::Exclude:
+        return "exclude";
+    case TruncationPolicy::Pessimistic:
+        return "pessimistic";
+    case TruncationPolicy::Optimistic:
+        return "optimistic";
+    }
+    return "unknown";
+}
+
 } // namespace
 
 /*
@@ -46,15 +67,20 @@ best::Participant make_thompson_participant(const ThompsonEngineConfig& config) 
     participant.family = std::string(kThompsonRegistryId);
     participant.layer = best::LayerType::raw;
     participant.model_id = std::string(kThompsonRegistryId);
-    participant.model_version = "v1";
-    participant.search_config_hash = best::compute_config_hash({
+    participant.model_version = "v2";
+    std::map<std::string, std::string> search_config{
         {"seed", std::to_string(config.seed)},
         {"default_node_limit", std::to_string(config.default_node_limit)},
         {"max_rollout_plies", std::to_string(config.max_rollout_plies)},
         {"score_scale_cp", std::to_string(config.score_scale_cp)},
         {"prior", "beta_1_1"},
         {"repetition", "core_adjudicate_repetition"},
-    });
+    };
+    // 既定の Half は純粋参照版。別の扱いは設定を足して別参加者にする
+    if (config.truncation != TruncationPolicy::Half) {
+        search_config.emplace("truncation", truncation_name(config.truncation));
+    }
+    participant.search_config_hash = best::compute_config_hash(search_config);
     participant.orchestrator_config_hash = best::compute_config_hash({{"mode", "none"}});
     participant.time_control_config_hash = best::compute_config_hash({{"limit", "node_or_time_limit"}});
     participant.id = best::participant_id(participant);

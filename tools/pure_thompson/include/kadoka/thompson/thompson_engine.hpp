@@ -2,13 +2,150 @@
 
 #include "kadoka/engine.hpp"
 #include "kadoka/terminal.hpp"
+#include "kadoka/thompson/thompson_sampling.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace kadoka::shogi::thompson {
+
+/*
+{
+  "責務": { "RolloutOutcome": "1 回の rollout の終わり方を区別する" },
+  "フィールド": {
+    "Win": "根の手番の勝ち（詰み、相手の連続王手の千日手）",
+    "Loss": "根の手番の負け",
+    "Draw": "真の引き分け（千日手など、Core が勝敗なしと判定した終局）",
+    "PlyLimit": "最大手数で打ち切り。結果は未確定で、引き分けではない（#541）",
+    "TimeLimit": "時間上限による中断。学習に使わない",
+    "Cancelled": "中断旗による中断。学習に使わない"
+  }
+}
+*/
+enum class RolloutOutcome : std::uint8_t {
+    Win,
+    Loss,
+    Draw,
+    PlyLimit,
+    TimeLimit,
+    Cancelled,
+};
+
+/*
+{
+  "責務": { "TruncationPolicy": "手数打ち切りを事後分布へ反映する方式を選ぶ" },
+  "フィールド": {
+    "Half": "0.5 を補完する。既定で、純粋参照版と対照条件（#541）",
+    "Exclude": "事後分布を更新しない。推定するのは完了した rollout の条件付き期待値",
+    "Pessimistic": "0 を補完する。期待値の下界（感度分析用）",
+    "Optimistic": "1 を補完する。期待値の上界（感度分析用）"
+  }
+}
+*/
+enum class TruncationPolicy : std::uint8_t {
+    Half,
+    Exclude,
+    Pessimistic,
+    Optimistic,
+};
+
+/*
+{
+  "責務": { "RolloutResult": "1 回の rollout の終わり方と進めた手数を保持する" },
+  "フィールド": { "outcome": "終わり方", "plies": "rollout で指した手数" }
+}
+*/
+struct RolloutResult {
+    RolloutOutcome outcome{RolloutOutcome::Draw};
+    std::uint32_t plies{0};
+};
+
+/*
+{
+  "責務": { "learning_reward": "rollout の終わり方を、事後分布へ与える報酬に変換する" },
+  "引数": { "outcome": "終わり方", "policy": "手数打ち切りの扱い" },
+  "戻り値": { "reward": "[0,1] の報酬。中断、または Exclude の打ち切りは空（更新しない）" }
+}
+*/
+[[nodiscard]] std::optional<double> learning_reward(RolloutOutcome outcome, TruncationPolicy policy) noexcept;
+
+/*
+{
+  "責務": { "run_rollout": "一様ランダム着手で終局・打ち切り・中断まで進め、根視点の終わり方を返す" },
+  "処理": [
+    "各手の前に中断旗、時間上限の順に確かめる",
+    "終端と千日手を Core で判定してから、最大手数の打ち切りを判定する（最後の手の詰みは勝敗にする）"
+  ],
+  "引数": {
+    "history": "根の手を指した直後までの局面履歴。空でないこと",
+    "root": "根局面の手番",
+    "rng": "着手選択の乱数列",
+    "max_plies": "打ち切りまでの最大手数",
+    "cancel": "中断旗",
+    "started": "探索を始めた時刻",
+    "time_limit": "時間上限。空なら上限なし"
+  },
+  "戻り値": { "result": "終わり方と指した手数" },
+  "副作用": { "状態": "rng を進め、history を伸ばす" },
+  "エラー": { "std::invalid_argument": "history が空" }
+}
+*/
+[[nodiscard]] RolloutResult run_rollout(std::vector<Position>& history, Color root, DeterministicRng& rng,
+                                        std::uint32_t max_plies, const std::atomic<bool>& cancel,
+                                        std::chrono::steady_clock::time_point started,
+                                        const std::optional<std::chrono::milliseconds>& time_limit);
+
+/*
+{
+  "責務": { "ArmStats": "候補手 1 つの試行の内訳と事後分布を保持する" },
+  "フィールド": {
+    "move": "候補の手",
+    "wins": "勝ちの数",
+    "losses": "負けの数",
+    "draws": "真の引き分けの数",
+    "ply_limits": "手数打ち切りの数",
+    "time_limits": "時間上限で中断した数",
+    "cancels": "中断旗で中断した数",
+    "posterior": "事後分布。trials は更新に使った回数"
+  }
+}
+*/
+struct ArmStats {
+    Move move{};
+    std::uint64_t wins{0};
+    std::uint64_t losses{0};
+    std::uint64_t draws{0};
+    std::uint64_t ply_limits{0};
+    std::uint64_t time_limits{0};
+    std::uint64_t cancels{0};
+    BetaPosterior posterior{};
+
+    /*
+    {
+      "責務": { "attempts": "この候補が選ばれた回数（中断を含む）を返す。選択頻度の分子" },
+      "戻り値": { "attempts": "全ての終わり方の合計" }
+    }
+    */
+    [[nodiscard]] std::uint64_t attempts() const noexcept {
+        return wins + losses + draws + ply_limits + time_limits + cancels;
+    }
+};
+
+/*
+{
+  "責務": { "ThompsonReport": "1 回の探索の結果と候補別の記録を保持する" },
+  "フィールド": { "result": "search と同じ探索結果", "arms": "合法手の順の候補別記録。指せない局面では空" }
+}
+*/
+struct ThompsonReport {
+    SearchResult result{};
+    std::vector<ArmStats> arms{};
+};
 
 /*
 {
@@ -16,8 +153,9 @@ namespace kadoka::shogi::thompson {
   "フィールド": {
     "seed": "乱数の種。同じ局面・予算・seed なら同じ手を返す（暫定 preset、#488）",
     "default_node_limit": "node_limit が無いときの rollout 数の上限（暫定 preset、#488）",
-    "max_rollout_plies": "1 回の rollout の打ち切り手数。超えたら引分として 0.5 を返す（暫定 preset、#488）",
-    "score_scale_cp": "事後平均 0.5 からの差を評価値 cp へ写す倍率（暫定 preset、#488）"
+    "max_rollout_plies": "1 回の rollout の打ち切り手数。到達は打ち切りで、引き分けと区別する（暫定 preset、#488）",
+    "score_scale_cp": "事後平均 0.5 からの差を評価値 cp へ写す倍率（暫定 preset、#488）",
+    "truncation": "打ち切りの扱い。既定の Half が純粋参照版（#541）"
   },
   "補足": ["暫定 preset の値は設定と一緒に記録する（#488）"]
 }
@@ -27,6 +165,7 @@ struct ThompsonEngineConfig {
     std::uint64_t default_node_limit{1000};
     std::uint32_t max_rollout_plies{200};
     std::int32_t score_scale_cp{1000};
+    TruncationPolicy truncation{TruncationPolicy::Half};
 };
 
 /*
@@ -129,6 +268,16 @@ class ThompsonSamplingEngine final : public Engine {
 
     /*
     {
+      "責務": { "search_report": "履歴つきで探索し、候補別の試行内訳と事後分布も返す" },
+      "引数": { "request": "局面・上限・履歴。履歴の末尾は局面と一致すること" },
+      "戻り値": { "report": "探索結果と候補別記録" },
+      "エラー": { "std::invalid_argument": "履歴が空、または末尾が局面と一致しない" }
+    }
+    */
+    [[nodiscard]] ThompsonReport search_report(const SearchRequest& request);
+
+    /*
+    {
       "責務": { "request_cancel": "実行中または次の探索へ中断を要求する" },
       "副作用": { "cancel_": "true になる。clear_cancel を呼ぶまで探索は打ち切られる" }
     }
@@ -156,11 +305,11 @@ class ThompsonSamplingEngine final : public Engine {
     {
       "責務": { "search_with_history": "履歴を受け取る探索本体。両方の search から呼ばれる" },
       "引数": { "position": "探索対象の局面", "limits": "探索の上限", "history": "局面履歴。末尾は position" },
-      "戻り値": { "result": "探索結果" }
+      "戻り値": { "report": "探索結果と候補別記録" }
     }
     */
-    [[nodiscard]] SearchResult search_with_history(const Position& position, const SearchLimits& limits,
-                                                   std::span<const Position> history);
+    [[nodiscard]] ThompsonReport search_with_history(const Position& position, const SearchLimits& limits,
+                                                     std::span<const Position> history);
 
     ThompsonEngineConfig config_;
     std::atomic<bool> cancel_{false};

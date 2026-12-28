@@ -142,6 +142,10 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_thompson_truncation_compare: 打ち切りの扱いを複数局面・予算・先後交換で比較し、候補別記録を出力する（Issue #541）], 依存: [kadoka_shogi_pure_thompson_league] }
+add_executable(kadoka_thompson_truncation_compare tools/pure_thompson/src/thompson_compare.cpp)
+target_link_libraries(kadoka_thompson_truncation_compare PRIVATE kadoka_shogi_pure_thompson_league)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)

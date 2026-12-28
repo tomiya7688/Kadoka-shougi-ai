@@ -5,6 +5,7 @@
 #include "kadoka/thompson/thompson_league.hpp"
 #include "kadoka/thompson/thompson_sampling.hpp"
 
+#include <atomic>
 #include <cassert>
 #include <chrono>
 #include <cmath>
@@ -382,6 +383,148 @@ void test_league_harness() {
     expect_throws([&] { (void)run_thompson_league({entrants.front()}, {}, limits, Position::startpos()); });
 }
 
+// {
+//   責務: [cycle_history: 4 手の往復を指定回数くり返した局面履歴を作る],
+//   引数: [sfen: 開始局面] [cycle: 往復の 4 手] [repeats: くり返し回数],
+//   戻り値: [開始局面を含む時系列の局面列]
+// }
+std::vector<Position> cycle_history(const char* sfen, const std::vector<Move>& cycle, int repeats) {
+    std::vector<Position> history{Position::from_sfen(sfen)};
+    for (int repeat = 0; repeat < repeats; ++repeat) {
+        for (const Move& move : cycle) {
+            history.push_back(history.back().after_move(move));
+        }
+    }
+    return history;
+}
+
+// {
+//   責務: [rollout_once: 上限・中断を指定して rollout を 1 回実行する],
+//   引数: [history: 局面履歴] [root: 根の手番] [max_plies: 最大手数] [cancelled: 中断旗] [limit: 時間上限],
+//   戻り値: [rollout の結果]
+// }
+RolloutResult rollout_once(std::vector<Position> history, Color root, std::uint32_t max_plies, bool cancelled = false,
+                           std::optional<std::chrono::milliseconds> limit = std::nullopt) {
+    DeterministicRng rng(1);
+    const std::atomic<bool> cancel{cancelled};
+    return run_rollout(history, root, rng, max_plies, cancel, std::chrono::steady_clock::now(), limit);
+}
+
+// {
+//   責務: [test_rollout_repetition_outcomes: 千日手は真の引き分け、連続王手は反則側の負けになることを先後両方で確かめる],
+//   処理: [1: 3 往復した履歴を作る 2: 最大手数 0 でも打ち切りより千日手を優先することを確かめる]
+// }
+void test_rollout_repetition_outcomes() {
+    const auto draw = cycle_history("4k4/9/9/9/9/9/9/9/4K4 b - 1",
+                                    {Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+                                     Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+                                     Move{Square{4, 9}, Square{5, 9}, PieceType::None, false},
+                                     Move{Square{4, 1}, Square{5, 1}, PieceType::None, false}},
+                                    3);
+    assert(rollout_once(draw, Color::Black, 0).outcome == RolloutOutcome::Draw);
+
+    const auto black_checks = cycle_history("4k4/5R3/9/9/9/9/9/9/K8 b - 1",
+                                            {Move{Square{4, 2}, Square{5, 2}, PieceType::None, false},
+                                             Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+                                             Move{Square{5, 2}, Square{4, 2}, PieceType::None, false},
+                                             Move{Square{4, 1}, Square{5, 1}, PieceType::None, false}},
+                                            3);
+    assert(rollout_once(black_checks, Color::Black, 0).outcome == RolloutOutcome::Loss);
+    assert(rollout_once(black_checks, Color::White, 0).outcome == RolloutOutcome::Win);
+
+    const auto white_checks = cycle_history("k8/9/9/9/9/9/9/5r3/4K4 w - 1",
+                                            {Move{Square{4, 8}, Square{5, 8}, PieceType::None, false},
+                                             Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+                                             Move{Square{5, 8}, Square{4, 8}, PieceType::None, false},
+                                             Move{Square{4, 9}, Square{5, 9}, PieceType::None, false}},
+                                            3);
+    assert(rollout_once(white_checks, Color::White, 0).outcome == RolloutOutcome::Loss);
+    assert(rollout_once(white_checks, Color::Black, 0).outcome == RolloutOutcome::Win);
+}
+
+// {
+//   責務: [test_rollout_limit_and_interrupt: 打ち切り・詰み・中断旗・時間上限が別の終わり方になることを確かめる],
+//   処理: [1: 初期局面の打ち切り 2: 最後の手で詰む局面 3: 中断旗と時間上限 0]
+// }
+void test_rollout_limit_and_interrupt() {
+    const std::vector<Position> start{Position::startpos()};
+    const RolloutResult limited = rollout_once(start, Color::Black, 3);
+    assert(limited.outcome == RolloutOutcome::PlyLimit && limited.plies == 3);
+
+    // 後手玉が詰んでいる局面は、最大手数 0 でも打ち切りにしない
+    const std::vector<Position> mate{Position::from_sfen("4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1")};
+    assert(rollout_once(mate, Color::Black, 0).outcome == RolloutOutcome::Win);
+    assert(rollout_once(mate, Color::White, 0).outcome == RolloutOutcome::Loss);
+
+    assert(rollout_once(start, Color::Black, 3, true).outcome == RolloutOutcome::Cancelled);
+    assert(rollout_once(start, Color::Black, 3, false, std::chrono::milliseconds(0)).outcome ==
+           RolloutOutcome::TimeLimit);
+    expect_throws([] { (void)rollout_once({}, Color::Black, 3); });
+}
+
+// {
+//   責務: [test_learning_reward: 方式ごとの報酬と、中断が更新されないことを確かめる]
+// }
+void test_learning_reward() {
+    for (const TruncationPolicy policy : {TruncationPolicy::Half, TruncationPolicy::Exclude,
+                                          TruncationPolicy::Pessimistic, TruncationPolicy::Optimistic}) {
+        assert(learning_reward(RolloutOutcome::Win, policy) == 1.0);
+        assert(learning_reward(RolloutOutcome::Loss, policy) == 0.0);
+        assert(learning_reward(RolloutOutcome::Draw, policy) == 0.5);
+        assert(!learning_reward(RolloutOutcome::TimeLimit, policy));
+        assert(!learning_reward(RolloutOutcome::Cancelled, policy));
+    }
+    assert(learning_reward(RolloutOutcome::PlyLimit, TruncationPolicy::Half) == 0.5);
+    assert(!learning_reward(RolloutOutcome::PlyLimit, TruncationPolicy::Exclude));
+    assert(learning_reward(RolloutOutcome::PlyLimit, TruncationPolicy::Pessimistic) == 0.0);
+    assert(learning_reward(RolloutOutcome::PlyLimit, TruncationPolicy::Optimistic) == 1.0);
+}
+
+// {
+//   責務: [test_search_report: 候補別の内訳と事後分布が方式どおりで、固定 seed で再現することを確かめる],
+//   処理: [1: 最大手数 0 で全 rollout を打ち切る 2: 方式ごとの事後分布と別参加者の ID を確かめる]
+// }
+void test_search_report() {
+    const Position start = Position::startpos();
+    const Position history[1] = {start};
+    const SearchHistoryView view{std::span<const Position>(history, 1)};
+    SearchLimits limits;
+    limits.node_limit = 40;
+    for (const TruncationPolicy policy : {TruncationPolicy::Half, TruncationPolicy::Exclude,
+                                          TruncationPolicy::Pessimistic, TruncationPolicy::Optimistic}) {
+        ThompsonEngineConfig config;
+        config.max_rollout_plies = 0;
+        config.truncation = policy;
+        ThompsonSamplingEngine engine(config);
+        const ThompsonReport report = engine.search_report(SearchRequest{start, limits, view});
+        std::uint64_t attempts = 0;
+        std::uint64_t updates = 0;
+        for (const ArmStats& arm : report.arms) {
+            attempts += arm.attempts();
+            updates += arm.posterior.trials;
+            assert(arm.ply_limits == arm.attempts());
+            assert(arm.draws == 0);
+            if (policy == TruncationPolicy::Half) {
+                assert(arm.posterior.alpha == arm.posterior.beta);
+            }
+        }
+        assert(attempts == 40 && report.result.nodes == 40);
+        assert(updates == (policy == TruncationPolicy::Exclude ? 0U : 40U));
+        assert(report.result.info.find("draws=0 ply_limit=40") != std::string::npos);
+        if (policy == TruncationPolicy::Exclude) {
+            // 完了した rollout が無ければ合法 fallback のままにする
+            assert(same_move(report.result.best_move, generate_legal_moves(start).front()));
+            assert(report.result.score_cp == 0);
+        }
+        const ThompsonReport again = engine.search_report(SearchRequest{start, limits, view});
+        assert(again.result.info == report.result.info);
+        assert(same_move(again.result.best_move, report.result.best_move));
+        if (policy != TruncationPolicy::Half) {
+            assert(!(make_thompson_participant(config).id == make_thompson_participant().id));
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -400,5 +543,9 @@ int main() {
     test_rollout_repetition_history();
     test_registry_registration();
     test_league_harness();
+    test_rollout_repetition_outcomes();
+    test_rollout_limit_and_interrupt();
+    test_learning_reward();
+    test_search_report();
     return 0;
 }
