@@ -97,9 +97,9 @@ struct SeesawPolicyConfig {
     SeesawPreset preset{SeesawPreset::PureSymmetry};
     int depth{1};
     LookaheadMode mode{LookaheadMode::Expected};
-    double discount{0.9};
-    double near_equal_epsilon{0.02};
-    double survival_loss_limit{1.0};
+    double discount{0.9}; // 根拠未確定の初期値。実測して定めるため #428 で扱う
+    double near_equal_epsilon{0.02}; // 根拠未確定の初期値。実測して定めるため #428 で扱う
+    double survival_loss_limit{1.0}; // 根拠未確定の初期値（歩1枚=1の単位）。実測して定めるため #428 で扱う
 };
 
 /*
