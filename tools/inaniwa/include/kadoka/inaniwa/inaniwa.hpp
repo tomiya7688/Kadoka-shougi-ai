@@ -56,11 +56,12 @@ enum class TimeControl {
     Byoyomi,
     FixedPerMove,
     LongTime,
+    Con, // Issue #347 の表記「con」。意味は解釈せず独立した区分として記録する
     Infinite,
 };
 
 // 時間制御の種類数
-inline constexpr std::size_t kTimeControlCount = 6;
+inline constexpr std::size_t kTimeControlCount = 7;
 
 // 歴史的な由来の区分（source-confirmed・reconstructed・AI-generated）
 enum class Provenance {

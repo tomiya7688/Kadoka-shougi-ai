@@ -1243,7 +1243,7 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_inaniwa: 今年は不作だなあ（#347）の稲庭戦法の純粋評価（稲庭領域の適合度・待機手の余力・打開責任・ForcedCommitment・反撃の発火・離脱の判断・反復と引き分け・時間制御別の集計・歴史的由来の分離）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_inaniwa tools/inaniwa/src/inaniwa.cpp)
+add_library(kadoka_shogi_inaniwa tools/inaniwa/src/inaniwa.cpp tools/inaniwa/src/inaniwa_lab.cpp)
 
 target_include_directories(kadoka_shogi_inaniwa PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/inaniwa/include)
 
@@ -1252,6 +1252,19 @@ if(BUILD_TESTING)
   add_executable(kadoka_inaniwa_test tests/inaniwa_test.cpp)
   target_link_libraries(kadoka_inaniwa_test PRIVATE kadoka_shogi_inaniwa)
   add_test(NAME kadoka_inaniwa_test COMMAND kadoka_inaniwa_test)
+endif()
+
+# { 責務: [kadoka_shogi_inaniwa_core: 稲庭の特徴量を Core の盤面・合法手・反復判定から作り、固定条件の着手決定・対局・Registry 登録を提供する（#347）], 依存: [kadoka_shogi_core, kadoka_shogi_inaniwa, kadoka_shogi_best_manifest, kadoka_shogi_dataset_transformer] }
+add_library(kadoka_shogi_inaniwa_core tools/inaniwa/src/inaniwa_core.cpp)
+
+target_link_libraries(kadoka_shogi_inaniwa_core PUBLIC kadoka_shogi_core kadoka_shogi_inaniwa
+                                                       kadoka_shogi_best_manifest kadoka_shogi_dataset_transformer)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_inaniwa_lab_test: 研究ループの純粋関数と Core 接続の着手決定・対局・登録を検査する], 依存: [kadoka_shogi_inaniwa_core] }
+  add_executable(kadoka_inaniwa_lab_test tests/inaniwa_lab_test.cpp)
+  target_link_libraries(kadoka_inaniwa_lab_test PRIVATE kadoka_shogi_inaniwa_core)
+  add_test(NAME kadoka_inaniwa_lab_test COMMAND kadoka_inaniwa_lab_test)
 endif()
 
 # { 責務: [kadoka_shogi_mei_core: 鳴の評価入力を Core の盤面・合法手から作り（成り候補・PromotionDelta・侵入路・圧力・効用の各項）、固定条件の着手決定と Registry 登録を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_mei_promotion, kadoka_shogi_best_manifest, kadoka_shogi_dataset_transformer] }
