@@ -189,6 +189,32 @@ void test_order_sensitivity_records_each_order() {
     require(!comparison.same_move || comparison.canonical.move.has_value(), "same_move flag must be consistent");
 }
 
+/* {"責務": "test_reuse_with_external_evaluator_and_custom_options: 純粋版の既定値を使わず、外部の評価関数と呼び出し側の設定だけで選択器を再利用できること（#322 の再利用境界）を確かめる", "処理": ["1: 下限5の設定（逆順、seed付き、深さ1、周回2）を呼び出し側で作る", "2: 根の視点で評価値3の外部の評価関数で選ぶ（全候補がNO）", "3: 理由が LapCapFallback、周回が2、質問数が 周回 x 候補数 になることを確かめる", "4: fallback の手は候補順によらず正準順の先頭で、候補順は逆順のままであることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_reuse_with_external_evaluator_and_custom_options() {
+    const ConstantEvaluator evaluator(3); // 下限5より低いので、全候補がNO
+    const SequentialAcceptSelector selector(evaluator);
+    const Position position = Position::from_sfen(kKingsSfen);
+    SequentialAcceptOptions options;
+    options.child_depth = 1;
+    options.node_limit = 1000;
+    options.accept_threshold = 5;
+    options.max_laps = 2;
+    options.order = OrderMethod::Reverse;
+    options.seed = 7;
+    const SequentialAcceptResult result = selector.select(position, options);
+    const std::size_t legal = result.order.size();
+    require(legal > 0, "kings position must have legal moves");
+    require(result.reason == StopReason::LapCapFallback, "all NO must stop with lap cap fallback");
+    require(result.laps == 2 && result.fallback, "fallback must be marked and laps must be max_laps");
+    require(result.questions.size() == 2 * legal, "questions must be laps times legal moves");
+
+    std::vector<Move> canonical = kadoka::shogi::generate_legal_moves(position);
+    kadoka::sequential_accept::canonical_order(canonical);
+    require(same_move(result.order.front(), canonical.back()), "reverse order must start from the canonical last move");
+    require(result.move && same_move(*result.move, canonical.front()),
+            "fallback must play the canonical first move regardless of the order");
+}
+
 /* {"責務": "test_invalid_options_throw: 範囲外の設定はinvalid_argumentで拒否することを確かめる", "処理": ["1: child_depth=0、max_questions=0、lap_relaxation=-1 をそれぞれ与える", "2: いずれも例外になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "例外にならなければruntime_error"} */
 void test_invalid_options_throw() {
     const ConstantEvaluator evaluator(0);
@@ -408,6 +434,7 @@ int main() {
         test_question_cap_and_budget_fallback();
         test_real_evaluator_stops_at_first_yes();
         test_order_sensitivity_records_each_order();
+        test_reuse_with_external_evaluator_and_custom_options();
         test_invalid_options_throw();
         test_trace_json_has_fallback_flag();
         test_checkpoint_roundtrip_and_version_gate();
