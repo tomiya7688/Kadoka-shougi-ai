@@ -421,7 +421,8 @@ endif()
 add_library(kadoka_privileged_distill tools/privileged_distill/src/privileged_distill.cpp
                                       tools/privileged_distill/src/teacher_dataset.cpp)
 
-target_include_directories(kadoka_privileged_distill PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/privileged_distill/include)
+target_include_directories(kadoka_privileged_distill
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/privileged_distill/include)
 target_link_libraries(kadoka_privileged_distill PRIVATE kadoka_shogi_json)
 
 if(BUILD_TESTING)
