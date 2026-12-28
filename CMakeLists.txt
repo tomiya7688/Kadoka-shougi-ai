@@ -940,6 +940,11 @@ if(BUILD_TESTING)
     NAME ui_preset_select_test
     COMMAND ${Python3_EXECUTABLE} -m unittest ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_preset_select_test.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # { 責務: [family_metadata_test: 共通AIメタデータの必須・任意項目、provenance、端末パス、manifest照合の検査をCTestに登録する], 依存: [python3] }
+  add_test(
+    NAME family_metadata_test
+    COMMAND ${Python3_EXECUTABLE} -m unittest ${CMAKE_CURRENT_SOURCE_DIR}/tests/family_metadata_test.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
   # { 責務: [training_sample_test: 学習sampleのround-trip・不正入力拒否・経路識別・exporterをCTestに登録する], 依存: [kadoka_shogi_training_sample] }
   add_executable(training_sample_test tests/training_sample_test.cpp)
