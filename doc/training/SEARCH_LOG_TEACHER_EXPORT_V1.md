@@ -27,15 +27,15 @@
 
 `SearchLogRecord` は次の項目を持ちます。
 
-| 項目                | 内容                                                      | 制約                                                                                 |
-| ----------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| position          | 局面の識別子（`position_identity`）と SFEN（`sfen`）               | 両方とも空不可。UTF-8 で制御文字を含まない                                                           |
-| depth             | 探索木での深さ（根は0）                                            | 0以上の整数                                                                             |
-| result            | ノードの結果（`win`・`loss`・`draw`・`unknown`）                   | 手番側の視点。定義外の値は拒否する                                                                  |
-| post_search_value | 探索後のノードの評価値                                             | 有限で -1 以上 1 以下（手番側の視点）                                                             |
-| candidates        | 候補手の一覧（`move_usi`・`visits`・`prior`・`post_search_value`） | 1件以上。着手は USI 形式で重複不可。`prior` は未設定か、有限で 0 以上 1 以下。`post_search_value` は有限で -1 以上 1 以下    |
-| algorithm         | 探索方式の名前（`name`）と版（`version`）                            | 両方とも空不可                                                                            |
-| provenance        | 統計の出所（`source`）と実行の識別子（`run_id`）                        | `source` は `self`・`league`・`external`・`human`・`imported_model` のいずれか。`run_id` は空不可 |
+| 項目                | 内容                                                      | 制約                                                                                   |
+| ----------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| position          | 局面の識別子（`position_identity`）と SFEN（`sfen`）               | 両方とも空不可。UTF-8 で制御文字を含まない                                                             |
+| depth             | 探索木での深さ（根は0）                                            | 0以上の整数                                                                               |
+| result            | ノードの結果（`win`・`loss`・`draw`・`unknown`）                   | 手番側の視点。定義外の値は拒否する                                                                    |
+| post_search_value | 探索後のノードの評価値                                             | 有限で -1 以上 1 以下（手番側の視点）                                                               |
+| candidates        | 候補手の一覧（`move_usi`・`visits`・`prior`・`post_search_value`） | 1件以上。着手は USI 形式で重複不可。`prior` は未設定か、有限で 0 以上 1 以下。`post_search_value` は有限で -1 以上 1 以下 |
+| algorithm         | 探索方式の名前（`name`）と版（`version`）                            | 両方とも空不可                                                                              |
+| provenance        | 統計の出所（`source`）と実行の識別子（`run_id`）                        | `source` は `self`・`league`・`external`・`human`・`imported_model` のいずれか。`run_id` は空不可   |
 
 ## 出力
 
@@ -67,32 +67,32 @@
 
 依存先は Issue #12（Pure Tree 永続形式、closed）と Issue #4（Kadoka Best 構成 manifest、closed）です。exporter は依存先の型を読みません。`PureTree` から `SearchLogRecord` を組み立てる接続部分は未接続です（未実装（依存: #12））。接続する側は次の規則に従います。
 
-| SearchLogRecord の項目 | 接続元（Pure Tree v1） | 規則 |
-| --- | --- | --- |
-| position.position_identity | PureTreeNode.position_identity | そのまま写します |
-| position.sfen | なし | 局面を持つ呼び出し側が与えます。識別子は不透明な文字列なので、そこから復元しません |
-| depth | PureTreeEdge の親子関係 | 根からの最少の辺の数です |
-| result | なし | 終局や詰みで確定した結果だけを与え、それ以外は `unknown` とします |
-| post_search_value | PureTreeNode.mean_value | ノードの手番側の視点にそろえて写します |
-| candidates[].move_usi | PureTreeEdge.move_usi | そのまま写します |
-| candidates[].visits | PureTreeEdge.visits | そのまま写します |
-| candidates[].prior | なし | 探索が使った値を与えます。使っていない場合は未設定（`null`）にします |
-| candidates[].post_search_value | PureTreeEdge.mean_value | 親ノードの手番側の視点にそろえて写します |
-| algorithm | なし | 呼び出し側が与えます |
-| provenance.source | なし | 実行の出所を呼び出し側が与えます。名前は `source_stats` の5種と同じです |
-| provenance.run_id | なし | 呼び出し側が与えます |
+| SearchLogRecord の項目            | 接続元（Pure Tree v1）              | 規則                                           |
+| ------------------------------ | ------------------------------ | -------------------------------------------- |
+| position.position_identity     | PureTreeNode.position_identity | そのまま写します                                     |
+| position.sfen                  | なし                             | 局面を持つ呼び出し側が与えます。識別子は不透明な文字列なので、そこから復元しません    |
+| depth                          | PureTreeEdge の親子関係             | 根からの最少の辺の数です                                 |
+| result                         | なし                             | 終局や詰みで確定した結果だけを与え、それ以外は `unknown` とします       |
+| post_search_value              | PureTreeNode.mean_value        | ノードの手番側の視点にそろえて写します                          |
+| candidates[].move_usi          | PureTreeEdge.move_usi          | そのまま写します                                     |
+| candidates[].visits            | PureTreeEdge.visits            | そのまま写します                                     |
+| candidates[].prior             | なし                             | 探索が使った値を与えます。使っていない場合は未設定（`null`）にします        |
+| candidates[].post_search_value | PureTreeEdge.mean_value        | 親ノードの手番側の視点にそろえて写します                         |
+| algorithm                      | なし                             | 呼び出し側が与えます                                   |
+| provenance.source              | なし                             | 実行の出所を呼び出し側が与えます。名前は `source_stats` の5種と同じです |
+| provenance.run_id              | なし                             | 呼び出し側が与えます                                   |
 
 Pure Tree v1 は評価値の視点を規定していません。接続する側は、書き手の規約を確認してから符号をそろえます。
 
 ## 判断記録
 
-| 論点 | 採用 | 退けた案と理由 |
-| --- | --- | --- |
-| 事前確率が無い探索（UCT など） | `prior` を未設定にでき、`null` と出力します | 0 は「確率0の手」と区別できません。一様な値は探索が使っていない値の作り込みです。記録ごと捨てると UCT の探索を保存できません |
-| `result` の意味 | 確定した結果だけを書き、未確定は `unknown` です | 訪問の勝敗数の多数決は、探索の統計を対局の結果のように見せます |
-| `depth` | 根からの最少の辺の数です | `path_identity` の長さは形式が規定されていないため使えません |
-| 入力の型 | 独立した `SearchLogRecord` です | `PureTree` を直接受ける案は、`sfen`・`prior`・`result` を持たず、探索方式ごとの違いも受けられません |
-| 書き込みの失敗 | フラッシュ後に状態を確かめ、`std::runtime_error` を送出します | 無視すると、保存できていないことに気付けません |
+| 論点                | 採用                                        | 退けた案と理由                                                            |
+| ----------------- | ----------------------------------------- | ------------------------------------------------------------------ |
+| 事前確率が無い探索（UCT など） | `prior` を未設定にでき、`null` と出力します             | 0 は「確率0の手」と区別できません。一様な値は探索が使っていない値の作り込みです。記録ごと捨てると UCT の探索を保存できません |
+| `result` の意味      | 確定した結果だけを書き、未確定は `unknown` です             | 訪問の勝敗数の多数決は、探索の統計を対局の結果のように見せます                                    |
+| `depth`           | 根からの最少の辺の数です                              | `path_identity` の長さは形式が規定されていないため使えません                             |
+| 入力の型              | 独立した `SearchLogRecord` です                 | `PureTree` を直接受ける案は、`sfen`・`prior`・`result` を持たず、探索方式ごとの違いも受けられません |
+| 書き込みの失敗           | フラッシュ後に状態を確かめ、`std::runtime_error` を送出します | 無視すると、保存できていないことに気付けません                                            |
 
 ## 範囲外
 
