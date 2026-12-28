@@ -263,4 +263,100 @@ struct PromotionCandidate {
 */
 [[nodiscard]] shogi::Position after_move_for_mover(const shogi::Position& position, const shogi::Move& move);
 
+/*
+{
+  "責務": { "promotion_census": "指定した側の成駒・敵陣侵入・成駒連鎖の数を Core の盤面から数える" },
+  "処理": [
+    "1: 盤上の成駒と敵陣の駒を数える",
+    "2: 成駒ごとに、その駒を相手の色に置き換えた局面で、そこへ利く味方の成駒を Core の擬似合法手から調べる",
+    "3: 支えの組と、支えでつながる最大の塊を数える"
+  ],
+  "引数": { "position": "数える局面（手番はどちらでもよい）", "color": "数える側" },
+  "戻り値": { "census": "PromotionCensus" },
+  "補足": ["支えは1手で届く利きだけを見る。数手先の連鎖の期待値は探索器（#210）が要る"]
+}
+*/
+[[nodiscard]] PromotionCensus promotion_census(const shogi::Position& position, shogi::Color color);
+
+/*
+{
+  "責務": { "promotable_pieces": "手番側で次の1手で成れる駒の移動元と移動先を、擬似合法手から作る" },
+  "処理": [
+    "1: 玉の捕獲を除く成る擬似合法手を集める"
+  ],
+  "引数": { "position": "局面" },
+  "戻り値": { "candidates": "from・to・promote_move・kind だけを入れた候補（rule は None）" },
+  "補足": [
+    "着手後の局面を指した側の視点で読むと相手玉が取れる形があり、Core の合法手生成は使えないため、擬似合法手を使う",
+    "成りの波と妨害の特徴量だけに使う。成り/不成の区分には promotion_candidates を使う"
+  ]
+}
+*/
+[[nodiscard]] std::vector<PromotionCandidate> promotable_pieces(const shogi::Position& position);
+
+/*
+{
+  "責務": { "wave_of": "手番側の現在の成りの波の入力を作る" },
+  "処理": ["1: promotable_pieces の駒で promotion_wave_features を呼ぶ"],
+  "引数": { "position": "局面", "preference": "地平線を含む重み" },
+  "戻り値": { "wave": "WaveFeatures" }
+}
+*/
+[[nodiscard]] WaveFeatures wave_of(const shogi::Position& position, const PromotionPreference& preference);
+
+/*
+{
+  "責務": { "anti_promotion_reply_features": "相手の合法な応手が、成りを妨げるかを Core の盤面から判定する" },
+  "処理": [
+    "1: 応手前に、成る側（手番でない側）の次に成れる駒と成り先を調べる",
+    "2: blockade は成り先を味方に取られずに塞ぐこと、interception は成り先へ駒を捨てることとする",
+    "3: exchange_before_promotion は成れる駒を取ること、closes_corridor は残った成れる駒の安全な侵入点が減ることとする",
+    "4: traps_promoted_piece は新たに利きを受けた成駒の逃げ先がすべて利きの中にあること、king_counterattack は王手とする"
+  ],
+  "引数": { "position": "妨げる側の手番の局面", "reply": "妨げる側の合法手", "preference": "侵入路の地平線" },
+  "戻り値": { "features": "AntiPromotionReplyFeatures" },
+  "エラー": { "invalid_argument": "reply が局面に適用できない場合（Core の例外を送出）" },
+  "補足": ["1手の決定的な判定。数手の読みは探索器（#210）が要る"]
+}
+*/
+[[nodiscard]] AntiPromotionReplyFeatures anti_promotion_reply_features(const shogi::Position& position,
+                                                                       const shogi::Move& reply,
+                                                                       const PromotionPreference& preference);
+
+/*
+{
+  "責務": { "choose_anti_promotion_move": "成りを最も妨げる合法手を選ぶ Anti-Promotion exploiter" },
+  "処理": [
+    "1: 全合法手の妨害の特徴を作り、select_anti_promotion_reply で選ぶ",
+    "2: 最高点が0なら選ばない"
+  ],
+  "引数": { "position": "妨げる側の手番の局面", "preference": "侵入路の地平線" },
+  "戻り値": { "move": "妨害の手。妨げる手が無ければ empty（呼び出し側が通常の手を選ぶ）" },
+  "補足": ["同点は合法手の生成順で先の手を残す。学習相手としての対局接続は Game Adapter（#208）が要る"]
+}
+*/
+[[nodiscard]] std::optional<shogi::Move> choose_anti_promotion_move(const shogi::Position& position,
+                                                                    const PromotionPreference& preference);
+
+/*
+{
+  "責務": { "promotion_tag_facts": "局面と指した手から、データセットのタグの判定事実を作る" },
+  "処理": [
+    "1: 指す前の成り候補から機会と成り/不成の組を判定する",
+    "2: 敵陣の外（打ちを含む）から敵陣へ入る手を、利きを受けて支えが無ければ失敗、利きを受けなければ成功とする",
+    "3: 成る手は、相手がその駒を取れるかで即時の取り返しと生存を分ける",
+    "4: 着手後の波・連鎖・侵入路と、相手の成りを妨げる応手かを判定する"
+  ],
+  "引数": { "position": "指す前の局面", "move": "指した合法手", "preference": "地平線を含む重み" },
+  "戻り値": { "facts": "TagFacts（classify_dataset_tags へ渡す）" },
+  "エラー": { "invalid_argument": "手が局面に適用できない場合（Core の例外を送出）" },
+  "補足": [
+    "生存は直後の1手だけで判定する。k手の生存は探索器（#210）が要る",
+    "学習データの書き出しは Game Adapter（#208）が要る"
+  ]
+}
+*/
+[[nodiscard]] TagFacts promotion_tag_facts(const shogi::Position& position, const shogi::Move& move,
+                                           const PromotionPreference& preference);
+
 } // namespace kadoka::mei

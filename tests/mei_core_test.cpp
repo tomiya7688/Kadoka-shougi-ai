@@ -17,6 +17,7 @@
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
@@ -572,6 +573,157 @@ void test_registry() {
     CHECK(rejected);
 }
 
+// 後手の金(5b)の利きに入らない3段目の成駒2枚（と金 7c と竜 6c）と、離れた成銀 1c
+const char* kChainPosition = "4k4/9/2+R+P4+S/9/9/9/9/9/4K4 b - 1";
+// 先手の歩(5d)の成りを、後手の打ち歩で塞ぐ
+const char* kBlockPosition = "4k4/9/9/4P4/9/9/9/9/4K4 w p 1";
+
+/*
+{
+  "責務": { "usi_move": "USI の手を、その局面の合法手として取り出す" },
+  "引数": { "position": "局面", "text": "USI 表記" },
+  "戻り値": { "move": "合法手" },
+  "エラー": { "bad_optional_access": "合法手に無い場合" }
+}
+*/
+shogi::Move usi_move(const shogi::Position& position, const char* text) {
+    return shogi::move_from_usi(position, text).value();
+}
+
+/*
+{
+  "責務": { "test_census": "成駒・侵入・連鎖の数を手で数えた値と比べる" },
+  "処理": [
+    "1: 支え合う成駒2枚と孤立した1枚を数える",
+    "2: 後手番の側と平手は0になることを見る",
+    "3: identity metrics への加算を見る"
+  ]
+}
+*/
+void test_census() {
+    const shogi::Position position = shogi::Position::from_sfen(kChainPosition);
+    const PromotionCensus census = promotion_census(position, shogi::Color::Black);
+    CHECK(census.promoted_pieces == 3);
+    CHECK(census.zone_pieces == 3);
+    CHECK(census.promoted_zone_pieces == 3);
+    // 竜(7c)と と金(6c) は互いに利く。成銀(1c) は と金にも竜の横利き（間の駒で遮られる）にも届かない
+    CHECK(census.support_links == 2);
+    CHECK(census.longest_chain == 2);
+    const PromotionCensus start = promotion_census(shogi::Position::startpos(), shogi::Color::White);
+    CHECK(start.promoted_pieces == 0 && start.zone_pieces == 0 && start.longest_chain == 0);
+
+    IdentityCounters counters;
+    record_census(counters, census);
+    record_census(counters, start);
+    CHECK(counters.zone_occupancy_plies == 1);
+    CHECK(counters.promotion_chains == 1);
+}
+
+/*
+{
+  "責務": { "test_wave_gain": "波の増分は正規化され、減少は0になることを検査する" },
+  "処理": [
+    "1: 増分を手計算の値と比べる",
+    "2: 減少が0になることを見る",
+    "3: 効用に波の項が足されることを見る"
+  ]
+}
+*/
+void test_wave_gain() {
+    const PromotionPreference preference = make_preset(Preset::Standard);
+    const WaveFeatures before{1, 0, 0, 0.0};
+    const WaveFeatures after{2, 18, 9, 0.0};
+    // (2 + 27/27 - 1) * 0.6
+    CHECK(std::abs(promotion_wave_gain(before, after, preference) - 1.2) < 1e-12);
+    CHECK(promotion_wave_gain(after, before, preference) == 0.0);
+    PromotionUtilityTerms terms;
+    terms.wave = 1.5;
+    CHECK(promotion_utility(terms) == 1.5);
+}
+
+/*
+{
+  "責務": { "test_anti": "妨害の応手の判定と exploiter の選択を検査する" },
+  "処理": [
+    "1: 歩を打って成り先を塞ぐ手を判定する",
+    "2: 関係ない手は妨げないことを見る",
+    "3: exploiter が点のある手を返し、成れる駒が無ければ返さないことを見る"
+  ]
+}
+*/
+void test_anti() {
+    const shogi::Position position = shogi::Position::from_sfen(kBlockPosition);
+    const PromotionPreference preference = make_preset(Preset::Standard);
+    const auto block = usi_move(position, "P*5c");
+    const AntiPromotionReplyFeatures features = anti_promotion_reply_features(position, block, preference);
+    // 打った歩は先手の歩(5d)の利きに入るので、捨て駒の受けになる
+    CHECK(features.interception);
+    CHECK(!features.blockade);
+    CHECK(!features.exchange_before_promotion);
+    const AntiPromotionReplyFeatures quiet =
+        anti_promotion_reply_features(position, usi_move(position, "5a4a"), preference);
+    CHECK(anti_promotion_score(quiet) == 0.0);
+    const auto chosen = choose_anti_promotion_move(position, preference);
+    CHECK(chosen.has_value());
+    if (chosen) {
+        CHECK(anti_promotion_score(anti_promotion_reply_features(position, *chosen, preference)) > 0.0);
+    }
+    CHECK(
+        !choose_anti_promotion_move(shogi::Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 w - 1"), preference).has_value());
+}
+
+/*
+{
+  "責務": { "test_tags": "指した手からデータセットのタグの事実を作ることを検査する" },
+  "処理": [
+    "1: 安全な成りは成功と生存になることを見る",
+    "2: 取られる成りは即時の取り返しになることを見る",
+    "3: 塞ぐ打ち歩は妨害の応手になることを見る"
+  ]
+}
+*/
+void test_tags() {
+    const PromotionPreference preference = make_preset(Preset::Standard);
+    const TagFacts safe = promotion_tag_facts(shogi::Position::from_sfen(kPawnPosition),
+                                              usi_move(shogi::Position::from_sfen(kPawnPosition), "5d5c+"), preference);
+    CHECK(safe.opportunity && safe.promote_pair && safe.delta_present);
+    CHECK(safe.successful_entry && !safe.failed_entry);
+    CHECK(safe.surviving_promotion && !safe.immediate_recapture);
+    CHECK(!safe.promotion_chain && !safe.anti_promotion_response);
+
+    const shogi::Position guarded = shogi::Position::from_sfen("4k4/3g5/9/4P4/9/9/9/9/4K4 b - 1");
+    const TagFacts taken = promotion_tag_facts(guarded, usi_move(guarded, "5d5c+"), preference);
+    CHECK(taken.immediate_recapture && !taken.surviving_promotion && taken.failed_entry);
+
+    const shogi::Position drop = shogi::Position::from_sfen(kBlockPosition);
+    const TagFacts block = promotion_tag_facts(drop, usi_move(drop, "P*5c"), preference);
+    CHECK(block.anti_promotion_response);
+    CHECK(!block.delta_present);
+}
+
+/*
+{
+  "責務": { "test_pure_registry": "Pure参照5種の登録と、Pure参照の重みで着手できることを検査する" },
+  "処理": ["1: 5個体の登録を見る", "2: 同じ版の再登録を拒否する", "3: 波の重み0でも決定できることを見る"]
+}
+*/
+void test_pure_registry() {
+    kadoka::best::ParticipantRegistry registry;
+    register_mei_presets(registry, "test-v1");
+    register_mei_pure_references(registry, "test-v1");
+    CHECK(registry.participants().size() == 8);
+    bool rejected = false;
+    try {
+        register_mei_pure_references(registry, "test-v1");
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    CHECK(rejected);
+    MeiDecisionRequest request = base_request();
+    request.preference = make_pure_reference(PureReference::PromotionPreferenceV1);
+    CHECK(decide_fixed(shogi::Position::from_sfen(kSilverPosition), request).move.has_value());
+}
+
 } // namespace
 
 int main() {
@@ -583,6 +735,11 @@ int main() {
     test_utility_terms();
     test_decision();
     test_registry();
+    test_census();
+    test_wave_gain();
+    test_anti();
+    test_tags();
+    test_pure_registry();
     if (failures != 0) {
         std::cerr << failures << " mei_core checks failed\n";
         return 1;

@@ -132,6 +132,7 @@ std::vector<DecisionUnit> make_units(const std::vector<Move>& legal,
     "position": "指す前の局面",
     "move": "適用する手",
     "terms": "PromotionUtility の各項",
+    "wave_before": "指す前の成りの波の入力",
     "request": "評価器と重み"
   },
   "戻り値": [
@@ -139,7 +140,7 @@ std::vector<DecisionUnit> make_units(const std::vector<Move>& legal,
   ],
   "処理": [
     "1: 手を適用して手番側の局面を得る",
-    "2: WinValue と致命的な危険を評価器から得る",
+    "2: WinValue と致命的な危険を評価器から得て、波の増分を項に足す",
     "3: 効用を計算して MeiValue にする"
   ],
   "エラー": [
@@ -147,12 +148,17 @@ std::vector<DecisionUnit> make_units(const std::vector<Move>& legal,
   ]
 }
 */
-double evaluate_move(const Position& position, const Move& move, const PromotionUtilityTerms& terms,
-                     const MeiDecisionRequest& request) {
+double evaluate_move(const Position& position, const Move& move, PromotionUtilityTerms terms,
+                     const WaveFeatures& wave_before, const MeiDecisionRequest& request) {
     const Color mover = position.side_to_move();
     const Position next = position.after_move(move);
     const double win = request.win_value(next, mover);
     const double risk = request.catastrophic_risk(next, mover);
+    // 波の重みが0（Pure参照など）のときは、着手後の探索を省く
+    if (request.preference.wave_weight > 0.0) {
+        terms.wave = promotion_wave_gain(wave_before, wave_of(after_move_for_mover(position, move), request.preference),
+                                         request.preference);
+    }
     return mei_value(win, promotion_utility(terms), risk, request.preference);
 }
 
@@ -166,6 +172,7 @@ double evaluate_move(const Position& position, const Move& move, const Promotion
     "unit": "評価単位",
     "candidates": "局面の全成り候補",
     "request": "固定条件の入力",
+    "wave_before": "指す前の成りの波の入力",
     "counters": "identity の集計"
   },
   "戻り値": [
@@ -183,12 +190,12 @@ double evaluate_move(const Position& position, const Move& move, const Promotion
 */
 UnitResult evaluate_unit(const Position& position, const DecisionUnit& unit,
                          const std::vector<PromotionCandidate>& candidates, const MeiDecisionRequest& request,
-                         IdentityCounters& counters) {
+                         const WaveFeatures& wave_before, IdentityCounters& counters) {
     UnitResult result;
     if (!unit.candidate) {
         const PromotionUtilityTerms terms = plain_move_utility_terms(position, unit.move, request.preference);
         result.move = unit.move;
-        result.value = evaluate_move(position, unit.move, terms, request);
+        result.value = evaluate_move(position, unit.move, terms, wave_before, request);
         result.entry.move = shogi::move_to_usi(unit.move);
         result.entry.value = result.value;
         result.entry.rule = PromotionRule::None;
@@ -199,12 +206,12 @@ UnitResult evaluate_unit(const Position& position, const DecisionUnit& unit,
     const PromotionCandidate& candidate = *unit.candidate;
     const PromotionUtilityTerms promote_terms =
         promotion_utility_terms(position, candidate, candidates, request.preference, true);
-    const double value_promote = evaluate_move(position, candidate.promote_move, promote_terms, request);
+    const double value_promote = evaluate_move(position, candidate.promote_move, promote_terms, wave_before, request);
     double value_nonpromote = 0.0;
     if (candidate.nonpromote_move) {
         const PromotionUtilityTerms plain_terms =
             promotion_utility_terms(position, candidate, candidates, request.preference, false);
-        value_nonpromote = evaluate_move(position, *candidate.nonpromote_move, plain_terms, request);
+        value_nonpromote = evaluate_move(position, *candidate.nonpromote_move, plain_terms, wave_before, request);
     }
 
     const PromotionChoice choice =
@@ -282,6 +289,33 @@ std::string canonical_preference(const PromotionPreference& preference) {
     return out.str();
 }
 
+/*
+{
+  "責務": { "register_preference": "1つの重みを鳴の個体として登録する" },
+  "処理": [
+    "1: 種別と家系と版を入れる",
+    "2: 構成のハッシュと再現可能な ID を作って登録する"
+  ],
+  "引数": { "registry": "登録先", "model_version": "版", "model_id": "個体名", "preference": "重みと地平線" },
+  "戻り値": { "なし": "registry を更新する" },
+  "エラー": { "invalid_argument": "Registry の検査に失敗した場合" }
+}
+*/
+void register_preference(kadoka::best::ParticipantRegistry& registry, std::string_view model_version,
+                         const std::string& model_id, const PromotionPreference& preference) {
+    kadoka::best::Participant participant;
+    participant.kind = kadoka::best::ParticipantKind::classical;
+    participant.family = "mei";
+    participant.layer = kadoka::best::LayerType::raw;
+    participant.model_id = model_id;
+    participant.model_version = std::string(model_version);
+    participant.search_config_hash = config_hash(canonical_preference(preference));
+    participant.orchestrator_config_hash = config_hash("mei:decide_fixed:v2");
+    participant.time_control_config_hash = config_hash("mei:candidate_budget_per_decision");
+    participant.id = kadoka::best::participant_id(participant);
+    registry.register_participant(std::move(participant));
+}
+
 } // namespace
 
 /*
@@ -340,6 +374,9 @@ MeiDecision decide_fixed(const Position& position, const MeiDecisionRequest& req
         return mix(request.seed ^ mix(lhs.first_index + 1)) < mix(request.seed ^ mix(rhs.first_index + 1));
     });
 
+    const WaveFeatures wave_before =
+        request.preference.wave_weight > 0.0 ? wave_of(position, request.preference) : WaveFeatures{};
+
     std::optional<double> best_value;
     std::size_t evaluated = 0;
     for (const DecisionUnit& unit : units) {
@@ -352,7 +389,7 @@ MeiDecision decide_fixed(const Position& position, const MeiDecisionRequest& req
             break;
         }
         ++evaluated;
-        UnitResult result = evaluate_unit(position, unit, candidates, request, decision.counters);
+        UnitResult result = evaluate_unit(position, unit, candidates, request, wave_before, decision.counters);
         decision.trace.push_back(result.entry);
         // 同点は先に評価した単位を残すため、厳密な大小で比べる
         if (!best_value || result.value > *best_value) {
@@ -365,40 +402,37 @@ MeiDecision decide_fixed(const Position& position, const MeiDecisionRequest& req
 
 /*
 {
-  "責務": {
-    "register_mei_presets": "鳴の3プリセットを ParticipantRegistry に登録する"
-  },
-  "引数": {
-    "registry": "登録先",
-    "model_version": "鳴のバージョン表記"
-  },
-  "処理": [
-    "1: プリセットごとに個体を組み立てる",
-    "2: 構成のハッシュから再現可能な ID を作る",
-    "3: 登録する"
-  ],
-  "エラー": [
-    "登録の検査に失敗した場合は invalid_argument（Registry の例外）"
-  ],
-  "補足": [
-    "family は mei、model_id は mei- と preset 名"
-  ]
+  "責務": { "register_mei_presets": "鳴の3プリセットを ParticipantRegistry に登録する" },
+  "処理": ["1: プリセットごとに register_preference を呼ぶ"],
+  "引数": { "registry": "登録先", "model_version": "鳴のバージョン表記" },
+  "エラー": { "invalid_argument": "登録の検査に失敗した場合（Registry の例外）" },
+  "補足": ["model_id は mei- と preset 名"]
 }
 */
 void register_mei_presets(kadoka::best::ParticipantRegistry& registry, std::string_view model_version) {
     for (const Preset preset : {Preset::Light, Preset::Standard, Preset::Obsessed}) {
-        const PromotionPreference preference = make_preset(preset);
-        kadoka::best::Participant participant;
-        participant.kind = kadoka::best::ParticipantKind::classical;
-        participant.family = "mei";
-        participant.layer = kadoka::best::LayerType::raw;
-        participant.model_id = "mei-" + std::string(preset_name(preset));
-        participant.model_version = std::string(model_version);
-        participant.search_config_hash = config_hash(canonical_preference(preference));
-        participant.orchestrator_config_hash = config_hash("mei:decide_fixed:v1");
-        participant.time_control_config_hash = config_hash("mei:candidate_budget_per_decision");
-        participant.id = kadoka::best::participant_id(participant);
-        registry.register_participant(std::move(participant));
+        register_preference(registry, model_version, "mei-" + std::string(preset_name(preset)), make_preset(preset));
+    }
+}
+
+/*
+{
+  "責務": { "register_mei_pure_references": "鳴のPure参照5種を ParticipantRegistry に登録する" },
+  "処理": [
+    "1: 参照ごとに個体を組み立てる",
+    "2: 構成のハッシュから再現可能な ID を作って登録する"
+  ],
+  "引数": { "registry": "登録先", "model_version": "鳴のバージョン表記" },
+  "戻り値": { "なし": "registry を更新する" },
+  "エラー": { "invalid_argument": "同じ版の再登録など、Registry の検査に失敗した場合" }
+}
+*/
+void register_mei_pure_references(kadoka::best::ParticipantRegistry& registry, std::string_view model_version) {
+    for (const PureReference reference :
+         {PureReference::PromotionPreferenceV1, PureReference::PromotionCorridorV1, PureReference::PromotionPotentialV1,
+          PureReference::PromotedActivityV1, PureReference::PromotionChainV1}) {
+        register_preference(registry, model_version, std::string(pure_reference_name(reference)),
+                            make_pure_reference(reference));
     }
 }
 

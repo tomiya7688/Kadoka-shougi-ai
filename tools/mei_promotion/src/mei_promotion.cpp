@@ -679,10 +679,53 @@ double promotion_wave(const WaveFeatures& wave, const PromotionPreference& prefe
 
 /*
 {
+  "責務": { "promotion_wave_gain": "着手で増えた成りの波を、敵陣のマス数で正規化して評価する" },
+  "処理": [
+    "1: 前後の入力を検査して、正規化した大きさを作る",
+    "2: 増分を0以上に切り詰めて wave_weight を掛ける"
+  ],
+  "引数": { "before": "着手前の波の入力", "after": "着手後の波の入力", "preference": "wave_weight を使う" },
+  "戻り値": { "gain": "0以上の増分の評価" },
+  "エラー": { "invalid_argument": "入力の数が負、または chain_synergy が非有限の場合" }
+}
+*/
+double promotion_wave_gain(const WaveFeatures& before, const WaveFeatures& after,
+                           const PromotionPreference& preference) {
+    const auto size = [](const WaveFeatures& wave) {
+        require_count(wave.viable_candidates, "viable_candidates");
+        require_count(wave.corridor_overlap, "corridor_overlap");
+        require_count(wave.defender_overload, "defender_overload");
+        require_non_negative(wave.chain_synergy, "chain_synergy");
+        // 敵陣は9筋×3段の27マス。マス数の項が候補駒数を圧倒しないように割る
+        constexpr double kZoneSquares = 27.0;
+        return wave.viable_candidates +
+               (wave.corridor_overlap + wave.defender_overload + wave.chain_synergy) / kZoneSquares;
+    };
+    return std::max(0.0, size(after) - size(before)) * preference.wave_weight;
+}
+
+/*
+{
+  "責務": { "record_census": "成駒・侵入の数を identity metrics へ1手分加える" },
+  "処理": ["1: 侵入の有無と2枚以上の鎖の有無を数える"],
+  "引数": { "counters": "加える先の集計", "census": "局面の数" },
+  "戻り値": { "なし": "counters を更新する" }
+}
+*/
+void record_census(IdentityCounters& counters, const PromotionCensus& census) {
+    if (census.zone_pieces > 0)
+        ++counters.zone_occupancy_plies;
+    if (census.longest_chain >= 2)
+        ++counters.promotion_chains;
+}
+
+/*
+{
   "責務": {
     "promotion_utility": "PromotionUtility を各項の和と罰の差として計算する"
   },
   "処理": [
+    "0: wave（着手で増えた成りの波）は他の利得と同じく足す",
     "1: 各項が有限かを確認し、生存確率が0〜1かを確認する",
     "2: 実現・機会・活動・生存（実現価値に掛ける）・連鎖を加算する",
     "3: 過伸びと罠の罰を引く"
@@ -706,10 +749,11 @@ double promotion_utility(const PromotionUtilityTerms& terms) {
     require_finite(terms.chain, "chain");
     require_non_negative(terms.overextension, "overextension");
     require_non_negative(terms.trap_risk, "trap_risk");
+    require_non_negative(terms.wave, "wave");
     // 残った成駒は、その実現価値の分だけ確定した利得として数える
     const double surviving_realized = terms.survival_probability * terms.realized;
-    return terms.realized + terms.potential + terms.activity + surviving_realized + terms.chain - terms.overextension -
-           terms.trap_risk;
+    return terms.realized + terms.potential + terms.activity + surviving_realized + terms.chain + terms.wave -
+           terms.overextension - terms.trap_risk;
 }
 
 /*

@@ -3,6 +3,7 @@
 #include "kadoka/attack.hpp"
 #include "kadoka/movegen.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
@@ -305,27 +306,13 @@ int count_near_king(const std::set<int>& keys, const std::optional<Square>& king
 
 /*
 {
-  "責務": {
-    "without_piece": "指定したマスの駒を取り除いた局面を作る（動く駒自身の利きを除いて、味方の支えを数えるため）"
-  },
-  "引数": {
-    "position": "局面",
-    "square": "取り除くマス"
-  },
-  "戻り値": [
-    "そのマスを空けた局面"
-  ],
-  "処理": [
-    "1: SFEN の盤面を行ごとに9マスへ展開する",
-    "2: 対象マスを空にする",
-    "3: 空きを数字に詰め直して SFEN を作る"
-  ],
-  "エラー": [
-    "SFEN が不正なら Core の例外をそのまま送出"
-  ]
+  "責務": { "with_cell": "指定したマスの内容を SFEN の駒表記で置き換えた局面を作る" },
+  "処理": ["1: 対象の段を9マスへ展開する", "2: マスを置き換えて SFEN を読み直す"],
+  "引数": { "position": "元の局面", "square": "置き換えるマス", "cell": "駒の表記（空文字は空き）" },
+  "戻り値": { "position": "置き換えた局面" }
 }
 */
-Position without_piece(const Position& position, Square square) {
+Position with_cell(const Position& position, Square square, const std::string& cell_text) {
     const std::string sfen = position.to_sfen();
     const auto space = sfen.find(' ');
     const std::string rest = sfen.substr(space);
@@ -359,7 +346,7 @@ Position without_piece(const Position& position, Square square) {
             ++i;
         }
     }
-    cells.at(9 - square.file).clear();
+    cells.at(9 - square.file) = cell_text;
 
     // 空きを数字にして詰め直す
     std::string packed;
@@ -388,6 +375,18 @@ Position without_piece(const Position& position, Square square) {
         board += rows[index];
     }
     return Position::from_sfen(board + rest);
+}
+
+/*
+{
+  "責務": { "without_piece": "指定したマスの駒を除いた局面を作る" },
+  "処理": ["1: with_cell で空きにする"],
+  "引数": { "position": "元の局面", "square": "駒を除くマス" },
+  "戻り値": { "position": "駒を除いた局面" }
+}
+*/
+Position without_piece(const Position& position, Square square) {
+    return with_cell(position, square, "");
 }
 
 /*
@@ -498,6 +497,99 @@ std::vector<CorridorReach> corridor_reach(const Position& position, Square from,
         frontier = std::move(next_frontier);
     }
     return reached;
+}
+
+/*
+{
+  "責務": { "flipped_cell": "指定したマスの成駒を、相手の色にした SFEN の駒表記を作る" },
+  "処理": ["1: 局面の SFEN の文字を、大文字と小文字で反転する"],
+  "引数": { "piece": "成駒" },
+  "戻り値": { "text": "\"+\" と反転した色の駒文字" },
+  "エラー": { "invalid_argument": "成駒でない場合" }
+}
+*/
+std::string flipped_cell(const Piece& piece) {
+    char letter = 0;
+    switch (piece.type) {
+    case PieceType::ProPawn:
+        letter = 'P';
+        break;
+    case PieceType::ProLance:
+        letter = 'L';
+        break;
+    case PieceType::ProKnight:
+        letter = 'N';
+        break;
+    case PieceType::ProSilver:
+        letter = 'S';
+        break;
+    case PieceType::Horse:
+        letter = 'B';
+        break;
+    case PieceType::Dragon:
+        letter = 'R';
+        break;
+    default:
+        throw std::invalid_argument("piece is not promoted");
+    }
+    if (piece.color == Color::Black) {
+        letter = static_cast<char>(letter - 'A' + 'a');
+    }
+    return std::string{'+', letter};
+}
+
+/*
+{
+  "責務": { "is_promoted_type": "駒種が成駒かを判定する" },
+  "処理": ["1: 成駒の6種と比べる"],
+  "引数": { "type": "駒種" },
+  "戻り値": { "promoted": "成駒なら true" }
+}
+*/
+bool is_promoted_type(PieceType type) {
+    return type == PieceType::ProPawn || type == PieceType::ProLance || type == PieceType::ProKnight ||
+           type == PieceType::ProSilver || type == PieceType::Horse || type == PieceType::Dragon;
+}
+
+/*
+{
+  "責務": { "safe_entries": "指定した移動元の駒の安全な侵入点の合計を数える" },
+  "処理": ["1: 移動元ごとに、手番側の駒が残っていれば侵入路を測って足す"],
+  "引数": { "position": "成る側を手番にした局面", "origins": "移動元のキー", "horizon": "地平線" },
+  "戻り値": { "total": "安全な侵入点の合計" }
+}
+*/
+int safe_entries(const Position& position, const std::set<int>& origins, int horizon) {
+    int total = 0;
+    for (int key : origins) {
+        const Square square = square_of(key);
+        const Piece& piece = position.at(square);
+        if (!piece.empty() && piece.color == position.side_to_move()) {
+            total += promotion_corridor_features(position, square, horizon).safe_entry_points;
+        }
+    }
+    return total;
+}
+
+/*
+{
+  "責務": { "is_trapped": "成駒がどこへ動いても利きを受けるかを判定する" },
+  "処理": ["1: 玉を取る手を除く移動先ごとに、移動後に利きを受けないかを確かめる"],
+  "引数": { "position": "成駒の側を手番にした局面", "square": "成駒のマス" },
+  "戻り値": { "trapped": "安全な逃げ先が無ければ true" }
+}
+*/
+bool is_trapped(const Position& position, Square square) {
+    const Color owner = position.side_to_move();
+    for (const Move& move : shogi::generate_pseudo_legal_moves(position)) {
+        if (move.is_drop() || !(*move.from == square) || position.at(move.to).type == PieceType::King) {
+            continue;
+        }
+        if (!shogi::is_square_attacked(position.after_move(move), move.to, shogi::opposite(owner))) {
+            return false;
+        }
+    }
+    return true;
 }
 
 } // namespace
@@ -992,6 +1084,252 @@ PromotionUtilityTerms promotion_utility_terms(const Position& position, const Pr
     terms.chain = promotion_chain(static_cast<double>(chain_count), preference);
     terms.overextension = promotion_overextension(after.empty() ? 1 : 0, preference);
     return terms;
+}
+
+/*
+{
+  "責務": { "promotion_census": "指定した側の成駒・敵陣侵入・成駒連鎖の数を数える" },
+  "処理": [
+    "1: 盤面を走査して成駒と敵陣の駒を数える",
+    "2: 成駒を相手の色にした局面の擬似合法手から、支える成駒を調べる",
+    "3: 支えの向きを無視して塊を広げ、最大の大きさを求める"
+  ],
+  "引数": { "position": "局面", "color": "数える側" },
+  "戻り値": { "census": "PromotionCensus" }
+}
+*/
+PromotionCensus promotion_census(const Position& position, Color color) {
+    PromotionCensus census;
+    std::set<int> promoted;
+    for (std::uint8_t file = 1; file <= 9; ++file) {
+        for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+            const Square square{file, rank};
+            const Piece& piece = position.at(square);
+            if (piece.empty() || piece.color != color) {
+                continue;
+            }
+            const bool in_zone = in_enemy_zone(color, rank);
+            census.zone_pieces += in_zone ? 1 : 0;
+            if (is_promoted_type(piece.type)) {
+                promoted.insert(key_of(square));
+                census.promoted_zone_pieces += in_zone ? 1 : 0;
+            }
+        }
+    }
+    census.promoted_pieces = static_cast<int>(promoted.size());
+
+    /* 支えの組を集める。塊を求めるため、隣接は両方向に持つ */
+    std::map<int, std::set<int>> linked;
+    for (int key : promoted) {
+        const Square target = square_of(key);
+        const Position flipped =
+            with_side_to_move(with_cell(position, target, flipped_cell(position.at(target))), color);
+        std::set<int> supporters;
+        for (const Move& move : shogi::generate_pseudo_legal_moves(flipped)) {
+            if (!move.is_drop() && move.to == target && promoted.contains(key_of(*move.from))) {
+                supporters.insert(key_of(*move.from));
+            }
+        }
+        census.support_links += static_cast<int>(supporters.size());
+        for (int supporter : supporters) {
+            linked[key].insert(supporter);
+            linked[supporter].insert(key);
+        }
+    }
+
+    std::set<int> seen;
+    for (int start : promoted) {
+        if (!seen.insert(start).second) {
+            continue;
+        }
+        std::vector<int> stack{start};
+        int size = 0;
+        while (!stack.empty()) {
+            const int key = stack.back();
+            stack.pop_back();
+            ++size;
+            for (int next : linked[key]) {
+                if (seen.insert(next).second) {
+                    stack.push_back(next);
+                }
+            }
+        }
+        census.longest_chain = std::max(census.longest_chain, size);
+    }
+    return census;
+}
+
+/*
+{
+  "責務": { "promotable_pieces": "次の1手で成れる駒を擬似合法手から作る" },
+  "処理": ["1: 打ち駒と玉の捕獲を除く成る手を候補にする"],
+  "引数": { "position": "局面" },
+  "戻り値": { "candidates": "成れる手ごとの候補" }
+}
+*/
+std::vector<PromotionCandidate> promotable_pieces(const Position& position) {
+    std::vector<PromotionCandidate> out;
+    for (const Move& move : shogi::generate_pseudo_legal_moves(position)) {
+        if (!move.promote || move.is_drop() || position.at(move.to).type == PieceType::King) {
+            continue;
+        }
+        const auto kind = promoted_kind_of(position.at(*move.from).type);
+        if (!kind) {
+            continue;
+        }
+        PromotionCandidate candidate;
+        candidate.from = *move.from;
+        candidate.to = move.to;
+        candidate.kind = *kind;
+        candidate.promote_move = move;
+        out.push_back(candidate);
+    }
+    return out;
+}
+
+/*
+{
+  "責務": { "wave_of": "手番側の成りの波の入力を作る" },
+  "処理": ["1: 成れる駒から promotion_wave_features を作る"],
+  "引数": { "position": "局面", "preference": "地平線を含む重み" },
+  "戻り値": { "wave": "WaveFeatures" }
+}
+*/
+WaveFeatures wave_of(const Position& position, const PromotionPreference& preference) {
+    return promotion_wave_features(position, promotable_pieces(position), preference);
+}
+
+/*
+{
+  "責務": { "anti_promotion_reply_features": "応手が成りを妨げるかを判定する" },
+  "処理": [
+    "1: 応手前の成れる駒の移動元と成り先を、成る側を手番にして調べる",
+    "2: 応手の移動先と成り先・移動元を比べて、塞ぐ・捨てる・取るを判定する",
+    "3: 残った成れる駒の安全な侵入点の減少、成駒の逃げ先、王手を判定する"
+  ],
+  "引数": { "position": "妨げる側の手番の局面", "reply": "妨げる側の手", "preference": "地平線" },
+  "戻り値": { "features": "AntiPromotionReplyFeatures" }
+}
+*/
+AntiPromotionReplyFeatures anti_promotion_reply_features(const Position& position, const Move& reply,
+                                                         const PromotionPreference& preference) {
+    const Color anti = position.side_to_move();
+    const Color attacker = shogi::opposite(anti);
+    const Position before = with_side_to_move(position, attacker);
+    const Position after = with_side_to_move(position.after_move(reply), attacker);
+
+    std::set<int> origins;
+    std::set<int> entries;
+    for (const PromotionCandidate& candidate : promotable_pieces(before)) {
+        origins.insert(key_of(candidate.from));
+        entries.insert(key_of(candidate.to));
+    }
+
+    AntiPromotionReplyFeatures features;
+    features.exchange_before_promotion = origins.contains(key_of(reply.to));
+    if (entries.contains(key_of(reply.to))) {
+        // 成る側の利きがある成り先へ置く手は捨て駒の受け、利きが無ければ塞ぐ手とする
+        const bool sacrificed = attacked_by(after, reply.to, attacker);
+        features.interception = sacrificed;
+        features.blockade = !sacrificed;
+    }
+
+    std::set<int> survivors = origins;
+    survivors.erase(key_of(reply.to));
+    const int horizon = preference.potential_horizon;
+    features.closes_corridor = safe_entries(after, survivors, horizon) < safe_entries(before, survivors, horizon);
+
+    for (std::uint8_t file = 1; file <= 9; ++file) {
+        for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+            const Square square{file, rank};
+            const Piece& piece = after.at(square);
+            if (piece.empty() || piece.color != attacker || !is_promoted_type(piece.type)) {
+                continue;
+            }
+            if (attacked_by(after, square, anti) && !attacked_by(before, square, anti) && is_trapped(after, square)) {
+                features.traps_promoted_piece = true;
+            }
+        }
+    }
+    features.king_counterattack = shogi::is_in_check(after, attacker);
+    return features;
+}
+
+/*
+{
+  "責務": { "choose_anti_promotion_move": "成りを最も妨げる合法手を選ぶ" },
+  "処理": [
+    "1: 合法手ごとに妨害の特徴を作る",
+    "2: 最も点が高い手を返し、点が0なら返さない"
+  ],
+  "引数": { "position": "妨げる側の手番の局面", "preference": "地平線" },
+  "戻り値": { "move": "妨害の手、または empty" }
+}
+*/
+std::optional<Move> choose_anti_promotion_move(const Position& position, const PromotionPreference& preference) {
+    const std::vector<Move> legal = shogi::generate_legal_moves(position);
+    std::vector<AntiPromotionReplyFeatures> replies;
+    replies.reserve(legal.size());
+    for (const Move& move : legal) {
+        replies.push_back(anti_promotion_reply_features(position, move, preference));
+    }
+    const auto best = select_anti_promotion_reply(replies);
+    if (!best || anti_promotion_score(replies[*best]) <= 0.0) {
+        return std::nullopt;
+    }
+    return legal[*best];
+}
+
+/*
+{
+  "責務": { "promotion_tag_facts": "局面と指した手からデータセットのタグの判定事実を作る" },
+  "処理": [
+    "1: 指す前の成り候補を調べる",
+    "2: 敵陣への進入の成否と、成った直後の取り返しを調べる",
+    "3: 着手後の波・連鎖・侵入路と、妨害の応手かを調べる"
+  ],
+  "引数": { "position": "指す前の局面", "move": "指した合法手", "preference": "地平線" },
+  "戻り値": { "facts": "TagFacts" }
+}
+*/
+TagFacts promotion_tag_facts(const Position& position, const Move& move, const PromotionPreference& preference) {
+    const Color mover = position.side_to_move();
+    const Color enemy = shogi::opposite(mover);
+    const Position next = position.after_move(move);
+    const Position own_view = with_side_to_move(next, mover);
+
+    TagFacts facts;
+    for (const PromotionCandidate& candidate : promotion_candidates(position)) {
+        facts.opportunity = true;
+        facts.promote_pair = facts.promote_pair || candidate.rule == PromotionRule::Optional;
+    }
+    facts.delta_present = move.promote;
+
+    const bool attacked = attacked_by(next, move.to, enemy);
+    const bool from_outside = move.is_drop() || !in_enemy_zone(mover, move.from->rank);
+    if (from_outside && in_enemy_zone(mover, move.to.rank)) {
+        facts.successful_entry = !attacked;
+        facts.failed_entry = attacked && !attacked_by(next, move.to, mover);
+    }
+    if (move.promote) {
+        bool recapturable = false;
+        for (const Move& reply : shogi::generate_legal_moves(next)) {
+            recapturable = recapturable || reply.to == move.to;
+        }
+        facts.immediate_recapture = recapturable;
+        facts.surviving_promotion = !recapturable;
+        facts.promotion_chain = promotion_census(next, mover).longest_chain >= 2;
+    }
+    if (next.at(move.to).type != PieceType::King && promoted_kind_of(next.at(move.to).type)) {
+        facts.corridor_present =
+            promotion_corridor_features(own_view, move.to, preference.potential_horizon).safe_entry_points > 0;
+    }
+    facts.promotion_wave = wave_of(own_view, preference).viable_candidates >= 2;
+
+    const AntiPromotionReplyFeatures reply = anti_promotion_reply_features(position, move, preference);
+    facts.anti_promotion_response = reply.blockade || reply.interception || reply.exchange_before_promotion ||
+                                    reply.traps_promoted_piece || reply.closes_corridor;
+    return facts;
 }
 
 } // namespace kadoka::mei

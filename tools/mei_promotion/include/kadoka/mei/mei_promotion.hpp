@@ -230,6 +230,26 @@ struct WaveFeatures {
 
 /*
 {
+  "責務": { "PromotionCensus": "1つの局面の片側について、成駒・敵陣侵入・成駒連鎖の数を表す" },
+  "フィールド": {
+    "promoted_pieces": "盤上の成駒の数",
+    "zone_pieces": "敵陣にいる駒の数（玉を含む）",
+    "promoted_zone_pieces": "敵陣にいる成駒の数",
+    "support_links": "成駒が別の成駒を支える組の数（向きあり）",
+    "longest_chain": "支えでつながる成駒の最大の塊の大きさ（成駒が無ければ0、孤立だけなら1）"
+  }
+}
+*/
+struct PromotionCensus {
+    int promoted_pieces = 0;
+    int zone_pieces = 0;
+    int promoted_zone_pieces = 0;
+    int support_links = 0;
+    int longest_chain = 0;
+};
+
+/*
+{
   "責務": { "PromotionUtilityTerms": "PromotionUtility の各項を表す。呼び出し側が各関数の結果を入れる" },
   "フィールド": {
     "realized": "現在盤上の成駒の実現価値（RealizedPromotionValue）",
@@ -238,7 +258,8 @@ struct WaveFeatures {
     "survival_probability": "成駒が k 手後も残る確率（0〜1）",
     "chain": "成りの連鎖（PromotionChain）",
     "overextension": "過伸びの罰（PromotionOverextension）。正の値で入れる",
-    "trap_risk": "罠の罰（PromotionTrapRisk）。正の値で入れる"
+    "trap_risk": "罠の罰（PromotionTrapRisk）。正の値で入れる",
+    "wave": "着手で増えた成りの波の評価（promotion_wave_gain）。0以上"
   }
 }
 */
@@ -250,6 +271,7 @@ struct PromotionUtilityTerms {
     double chain = 0.0;
     double overextension = 0.0;
     double trap_risk = 0.0;
+    double wave = 0.0;
 };
 
 /*
@@ -731,6 +753,37 @@ void validate_preference(const PromotionPreference& preference);
 }
 */
 [[nodiscard]] double promotion_wave(const WaveFeatures& wave, const PromotionPreference& preference);
+
+/*
+{
+  "責務": { "promotion_wave_gain": "着手の前後の成りの波を正規化して比べ、増えた分だけを評価する" },
+  "処理": [
+    "1: 重なり・過負荷・相乗の項を敵陣のマス数27で割り、候補駒数へ足す",
+    "2: 後の値から前の値を引き、負なら0にする",
+    "3: wave_weight を掛ける"
+  ],
+  "引数": { "before": "着手前の波の入力", "after": "着手後の波の入力（指した側の視点）", "preference": "wave_weight を使う" },
+  "戻り値": { "gain": "0以上の増分の評価" },
+  "エラー": { "invalid_argument": "入力の数が負、または chain_synergy が非有限の場合" },
+  "補足": ["成ると候補駒が1つ減るため、減少は罰にしない（成りを不利にしないため）"]
+}
+*/
+[[nodiscard]] double promotion_wave_gain(const WaveFeatures& before, const WaveFeatures& after,
+                                         const PromotionPreference& preference);
+
+/*
+{
+  "責務": { "record_census": "局面の成駒・侵入の数を identity metrics へ1手分として加える" },
+  "処理": [
+    "1: 敵陣に駒があれば zone_occupancy_plies を1増やす",
+    "2: 支えでつながる成駒が2枚以上なら promotion_chains を1増やす"
+  ],
+  "引数": { "counters": "加える先の集計", "census": "指した直後の局面の数" },
+  "戻り値": { "なし": "counters を更新する" },
+  "補足": ["1手に1回呼ぶ。同じ鎖が残る間は手ごとに数える"]
+}
+*/
+void record_census(IdentityCounters& counters, const PromotionCensus& census);
 
 /*
 {

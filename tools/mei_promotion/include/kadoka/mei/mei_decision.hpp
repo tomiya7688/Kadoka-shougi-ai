@@ -167,4 +167,16 @@ struct MeiDecision {
 */
 void register_mei_presets(kadoka::best::ParticipantRegistry& registry, std::string_view model_version);
 
+/*
+{
+  "責務": { "register_mei_pure_references": "鳴のPure参照5種を、共通の ParticipantRegistry に登録する" },
+  "処理": ["1: 参照名を model_id にして、重みの構成ハッシュで登録する"],
+  "引数": { "registry": "登録先", "model_version": "鳴のバージョン表記" },
+  "戻り値": { "なし": "registry を更新する" },
+  "エラー": { "invalid_argument": "同じ版の登録が既にある場合" },
+  "補足": ["対局での比較は Game Adapter（#208）が要る"]
+}
+*/
+void register_mei_pure_references(kadoka::best::ParticipantRegistry& registry, std::string_view model_version);
+
 } // namespace kadoka::mei
