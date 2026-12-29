@@ -31,12 +31,12 @@
 
 ## 登録記録の形式
 
-| フィールド | 内容 | 検証 |
-| --- | --- | --- |
-| `weight_sha256` | 重みファイルの `sha256:<64桁小文字hex>` | 接頭辞と hex 形式 |
-| `search_config_hash` | 探索設定の config hash | `sha256:` + 小文字 hex 64桁（Registry の規則） |
-| `orchestrator_config_hash` | orchestrator 設定の config hash | 同上 |
-| `time_control_config_hash` | 時間制御設定の config hash | 同上 |
+| フィールド                      | 内容                           | 検証                                    |
+| -------------------------- | ---------------------------- | ------------------------------------- |
+| `weight_sha256`            | 重みファイルの `sha256:<64桁小文字hex>` | 接頭辞と hex 形式                           |
+| `search_config_hash`       | 探索設定の config hash            | `sha256:` + 小文字 hex 64桁（Registry の規則） |
+| `orchestrator_config_hash` | orchestrator 設定の config hash | 同上                                    |
+| `time_control_config_hash` | 時間制御設定の config hash          | 同上                                    |
 
 `model_version` は `weight_sha256` の接頭辞 `sha256:` を `sha256-` に置き換えた値です。Registry の ASCII token は `:` を許さないため、この変換を使います。
 
@@ -51,13 +51,13 @@
 
 ## 項目ごとの状態（Issue #517）
 
-| 項目 | 状態 | 理由 |
-| --- | --- | --- |
-| 公式として登録できる強さの学習済み重みを作る | 未実装 | 学習と教師データが必要で、GPU の学習を伴うため、この作業の範囲外です。 |
-| `yuki_pool.py` で `pool_registry.json` へ実エントリを登録する | 一部実装 | `tools/yuki_pool/yuki_pool.py` は登録記録（sha256 と 3 つの config hash、model_version）を JSON で作り、`--verify` で 1 件を重みと照合できます。実重みが無いため実エントリは作らず、`pool_registry.json` の構造は仕様不足のため書込みは未実装です（依存: 登録簿の仕様、学習済み重み）。 |
-| `make_yuki_participant` の個体を ParticipantRegistry へ登録し保存・復元する | 実装済み（受け口とテスト） | 本 v1 の `make_yuki_participant`、`register_yuki_participant`、テスト `kadoka_yuki_participant_test` で確認します。 |
-| `kadoka_yuki_cli usi` を使った League の USI 対局 | 未実装 | 依存: League 用 yuki CLI（main に無い）と学習済み重み。対局を実行できません。 |
-| 同一 compute の判定で登録版が直前の採用版より強いこと | 未実装 | 依存: `yuki_same_compute.py`（main に無い）と League 対局結果。判定できません。 |
+| 項目                                                           | 状態            | 理由                                                                                                                                                                                                 |
+| ------------------------------------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 公式として登録できる強さの学習済み重みを作る                                       | 未実装           | 学習と教師データが必要で、GPU の学習を伴うため、この作業の範囲外です。                                                                                                                                                              |
+| `yuki_pool.py` で `pool_registry.json` へ実エントリを登録する            | 一部実装          | `tools/yuki_pool/yuki_pool.py` は登録記録（sha256 と 3 つの config hash、model_version）を JSON で作り、`--verify` で 1 件を重みと照合できます。実重みが無いため実エントリは作らず、`pool_registry.json` の構造は仕様不足のため書込みは未実装です（依存: 登録簿の仕様、学習済み重み）。 |
+| `make_yuki_participant` の個体を ParticipantRegistry へ登録し保存・復元する | 実装済み（受け口とテスト） | 本 v1 の `make_yuki_participant`、`register_yuki_participant`、テスト `kadoka_yuki_participant_test` で確認します。                                                                                              |
+| `kadoka_yuki_cli usi` を使った League の USI 対局                   | 未実装           | 依存: League 用 yuki CLI（main に無い）と学習済み重み。対局を実行できません。                                                                                                                                                 |
+| 同一 compute の判定で登録版が直前の採用版より強いこと                              | 未実装           | 依存: `yuki_same_compute.py`（main に無い）と League 対局結果。判定できません。                                                                                                                                         |
 
 ## 検証
 
@@ -72,4 +72,4 @@ Python の試験 `tools/yuki_pool/test_yuki_pool.py`（`python3 -I` で実行）
 
 `--verify` の試験は、一致の受理、重みの変更による不一致、model_version の再現失敗、欠落・形式不正の報告、CLI の終了コード（一致 0、不一致と壊れた JSON は 1、設定 hash 省略の記録作成は 1）を確かめます。
 
-テストの重みと設定の値は合成値です。実重みの値は、`yuki_pool.py` が入った後に登録記録へ書きます。
+テストの重みと設定の値は合成値です。実重みの値は、学習済み重みが用意された後に登録記録へ書きます。

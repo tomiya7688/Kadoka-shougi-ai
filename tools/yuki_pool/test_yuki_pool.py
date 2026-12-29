@@ -134,7 +134,6 @@ class YukiPoolTest(unittest.TestCase):
             )
         self.assertEqual(code, yuki_pool.EXIT_INVALID)
 
-
     # {
     #   "責務": {"test_verify_accepts_matching_record": "重みと一致する登録記録が検査に合格し、model_version を再現できることを確かめる（#517）"},
     #   "処理": ["合成の重みで記録を作る", "verify_pool_record の結果が空であることを確かめる"]
@@ -185,7 +184,7 @@ class YukiPoolTest(unittest.TestCase):
             yuki_pool.verify_pool_record(broken, self.weight),
             ["model_version がありません"],
         )
-        record["search_config_hash"] = "sha256:XYZ"
+        record["search_config_hash"] = []
         problems = yuki_pool.verify_pool_record(record, self.weight)
         self.assertEqual(problems, ["search_config_hash の形式が不正です"])
 
@@ -203,6 +202,16 @@ class YukiPoolTest(unittest.TestCase):
             self.assertEqual(
                 yuki_pool.main([str(self.weight), "--verify", str(record_path)]),
                 yuki_pool.EXIT_OK,
+            )
+            self.assertEqual(
+                yuki_pool.main(
+                    [
+                        str(self.weight.parent / "missing.bin"),
+                        "--verify",
+                        str(record_path),
+                    ]
+                ),
+                yuki_pool.EXIT_INVALID,
             )
             self.weight.write_bytes(b"abd")
             self.assertEqual(

@@ -1,5 +1,6 @@
 #include "kadoka/best/yuki_participant.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 
@@ -74,6 +75,23 @@ int main() {
     no_prefix.weight_sha256 = std::string(64, 'a');
     expect(!kadoka::best::validate_yuki_pool_entry(no_prefix).empty(), "weight hash without prefix must be rejected");
 
+    // 重みと設定が同時に不正な場合も、派生エラーを重複させず全項目を返す。
+    auto all_invalid = entry;
+    all_invalid.weight_sha256 = "invalid";
+    all_invalid.search_config_hash = "invalid";
+    all_invalid.orchestrator_config_hash = "invalid";
+    all_invalid.time_control_config_hash = "invalid";
+    const auto errors = kadoka::best::validate_yuki_pool_entry(all_invalid);
+    const auto has_error = [&errors](const std::string& message) {
+        return std::find(errors.begin(), errors.end(), message) != errors.end();
+    };
+    expect(errors.size() == 4, "all invalid fields must be reported without derived errors");
+    expect(has_error("weight_sha256 must be a lowercase sha256:<hex> hash"), "weight error must be reported");
+    expect(has_error("search_config_hash must be a lowercase SHA-256 config hash"), "search error must be reported");
+    expect(has_error("orchestrator_config_hash must be a lowercase SHA-256 config hash"),
+           "orchestrator error must be reported");
+    expect(has_error("time_control_config_hash must be a lowercase SHA-256 config hash"),
+           "time error must be reported");
     // 設定 hash が不正なら個体化の検証で拒否される。
     auto bad_config = entry;
     bad_config.time_control_config_hash = "not-a-hash";

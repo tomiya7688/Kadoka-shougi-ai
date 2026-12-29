@@ -15,7 +15,7 @@ HASH_PREFIX = "sha256:"
 HASH_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 # 読み込み単位。重みファイルは大きいため、全体を一度に読まない。
 READ_CHUNK_BYTES = 1 << 20
-# 終了コード。
+# 終了コード。引数の形式の誤り（必須引数の欠落など）は argparse により 2 で終わる（EXIT_INVALID は使わない）。
 EXIT_OK = 0
 EXIT_INVALID = 1
 
@@ -26,18 +26,20 @@ EXIT_INVALID = 1
 #   "引数": {"value": "判定する文字列"},
 #   "戻り値": {"is_valid": "形式が正しければ True"}
 # }
-def is_valid_hash(value: str) -> bool:
-    return HASH_PATTERN.fullmatch(value) is not None
+def is_valid_hash(value: object) -> bool:
+    return isinstance(value, str) and HASH_PATTERN.fullmatch(value) is not None
 
 
 # {
 #   "責務": {"sha256_of_file": "重みファイルの sha256 を、ファイル全体をチャンクで読んで求める"},
-#   "処理": ["ファイルを READ_CHUNK_BYTES ずつ開いて読む", "sha256 に順に流し込む", "sha256:<hex> 形式で返す"],
+#   "処理": ["通常ファイルか確かめ、通常ファイルでなければ ValueError にする", "ファイルを READ_CHUNK_BYTES ずつ開いて読む", "sha256 に順に流し込む", "sha256:<hex> 形式で返す"],
 #   "引数": {"path": "重みファイルのパス"},
 #   "戻り値": {"weight_sha256": "sha256:<64桁小文字hex>"},
-#   "エラー": {"OSError": "ファイルを開けない、または読めないとき"}
+#   "エラー": {"ValueError": "通常ファイルでないとき（ディレクトリ、/dev/null など。存在しないパスも含む）", "OSError": "ファイルを開けない、または読めないとき"}
 # }
 def sha256_of_file(path: Path) -> str:
+    if not path.is_file():
+        raise ValueError(f"weight must be a regular file: {path}")
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(READ_CHUNK_BYTES), b""):
@@ -65,7 +67,7 @@ def model_version_of(weight_sha256: str) -> str:
 #     "time_control_config_hash": "時間制御設定の config hash（sha256:<hex>）"
 #   },
 #   "戻り値": {"record": "weight_sha256・各 config hash・model_version を持つ辞書"},
-#   "エラー": {"ValueError": "設定 hash の形式が不正なとき", "OSError": "重みファイルを読めないとき"}
+#   "エラー": {"ValueError": "設定 hash の形式が不正なとき、または重みが通常ファイルでないとき", "OSError": "重みファイルを読めないとき"}
 # }
 def build_pool_record(
     weight_path: Path,
@@ -113,7 +115,11 @@ def verify_pool_record(record: dict, weight_path: Path) -> list[str]:
             problems.append(f"{name} がありません")
     if problems:
         return problems
-    for name in ("search_config_hash", "orchestrator_config_hash", "time_control_config_hash"):
+    for name in (
+        "search_config_hash",
+        "orchestrator_config_hash",
+        "time_control_config_hash",
+    ):
         if not is_valid_hash(record[name]):
             problems.append(f"{name} の形式が不正です")
     if not is_valid_hash(record["weight_sha256"]):
@@ -121,7 +127,9 @@ def verify_pool_record(record: dict, weight_path: Path) -> list[str]:
         return problems
     actual = sha256_of_file(weight_path)
     if actual != record["weight_sha256"]:
-        problems.append(f"重みの sha256 が一致しません: 記録={record['weight_sha256']} 実際={actual}")
+        problems.append(
+            f"重みの sha256 が一致しません: 記録={record['weight_sha256']} 実際={actual}"
+        )
     if record["model_version"] != model_version_of(record["weight_sha256"]):
         problems.append("model_version が weight_sha256 から再現できません")
     return problems
@@ -142,11 +150,14 @@ def run_verify(record_path: Path, weight_path: Path) -> int:
         print(f"yuki_pool: {error}", file=sys.stderr)
         return EXIT_INVALID
     if not isinstance(record, dict):
-        print("yuki_pool: 登録記録は JSON オブジェクトである必要があります", file=sys.stderr)
+        print(
+            "yuki_pool: 登録記録は JSON オブジェクトである必要があります",
+            file=sys.stderr,
+        )
         return EXIT_INVALID
     try:
         problems = verify_pool_record(record, weight_path)
-    except OSError as error:
+    except (ValueError, OSError) as error:
         print(f"yuki_pool: {error}", file=sys.stderr)
         return EXIT_INVALID
     for problem in problems:
@@ -158,8 +169,8 @@ def run_verify(record_path: Path, weight_path: Path) -> int:
 #   "責務": {"main": "コマンドライン引数から登録記録を作り、JSON として標準出力へ書く"},
 #   "処理": ["引数を読む", "build_pool_record で記録を作る", "JSON を標準出力へ書く"],
 #   "引数": {"argv": "コマンドライン引数（省略時は sys.argv）"},
-#   "戻り値": {"exit_code": "成功時 0、入力の不備や読込失敗時 1"},
-#   "補足": ["登録先 official/yuki/pool_registry.json への書込みは行わない（ファイル構造は仕様不足のため）"]
+#   "戻り値": {"exit_code": "成功時 0、入力の不備や読込失敗時 1、必須引数の欠落など引数の形式の誤りは argparse により 2"},
+#   "補足": ["登録先 official/yuki/pool_registry.json への書込みは行わない（ファイル構造は仕様不足のため、#517）"]
 # }
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ユキムラの登録記録を作る")
