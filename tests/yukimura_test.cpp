@@ -153,6 +153,33 @@ void test_save_load_round_trip() {
         rejected = true;
     }
     require(rejected, "unsupported version must be rejected");
+
+    std::string invalid_weight = bytes;
+    const std::size_t offset = std::string("KADOKA-YUKIMURA-NNUE").size() + 12;
+    invalid_weight.replace(offset, 4, "\xff\xff\xff\x7f", 4);
+    std::stringstream invalid(invalid_weight);
+    rejected = false;
+    try {
+        (void)kadoka::yukimura::load_network(invalid);
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    require(rejected, "out-of-range weights must be rejected");
+
+    invalid_weight.replace(offset, 4, "\x00\x00\x00\x80", 4);
+    std::stringstream minimum(invalid_weight);
+    rejected = false;
+    try {
+        (void)kadoka::yukimura::load_network(minimum);
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    require(rejected, "INT32_MIN must be rejected");
+
+    invalid_weight.replace(offset, 4, "\xff\xff\xff\xff", 4);
+    std::stringstream negative(invalid_weight);
+    const Network negative_loaded = kadoka::yukimura::load_network(negative);
+    require(negative_loaded.feature_weights[0] == -1, "negative weights must decode correctly");
 }
 
 // {
@@ -233,6 +260,25 @@ void test_training_rejects_invalid_options() {
         rejected = true;
     }
     require(rejected, "epochs 0 must be rejected");
+
+    options.epochs = 1;
+    options.output_shift = 63;
+    rejected = false;
+    try {
+        (void)kadoka::yukimura::train_network(network, {}, options);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "out-of-range shifts must be rejected");
+
+    options.output_shift = 20;
+    rejected = false;
+    try {
+        (void)kadoka::yukimura::train_network(network, {}, options);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "empty training samples must be rejected");
 }
 
 // {

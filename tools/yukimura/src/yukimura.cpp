@@ -282,6 +282,19 @@ std::uint32_t read_u32(std::istream& in) {
 }
 
 // {
+//   責務: [read_weight: 保存された重みを読み、許容範囲を確認する]
+//   エラー: [範囲外または読込失敗なら std::runtime_error]
+// }
+std::int32_t read_weight(std::istream& in) {
+    const std::uint32_t raw = read_u32(in);
+    const std::int64_t value =
+        raw <= 0x7fffffffu ? static_cast<std::int64_t>(raw) : static_cast<std::int64_t>(raw) - (std::int64_t{1} << 32);
+    if (value < -kWeightLimit || value > kWeightLimit)
+        throw std::runtime_error("network weight is out of range");
+    return static_cast<std::int32_t>(value);
+}
+
+// {
 //   責務: [clamp_weight: 重みを安全な範囲に収める],
 //   引数: [value: 重み（64bit）],
 //   戻り値: [clamped: 範囲内の重み]
@@ -405,12 +418,12 @@ Network load_network(std::istream& in) {
     Network network;
     network.feature_weights.resize(static_cast<std::size_t>(kFeatureCount) * kHidden);
     for (auto& weight : network.feature_weights)
-        weight = static_cast<std::int32_t>(read_u32(in));
+        weight = read_weight(in);
     for (auto& weight : network.feature_bias)
-        weight = static_cast<std::int32_t>(read_u32(in));
+        weight = read_weight(in);
     for (auto& weight : network.output_weights)
-        weight = static_cast<std::int32_t>(read_u32(in));
-    network.output_bias = static_cast<std::int32_t>(read_u32(in));
+        weight = read_weight(in);
+    network.output_bias = read_weight(in);
     return network;
 }
 
@@ -452,7 +465,11 @@ std::vector<TrainingSample> make_teacher_samples(std::uint32_t seed, int count, 
     options.max_depth = 2;
 
     std::vector<TrainingSample> samples;
+    std::int64_t attempts = 0;
+    const std::int64_t max_attempts = std::int64_t{count} * 100;
     while (static_cast<int>(samples.size()) < count) {
+        if (++attempts > max_attempts)
+            throw std::runtime_error("unable to generate enough nonterminal teacher samples");
         Position position = Position::startpos();
         bool terminal = false;
         for (int ply = 0; ply < plies; ++ply) {
@@ -461,7 +478,14 @@ std::vector<TrainingSample> make_teacher_samples(std::uint32_t seed, int count, 
                 terminal = true;
                 break;
             }
-            position = position.after_move(legal[rng() % legal.size()]);
+            const std::uint64_t range = std::uint64_t{1} << 32;
+            const auto size = static_cast<std::uint64_t>(legal.size());
+            const auto limit = range - range % size;
+            std::uint64_t draw;
+            do {
+                draw = rng();
+            } while (draw >= limit);
+            position = position.after_move(legal[static_cast<std::size_t>(draw % size)]);
         }
         if (terminal || shogi::generate_legal_moves(position).empty())
             continue;
@@ -483,9 +507,12 @@ double mean_squared_error(const Network& network, const std::vector<TrainingSamp
 
 TrainingReport train_network(Network& network, const std::vector<TrainingSample>& samples,
                              const TrainingOptions& options) {
-    if (options.epochs <= 0 || options.output_shift <= 0 || options.feature_shift <= 0) {
-        throw std::invalid_argument("epochs and shifts must be positive");
+    if (options.epochs <= 0 || options.output_shift <= 0 || options.feature_shift <= 0 || options.output_shift > 62 ||
+        options.feature_shift > 62) {
+        throw std::invalid_argument("epochs must be positive and shifts must be in 1..62");
     }
+    if (samples.empty())
+        throw std::invalid_argument("training samples must not be empty");
     TrainingReport report;
     report.loss_before = mean_squared_error(network, samples);
     const std::int64_t output_div = std::int64_t{1} << options.output_shift;

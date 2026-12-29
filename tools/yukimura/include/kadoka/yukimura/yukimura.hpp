@@ -132,7 +132,7 @@ void save_network(std::ostream& out, const Network& network);
 //   引数: [in: 読み込み元],
 //   戻り値: [network: 読んだ重み],
 //   副作用: [in を読む],
-//   エラー: [識別文字列・版・寸法が違う、または途中で切れていれば std::runtime_error]
+//   エラー: [識別文字列・版・寸法が違う、重みが範囲外、または途中で切れていれば std::runtime_error]
 // }
 [[nodiscard]] Network load_network(std::istream& in);
 
@@ -225,7 +225,7 @@ struct TrainingSample {
 //   引数: [seed: 乱数の種] [count: 作る件数（1以上）] [plies: 進める手数（1以上）],
 //   戻り値: [samples: 教師付きの局面],
 //   副作用: [なし],
-//   エラー: [count または plies が 0 以下なら std::invalid_argument],
+//   エラー: [count または plies が 0 以下なら std::invalid_argument。試行上限までに局面を生成できなければ std::runtime_error],
 //   補足: [第0世代の代替データ。軽量リーグの棋譜が使えるまでの暫定（#305 の設計書）]
 // }
 [[nodiscard]] std::vector<TrainingSample> make_teacher_samples(std::uint32_t seed, int count, int plies);
@@ -266,7 +266,7 @@ struct TrainingReport {
 //   引数: [network: 更新する重み] [samples: 教師データ] [options: 学習の設定],
 //   戻り値: [report: 学習前後の損失],
 //   副作用: [network を書き換える],
-//   エラー: [epochs が 0 以下、またはシフトが 0 以下なら std::invalid_argument]
+//   エラー: [samples が空、epochs が 0 以下、またはシフトが 1〜62 の範囲外なら std::invalid_argument]
 // }
 [[nodiscard]] TrainingReport train_network(Network& network, const std::vector<TrainingSample>& samples,
                                            const TrainingOptions& options);
