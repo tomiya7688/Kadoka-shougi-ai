@@ -27,7 +27,7 @@
 - 実重みを使った `official/yuki/pool_registry.json` への登録は、学習済み重みの用意後に行います。
 - 登録簿の検査のうち、1 件の登録記録と重みの照合は `--verify` で対応済み。
 - League の USI 対局の実行と、レーティングの記録。
-- 同一 compute の A/B 判定。
+- 実際の League 対局結果を使った同一 compute の A/B 判定。
 
 ## 登録記録の形式
 
@@ -57,7 +57,7 @@
 | `yuki_pool.py` で `pool_registry.json` へ実エントリを登録する            | 一部実装          | 登録簿の更新と検査を実装しました。実重みと manifest を使う登録は未実施です。                                                           |
 | `make_yuki_participant` の個体を ParticipantRegistry へ登録し保存・復元する | 実装済み（受け口とテスト） | 本 v1 の `make_yuki_participant`、`register_yuki_participant`、テスト `kadoka_yuki_participant_test` で確認します。 |
 | `kadoka_yuki_cli usi` を使った League の USI 対局                   | 未実装           | 依存: League 用 yuki CLI（main に無い）と学習済み重み。対局を実行できません。                                                    |
-| 同一 compute の判定で登録版が直前の採用版より強いこと                              | 未実装           | 依存: `yuki_same_compute.py`（main に無い）と League 対局結果。判定できません。                                            |
+| 同一 compute の判定で登録版が直前の採用版より強いこと                              | 一部実装          | 固定ノード予算の USI 比較ツールを実装しました。実エンジンでの対局と予算遵守は未確認です。                                                       |
 
 ## 検証
 
@@ -81,3 +81,11 @@ Python の試験 `tools/yuki_pool/test_yuki_pool.py`（`python3 -I` で実行）
 `--register-registry <path> --manifest <path>` を通常の記録作成引数に追加します。登録先を明示した場合だけ更新します。manifest は `kadoka.best_manifest.v1` の full 層を要求します。model ID が `official.yuki` で、checkpoint の version が登録記録の `model_version` と一致することを確認し、ファイルの SHA-256 を記録します。構成内容の検証は既存の manifest 検証手順で別途行います。
 
 更新時は同じディレクトリの `.lock` を排他的に作成し、一時ファイルから置換します。競合時は失敗します。異常終了でロックが残った場合は、書込み中のプロセスがないことを確認してからロックを削除します。実重みと実 manifest を用いた登録は未実施です。
+
+## 固定ノード予算の比較
+
+`tools/yuki_same_compute/yuki_same_compute.py --config <設定JSON> --out <未作成ディレクトリ>` は既存 USI ランナーで候補 a と採用版 b を先後交換して比較します。設定は [USI の例](../../tools/usi_match/configs/league_aobannue_vs_petite.example.json) を基に、両者の Threads と USI_Hash を同じ正の整数にし、match.go に正の nodes を指定します。合格閾値は 0.5 より大きく指定します。
+
+設定、対局ログ、集計と comparison.json を保存します。全局と先後交換を確認し、既存ランナーの Wilson 95% 区間で判定します。異常終局や欠落した対局は判定できません。終了コードは合格 0、不合格・保留 1、入力・実行失敗 2 です。
+
+固定ノード予算は計算量の代理指標です。エンジンが go nodes を実際に守ったこと、ノードの定義や実時間が等しいことは、このツールでは保証できません。実対局の前に共通の gpu-training 予約手順を確認し、重い推論は共通キュー経由で実行してください。
