@@ -77,6 +77,9 @@ int main() {
     assert_invalid([&] {
         validate_katai_recipe_provenance(defaults, std::vector<DatasetRegistryReference>{{"blunder", "draft-2"}});
     });
+    auto mismatched = registered;
+    mismatched[0].dataset_revision = "draft-2";
+    assert_invalid([&] { validate_katai_recipe_provenance(defaults, mismatched); });
     auto empty_revision = defaults;
     empty_revision[0].dataset_revision.clear();
     assert_invalid([&] { validate_katai_recipe_provenance(empty_revision, registered); });
