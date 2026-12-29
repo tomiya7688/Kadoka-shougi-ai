@@ -1,6 +1,8 @@
+#include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/yukimura/yukimura.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <random>
@@ -251,11 +253,12 @@ void test_training_reduces_loss() {
 // }
 void test_training_rejects_invalid_options() {
     Network network = kadoka::yukimura::make_random_network(6);
+    const std::vector<kadoka::yukimura::TrainingSample> samples{{Position::startpos(), 0}};
     kadoka::yukimura::TrainingOptions options;
     options.epochs = 0;
     bool rejected = false;
     try {
-        (void)kadoka::yukimura::train_network(network, {}, options);
+        (void)kadoka::yukimura::train_network(network, samples, options);
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
@@ -265,7 +268,7 @@ void test_training_rejects_invalid_options() {
     options.output_shift = 63;
     rejected = false;
     try {
-        (void)kadoka::yukimura::train_network(network, {}, options);
+        (void)kadoka::yukimura::train_network(network, samples, options);
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
@@ -279,6 +282,41 @@ void test_training_rejects_invalid_options() {
         rejected = true;
     }
     require(rejected, "empty training samples must be rejected");
+}
+
+// {
+//   責務: [test_network_boundaries: 不正な保存形状を拒否し、探索評価を詰み点より小さく保つ],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_network_boundaries() {
+    Network invalid;
+    std::ostringstream output;
+    bool rejected = false;
+    try {
+        kadoka::yukimura::save_network(output, invalid);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected && output.str().empty(), "invalid network must be rejected before writing");
+
+    Network network = kadoka::yukimura::make_random_network(7);
+    network.output_bias = (1 << 20) + 1;
+    rejected = false;
+    try {
+        kadoka::yukimura::save_network(output, network);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected && output.str().empty(), "unreadable weights must be rejected before writing");
+    network.output_bias = 0;
+    std::fill(network.feature_weights.begin(), network.feature_weights.end(), 0);
+    network.feature_bias.fill(255);
+    network.output_weights.fill(1 << 20);
+    const kadoka::yukimura::NnueEvaluator evaluator(network);
+    constexpr int limit = kadoka::alpha_beta::kMateScore / 2;
+    require(evaluator.evaluate(Position::startpos()) == limit, "positive evaluation must be bounded");
+    network.output_weights.fill(-(1 << 20));
+    require(evaluator.evaluate(Position::startpos()) == -limit, "negative evaluation must be bounded");
 }
 
 // {
@@ -304,6 +342,7 @@ int main() {
         test_teacher_samples_are_deterministic();
         test_training_reduces_loss();
         test_training_rejects_invalid_options();
+        test_network_boundaries();
         test_manifest();
     } catch (const std::exception& error) {
         std::cerr << "yukimura_test failed: " << error.what() << '\n';

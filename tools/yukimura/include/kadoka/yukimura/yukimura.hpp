@@ -122,7 +122,7 @@ void apply_move(const Network& network, const shogi::Position& before, const sho
 //   引数: [out: 書き込み先] [network: 重み],
 //   戻り値: [],
 //   副作用: [out に書く],
-//   エラー: [書けなければ std::runtime_error]
+//   エラー: [重みの寸法または範囲が不正なら std::invalid_argument] [書けなければ std::runtime_error]
 // }
 void save_network(std::ostream& out, const Network& network);
 

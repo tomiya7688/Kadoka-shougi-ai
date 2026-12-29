@@ -1,5 +1,6 @@
 #include "kadoka/yukimura/yukimura.hpp"
 
+#include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
@@ -389,6 +390,14 @@ int evaluate_position(const Network& network, const Position& position) {
 }
 
 void save_network(std::ostream& out, const Network& network) {
+    if (network.feature_weights.size() != static_cast<std::size_t>(kFeatureCount) * kHidden)
+        throw std::invalid_argument("network feature weight count does not match");
+    const auto valid_weight = [](std::int32_t weight) { return weight >= -kWeightLimit && weight <= kWeightLimit; };
+    if (!std::all_of(network.feature_weights.begin(), network.feature_weights.end(), valid_weight) ||
+        !std::all_of(network.feature_bias.begin(), network.feature_bias.end(), valid_weight) ||
+        !std::all_of(network.output_weights.begin(), network.output_weights.end(), valid_weight) ||
+        !valid_weight(network.output_bias))
+        throw std::invalid_argument("network weight is out of range");
     out.write(kMagic.data(), static_cast<std::streamsize>(kMagic.size()));
     write_u32(out, kNetworkVersion);
     write_u32(out, static_cast<std::uint32_t>(kHidden));
@@ -430,7 +439,9 @@ Network load_network(std::istream& in) {
 NnueEvaluator::NnueEvaluator(const Network& network) : network_(network) {}
 
 int NnueEvaluator::evaluate(const Position& position) const {
-    return kadoka::yukimura::evaluate_position(network_, position);
+    // 探索の詰みスコアを通常の評価値が上回らないようにする。
+    constexpr int limit = alpha_beta::kMateScore / 2;
+    return std::clamp(kadoka::yukimura::evaluate_position(network_, position), -limit, limit);
 }
 
 TimeProfile profile_for_time(std::int64_t time_limit_ms) {
