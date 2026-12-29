@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 # -I（隔離モード）では実行ファイルの場所が import 経路に入らないため、明示的に加える。
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -327,6 +328,34 @@ class YukiPoolTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             yuki_pool.register_pool_record(record, manifest, registry)
         self.assertEqual(registry.read_bytes(), original)
+
+    # {
+    #   "責務": {"test_cleanup_failure_releases_lock": "一時ファイルの削除が失敗してもロックを解放する"},
+    #   "引数": {}, "戻り値": {}
+    # }
+    def test_cleanup_failure_releases_lock(self):
+        directory = self.weight.parent
+        manifest = directory / "manifest.json"
+        manifest.write_text(json.dumps(manifest_data(self.weight)), encoding="utf-8")
+        registry = directory / "registry.json"
+        record = yuki_pool.build_pool_record(
+            self.weight, CONFIG_HASH, CONFIG_HASH, CONFIG_HASH
+        )
+        original_unlink = Path.unlink
+
+        def failing_temporary_unlink(path, *args, **kwargs):
+            if path.name != "registry.json.lock":
+                raise OSError("temporary cleanup failed")
+            return original_unlink(path, *args, **kwargs)
+
+        with patch.object(
+            yuki_pool.os, "replace", side_effect=OSError("replace failed")
+        ):
+            with patch.object(Path, "unlink", failing_temporary_unlink):
+                with self.assertRaises(OSError):
+                    yuki_pool.register_pool_record(record, manifest, registry)
+        self.assertFalse(registry.with_name("registry.json.lock").exists())
+        self.assertFalse(registry.exists())
 
     # {
     #   "責務": {"test_register_rejects_invalid_and_locked_registry": "不正な登録簿や競合時に元の内容を保持することを確かめる"},
