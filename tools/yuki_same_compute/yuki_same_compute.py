@@ -61,7 +61,7 @@ def evaluate_games(games: list[dict], cfg: dict) -> dict:
             raise ValueError("対局番号が重複または範囲外です")
         if game.get("result") not in ("a_win", "b_win", "draw"):
             raise ValueError("対局結果が不正です")
-        if game.get("reason") not in ("resign", "win", "max_plies"):
+        if game.get("reason") not in ("resign", "win", "none", "max_plies"):
             raise ValueError("異常終局を含むため採用判定できません")
         if (game["reason"] == "max_plies") != (game["result"] == "draw"):
             raise ValueError("終局理由と対局結果が一致しません")

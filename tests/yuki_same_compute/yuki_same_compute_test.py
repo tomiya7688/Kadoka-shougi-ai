@@ -99,6 +99,18 @@ class ComparisonTest(unittest.TestCase):
                 comparison.evaluate_games(games, self.cfg)
 
     # {
+    #   "責務": {"test_none_is_a_loss": "bestmove none の勝敗記録を受理し、引き分け記録を拒否する"},
+    #   "引数": {}, "戻り値": {}
+    # }
+    def test_none_is_a_loss(self):
+        games = copy.deepcopy(self.games)
+        games[0]["reason"] = "none"
+        comparison.evaluate_games(games, self.cfg)
+        games[0]["result"] = "draw"
+        with self.assertRaises(ValueError):
+            comparison.evaluate_games(games, self.cfg)
+
+    # {
     #   "責務": {"test_decision": "局数不足の高得点を合格にせず、十分な得点で合格する"},
     #   "引数": {}, "戻り値": {}
     # }

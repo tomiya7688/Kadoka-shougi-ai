@@ -84,7 +84,7 @@ Python の試験 `tools/yuki_pool/test_yuki_pool.py`（`python3 -I` で実行）
 
 ## 固定ノード予算の比較
 
-`tools/yuki_same_compute/yuki_same_compute.py --config <設定JSON> --out <未作成ディレクトリ>` は既存 USI ランナーで候補 a と採用版 b を先後交換して比較します。設定は [USI の例](../../tools/usi_match/configs/league_aobannue_vs_petite.example.json) を基に、両者の Threads と USI_Hash を同じ正の整数にし、match.go に正の nodes を指定します。合格閾値は 0.5 より大きく指定します。
+`python3 -I tools/yuki_same_compute/yuki_same_compute.py --config <設定JSON> --out <未作成ディレクトリ>` は既存 USI ランナーで候補 a と採用版 b を先後交換して比較します。設定は [USI の例](../../tools/usi_match/configs/league_aobannue_vs_petite.example.json) を基に、両者の Threads と USI_Hash を同じ正の整数にし、match.go に正の nodes を指定します。合格閾値は 0.5 より大きく指定します。
 
 設定、対局ログ、集計と comparison.json を保存します。全局と先後交換を確認し、既存ランナーの Wilson 95% 区間で判定します。異常終局や欠落した対局は判定できません。終了コードは合格 0、不合格・保留 1、入力・実行失敗 2 です。
 
