@@ -330,6 +330,36 @@ class YukiPoolTest(unittest.TestCase):
         self.assertEqual(registry.read_bytes(), original)
 
     # {
+    #   "責務": {"test_lock_cleanup_reports_committed": "更新後のロック削除失敗で更新済みと通知する"},
+    #   "引数": {}, "戻り値": {}
+    # }
+    def test_lock_cleanup_reports_committed(self):
+        directory = self.weight.parent
+        manifest = directory / "manifest.json"
+        manifest.write_text(json.dumps(manifest_data(self.weight)), encoding="utf-8")
+        registry = directory / "registry.json"
+        record = yuki_pool.build_pool_record(
+            self.weight, CONFIG_HASH, CONFIG_HASH, CONFIG_HASH
+        )
+        original_unlink = Path.unlink
+
+        def failing_lock_unlink(path, *args, **kwargs):
+            if path.name == "registry.json.lock":
+                raise OSError("lock cleanup failed")
+            return original_unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", failing_lock_unlink):
+            with self.assertRaisesRegex(
+                ValueError, "registry updated; lock removal failed"
+            ):
+                yuki_pool.register_pool_record(record, manifest, registry)
+        self.assertEqual(
+            json.loads(registry.read_text(encoding="utf-8"))["entries"][0]["record"],
+            record,
+        )
+        registry.with_name("registry.json.lock").unlink()
+
+    # {
     #   "責務": {"test_cleanup_failure_releases_lock": "一時ファイルの削除が失敗してもロックを解放する"},
     #   "引数": {}, "戻り値": {}
     # }

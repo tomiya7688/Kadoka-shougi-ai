@@ -267,6 +267,7 @@ def register_pool_record(
             "registry is locked; inspect the active writer before removing a stale lock"
         ) from error
     temporary = None
+    committed = False
     try:
         os.close(lock_fd)
         if registry_path.is_symlink():
@@ -324,13 +325,20 @@ def register_pool_record(
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, registry_path)
+        committed = True
         temporary = None
     finally:
         try:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
         finally:
-            lock_path.unlink()
+            try:
+                lock_path.unlink()
+            except OSError as error:
+                state = "updated" if committed else "unchanged"
+                raise ValueError(
+                    f"registry {state}; lock removal failed, inspect the writer before removing {lock_path}"
+                ) from error
 
 
 # {
