@@ -326,9 +326,11 @@ def register_pool_record(
         os.replace(temporary, registry_path)
         temporary = None
     finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-        lock_path.unlink()
+        try:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+        finally:
+            lock_path.unlink()
 
 
 # {
