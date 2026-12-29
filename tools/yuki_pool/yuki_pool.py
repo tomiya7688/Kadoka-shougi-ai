@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""公式ユキムラの AI Pool 登録記録（重みの sha256 と各設定 hash）を作って標準出力へ書く CLI（#517）。"""
+"""公式ユキムラの AI Pool 登録記録を作成・照合し、指定時に登録簿を更新する CLI（#517）。"""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
+import tempfile
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -166,11 +169,161 @@ def run_verify(record_path: Path, weight_path: Path) -> int:
 
 
 # {
+#   "責務": {"register_pool_record": "重みと manifest の識別情報を登録簿へ安全に追加する"},
+#   "処理": ["manifest の形式とハッシュを確認する", "排他取得後に既存登録簿を検査する", "一時ファイルから置換する"],
+#   "補足": ["同一記録の再登録は変更しない。競合や不正な登録簿は保存せず失敗する"]
+# }
+# {
+#   "責務": {"valid_pool_record": "登録記録のフィールドとハッシュ、モデル版の整合を検査する"},
+#   "処理": ["必須フィールドと形式を確認する", "重みからモデル版を再現する"]
+# }
+def valid_pool_record(record: object) -> bool:
+    fields = (
+        "weight_sha256",
+        "search_config_hash",
+        "orchestrator_config_hash",
+        "time_control_config_hash",
+    )
+    return (
+        isinstance(record, dict)
+        and set(record) == set(fields) | {"model_version"}
+        and all(is_valid_hash(record[field]) for field in fields)
+        and record["model_version"] == model_version_of(record["weight_sha256"])
+    )
+
+
+# {
+#   "責務": {"read_registry": "通常ファイルを開き、検査した同じファイルから JSON を読む"},
+#   "処理": ["リンクを拒否する", "開いたファイルの識別情報を照合する"]
+# }
+def read_registry(path: Path) -> object:
+    before = path.lstat()
+    if not stat.S_ISREG(before.st_mode):
+        raise ValueError("registry must be a regular file")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(before, opened):
+            raise ValueError("registry changed while opening")
+        return json.load(stream)
+
+
+def register_pool_record(
+    record: dict, manifest_path: Path, registry_path: Path
+) -> None:
+    if not valid_pool_record(record):
+        raise ValueError("invalid pool record")
+    with manifest_path.open("rb") as stream:
+        manifest_bytes = stream.read(4 * 1024 * 1024 + 1)
+    if len(manifest_bytes) > 4 * 1024 * 1024:
+        raise ValueError("manifest exceeds 4 MiB")
+    manifest = json.loads(manifest_bytes)
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("format") != "kadoka.best_manifest.v1"
+        or manifest.get("layer") != "full"
+    ):
+        raise ValueError("manifest must be a full kadoka.best_manifest.v1")
+    checkpoint = manifest.get("checkpoint")
+    model = manifest.get("model")
+    if (
+        not isinstance(model, dict)
+        or model.get("id") != "official.yuki"
+        or not isinstance(checkpoint, dict)
+        or not isinstance(checkpoint.get("id"), str)
+        or not checkpoint["id"]
+        or checkpoint.get("version") != record["model_version"]
+    ):
+        raise ValueError(
+            "manifest must reference the yuki model and matching weight version"
+        )
+    entry = {
+        "record": record,
+        "manifest_sha256": HASH_PREFIX + hashlib.sha256(manifest_bytes).hexdigest(),
+    }
+    if registry_path.resolve() == manifest_path.resolve():
+        raise ValueError("registry must differ from manifest")
+    if registry_path.is_symlink():
+        raise ValueError("registry must not be a symbolic link")
+    registry_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = registry_path.with_name(registry_path.name + ".lock")
+    try:
+        lock_fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as error:
+        raise ValueError(
+            "registry is locked; inspect the active writer before removing a stale lock"
+        ) from error
+    temporary = None
+    try:
+        os.close(lock_fd)
+        if registry_path.is_symlink():
+            raise ValueError("registry must not be a symbolic link")
+        if registry_path.exists():
+            registry = read_registry(registry_path)
+        else:
+            registry = {"schema_version": 1, "entries": []}
+        if (
+            not isinstance(registry, dict)
+            or set(registry) != {"schema_version", "entries"}
+            or type(registry["schema_version"]) is not int
+            or registry["schema_version"] != 1
+            or not isinstance(registry["entries"], list)
+        ):
+            raise ValueError("unsupported registry format")
+        seen = set()
+        already_registered = False
+        for existing in registry["entries"]:
+            if not isinstance(existing, dict) or set(existing) != {
+                "record",
+                "manifest_sha256",
+            }:
+                raise ValueError("invalid registry entry")
+            stored = existing["record"]
+            fields = (
+                "weight_sha256",
+                "search_config_hash",
+                "orchestrator_config_hash",
+                "time_control_config_hash",
+            )
+            if not valid_pool_record(stored) or not is_valid_hash(
+                existing["manifest_sha256"]
+            ):
+                raise ValueError("invalid registry record")
+            identity = tuple(stored[field] for field in fields)
+            if identity in seen:
+                raise ValueError("duplicate registry record")
+            seen.add(identity)
+            if stored == record:
+                if existing != entry:
+                    raise ValueError(
+                        "record already registered with a different manifest"
+                    )
+                already_registered = True
+        if already_registered:
+            return
+        registry["entries"].append(entry)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=registry_path.parent, delete=False
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(registry, stream, ensure_ascii=True, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, registry_path)
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+        lock_path.unlink()
+
+
+# {
 #   "責務": {"main": "コマンドライン引数から登録記録を作り、JSON として標準出力へ書く"},
 #   "処理": ["引数を読む", "build_pool_record で記録を作る", "JSON を標準出力へ書く"],
 #   "引数": {"argv": "コマンドライン引数（省略時は sys.argv）"},
 #   "戻り値": {"exit_code": "成功時 0、入力の不備や読込失敗時 1、必須引数の欠落など引数の形式の誤りは argparse により 2"},
-#   "補足": ["登録先 official/yuki/pool_registry.json への書込みは行わない（ファイル構造は仕様不足のため、#517）"]
+#   "補足": ["登録先は --register-registry と --manifest を明示した場合に更新する（#517）"]
 # }
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ユキムラの登録記録を作る")
@@ -184,7 +337,15 @@ def main(argv: list[str] | None = None) -> int:
         metavar="RECORD_JSON",
         help="登録記録 JSON を重みファイルと照合する（一致で 0、不一致で 1）",
     )
+    parser.add_argument("--register-registry", type=Path, help="登録先の JSON ファイル")
+    parser.add_argument(
+        "--manifest", type=Path, help="登録する full manifest の JSON ファイル"
+    )
     args = parser.parse_args(argv)
+    if args.verify is not None and args.register_registry is not None:
+        parser.error("--verify と --register-registry は同時に指定できません")
+    if (args.register_registry is None) != (args.manifest is None):
+        parser.error("--register-registry と --manifest は両方指定してください")
     if args.verify is not None:
         return run_verify(args.verify, args.weight)
     missing = [
@@ -209,6 +370,15 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError) as error:
         print(f"yuki_pool: {error}", file=sys.stderr)
         return EXIT_INVALID
+    if args.register_registry is not None:
+        if args.register_registry.resolve() == args.weight.resolve():
+            print("yuki_pool: registry must differ from weight", file=sys.stderr)
+            return EXIT_INVALID
+        try:
+            register_pool_record(record, args.manifest, args.register_registry)
+        except (ValueError, OSError) as error:
+            print(f"yuki_pool: {error}", file=sys.stderr)
+            return EXIT_INVALID
     json.dump(record, sys.stdout, ensure_ascii=True, indent=2, sort_keys=True)
     sys.stdout.write("\n")
     return EXIT_OK

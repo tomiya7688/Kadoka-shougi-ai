@@ -23,6 +23,20 @@ CONFIG_HASH = "sha256:" + "1" * 64
 ABC_SHA256 = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 
 
+# 合成 manifest に重みの版を対応させ、追加項目を指定できるようにする。
+def manifest_data(weight: Path, **extra) -> dict:
+    return {
+        "format": "kadoka.best_manifest.v1",
+        "layer": "full",
+        "model": {"id": "official.yuki", "version": "1"},
+        "checkpoint": {
+            "id": "official.yuki.weights",
+            "version": yuki_pool.model_version_of(yuki_pool.sha256_of_file(weight)),
+        },
+        **extra,
+    }
+
+
 # {
 #   "責務": {"YukiPoolTest": "yuki_pool の hash 計算・記録の作成・CLI の振る舞いを確かめる"},
 #   "処理": ["合成の重みファイルを一時ディレクトリに作って検査する"]
@@ -232,6 +246,131 @@ class YukiPoolTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             code = yuki_pool.main([str(self.weight)])
         self.assertEqual(code, yuki_pool.EXIT_INVALID)
+
+    # {
+    #   "責務": {"test_register_is_idempotent_and_preserves_entries": "登録と再登録が既存の記録を保持することを確かめる"},
+    #   "処理": ["合成 manifest と重みを登録する", "再登録と異なる重みの追加を確認する"]
+    # }
+    def test_register_is_idempotent_and_preserves_entries(self) -> None:
+        directory = self.weight.parent
+        manifest = directory / "manifest.json"
+        registry = directory / "registry.json"
+        manifest.write_text(
+            json.dumps(manifest_data(self.weight)),
+            encoding="utf-8",
+        )
+        record = yuki_pool.build_pool_record(
+            self.weight, CONFIG_HASH, CONFIG_HASH, CONFIG_HASH
+        )
+        yuki_pool.register_pool_record(record, manifest, registry)
+        first = registry.read_bytes()
+        yuki_pool.register_pool_record(record, manifest, registry)
+        self.assertEqual(registry.read_bytes(), first)
+        entry = json.loads(first)["entries"][0]
+        self.assertEqual(entry["record"], record)
+        self.assertEqual(entry["manifest_sha256"], yuki_pool.sha256_of_file(manifest))
+        self.weight.write_bytes(b"another")
+        second = yuki_pool.build_pool_record(
+            self.weight, CONFIG_HASH, CONFIG_HASH, CONFIG_HASH
+        )
+        manifest.write_text(json.dumps(manifest_data(self.weight)), encoding="utf-8")
+        yuki_pool.register_pool_record(second, manifest, registry)
+        self.assertEqual(len(json.loads(registry.read_bytes())["entries"]), 2)
+
+    # {
+    #   "責務": {"test_register_rejects_invalid_record_and_manifest_conflict": "不正な記録と異なる manifest の再登録を拒否することを確かめる"},
+    #   "処理": ["不正な記録を渡す", "同じ記録に異なる manifest を指定する"]
+    # }
+    def test_register_rejects_invalid_record_and_manifest_conflict(self) -> None:
+        directory = self.weight.parent
+        manifest = directory / "manifest.json"
+        registry = directory / "registry.json"
+        manifest.write_text(
+            json.dumps(manifest_data(self.weight)),
+            encoding="utf-8",
+        )
+        record = yuki_pool.build_pool_record(
+            self.weight, CONFIG_HASH, CONFIG_HASH, CONFIG_HASH
+        )
+        with self.assertRaises(ValueError):
+            yuki_pool.register_pool_record({}, manifest, registry)
+        wrong = manifest_data(self.weight)
+        wrong["checkpoint"]["version"] = "wrong"
+        manifest.write_text(json.dumps(wrong), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            yuki_pool.register_pool_record(record, manifest, registry)
+        manifest.write_text(json.dumps(manifest_data(self.weight)), encoding="utf-8")
+        yuki_pool.register_pool_record(record, manifest, registry)
+        original = registry.read_bytes()
+        manifest.write_text(
+            json.dumps(manifest_data(self.weight, extra="changed")),
+            encoding="utf-8",
+        )
+        with self.assertRaises(ValueError):
+            yuki_pool.register_pool_record(record, manifest, registry)
+        self.assertEqual(registry.read_bytes(), original)
+
+    # {
+    #   "責務": {"test_register_rejects_invalid_and_locked_registry": "不正な登録簿や競合時に元の内容を保持することを確かめる"},
+    #   "処理": ["壊れた登録簿とロックを用意する", "失敗後も登録簿が変わらないことを確かめる"]
+    # }
+    def test_register_rejects_invalid_and_locked_registry(self) -> None:
+        directory = self.weight.parent
+        manifest = directory / "manifest.json"
+        registry = directory / "registry.json"
+        manifest.write_text(
+            json.dumps(manifest_data(self.weight)),
+            encoding="utf-8",
+        )
+        record = yuki_pool.build_pool_record(
+            self.weight, CONFIG_HASH, CONFIG_HASH, CONFIG_HASH
+        )
+        registry.write_text('{"schema_version":1,"entries":[{}]}', encoding="utf-8")
+        original = registry.read_bytes()
+        with self.assertRaises(ValueError):
+            yuki_pool.register_pool_record(record, manifest, registry)
+        self.assertEqual(registry.read_bytes(), original)
+        lock = registry.with_name(registry.name + ".lock")
+        lock.touch()
+        with self.assertRaises(ValueError):
+            yuki_pool.register_pool_record(record, manifest, registry)
+        self.assertTrue(lock.exists())
+        self.assertEqual(registry.read_bytes(), original)
+
+    # {
+    #   "責務": {"test_register_cli_and_manifest_validation": "CLI の登録と manifest の不正時の終了を確かめる"},
+    #   "処理": ["合成の登録を実行する", "不正 manifest を拒否して登録簿を保持する"]
+    # }
+    def test_register_cli_and_manifest_validation(self) -> None:
+        directory = self.weight.parent
+        manifest = directory / "manifest.json"
+        registry = directory / "registry.json"
+        manifest.write_text(
+            json.dumps(manifest_data(self.weight)),
+            encoding="utf-8",
+        )
+        args = [
+            str(self.weight),
+            "--search-config-hash",
+            CONFIG_HASH,
+            "--orchestrator-config-hash",
+            CONFIG_HASH,
+            "--time-control-config-hash",
+            CONFIG_HASH,
+            "--register-registry",
+            str(registry),
+            "--manifest",
+            str(manifest),
+        ]
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(yuki_pool.main(args), yuki_pool.EXIT_OK)
+            original = registry.read_bytes()
+            manifest.write_text("{}", encoding="utf-8")
+            self.assertEqual(yuki_pool.main(args), yuki_pool.EXIT_INVALID)
+        self.assertEqual(registry.read_bytes(), original)
 
 
 if __name__ == "__main__":
