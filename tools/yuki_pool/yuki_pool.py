@@ -196,6 +196,19 @@ def valid_pool_record(record: object) -> bool:
 #   "責務": {"read_registry": "通常ファイルを開き、検査した同じファイルから JSON を読む"},
 #   "処理": ["リンクを拒否する", "開いたファイルの識別情報を照合する"]
 # }
+# {
+#   "責務": {"reject_duplicate_keys": "登録簿 JSON の重複キーを拒否する"},
+#   "処理": ["キーを順に確認し、重複があれば失敗する"]
+# }
+def reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate registry key: {key}")
+        result[key] = value
+    return result
+
+
 def read_registry(path: Path) -> object:
     before = path.lstat()
     if not stat.S_ISREG(before.st_mode):
@@ -205,7 +218,7 @@ def read_registry(path: Path) -> object:
         opened = os.fstat(stream.fileno())
         if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(before, opened):
             raise ValueError("registry changed while opening")
-        return json.load(stream)
+        return json.load(stream, object_pairs_hook=reject_duplicate_keys)
 
 
 def register_pool_record(

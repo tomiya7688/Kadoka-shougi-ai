@@ -275,7 +275,13 @@ class YukiPoolTest(unittest.TestCase):
         )
         manifest.write_text(json.dumps(manifest_data(self.weight)), encoding="utf-8")
         yuki_pool.register_pool_record(second, manifest, registry)
-        self.assertEqual(len(json.loads(registry.read_bytes())["entries"]), 2)
+        entries = json.loads(registry.read_bytes())["entries"]
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(entries[0], entry)
+        self.assertEqual(entries[1]["record"], second)
+        self.assertEqual(
+            entries[1]["manifest_sha256"], yuki_pool.sha256_of_file(manifest)
+        )
 
     # {
     #   "責務": {"test_register_rejects_invalid_record_and_manifest_conflict": "不正な記録と異なる manifest の再登録を拒否することを確かめる"},
@@ -330,6 +336,12 @@ class YukiPoolTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             yuki_pool.register_pool_record(record, manifest, registry)
         self.assertEqual(registry.read_bytes(), original)
+        duplicate = b'{"schema_version":1,"entries":[],"entries":[]}'
+        registry.write_bytes(duplicate)
+        with self.assertRaises(ValueError):
+            yuki_pool.register_pool_record(record, manifest, registry)
+        self.assertEqual(registry.read_bytes(), duplicate)
+        original = duplicate
         lock = registry.with_name(registry.name + ".lock")
         lock.touch()
         with self.assertRaises(ValueError):
