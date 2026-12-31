@@ -278,6 +278,55 @@ void test_collapse_diagnosis() {
 
 } // namespace
 
+// {
+//   責務: [test_phase_win_rates_and_calibration: 専門領域別の勝率と予測校正が既知の値と一致し、不正入力を拒否することを確かめる],
+//   処理: [1: 進行度の区分と境界 2: 区分ごとの勝率と局数（空の区分を含む） 3: 引き分けの扱い 4: 完全に校正された予測の誤差0 5: 単一の過大予測の誤差 6: 不正入力を拒否]
+// }
+void test_phase_win_rates_and_calibration() {
+    assert(classify_game_phase(0.0) == GamePhase::Opening);
+    assert(classify_game_phase(0.249) == GamePhase::Opening);
+    assert(classify_game_phase(0.25) == GamePhase::Middlegame);
+    assert(classify_game_phase(0.59) == GamePhase::Middlegame);
+    assert(classify_game_phase(0.6) == GamePhase::Endgame);
+    assert(classify_game_phase(1.0) == GamePhase::Endgame);
+    expect_throws([] { (void)classify_game_phase(-0.1); });
+    expect_throws([] { (void)classify_game_phase(std::numeric_limits<double>::quiet_NaN()); });
+    expect_throws([] { (void)classify_game_phase(0.5, 0.6, 0.25); });
+
+    std::vector<PhaseGameResult> results;
+    for (int i = 0; i < 10; ++i) {
+        results.push_back({0.1, GameScore::Win});
+    }
+    for (int i = 0; i < 5; ++i) {
+        results.push_back({0.9, GameScore::Win});
+        results.push_back({0.9, GameScore::Loss});
+    }
+    results.push_back({0.4, GameScore::Draw});
+    results.push_back({0.4, GameScore::Draw});
+    const PhaseWinRates rates = phase_win_rates(results);
+    assert(rates.games[0] == 10 && rates.games[1] == 2 && rates.games[2] == 10);
+    assert(std::abs(rates.intervals[0].rate - 1.0) < 1e-12);
+    assert(std::abs(rates.intervals[1].rate - 0.5) < 1e-12);
+    assert(std::abs(rates.intervals[2].rate - 0.5) < 1e-12);
+    assert(std::abs(rates.intervals[2].lower - wilson_win_rate_interval(5, 0, 10).lower) < 1e-12);
+    const PhaseWinRates empty = phase_win_rates({});
+    assert(empty.games[0] == 0 && empty.games[1] == 0 && empty.games[2] == 0);
+    assert(empty.intervals[0].rate == 0.0 && empty.intervals[0].upper == 1.0);
+
+    const std::vector<CalibrationSample> perfect = {{0.5, 1.0}, {0.5, 0.0}, {1.0, 1.0}};
+    const CalibrationReport calibrated = calibration_report(perfect);
+    assert(calibrated.bins[5].count == 2 && std::abs(calibrated.bins[5].mean_predicted - 0.5) < 1e-12);
+    assert(std::abs(calibrated.bins[5].mean_outcome - 0.5) < 1e-12);
+    assert(calibrated.bins[9].count == 1 && calibrated.bins[9].mean_outcome == 1.0);
+    assert(std::abs(calibrated.expected_calibration_error) < 1e-12);
+
+    const std::vector<CalibrationSample> overconfident = {{0.5, 1.0}};
+    assert(std::abs(calibration_report(overconfident).expected_calibration_error - 0.5) < 1e-12);
+    expect_throws([] { (void)calibration_report({}); });
+    expect_throws([] { (void)calibration_report(std::vector<CalibrationSample>{{1.2, 1.0}}); });
+    expect_throws([] { (void)calibration_report(std::vector<CalibrationSample>{{0.5, -0.1}}); });
+}
+
 int main() {
     test_js_divergence();
     test_counterfactual_sample();
@@ -287,5 +336,6 @@ int main() {
     test_policy_divergence();
     test_collapse_diagnosis();
     test_wilson_win_rate_interval();
+    test_phase_win_rates_and_calibration();
     return 0;
 }

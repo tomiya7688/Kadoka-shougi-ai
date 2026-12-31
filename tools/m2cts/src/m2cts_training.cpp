@@ -345,4 +345,78 @@ WinRateInterval wilson_win_rate_interval(std::uint64_t wins, std::uint64_t draws
     return interval;
 }
 
+GamePhase classify_game_phase(double progress, double first_boundary, double second_boundary) {
+    if (!std::isfinite(progress) || progress < 0.0 || progress > 1.0) {
+        throw std::invalid_argument("classify_game_phase: 進行度は [0,1] の有限な値にしてください");
+    }
+    if (!(first_boundary > 0.0) || !(first_boundary < second_boundary) || !(second_boundary <= 1.0)) {
+        throw std::invalid_argument("classify_game_phase: 境界は 0 < 第1境界 < 第2境界 <= 1 にしてください");
+    }
+    if (progress < first_boundary) {
+        return GamePhase::Opening;
+    }
+    if (progress < second_boundary) {
+        return GamePhase::Middlegame;
+    }
+    return GamePhase::Endgame;
+}
+
+PhaseWinRates phase_win_rates(std::span<const PhaseGameResult> results, double first_boundary, double second_boundary) {
+    std::array<std::uint64_t, kGamePhaseCount> wins{};
+    std::array<std::uint64_t, kGamePhaseCount> draws{};
+    std::array<std::uint64_t, kGamePhaseCount> games{};
+    for (const PhaseGameResult& result : results) {
+        const auto index =
+            static_cast<std::size_t>(classify_game_phase(result.progress, first_boundary, second_boundary));
+        ++games[index];
+        if (result.score == GameScore::Win) {
+            ++wins[index];
+        } else if (result.score == GameScore::Draw) {
+            ++draws[index];
+        }
+    }
+    PhaseWinRates rates;
+    rates.games = games;
+    for (std::size_t index = 0; index < kGamePhaseCount; ++index) {
+        if (games[index] > 0) {
+            rates.intervals[index] = wilson_win_rate_interval(wins[index], draws[index], games[index]);
+        }
+    }
+    return rates;
+}
+
+CalibrationReport calibration_report(std::span<const CalibrationSample> samples) {
+    if (samples.empty()) {
+        throw std::invalid_argument("calibration_report: 試料が空です");
+    }
+    CalibrationReport report;
+    std::array<double, kCalibrationBinCount> sum_predicted{};
+    std::array<double, kCalibrationBinCount> sum_outcome{};
+    for (const CalibrationSample& sample : samples) {
+        if (!std::isfinite(sample.predicted) || sample.predicted < 0.0 || sample.predicted > 1.0 ||
+            !std::isfinite(sample.outcome) || sample.outcome < 0.0 || sample.outcome > 1.0) {
+            throw std::invalid_argument("calibration_report: 予測と結果は [0,1] の有限な値にしてください");
+        }
+        const auto raw_index = static_cast<std::size_t>(std::floor(sample.predicted * kCalibrationBinCount));
+        const std::size_t index = std::min(raw_index, kCalibrationBinCount - 1);
+        ++report.bins[index].count;
+        sum_predicted[index] += sample.predicted;
+        sum_outcome[index] += sample.outcome;
+    }
+    const double total = static_cast<double>(samples.size());
+    double error = 0.0;
+    for (std::size_t index = 0; index < kCalibrationBinCount; ++index) {
+        CalibrationBin& bin = report.bins[index];
+        if (bin.count == 0) {
+            continue;
+        }
+        const double count = static_cast<double>(bin.count);
+        bin.mean_predicted = sum_predicted[index] / count;
+        bin.mean_outcome = sum_outcome[index] / count;
+        error += (count / total) * std::abs(bin.mean_predicted - bin.mean_outcome);
+    }
+    report.expected_calibration_error = error;
+    return report;
+}
+
 } // namespace kadoka::shogi::m2cts

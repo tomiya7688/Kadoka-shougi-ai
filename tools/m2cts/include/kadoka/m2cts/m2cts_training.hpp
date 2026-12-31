@@ -248,4 +248,164 @@ struct WinRateInterval {
 */
 [[nodiscard]] WinRateInterval wilson_win_rate_interval(std::uint64_t wins, std::uint64_t draws, std::uint64_t games);
 
+/*
+{
+  "責務": { "GamePhase": "局面の進行度から決まる序盤・中盤・終盤の区分。専門領域別の勝率の集計に使う（#435）" },
+  "フィールド": {
+    "Opening": "進行度が第1境界未満。長女の専門領域の初期値",
+    "Middlegame": "進行度が第1境界以上、第2境界未満。次女の専門領域の初期値",
+    "Endgame": "進行度が第2境界以上。三女の専門領域の初期値"
+  }
+}
+*/
+enum class GamePhase : std::uint8_t { Opening, Middlegame, Endgame };
+
+/*
+{
+  "責務": { "kGamePhaseCount": "GamePhase の区分数" }
+}
+*/
+inline constexpr std::size_t kGamePhaseCount = 3;
+
+/*
+{
+  "責務": { "classify_game_phase": "進行度から序盤・中盤・終盤の区分を決める" },
+  "処理": [
+    "進行度が第1境界未満なら Opening、第2境界未満なら Middlegame、それ以外は Endgame",
+    "境界の既定値は FixedPhaseRouter と同じ 0.25 と 0.6（#435 の初期値）"
+  ],
+  "引数": {
+    "progress": "進行度 [0,1]",
+    "first_boundary": "序盤と中盤の境界。0 より大きく second_boundary 未満",
+    "second_boundary": "中盤と終盤の境界。first_boundary 超 1 以下"
+  },
+  "戻り値": { "phase": "区分" },
+  "エラー": { "std::invalid_argument": "進行度が非有限または [0,1] の外、境界が不正" }
+}
+*/
+[[nodiscard]] GamePhase classify_game_phase(double progress, double first_boundary = 0.25,
+                                            double second_boundary = 0.6);
+
+/*
+{
+  "責務": { "GameScore": "1局の結果。勝ち・引き分け・負けを表す（先手後手は対局側の視点で数える）" }
+}
+*/
+enum class GameScore : std::uint8_t { Win, Draw, Loss };
+
+/*
+{
+  "責務": { "PhaseGameResult": "専門領域別勝率の集計に渡す1局分の記録を保持する" },
+  "フィールド": {
+    "progress": "対局側の局面の進行度 [0,1]。区分の決定に使う",
+    "score": "対局側から見た結果"
+  }
+}
+*/
+struct PhaseGameResult {
+    double progress{0.0};
+    GameScore score{GameScore::Loss};
+};
+
+/*
+{
+  "責務": { "PhaseWinRates": "区分ごとの勝率の点推定・95% 信頼区間と局数を保持する" },
+  "フィールド": {
+    "intervals": "区分ごとの勝率と信頼区間。局数が 0 の区分は既定値（勝率 0、区間 [0,1]）のまま",
+    "games": "区分ごとの局数"
+  }
+}
+*/
+struct PhaseWinRates {
+    std::array<WinRateInterval, kGamePhaseCount> intervals{};
+    std::array<std::uint64_t, kGamePhaseCount> games{};
+};
+
+/*
+{
+  "責務": { "phase_win_rates": "局の記録を序盤・中盤・終盤の区分ごとに集計し、勝率と Wilson の 95% 信頼区間を作る（#435 の専門領域別勝率）" },
+  "処理": [
+    "各局を classify_game_phase で区分に入れる",
+    "区分ごとに勝ち・引き分け・局数を数え、局数が 1 以上の区分だけ wilson_win_rate_interval で区間を作る"
+  ],
+  "引数": {
+    "results": "1局ごとの進行度と結果",
+    "first_boundary": "序盤と中盤の境界",
+    "second_boundary": "中盤と終盤の境界"
+  },
+  "戻り値": { "rates": "区分ごとの勝率と局数" },
+  "エラー": { "std::invalid_argument": "進行度や境界が不正（classify_game_phase と同じ）" },
+  "補足": ["局数が少ない区分は区間が広くなる。区間が重なる差は有意と断定しない"]
+}
+*/
+[[nodiscard]] PhaseWinRates phase_win_rates(std::span<const PhaseGameResult> results, double first_boundary = 0.25,
+                                            double second_boundary = 0.6);
+
+/*
+{
+  "責務": { "kCalibrationBinCount": "予測校正で予測勝率を等間隔に分ける区間の数（#435 の初期値。比較の結果を見て見直す）" }
+}
+*/
+inline constexpr std::size_t kCalibrationBinCount = 10;
+
+/*
+{
+  "責務": { "CalibrationSample": "予測校正の1件。専門家の予測勝率と実際の結果を保持する" },
+  "フィールド": {
+    "predicted": "校正済みの予測勝率 [0,1]（対局側の視点）",
+    "outcome": "実際の結果。勝ち 1、引き分け 0.5、負け 0"
+  }
+}
+*/
+struct CalibrationSample {
+    double predicted{0.5};
+    double outcome{0.5};
+};
+
+/*
+{
+  "責務": { "CalibrationBin": "予測勝率の区間ごとの件数と平均を保持する" },
+  "フィールド": {
+    "count": "区間に入った件数",
+    "mean_predicted": "予測勝率の平均。件数が 0 なら 0",
+    "mean_outcome": "実際の結果の平均。件数が 0 なら 0"
+  }
+}
+*/
+struct CalibrationBin {
+    std::uint64_t count{0};
+    double mean_predicted{0.0};
+    double mean_outcome{0.0};
+};
+
+/*
+{
+  "責務": { "CalibrationReport": "予測校正の区間ごとの内訳と期待校正誤差を保持する" },
+  "フィールド": {
+    "bins": "予測勝率を等間隔に分けた区間ごとの内訳",
+    "expected_calibration_error": "件数で重み付けした |予測の平均 - 結果の平均| の和 [0,1]。小さいほど校正されている"
+  }
+}
+*/
+struct CalibrationReport {
+    std::array<CalibrationBin, kCalibrationBinCount> bins{};
+    double expected_calibration_error{0.0};
+};
+
+/*
+{
+  "責務": { "calibration_report": "専門家の予測勝率と実際の結果から予測校正を作る（#435 の予測校正）" },
+  "処理": [
+    "予測勝率を kCalibrationBinCount 個の等間隔の区間へ入れる（1.0 は最後の区間）",
+    "区間ごとに件数・予測の平均・結果の平均を求める",
+    "期待校正誤差は、件数で重み付けした区間ごとの |予測の平均 - 結果の平均| の和"
+  ],
+  "引数": { "samples": "予測と結果の組。1件以上" },
+  "戻り値": { "report": "区間ごとの内訳と期待校正誤差" },
+  "エラー": { "std::invalid_argument": "試料が空、または予測・結果が非有限か [0,1] の外" },
+  "補足": ["予測の平均と結果が一致しても、区間内の個々の予測の良し悪しは分からない"]
+}
+*/
+[[nodiscard]] CalibrationReport calibration_report(std::span<const CalibrationSample> samples);
+
 } // namespace kadoka::shogi::m2cts
