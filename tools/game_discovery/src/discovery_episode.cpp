@@ -31,6 +31,9 @@ EpisodeResult run_episode(IDiscoveryEnvironment& environment, IRuleModel& rules,
                           const EpisodeOptions& options, DiscoveryCostLedger& ledger) {
     if (options.max_interactions == 0 || options.model_version.empty())
         throw std::invalid_argument("相互作用の上限とモデル版が必要です");
+    // 対局後の整理は対局ではないため、consolidate_records だけで行う。
+    if (options.phase == EvaluationPhase::BetweenGameConsolidation)
+        throw std::invalid_argument("対局後の整理段階ではエピソードを実行できません");
 
     const bool legality_hidden = hidden_rule_items(environment.knowledge_level()).legality;
     const bool may_learn = allows_belief_update(options.phase);
@@ -123,6 +126,24 @@ EpisodeResult run_episode(IDiscoveryEnvironment& environment, IRuleModel& rules,
         }
     }
     return result;
+}
+
+ConsolidationReport consolidate_records(const std::vector<DiscoveryRecord>& records, IRuleModel& rules,
+                                        DiscoveryCostLedger& ledger) {
+    for (const DiscoveryRecord& record : records)
+        validate_record(record);
+    ConsolidationReport report;
+    for (const DiscoveryRecord& record : records) {
+        if (!record.predicted_legal || !record.actual_legal)
+            continue;
+        const bool predicted = rules.predict(record.observation, record.proposed_action).legal_probability >= 0.5;
+        report.contradictions += predicted != *record.actual_legal ? 1 : 0;
+        rules.learn(record.observation, record.proposed_action, *record.actual_legal,
+                    EvaluationPhase::BetweenGameConsolidation);
+        ledger.add_compute(ComputeCategory::LearningUpdate, 1.0);
+        ++report.applied;
+    }
+    return report;
 }
 
 } // namespace kadoka::game_discovery

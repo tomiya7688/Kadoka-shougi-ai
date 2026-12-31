@@ -182,4 +182,29 @@ struct EpisodeResult {
 [[nodiscard]] EpisodeResult run_episode(IDiscoveryEnvironment& environment, IRuleModel& rules, IStrategy& strategy,
                                         const EpisodeOptions& options, DiscoveryCostLedger& ledger);
 
+/* {
+  "責務": {"ConsolidationReport": "対局後の整理で反映した件数と、反映前の予測が外れた件数を保持する"},
+  "フィールド": {"applied": "規則モデルへ反映した件数", "contradictions": "反映直前の予測と実際が食い違った件数"}
+} */
+struct ConsolidationReport {
+    std::uint64_t applied = 0;
+    std::uint64_t contradictions = 0;
+};
+
+/* {
+  "責務": {"consolidate_records": "対局で貯めた記録を対局後にまとめて規則モデルへ反映し、検証結果を返す"},
+  "処理": [
+    "1: 全件を検査し、不正な記録があれば何も更新せず拒否する",
+    "2: 合法性を予測していて実際の結果がある記録を古い順に取り出す",
+    "3: 反映直前の予測と実際を比べて食い違いを数える",
+    "4: BetweenGameConsolidation 段階で規則モデルを更新し、計算量を計上する"
+  ],
+  "引数": {"records": "Frozen などで貯めた記録", "rules": "更新する規則モデル", "ledger": "費用の台帳"},
+  "戻り値": {"report": "反映件数と食い違い件数"},
+  "エラー": {"std::invalid_argument": "記録が不正"},
+  "補足": ["R0 の記録は合法性を予測していないため反映しない"]
+} */
+ConsolidationReport consolidate_records(const std::vector<DiscoveryRecord>& records, IRuleModel& rules,
+                                        DiscoveryCostLedger& ledger);
+
 } // namespace kadoka::game_discovery

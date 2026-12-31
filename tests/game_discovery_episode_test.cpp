@@ -1,4 +1,5 @@
 #include "kadoka/game_discovery/discovery_benchmark.hpp"
+#include "kadoka/game_discovery/pure_registry.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -167,6 +168,98 @@ void test_invalid_contract() {
 }
 
 /* {
+  "責務": {"test_consolidation": "Frozen で貯めた記録を対局後に反映し、対局と混同しないことを確かめる"},
+  "処理": ["1: Frozen の記録を整理して反映する", "2: 整理段階のエピソード実行を拒否する"],
+  "引数": [],
+  "戻り値": []
+} */
+void test_consolidation() {
+    gd::TabularRuleModel rules;
+    FlatStrategy strategy;
+    gd::DiscoveryCostLedger ledger;
+    ToyEnvironment environment(gd::RuleKnowledgeLevel::R1, {"a", "b"}, "b", 1);
+    const auto frozen = gd::pure_discovery_options("pure_rule_belief_planner_v1", gd::EvaluationPhase::Frozen, 5);
+    const auto result = gd::run_episode(environment, rules, strategy, frozen, ledger);
+    check(rules.predict("s", "a").legal_probability == 0.5, "Frozenでは更新しないこと");
+    const auto report = gd::consolidate_records(result.records, rules, ledger);
+    check(report.applied == 2 && report.contradictions == 1, "反映件数と食い違いを返すこと");
+    check(rules.predict("s", "a").legal_probability < 0.5, "対局後に反映すること");
+
+    auto wrong = frozen;
+    wrong.phase = gd::EvaluationPhase::BetweenGameConsolidation;
+    bool rejected = false;
+    try {
+        (void)gd::run_episode(environment, rules, strategy, wrong, ledger);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "整理段階の対局を拒否すること");
+}
+
+/* {
+  "責務": {"test_variant_curve": "変種の適応曲線、固執の分類、移植の利得を確かめる"},
+  "処理": ["1: 旧ルールを学ぶ", "2: 更新ありは回復し、Frozen は固執と分類することを確かめる", "3: 利得の符号と未到達を確かめる"],
+  "引数": [],
+  "戻り値": []
+} */
+void test_variant_curve() {
+    const std::vector<gd::RuleProbe> probes{{"s", "a", false}, {"s", "b", true}};
+    const auto make = []() -> std::unique_ptr<gd::IDiscoveryEnvironment> {
+        return std::make_unique<ToyEnvironment>(gd::RuleKnowledgeLevel::R1, std::vector<std::string>{"a", "b"}, "b", 3);
+    };
+    for (const auto phase : {gd::EvaluationPhase::OnlineDiscovery, gd::EvaluationPhase::Frozen}) {
+        gd::TabularRuleModel rules;
+        rules.learn("s", "a", true, gd::EvaluationPhase::OnlineDiscovery);
+        rules.learn("s", "b", false, gd::EvaluationPhase::OnlineDiscovery);
+        FlatStrategy strategy;
+        gd::DiscoveryCostLedger ledger;
+        const auto adaptation =
+            gd::run_variant_adaptation(make, rules, strategy, {gd::DiscoveryMode::Tournament, phase, 10, "v1"}, probes,
+                                       5, gd::kRecoveryThreshold, ledger);
+        check(adaptation.curve.front().accuracy == 0.0, "変更直後は旧知識のまま");
+        if (phase == gd::EvaluationPhase::Frozen) {
+            check(!adaptation.recovery_interactions &&
+                      adaptation.failure == gd::DiscoveryFailure::CatastrophicRulePersistence,
+                  "固執を分類すること");
+        } else {
+            check(adaptation.recovery_interactions.has_value() && !adaptation.failure, "回復すること");
+        }
+    }
+    check(gd::transfer_gain(10, 5) == 0.5 && *gd::transfer_gain(10, 20) < 0.0, "利得の符号");
+    check(!gd::transfer_gain(std::nullopt, 5) && !gd::transfer_gain(0, 5), "未到達は空");
+}
+
+/* {
+  "責務": {"test_export_and_registry": "#323 向けの1行出力と Pure/Reference 登録を確かめる"},
+  "処理": ["1: エスケープと null を確かめる", "2: 登録の件数と未登録の拒否を確かめる"],
+  "引数": [],
+  "戻り値": []
+} */
+void test_export_and_registry() {
+    gd::BenchmarkRow row;
+    row.agent_id = "a\"\n";
+    row.game_id = "g";
+    row.rule_accuracy = 0.5;
+    const std::string json = gd::to_json_line(row);
+    check(json.find("\"agent_id\":\"a\\\"\\u000a\"") != std::string::npos, "エスケープすること");
+    check(json.find("\"rule_accuracy\":0.5,") != std::string::npos &&
+              json.find("\"transfer_gain\":null}") != std::string::npos && json.find('\n') == std::string::npos,
+          "値と空を1行で出すこと");
+
+    check(gd::pure_discovery_entries().size() == 2, "実行できる2手法を登録すること");
+    check(gd::pure_discovery_options("pure_active_rule_discovery_v1", gd::EvaluationPhase::Frozen, 1).mode ==
+              gd::DiscoveryMode::Training,
+          "Active は評価でも情報利得を使うこと");
+    bool rejected = false;
+    try {
+        (void)gd::pure_discovery_options("pure_meta_rule_learning_v1", gd::EvaluationPhase::Frozen, 1);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "未実装の候補は登録しないこと");
+}
+
+/* {
   "責務": {"main": "エピソードと比較枠の試験を実行する"},
   "処理": ["1: 各試験を呼ぶ", "2: 失敗なら終了コード1"],
   "引数": [],
@@ -177,6 +270,9 @@ int main() {
         test_cross_game_loop();
         test_variant_change();
         test_invalid_contract();
+        test_consolidation();
+        test_variant_curve();
+        test_export_and_registry();
     } catch (const std::exception& error) {
         std::cerr << "game_discovery_episode_test failed: " << error.what() << '\n';
         return 1;

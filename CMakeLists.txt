@@ -718,13 +718,16 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_game_discovery: Game Discovery のルール知識段階・ルール信念・競合する規則候補・能動発見の式・費用計上・失敗分類・Discovery dataset の1件の検査の純粋部分を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_game_discovery tools/game_discovery/src/rule_knowledge.cpp
-                                        tools/game_discovery/src/active_discovery.cpp
-                                        tools/game_discovery/src/discovery_telemetry.cpp
-                                        tools/game_discovery/src/rule_hypothesis.cpp
-                                        tools/game_discovery/src/discovery_dataset.cpp
-                                        tools/game_discovery/src/discovery_episode.cpp
-                                        tools/game_discovery/src/discovery_benchmark.cpp)
+add_library(
+  kadoka_shogi_game_discovery
+  tools/game_discovery/src/rule_knowledge.cpp
+  tools/game_discovery/src/active_discovery.cpp
+  tools/game_discovery/src/discovery_telemetry.cpp
+  tools/game_discovery/src/rule_hypothesis.cpp
+  tools/game_discovery/src/discovery_dataset.cpp
+  tools/game_discovery/src/discovery_episode.cpp
+  tools/game_discovery/src/discovery_benchmark.cpp
+  tools/game_discovery/src/pure_registry.cpp)
 
 target_include_directories(kadoka_shogi_game_discovery PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/game_discovery/include)
 
@@ -734,7 +737,7 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_game_discovery_test PRIVATE kadoka_shogi_game_discovery)
   add_test(NAME kadoka_game_discovery_test COMMAND kadoka_game_discovery_test)
 
-  # { 責務: [kadoka_game_discovery_episode_test: 規則と戦略を分けた実行枠、知識段階の契約、Frozen、変種への適応、R0対照の検査を検証する], 依存: [kadoka_shogi_game_discovery] }
+  # { 責務: [kadoka_game_discovery_episode_test: 規則と戦略を分けた実行枠、知識段階の契約、Frozen、対局後の整理、変種の適応曲線、移植の利得、比較の行の出力、Pure/Reference 登録、R0対照の検査を検証する], 依存: [kadoka_shogi_game_discovery] }
   add_executable(kadoka_game_discovery_episode_test tests/game_discovery_episode_test.cpp)
   target_link_libraries(kadoka_game_discovery_episode_test PRIVATE kadoka_shogi_game_discovery)
   add_test(NAME kadoka_game_discovery_episode_test COMMAND kadoka_game_discovery_episode_test)
