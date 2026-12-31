@@ -22,7 +22,7 @@ namespace kadoka::shogi::subway {
     "Territory": "統合版（Route Planner の加点 + Subway Territory の親和性の加点）。pure_subway_territory_v1",
     "RoutePlannerOnly": "Route Planner だけの版（Territory の親和性を使わない）。pure_subway_route_planner_v1"
   },
-  "補足": ["Book だけの版（pure_subway_rook_book_v1）は定跡データが無いため未実装（#338）"]
+  "補足": ["Book だけの版（pure_subway_rook_book_v1）は subway_book が別の Engine として提供する"]
 }
 */
 enum class SubwayVariant : std::uint8_t {
@@ -115,7 +115,7 @@ class SubwayEngine final : public shogi::Engine {
   "責務": { "make_subway_participant": "設定から Registry に登録する地下鉄言霊線の競技個体を作る" },
   "引数": { "options": "探索の設定（版を含む）" },
   "戻り値": { "participant": "family・model・設定 hash と ID を設定した個体" },
-  "補足": ["版ごとに ID が変わる。Book 版は未実装（#338）"]
+  "補足": ["版ごとに ID が変わる。Book 版は make_subway_book_participant が作る"]
 }
 */
 [[nodiscard]] kadoka::best::Participant make_subway_participant(const SubwayOptions& options = {});

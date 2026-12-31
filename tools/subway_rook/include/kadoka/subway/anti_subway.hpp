@@ -4,13 +4,16 @@
 {
   "責務": "地下鉄飛車を止めようとする相手の対策を値として表し、局面の特徴量から静的に検出する（Issue #338 の 10. Anti-Subway Exploiter）",
   "依存": ["kadoka_shogi_subway_rook の territory（特徴量）"],
-  "補足": "対策の探索と hard dataset への追加は未実装（依存: 対局評価・学習。#338）"
+  "補足": "7種の対策を指す相手の集団（AntiSubwayEngine）も提供する。hard dataset への追加は subway_benchmark が行う"
 }
 */
 
+#include "kadoka/engine.hpp"
 #include "kadoka/subway/territory.hpp"
 
+#include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace kadoka::shogi::subway {
@@ -27,7 +30,7 @@ namespace kadoka::shogi::subway {
     "FakeWeakness": "偽の弱点で誘導する（探索が要る）",
     "PreemptTransfer": "転線先を先回りして塞ぐ（探索が要る）"
   },
-  "補足": ["探索が要る値は対局評価と学習の後に検出する（依存: 対局評価・学習。#338）"]
+  "補足": ["探索が要る値は静的検出の対象外で、AntiSubwayEngine が指して試す"]
 }
 */
 enum class AntiSubwayTactic : std::uint8_t {
@@ -68,5 +71,64 @@ struct AntiSubwayFinding {
 }
 */
 [[nodiscard]] std::vector<AntiSubwayFinding> detect_static_anti_subway(const TerritoryFeatures& features);
+
+// 対策の集団の全種類
+inline constexpr std::array<AntiSubwayTactic, 7> kAntiSubwayTactics{
+    AntiSubwayTactic::BlockBottomRank, AntiSubwayTactic::RestrictLateral, AntiSubwayTactic::PunishTempo,
+    AntiSubwayTactic::KingSideFirst,   AntiSubwayTactic::IsolateRook,     AntiSubwayTactic::FakeWeakness,
+    AntiSubwayTactic::PreemptTransfer};
+
+/*
+{
+  "責務": { "anti_subway_bonus": "指した後の局面が、対策の狙いにどれだけ合うかを返す" },
+  "処理": [
+    "BlockBottomRank: 相手の飛車が地下に無く降下路が塞がれていれば 100",
+    "RestrictLateral: 相手の横の到達幅が小さいほど大きい",
+    "PunishTempo: 相手の最良路線の手数が長いほど大きい。路線が無ければ 100",
+    "KingSideFirst: 相手玉の周り3升以内の自駒の数",
+    "IsolateRook: 地下の相手の飛車の周りの相手の駒が少ないほど大きい",
+    "FakeWeakness: 持ち駒の守りがある時、相手の行き先が薄く見えるほど大きい（誘い）",
+    "PreemptTransfer: 相手の行き先の筋の守りが厚いほど大きい"
+  ],
+  "引数": { "child": "対策側が指した後の局面", "attacker": "地下鉄側の色", "tactic": "対策" },
+  "戻り値": { "bonus": "0〜100 の加点（cp。初期値 #338）" }
+}
+*/
+[[nodiscard]] int anti_subway_bonus(const Position& child, Color attacker, AntiSubwayTactic tactic);
+
+/*
+{
+  "責務": { "AntiSubwayEngine": "対策1種を狙う相手を Engine として動かす（対策の集団の1個体）" },
+  "フィールド": { "tactic_": "狙う対策" },
+  "補足": ["安全床の内側でだけ対策の加点を足すので、駒損をしてまで妨害しない"]
+}
+*/
+class AntiSubwayEngine final : public shogi::Engine {
+  public:
+    using shogi::Engine::search;
+
+    // {
+    //   責務: [AntiSubwayEngine: 狙う対策を設定する],
+    //   引数: [tactic: 対策]
+    // }
+    explicit AntiSubwayEngine(AntiSubwayTactic tactic);
+
+    // {
+    //   責務: [name: 対策ごとの名前を返す],
+    //   戻り値: [name: anti_subway_対策名_v1]
+    // }
+    [[nodiscard]] std::string name() const override;
+
+    // {
+    //   責務: [search: 安全床の内側で対策の加点が最大の手を選ぶ],
+    //   引数: [position: 局面] [limits: 探索の制限],
+    //   戻り値: [result: 指し手と説明]
+    // }
+    [[nodiscard]] shogi::SearchResult search(const shogi::Position& position,
+                                             const shogi::SearchLimits& limits) override;
+
+  private:
+    AntiSubwayTactic tactic_;
+};
 
 } /* namespace kadoka::shogi::subway */

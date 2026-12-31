@@ -4,7 +4,7 @@
 {
   "責務": "地下鉄由来の局面（Descendant）の保存項目を値として表し、1行の文字列にする（Issue #338 の 12. Descendant Specialization）",
   "依存": ["kadoka_shogi_subway_rook の route_planner（路線）", "territory（Railway State・データ区分）"],
-  "補足": "データの生成と保存は未実装（依存: 対局評価・学習。#338）"
+  "補足": "データの生成と保存形式は subway_dataset が提供する"
 }
 */
 

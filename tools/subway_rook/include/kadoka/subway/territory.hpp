@@ -71,7 +71,7 @@ enum class RouteProgress : std::uint8_t {
 {
   "責務": { "DatasetBucket": "学習・評価データの区分を表す（Issue #338 の Dataset buckets）" },
   "補足": [
-    "CANONICAL・ANTI_SUBWAY・WEIRD_DEVIATION は局面からは決まらない。データの出どころで付ける（未実装 #338）"
+    "CANONICAL・ANTI_SUBWAY・WEIRD_DEVIATION は局面からは決まらない。データの出どころ（SampleSource）で付ける"
   ]
 }
 */

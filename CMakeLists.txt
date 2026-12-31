@@ -163,7 +163,9 @@ target_link_libraries(
 # { 責務: [kadoka_shogi_subway_rook: 地下鉄言霊線の Subway Territory・Track Graph・Route Planner・安全床つき Engine を提供する（Issue #338）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_subway_rook tools/subway_rook/src/territory.cpp tools/subway_rook/src/route_planner.cpp
                                      tools/subway_rook/src/subway_engine.cpp tools/subway_rook/src/descendant.cpp
-                                     tools/subway_rook/src/anti_subway.cpp)
+                                     tools/subway_rook/src/anti_subway.cpp tools/subway_rook/src/root_search.cpp
+                                     tools/subway_rook/src/route_tracker.cpp tools/subway_rook/src/subway_dataset.cpp
+                                     tools/subway_rook/src/subway_detail.cpp tools/subway_rook/src/subway_book.cpp)
 set_target_properties(kadoka_shogi_subway_rook PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_subway_rook kadoka_rule_check)
@@ -173,7 +175,8 @@ target_include_directories(kadoka_shogi_subway_rook PUBLIC ${CMAKE_CURRENT_SOURC
 target_link_libraries(kadoka_shogi_subway_rook PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
 
 # { 責務: [kadoka_shogi_subway_rook_league: 地下鉄言霊線の Registry 登録と ai_league 対局ハーネスを提供する（Issue #338）], 依存: [kadoka_shogi_subway_rook] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
-add_library(kadoka_shogi_subway_rook_league tools/subway_rook/src/subway_league.cpp)
+add_library(kadoka_shogi_subway_rook_league tools/subway_rook/src/subway_league.cpp
+                                            tools/subway_rook/src/subway_benchmark.cpp)
 set_target_properties(kadoka_shogi_subway_rook_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 target_link_libraries(
@@ -862,6 +865,16 @@ if(BUILD_TESTING)
     target_compile_options(kadoka_subway_rook_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(kadoka_subway_rook_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [kadoka_subway_rook_extension_test: 地下鉄言霊線の迂回、サンプル保存、詳細 JSON、Book 版、対策の集団、ベンチマークを検証する], 依存: [kadoka_shogi_subway_rook_league] }
+  add_executable(kadoka_subway_rook_extension_test tests/subway_rook_extension_test.cpp)
+  target_link_libraries(kadoka_subway_rook_extension_test PRIVATE kadoka_shogi_subway_rook_league)
+  add_test(NAME kadoka_subway_rook_extension_test COMMAND kadoka_subway_rook_extension_test)
+  if(MSVC)
+    target_compile_options(kadoka_subway_rook_extension_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(kadoka_subway_rook_extension_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
