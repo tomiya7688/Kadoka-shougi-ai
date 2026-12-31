@@ -185,8 +185,9 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_best_manifest: 3層構成manifestと競技個体Registryを提供する], 依存: [kadoka_rule_check] }
-add_library(kadoka_shogi_best_manifest tools/kadoka_best/src/manifest.cpp
-                                       tools/kadoka_best/src/participant_registry.cpp)
+add_library(
+  kadoka_shogi_best_manifest tools/kadoka_best/src/manifest.cpp tools/kadoka_best/src/participant_registry.cpp
+                             tools/kadoka_best/src/yuki_participant.cpp)
 add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
@@ -484,6 +485,13 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_yukimura: 雪の村の死神ユキムラ（Issue #305）の疎特徴NNUE（差分更新・整数推論）、時間帯別αβ選択、第0世代の学習、公式 manifest を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_yukimura tools/yukimura/src/yukimura.cpp)
+
+target_include_directories(kadoka_shogi_yukimura PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/yukimura/include)
+
+target_link_libraries(kadoka_shogi_yukimura PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
 
@@ -535,6 +543,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_alpha_beta_search_test COMMAND kadoka_alpha_beta_search_test)
+
+  # { 責務: [kadoka_yukimura_test: ユキムラの差分更新と全再計算の一致、保存形式、応答時間の帯、合法手、学習の損失低下、manifest を検証する], 依存: [kadoka_shogi_yukimura] }
+  add_executable(kadoka_yukimura_test tests/yukimura_test.cpp)
+  target_link_libraries(kadoka_yukimura_test PRIVATE kadoka_shogi_yukimura)
+  add_test(NAME kadoka_yukimura_test COMMAND kadoka_yukimura_test)
 
   # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
@@ -735,6 +748,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_participant_registry_test tests/kadoka_participant_registry_test.cpp)
   target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
   add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
+  # { 責務: [kadoka_yuki_participant_test: 公式ユキムラの登録記録から個体を作りRegistryへ登録・保存復元する（#517）], 依存: [kadoka_shogi_best_manifest] }
+  add_executable(kadoka_yuki_participant_test tests/kadoka_yuki_participant_test.cpp)
+  target_link_libraries(kadoka_yuki_participant_test PRIVATE kadoka_shogi_best_manifest)
+  add_test(NAME kadoka_yuki_participant_test COMMAND kadoka_yuki_participant_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
@@ -1163,6 +1180,9 @@ endif()
 if(BUILD_TESTING)
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
+  add_test(NAME yuki_same_compute_test
+           COMMAND ${Python3_EXECUTABLE} -I
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki_same_compute/yuki_same_compute_test.py)
 endif()
 
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }

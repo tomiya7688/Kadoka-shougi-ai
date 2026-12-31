@@ -87,6 +87,7 @@
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                             | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)                 | データセットプールの偏りを測る指標                                    |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                         | リーグに参加する個体の登録                                        |
+| [ユキムラ AI Pool / League 登録 v1](ai/YUKI_PARTICIPANT_REGISTRATION_V1.md)     | 公式ユキムラの登録記録から競技個体を作り Registry へ登録する                  |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                   | リーグの対局の組み方と実行順                                       |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                     | Rating と不確実性の更新方式                                    |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                                          |
@@ -100,6 +101,7 @@
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [Hypernetwork / Adapter 生成 v1](ai/HYPERNET_ADAPTER_V1.md)                  | 条件から小型 adapter を線形 hypernetwork で生成し、結果から更新する部品と、得点率の比較（対局の実行と学習は未実装） |
+| [雪の村の死神ユキムラ v1](ai/YUKIMURA_V1.md)                                        | 疎特徴NNUE（整数・差分更新）と時間帯別αβの公式AI（Issue #305）             |
 | [番犬ヌーヌー Opening Territory v1](ai/banken_nunu/BANKEN_NUNU_TERRITORY_V1.md) | 縄張り（OpeningTerritory）と状態遷移（TerritoryTracker）の仕様      |
 | 文書                                                                        | 何が分かるか                                               |
 | ---------------------------------------------------------------------     | ---------------------------------------------------- |
