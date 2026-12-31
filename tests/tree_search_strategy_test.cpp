@@ -73,6 +73,28 @@ int main() {
     const std::vector<PureTreeEdge> visited_edges{edges[0], edges[1]};
     assert(puct.choose_edge(parent, visited_edges) == "edge-a");
 
+    // UCTの訪問済み辺のスコアは Q + C * sqrt(log(N + 1) / n) と一致する（#45 試験の補足）
+    const std::vector<TreeSearchScore> uct_visited_scores =
+        uct.score_edges(parent, visited_edges);
+    assert(uct_visited_scores.size() == visited_edges.size());
+    const double expected_uct = 0.2 + 1.0 * std::sqrt(std::log(17.0) / 3.0);
+    for (const auto& score : uct_visited_scores) {
+        assert(std::abs(score.score - expected_uct) < 1e-12);
+    }
+
+    // PUCTのスコアは Q + C * P * sqrt(N) / (1 + n)、P は候補の和で正規化した値と一致する（#45 試験の補足）
+    const std::vector<TreeSearchScore> puct_visited_scores =
+        puct.score_edges(parent, visited_edges);
+    assert(puct_visited_scores.size() == visited_edges.size());
+    for (const auto& score : puct_visited_scores) {
+        if (score.edge_id == "edge-a") {
+            assert(std::abs(score.score - 1.1) < 1e-12);
+        } else {
+            assert(score.edge_id == "edge-b");
+            assert(std::abs(score.score - 0.3) < 1e-12);
+        }
+    }
+
     expect_invalid([] { (void)UctStrategy{-1.0}; });
     expect_invalid([] {
         (void)UctStrategy{std::numeric_limits<double>::quiet_NaN()};
