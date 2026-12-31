@@ -477,6 +477,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_shogi_gumbel_root: 根の合法手にGumbel noiseと逐次半減で評価予算を配分する純粋ロジック（#312）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_gumbel_root tools/gumbel_root/src/gumbel_root_search.cpp)
+
+target_include_directories(kadoka_shogi_gumbel_root PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/gumbel_root/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_gumbel_root_search_test: seed・逐次半減の予算配分・取消・不正入力を検証する], 依存: [kadoka_shogi_gumbel_root] }
+  add_executable(kadoka_gumbel_root_search_test tests/gumbel_root_search_test.cpp)
+  target_link_libraries(kadoka_gumbel_root_search_test PRIVATE kadoka_shogi_gumbel_root)
+  add_test(NAME kadoka_gumbel_root_search_test COMMAND kadoka_gumbel_root_search_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
