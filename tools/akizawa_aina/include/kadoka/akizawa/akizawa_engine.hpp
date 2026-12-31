@@ -43,6 +43,7 @@ struct AkizawaAinaOptions {
   "処理": [
     "合法手を生成し、無ければ詰みの結果を返す",
     "各根手を固定深さのminimaxで評価する（ノード上限と時間上限を超えたら、その根手の評価を捨てて止める）",
+    "箱が危険な時は、箱から玉を出す根手に UnboxValue を上限つきで足す",
     "評価が終わった根手の最良を返す。1つも終わらなければ合法手の先頭（seed で回転）を返す（合法fallback）"
   ],
   "フィールド": { "options_": "探索の設定（構築時に固定）" },
@@ -84,6 +85,22 @@ class AkizawaAinaEngine final : public shogi::Engine {
     // }
     [[nodiscard]] shogi::SearchResult search(const shogi::Position& position,
                                              const shogi::SearchLimits& limits) override;
+
+    // {
+    //   責務: [history_aware: 履歴を使うことを返す],
+    //   戻り値: [true]
+    // }
+    [[nodiscard]] bool history_aware() const override {
+        return true;
+    }
+
+    // {
+    //   責務: [search: 履歴つきで根手を選び、履歴依存の箱状態を説明に足す],
+    //   引数: [request: 局面・制限・履歴],
+    //   戻り値: [result: 通常の search の結果。info に phase= を追加],
+    //   エラー: [履歴が空か末尾が局面と違う時は std::invalid_argument]
+    // }
+    [[nodiscard]] shogi::SearchResult search(const shogi::SearchRequest& request) override;
 
   private:
     AkizawaAinaOptions options_;

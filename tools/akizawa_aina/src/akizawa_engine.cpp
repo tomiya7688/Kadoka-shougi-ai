@@ -1,11 +1,14 @@
 #include "kadoka/akizawa/akizawa_engine.hpp"
 
+#include "kadoka/akizawa/box_analysis.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -17,6 +20,9 @@ namespace {
 
 // 時間上限を確認する間隔（ノード数）。時刻の取得を毎ノードでは行わない
 constexpr std::uint64_t kClockCheckInterval = 256;
+
+// { 責務: [kUnboxBonusCap: 根手へ足す UnboxValue の絶対値の上限（仮の値 #340）] }
+constexpr int kUnboxBonusCap = 100; // 仮 #340
 
 // {
 //   責務: [SearchBudget: 1回の根手探索で使うノード数と時間の上限を保持する],
@@ -171,9 +177,16 @@ shogi::SearchResult AkizawaAinaEngine::search(const shogi::Position& position, c
     for (std::size_t step = 0; step < count; ++step) {
         const std::size_t index = (start + step) % count;
         const shogi::Position child = position.after_move(root_moves[index]);
-        const int value = -negamax(child, depth - 1, 1, budget);
+        int value = -negamax(child, depth - 1, 1, budget);
         if (budget.exhausted) {
             break;
+        }
+        const bool danger = root_features.state == BoxState::Pressured || root_features.state == BoxState::NoExit ||
+                            root_features.state == BoxState::Sealed;
+        // 詰みの点には足さない
+        if (danger && std::abs(value) < alpha_beta::kMateScore / 2 &&
+            is_king_move_from_box(position, root_moves[index], root_features)) {
+            value += std::clamp(unbox_value(unbox_terms(position, root_moves[index])), -kUnboxBonusCap, kUnboxBonusCap);
         }
         ++evaluated;
         if (!best_index || value > best_score) {
@@ -196,6 +209,14 @@ shogi::SearchResult AkizawaAinaEngine::search(const shogi::Position& position, c
         out.score_cp = 0;
         out.info = make_info(options_, root_features.state, evaluated, count, "fallback", false);
     }
+    return out;
+}
+
+// { 責務: [search: 履歴を検証して通常の探索へ渡し、phase を足す], 引数: [request: 要求], 戻り値: [結果] }
+shogi::SearchResult AkizawaAinaEngine::search(const shogi::SearchRequest& request) {
+    shogi::SearchResult out = shogi::Engine::search(request);
+    out.info += std::string(" phase=") +
+                box_phase_name(classify_box_phase(request.history.positions, request.position.side_to_move()));
     return out;
 }
 

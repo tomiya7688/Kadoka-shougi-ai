@@ -1,5 +1,8 @@
 #include "kadoka/akizawa/akizawa_engine.hpp"
+#include "kadoka/akizawa/box_analysis.hpp"
 #include "kadoka/akizawa/box_features.hpp"
+#include "kadoka/akizawa/box_match.hpp"
+#include "kadoka/akizawa/box_policies.hpp"
 #include "kadoka/akizawa/decision_terms.hpp"
 #include "kadoka/akizawa/escape_graph.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
@@ -261,6 +264,93 @@ void test_escape_graph() {
     expect(escape_preparation_cost(broken, 2) == std::nullopt, "an out-of-range start must give no cost");
 }
 
+// {
+//   責務: [test_analysis: 逃走graph・圧力・固定コスト・攻撃資源・判断の項・履歴の状態を検証する],
+//   処理: [1: 盤面からの graph と圧力を確かめる] [2: 履歴の状態を確かめる],
+//   引数: [なし],
+//   戻り値: [なし]
+// }
+void test_analysis() {
+    using namespace kadoka::akizawa;
+    using namespace kadoka::shogi;
+
+    const Position boxed = Position::from_sfen("4k4/9/9/9/9/9/9/3K5/3GG4 b - 1");
+    const EscapeGraph graph = build_escape_graph(boxed, Color::Black);
+    expect(graph.kinds.size() == 81 && graph.start == 7 * 9 + 5, "graph must start at the king square");
+    expect(graph.kinds[8 * 9 + 4] == EscapeNodeKind::Blocked, "a movable own gold must be a blocked square");
+    expect(k_step_escape_volume(graph, 2) > 0, "a quiet boxed king must have escapes");
+    expect(analyze_box_pressure(boxed, Color::Black).mating_net_risk == 0, "no attacker must give no mating net");
+
+    const Position attacked = Position::from_sfen("4k4/9/9/9/9/9/9/r2K5/3GG4 b - 1");
+    const BoxPressure pressure = analyze_box_pressure(attacked, Color::Black);
+    expect(pressure.side > 0 && pressure.attacker_count > 0, "a rook on the king rank must be a side attack");
+    expect(pressure.mating_net_risk > 0, "an attacked box must have a mating net risk");
+
+    expect(defender_lock_cost(defender_lock_terms(boxed, Color::Black)) > 0, "adjacent golds must have a lock cost");
+    expect(attack_compatibility(attack_profile(Position::startpos(), Color::Black)) <= 80, "attack score is capped");
+    const auto legal = generate_legal_moves(attacked);
+    expect(unbox_terms(attacked, legal.front()).tempo_cost > 0, "a move must cost tempo");
+
+    const std::vector<Position> history{boxed, Position::from_sfen("4k4/9/9/9/9/9/4K4/9/3GG4 b - 1")};
+    expect(classify_box_phase(history, Color::Black) == BoxPhase::Unboxing, "one step out must be unboxing");
+    std::vector<Position> escaped = history;
+    escaped.push_back(Position::from_sfen("4k4/9/9/9/4K4/9/9/9/3GG4 b - 1"));
+    expect(classify_box_phase(escaped, Color::Black) == BoxPhase::Escaped, "far from the box must be escaped");
+    escaped.push_back(boxed);
+    expect(classify_box_phase(escaped, Color::Black) == BoxPhase::Reboxing, "returning must be reboxing");
+    const std::vector<Position> broken{boxed, Position::from_sfen("4k4/9/9/9/9/9/9/3K5/4G4 b - 1")};
+    expect(classify_box_phase(broken, Color::Black) == BoxPhase::Descendant, "a broken box must be descendant");
+    expect(classify_bucket(broken, Color::Black) == DatasetBucket::Descendant, "bucket must follow the phase");
+
+    AkizawaAinaEngine engine;
+    SearchLimits limits;
+    limits.node_limit = 2000;
+    const SearchResult result = engine.search(SearchRequest{broken.back(), limits, {broken}});
+    expect(result.info.find("phase=descendant") != std::string::npos, "history search must report the phase");
+}
+
+// {
+//   責務: [test_policies_and_match: Pure/Anti-Box 個体、固定条件対局、子孫データ、詳細 JSON を検証する],
+//   処理: [1: 全方策の合法性と登録を確かめる] [2: 短い対局の指標とデータを確かめる] [3: JSON を確かめる],
+//   引数: [なし],
+//   戻り値: [なし]
+// }
+void test_policies_and_match() {
+    using namespace kadoka::akizawa;
+    using namespace kadoka::shogi;
+
+    const Position start = Position::startpos();
+    const auto legal = generate_legal_moves(start);
+    kadoka::best::ParticipantRegistry registry;
+    std::vector<BoxPolicy> all(kPurePolicies.begin(), kPurePolicies.end());
+    all.insert(all.end(), kAntiBoxPolicies.begin(), kAntiBoxPolicies.end());
+    for (const BoxPolicy policy : all) {
+        BoxPolicyEngine engine(policy);
+        expect(is_legal_move(legal, engine.search(start, SearchLimits{}).best_move), "policy move must be legal");
+        const auto participant = make_box_policy_participant(policy);
+        expect(kadoka::best::validate_participant(participant).empty(), "policy participant must be valid");
+        registry.register_participant(participant);
+    }
+    BoxPolicyEngine book(BoxPolicy::PureBook);
+    expect(move_usi(book.search(start, SearchLimits{}).best_move) == "7g7f", "book must start with 7g7f");
+
+    BoxPolicyEngine pure(BoxPolicy::PureTerritory);
+    SearchLimits limits;
+    limits.node_limit = 50;
+    const GameRecord game = play_game(book, pure, start, limits, 6);
+    expect(game.moves.size() == 6 && game.reason == "max_plies", "short game must stop at the ply limit");
+    const auto records = descendant_records(game, Color::Black, 1);
+    expect(records.size() == 3 && records.front().find("\"bucket\":") != std::string::npos,
+           "one record per subject move");
+    const std::vector<Position> openings{start};
+    const BoxMetrics metrics = run_box_benchmark(book, pure, openings, limits, 4);
+    expect(metrics.games == 2 && metrics.draws == 2, "benchmark must swap colors");
+
+    const std::string json = box_detail_json(game.positions, Color::Black);
+    expect(json.front() == '{' && json.back() == '}' && json.find("\"escape_graph\":") != std::string::npos,
+           "detail json must carry the escape graph");
+}
+
 } // namespace
 
 int main() {
@@ -271,6 +361,8 @@ int main() {
         test_registry();
         test_decision_terms();
         test_escape_graph();
+        test_analysis();
+        test_policies_and_match();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

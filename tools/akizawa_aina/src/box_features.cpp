@@ -1,5 +1,6 @@
 #include "kadoka/akizawa/box_features.hpp"
 
+#include "kadoka/akizawa/box_analysis.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 
 #include <algorithm>
@@ -26,6 +27,7 @@ constexpr int kVolumeCap = 12;      // 仮 #340 逃走升として数える上�
 constexpr int kImmobilityWeight = 15; // 仮 #340 合法手が無い守備駒1枚あたりの減点
 constexpr int kInitiativeWeight = 10; // 仮 #340 自陣の奥2段より前の攻撃駒1枚あたりの加点
 constexpr int kInitiativeCap = 3;     // 仮 #340 攻撃資源として数える上限
+constexpr int kLockWeight = 5;        // 仮 #340 DefenderLockCost 1あたりの減点
 constexpr int kBoxCap = 300; // 仮 #340 箱の評価の絶対値の上限（駒得を箱が上回らないための制限）
 constexpr int kPressuredThreshold = 2; // 仮 #340 Pressured と判定する相手の利きの升数
 constexpr int kSealedThreshold = 1;    // 仮 #340 Sealed と判定する合法手の玉の手数の上限
@@ -351,7 +353,7 @@ int box_utility(const BoxFeatures& features) noexcept {
 
 // {
 //   責務: [akizawa_evaluate: 手番側の視点で駒得と箱の評価を合わせた静的評価を返す],
-//   処理: [1: 駒得の評価関数を求める] [2: 箱の特徴量を抽出して箱の評価を足す],
+//   処理: [1: 駒得の評価関数を求める] [2: 箱の評価に攻撃資源を足し守備駒の固定コストを引いて上限で挟み、駒得に足す],
 //   引数: [position: 評価する局面] [legal_moves: 手番側の合法手],
 //   戻り値: [手番側の視点の評価値],
 //   副作用: [なし],
@@ -360,7 +362,14 @@ int box_utility(const BoxFeatures& features) noexcept {
 int akizawa_evaluate(const shogi::Position& position, const std::vector<shogi::Move>& legal_moves) {
     const alpha_beta::MaterialEvaluator material;
     const int base = material.evaluate(position);
-    return base + box_utility(extract_box_features(position, legal_moves));
+    const BoxFeatures features = extract_box_features(position, legal_moves);
+    if (!features.king_found) {
+        return base;
+    }
+    const shogi::Color own = position.side_to_move();
+    const int box = box_utility(features) + attack_compatibility(attack_profile(position, own)) -
+                    kLockWeight * defender_lock_cost(defender_lock_terms(position, own));
+    return base + std::clamp(box, -kBoxCap, kBoxCap);
 }
 
 } // namespace kadoka::akizawa

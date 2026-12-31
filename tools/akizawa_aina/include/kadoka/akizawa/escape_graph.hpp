@@ -25,7 +25,7 @@ enum class EscapeNodeKind : unsigned char {
 //   責務: [EscapeGraph: 玉の逃走の graph（升の種類と隣接関係）を保持する],
 //   フィールド: [kinds: 各升の種類（添字は升の番号）] [adjacency: 各升から合法に移れる升の番号の一覧] [start: 玉のいる升の番号],
 //   副作用: [なし],
-//   補足: [graph の作り方（盤面からの変換）は #217 の特徴量と合わせて後で決める。辺の向きは from から to への移動を表す。範囲外の番号は無視する]
+//   補足: [盤面からの変換は box_analysis の build_escape_graph が行う。辺の向きは from から to への移動を表す。範囲外の番号は無視する]
 // }
 struct EscapeGraph {
     std::vector<EscapeNodeKind> kinds;

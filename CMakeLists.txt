@@ -606,7 +606,10 @@ target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_sear
 add_library(kadoka_shogi_akizawa_aina tools/akizawa_aina/src/box_features.cpp
                                       tools/akizawa_aina/src/akizawa_engine.cpp
                                       tools/akizawa_aina/src/decision_terms.cpp
-                                      tools/akizawa_aina/src/escape_graph.cpp)
+                                      tools/akizawa_aina/src/escape_graph.cpp
+                                      tools/akizawa_aina/src/box_analysis.cpp
+                                      tools/akizawa_aina/src/box_policies.cpp
+                                      tools/akizawa_aina/src/box_match.cpp)
 target_include_directories(kadoka_shogi_akizawa_aina
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/akizawa_aina/include)
 target_link_libraries(kadoka_shogi_akizawa_aina PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
