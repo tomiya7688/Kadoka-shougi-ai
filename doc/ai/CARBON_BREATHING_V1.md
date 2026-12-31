@@ -1,14 +1,14 @@
 # 炭素呼吸 v1（Issue #339）
 
 - 目的: ダイヤモンド美濃の守備資源配分を専門にする公式AI「炭素呼吸」（Issue #339）の守備構造モデルと Engine adapter の仕様と実装状況を示す
-- 状態: v1 実装（一部。完了条件の一部は未達）
-- 最終確認日: 2026-12-23
+- 状態: v1 実装（規則に基づく部分は実装。学習、外部接続、実測は未実施）
+- 最終確認日: 2026-12-31
 
 ## 要約
 
 炭素呼吸は、ダイヤモンド美濃の守備資源配分を専門にする公式AIです。この文書は、守備構造を評価する純粋なモデル（`tools/carbon_breathing`）と、それを使うCore上のEngine adapter、Registry個体、テストを説明します。
 
-v1 では、ダイヤモンド美濃の一致度、守備結合グラフ、Carbon State、資源配分の価値式、崩れの予測、再結晶化の候補、受け方の選択を実装しました。学習（Anti-Diamond population、partial/completion timing の学習）、#323 GUI 連携、#337・#338・かたいやつとのベンチマークは未実装です。詳細は「完了条件の状態」を参照してください。
+v1 では、ダイヤモンド美濃の一致度、守備結合グラフ、Carbon State、資源配分の価値式、崩れの予測、再結晶化の候補、受け方の選択を実装しました。さらに、解析（型の変形と発展距離、辺の種類、再結晶化の配置、崩れの走査、時期の判断、転換、bucket、履歴追跡、詳細 JSON）、規則に基づく Anti-Diamond の攻撃方針9種、参照個体4種、対局ベンチマークを実装しました。学習、#323 GUI の表示、#337・#338・かたいやつの接続と実測は未実施です。詳細は「完了条件の状態」を参照してください。
 
 合法手・終局・千日手は Core（`shogi::generate_legal_moves`、`Position::after_move`）だけを使います。時間切れや中断でも合法手を返します。囲いの加点は相手が攻めている時だけ与え、上限を設けます。
 
@@ -27,7 +27,9 @@ v1 では、ダイヤモンド美濃の一致度、守備結合グラフ、Carbo
 | --- | --- |
 | `tools/carbon_breathing/include/kadoka/carbon/carbon_model.hpp` / `src/carbon_model.cpp` | 守備構造モデルの純粋関数（一致度、結合グラフ、状態、価値、崩れ予測、再結晶化、受け方） |
 | `tools/carbon_breathing/include/kadoka/carbon/carbon_engine.hpp` / `src/carbon_engine.cpp` | Core の Engine adapter、Registry 個体の作成 |
-| `tests/carbon_breathing_test.cpp` | 上記の契約の検証 |
+| `tools/carbon_breathing/include/kadoka/carbon/carbon_analysis.hpp` / `src/carbon_analysis.cpp` | 解析（型、辺、再結晶化、崩れ、時期、転換、bucket、追跡、JSON） |
+| `tools/carbon_breathing/include/kadoka/carbon/carbon_population.hpp` / `src/carbon_population.cpp` | 攻撃方針の集団、参照個体、対局ベンチマーク |
+| `tests/carbon_breathing_test.cpp` / `tests/carbon_analysis_test.cpp` | 上記の契約の検証 |
 | `CMakeLists.txt` | `kadoka_shogi_carbon_breathing` と `kadoka_carbon_breathing_test` の登録 |
 
 ## 主要な仕様（v1）
@@ -47,24 +49,26 @@ v1 では、ダイヤモンド美濃の一致度、守備結合グラフ、Carbo
 - 根手ごとに、固定深さのminimaxを予算付きで評価する。葉の評価は `KingSafetyEvaluator` に、相手が玉か守備駒を攻めている時だけの守備加点を足す。
 - 加点は `一致数 × bond_bias_cp` で、`bias_cap_cp` を上限にする。攻められていない時は0。これで、囲いを評価し続けて受けの手を選ぶことを防ぐ。
 - 完了した根手の中から最良の手を返す。全根手が完了すれば `stop=complete`、途中で止まれば `stop=budget_exhausted`、1手も完了しなければ合法手の先頭を返して `stop=fallback`。
-- 加点は葉の評価にだけ入る。詰みの評価（`kMateScore`）は加点より大きいので、詰みを優先する。非囲い手は hard prune しない。
+- 根の手には、資源配分の加減点（配分が許されない結合は減点、攻められた時の許される結合は上限つき加点）と、安全な時の転換の加点（`sublimation_cp`）を足す。詰みの評価には足さず、手は除外しない。
+- `info` には state・diamond_affinity・bond_density・fracture_risk・attack_resources を付ける。
+- 守備の加点は葉の評価に入る。詰みの評価（`kMateScore`）は加点より大きいので、詰みを優先する。非囲い手は hard prune しない。
 
 ## 完了条件の状態
 
 | 完了条件 | 状態 | 内容と理由 |
 | --- | --- | --- |
-| Diamond Territory | 一部 | 基準4升の一致と部分形成は実装。変形形や別配置からの transposition は未実装 |
-| Carbon State | 一部 | 11状態を分類。Descendant は呼び出し側フラグのみ |
-| Defense Bond Graph | 一部 | 密度・最小カット・冗長性・過負荷・未支持・崩れの危険を実装。反撃や脱出の辺（recapture・escape・tactical）は未実装 |
-| Carbon Allocation | 一部 | AllocationValue の式と結合の判定は実装。各項の推定は簡易式（初期値 #339）。Engine からは未接続 |
-| partial/completion timing | 一部 | 結合の継続（上限・完成・危険）の判定は実装。学習による時期の最適化は未実装 |
-| Fracture Model | 一部 | 次の崩れ点、崩壊までの手数、必要資源、脱出路、反撃の窓を簡易式で予測。学習による予測は未実装 |
-| Recrystallization | 一部 | 4候補の組み直し費用と生存価値を計算。候補の形（alternate Mino など）の実際の配置は未実装 |
-| Sublimation/counterattack | 一部 | 放出してよい条件の判定と、攻撃されていない守備駒が相手玉の隣接升へ合法手で動ける数（`counterattack_candidates`）を実装。攻撃への変換の評価は未実装（依存: 対局評価による重み付け #339） |
-| Anti-Diamond population | 未達 | 攻撃者の探索と学習の仕組みが必要。v1 の範囲外 |
-| Pure/Reference | 未達 | `pure_diamond_mino_book_v1` など4つの参照個体は未作成。個体は `carbon_breathing` の1つだけ登録 |
-| #323 integration | 未達 | #323（GUI）が外部依存のため未実装 |
-| #337/#338/かたいやつとのbenchmark | 未達 | 対局の基盤と相手の個体が必要。v1 では実施していない |
+| Diamond Territory | 達成（規則） | 3つの型（ダイヤ・本美濃・左右反転）の一致と発展距離。手順違いの合流は駒の割り当てで扱う。学習した位置の埋め込みは未接続 |
+| Carbon State | 達成 | 11状態。`CarbonTracker` が履歴から破壊・再構築・放出・由来を判定し、時系列を残す |
+| Defense Bond Graph | 達成 | 既存の指標に、取り返し・退路・打ち込み補強の辺を追加 |
+| Carbon Allocation | 達成（規則） | 価値式を Engine の根手へ接続。係数の学習は未実施 |
+| partial/completion timing | 達成（規則） | `advise_timing` が発展距離と攻めの距離で継続・中断・中止を返す。学習は未接続 |
+| Fracture Model | 達成（規則） | 相手の1手を走査して段階・切れる辺・危険点を返し、予測の的中を対局で数える。学習は未実施 |
+| Recrystallization | 達成 | 4つの型の升・実現可否・費用・生存価値を求める |
+| Sublimation/counterattack | 達成（規則） | 転換の手を判定し、根手の加点と対局の指標に使う |
+| Anti-Diamond population | 達成（規則） | 9方針の1手読みの相手と、先後を入れ替える実行器。破壊直後の局面を返す。進化・学習は未実施 |
+| Pure/Reference | 達成 | 4個体（1手読み）と Registry 登録用の情報 |
+| #323 integration | 接続口のみ | `carbon_detail_json` まで。GUI の表示は #323 |
+| #337/#338/かたいやつとのbenchmark | 接続口のみ | `run_benchmark_game` に相手の Engine を渡す。相手の実装が #337・#338 とかたいやつで未接続のため、実測はない |
 
 ## 設計判断（退けた案）
 
@@ -73,6 +77,10 @@ v1 では、ダイヤモンド美濃の一致度、守備結合グラフ、Carbo
 - 最小カット: 守備駒の部分集合の全探索を採った。頂点連結度の一般的な算法は、守備駒が少ない前提では必要ないので退けた。
 - 加点の範囲: 攻撃された時だけに限った。常に加点する案は、攻められていない時の無限補強を生むので退けた。
 - 結合の継続: 完成済みで崩れの危険が無い時は補強しない。完成を理由に補強し続ける案は、無限補強の禁止に反するので退けた。
+- 解析の置き場所: 既存のモデルを変えず別ファイルにした。モデルへ追記する案は、確認済みの契約の差分が大きくなるので退けた。
+- 発展距離: 駒の割り当ての全探索（Chebyshev 距離の和）にした。駒ごとの実際の利きで経路探索する案は、費用が大きいので退けた（近似 #339）。
+- 攻撃の集団: 規則に基づく方針にした。学習した攻撃者を待つ案は、比較の土台が作れないので退けた。
+- 探索は履歴を持たないため、結合手数は一致数で近似する（#339）。状態の中でも破壊などの履歴フラグは `info` に入らない。
 
 ## 初期値（#339）
 
@@ -87,8 +95,13 @@ v1 では、ダイヤモンド美濃の一致度、守備結合グラフ、Carbo
 | `default_node_limit` | 20000 | carbon_engine.hpp |
 | `bond_bias_cp` | 40 | carbon_engine.hpp |
 | `bias_cap_cp` | 150 | carbon_engine.hpp |
+| `sublimation_cp` | 30 | carbon_engine.hpp |
+| 由来とみなす手数（`kDescendantPly`） | 60 | carbon_analysis.cpp |
+| 攻撃方針の重み、駒を取られる損（200） | 各値 | carbon_population.cpp |
+| 打ち切り手数（`max_plies`） | 256 | carbon_population.hpp |
 
 ## 検証
 
 - `kadoka_carbon_breathing_test`（ctest）: 一致度（先後）、守備結合グラフの指標、Carbon State と崩れの予測、再結晶化、資源配分と無限補強の禁止、受け方の分岐、反撃の候補（手番の違い・相手玉の無い局面を含む）、Engine adapter（合法 fallback、完成形での全根手の評価、決定性、詰み、不正な設定）、Registry 登録
+- `kadoka_carbon_analysis_test`（ctest）: 型と発展距離（先後）、辺、再結晶化、bucket、崩れの走査、時期、転換、追跡、詳細 JSON、参照個体と攻撃方針の合法手と登録、先後の対局、中断、詰み局面
 - 未検証: 対局による強さの評価（ベンチマーク）と、学習による係数の調整

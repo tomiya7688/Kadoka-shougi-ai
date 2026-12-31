@@ -1,6 +1,7 @@
 #include "kadoka/carbon/carbon_engine.hpp"
 
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/carbon/carbon_analysis.hpp"
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
@@ -151,6 +152,38 @@ int negamax(const shogi::Position& position, int depth, int ply, const alpha_bet
 }
 
 // {
+//   責務: [root_adjustment: 根の手に資源配分と攻撃への転換の加減点を返す（非囲い手は除外しない）],
+//   処理: [1: 一致が増える手は配分の可否を調べ、許されれば攻められている時だけ価値を上限つきで加点し、許されなければ減点する] [2: 安全な時の守備駒の転換は加点する],
+//   引数: [position: 着手前の局面] [move: 根の手] [options: 探索の設定],
+//   戻り値: [adjustment: 手番側の視点の加減点（cp）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+int root_adjustment(const shogi::Position& position, const shogi::Move& move, const CarbonBreathingOptions& options) {
+    const shogi::Color side = position.side_to_move();
+    const shogi::Position child = position.after_move(move);
+    const DiamondTerritory before = compute_diamond_territory(position, side);
+    const DiamondTerritory after = compute_diamond_territory(child, side);
+    int adjustment = 0;
+    if (after.matched > before.matched) {
+        // 探索は履歴を持たないので、使った結合手数は一致数で近似する（#339）
+        const BondGraph graph = build_bond_graph(child, side);
+        const double value = allocation_value(estimate_allocation_terms(before, after, graph, before.matched));
+        const bool allowed = fortify_allowed(before, build_bond_graph(position, side), before.matched) &&
+                             should_allocate_bond(value, attack_resources(child, side));
+        if (!allowed) {
+            adjustment -= options.bond_bias_cp;
+        } else if (under_attack(position, side)) {
+            adjustment += std::min(options.bias_cap_cp, static_cast<int>(value));
+        }
+    }
+    if (is_sublimation_move(position, move)) {
+        adjustment += options.sublimation_cp;
+    }
+    return adjustment;
+}
+
+// {
 //   責務: [make_info: 探索の結果を人間向けの1行の説明にする],
 //   引数: [options: 探索の設定] [depth: 使った深さ] [evaluated: 評価が完了した根手の数] [roots: 根手の総数] [stop: 停止理由],
 //   戻り値: [info: 1行の説明],
@@ -171,7 +204,7 @@ std::string make_info(const CarbonBreathingOptions& options, int depth, std::siz
 //   引数: [options: 探索の設定],
 //   戻り値: [engine: 作った探索器],
 //   副作用: [なし],
-//   エラー: [minimax_depth が1未満、default_node_limit が1未満、bond_bias_cp・bias_cap_cp が0未満ならinvalid_argument]
+//   エラー: [minimax_depth が1未満、default_node_limit が1未満、bond_bias_cp・bias_cap_cp・sublimation_cp が0未満ならinvalid_argument]
 // }
 CarbonBreathingEngine::CarbonBreathingEngine(CarbonBreathingOptions options) : options_(options) {
     if (options_.minimax_depth < 1) {
@@ -180,7 +213,7 @@ CarbonBreathingEngine::CarbonBreathingEngine(CarbonBreathingOptions options) : o
     if (options_.default_node_limit < 1) {
         throw std::invalid_argument("default_node_limit must be at least 1");
     }
-    if (options_.bond_bias_cp < 0 || options_.bias_cap_cp < 0) {
+    if (options_.bond_bias_cp < 0 || options_.bias_cap_cp < 0 || options_.sublimation_cp < 0) {
         throw std::invalid_argument("bond bias values must not be negative");
     }
 }
@@ -227,9 +260,13 @@ shogi::SearchResult CarbonBreathingEngine::search(const shogi::Position& positio
     std::size_t evaluated = 0;
     for (std::size_t index = 0; index < root_moves.size(); ++index) {
         const shogi::Position child = position.after_move(root_moves[index]);
-        const int value = -negamax(child, depth - 1, 1, evaluator, options_, budget);
+        int value = -negamax(child, depth - 1, 1, evaluator, options_, budget);
         if (budget.exhausted) {
             break;
+        }
+        // 詰みの評価には加減点しない
+        if (std::abs(value) < alpha_beta::kMateScore / 2) {
+            value += root_adjustment(position, root_moves[index], options_);
         }
         ++evaluated;
         // 同点は先に評価した手を採る（決定的にするため）
@@ -253,6 +290,14 @@ shogi::SearchResult CarbonBreathingEngine::search(const shogi::Position& positio
         out.score_cp = 0;
         out.info = make_info(options_, depth, evaluated, root_moves.size(), "fallback");
     }
+    // 本文15節の付加情報
+    const shogi::Color side = position.side_to_move();
+    const BondGraph graph = build_bond_graph(position, side);
+    out.info += " state=" + state_name(classify_carbon_state(compute_diamond_territory(position, side), graph, {})) +
+                " diamond_affinity=" + std::to_string(compute_diamond_territory(position, side).affinity) +
+                " bond_density=" + std::to_string(graph.bond_density) +
+                " fracture_risk=" + std::to_string(graph.fracture_risk) +
+                " attack_resources=" + std::to_string(attack_resources(position, side));
     return out;
 }
 
@@ -277,6 +322,7 @@ kadoka::best::Participant make_carbon_breathing_participant() {
         {"default_node_limit", std::to_string(defaults.default_node_limit)},
         {"bond_bias_cp", std::to_string(defaults.bond_bias_cp)},
         {"bias_cap_cp", std::to_string(defaults.bias_cap_cp)},
+        {"sublimation_cp", std::to_string(defaults.sublimation_cp)},
     });
     participant.orchestrator_config_hash = kadoka::best::compute_config_hash({{"mode", "none"}});
     participant.time_control_config_hash = kadoka::best::compute_config_hash({{"limit", "node_limit_only"}});
