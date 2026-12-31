@@ -1,6 +1,7 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/tabu/pure_tabu_engine.hpp"
 #include "kadoka/tabu/tabu_search.hpp"
+#include "kadoka/usi.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -346,13 +347,77 @@ void test_time_check_and_depth() {
     expect(mismatch_rejected, "history not ending at the position must be rejected");
 }
 
+// {
+//   責務: [test_repetition_history: 履歴つき要求で、同じ局面の4回目を作る根手を避けることを検証する（#542）],
+//   処理: [1: 先頭の局面から根に至る履歴を作る。根は3回だけ出現させ、根自体は終局にしない]
+//   [2: 根から5i5hと指すと、その局面が4回目の出現になり引き分けになることを確かめる]
+//   [3: 探索結果が引き分けの根手を避け、評価が正であることを確かめる],
+//   補足: [この局面の最良手は履歴の有無で変わらない（9i9b+ が選ばれる）ため、履歴を使う判定の検出力は弱い。局面の追加は #542 の未完了作業],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証に失敗した時は std::runtime_error]
+// }
+void test_repetition_history() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    // 黒は玉と飛車を持ち、白は玉だけを持つ。千日手で引き分けにならなければ黒の評価は正になる
+    const Position start = Position::from_sfen("4k4/9/9/9/9/9/9/9/R3K4 b - 1");
+    // 先頭の局面。黒玉は6iにあり、6i5h で根と同じ循環に入る
+    const Position entry = Position::from_sfen("4k4/9/9/9/9/9/9/9/R2K5 b - 1");
+    const char* const entry_round[] = {"6i5h", "5a5b", "5h5i", "5b5a"};
+    const char* const cycle[] = {"5i5h", "5a5b", "5h5i", "5b5a"};
+
+    std::vector<Position> history{entry};
+    Position current = entry;
+    const auto play = [&history, &current](const char* const text) {
+        const auto move = move_from_usi(current, text);
+        expect(move.has_value(), "history move must be legal");
+        current = current.after_move(*move);
+        history.push_back(current);
+    };
+    for (const char* const text : entry_round) {
+        play(text);
+    }
+    // 根は履歴の中で3回出現する（1周目の終わり、2周目の終わり、末尾）
+    for (int round = 0; round < 2; ++round) {
+        for (const char* const text : cycle) {
+            play(text);
+        }
+    }
+    expect(history.size() == 13, "the history must have thirteen positions");
+    expect(detail::same_position(history.back(), start), "the history must end at the root position");
+    const auto root_count = std::count_if(history.begin(), history.end(),
+                                          [&start](const Position& p) { return detail::same_position(p, start); });
+    expect(root_count == 3, "the root must occur three times so that it is not already a draw");
+
+    // 根から5i5hと指すと、その局面は既に3回出現しているので4回目になり引き分けになる
+    const auto repeat_move = move_from_usi(start, "5i5h");
+    expect(repeat_move.has_value(), "the repeating move must be legal at the root");
+    const Position repeated = start.after_move(*repeat_move);
+    const auto repeated_count = std::count_if(
+        history.begin(), history.end(), [&repeated](const Position& p) { return detail::same_position(p, repeated); });
+    expect(repeated_count == 3, "the move 5i5h must lead to a position that already occurred three times");
+
+    PureTabuSearchEngine engine;
+    SearchLimits limits;
+    limits.node_limit = 20000;
+    const SearchRequest request{start, limits, SearchHistoryView{std::span<const Position>(history)}};
+    const SearchResult result = engine.search(request);
+    expect(is_legal_move(generate_legal_moves(start), result.best_move),
+           "the repetition test must return a legal move");
+    expect(!same_move(result.best_move, *repeat_move), "the engine must avoid the move that makes a fourth occurrence");
+    expect(result.score_cp > 0, "avoiding the draw must keep the material lead as a positive score");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Tabu Searchの純粋アルゴリズムとCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
 //   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する]
-//   [4: 合法手ゼロの局面を検証する] [5: 時間確認・深さ制限・履歴つき要求を検証する],
+//   [4: 合法手ゼロの局面を検証する] [5: 時間確認・深さ制限・履歴つき要求を検証する] [6: 千日手の履歴判定を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -362,6 +427,7 @@ int main() {
         test_engine_adapter();
         test_no_legal_moves();
         test_time_check_and_depth();
+        test_repetition_history();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
