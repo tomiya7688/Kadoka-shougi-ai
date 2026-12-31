@@ -2,7 +2,7 @@
 
 - 目的: 学習器の共通インターフェース（`Trainer`）と、その基準となる線形モデルの確率的勾配降下（reference trainer）の仕様を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-28
+- 最終確認日: 2026-12-31
 - 親ページ: [Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)
 
 > **この文書は日本語正本（canonical document）です。**
@@ -69,8 +69,17 @@ CTest の `reference_trainer_test` で実行します。
 
 - 引数は `kadoka_training_smoke <fixture-dir> <work-dir>` です。終了コードは、成功0、失敗1、引数誤り2です。
 - CI（`ci.yml` と `windows-build.yml`）は、インストール済みの `share/kadoka/training_smoke` と `bin/kadoka_training_smoke` で実行します。ビルド成果物に対する検査の原則に従います。
-- Linux の CI は、失敗時に出力ディレクトリ（`build/training-smoke` と CTest の `build/training-smoke-ctest`）を artifact として保存します。
+- `ci.yml` と `windows-build.yml` は、煙試験の標準出力と標準エラー出力を `build/training-smoke/smoke.log` にも書きます。`shell: bash`（pipefail 有効）を指定するため、`tee` を通しても煙試験の失敗は step の失敗になります。
+- 両方の CI は、失敗時に `build/training-smoke`、`build/training-smoke-ctest`、`build/Testing/Temporary/LastTest.log` を artifact として保存します。
 - 通常の CTest にも `training_smoke_test` として登録しています（`tests/training_smoke_test.cmake`）。ビルドしたバイナリに同梱データを与えて実行し、終了コード0、完了表示、checkpoint の出力を検査します。さらにもう一度実行し、固定 seed で checkpoint がバイト単位で一致することを検査します。制限時間は120秒です。`ctest --test-dir build -R training_smoke_test` で単独に実行できます。
+
+### 失敗時の記録方法の選定
+
+| 案                                   | 判断                                               |
+| ----------------------------------- | ------------------------------------------------ |
+| Actions の step ログだけに頼る              | 不採用。artifact として取得できず、出力前に失敗すると artifact が空になります |
+| 煙試験の実行ファイルにログ出力を追加する                | 不採用。検査の対象を記録のために変える必要があります                       |
+| workflow で `tee` を使い、CTest のログも保存する | 採用。実行ファイルを変えず、どの段階の失敗でも記録が残ります                   |
 
 ## 関連
 

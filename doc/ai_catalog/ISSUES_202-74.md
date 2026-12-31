@@ -719,14 +719,14 @@ ______________________________________________________________________
 
 ### #100 軽量Training Smoke Testを通常CIへ追加する
 
-- 確認日: 2026-12-26
+- 確認日: 2026-12-31
 - 分類: 基盤・ツール（根拠: 「Training Smoke Test」「通常CI」「checkpoint save/load」）
 - 目的（本文より）: 「学習コードが「import/buildは通るが実際には1stepも学習できない」状態を防ぐため、CI Runner上で完走する小規模Training Smoke Testを毎回実行する。」
 - 完了条件（状態つき）:
   - [x] CI上でtiny training完走（実装場所: .github/workflows/ci.yml の "Installed training smoke" / テスト: tools/reference_trainer/smoke/main.cpp の run_smoke の学習段階、CTest の training_smoke_test）
   - [x] checkpoint再読込（実装場所: tools/reference_trainer/smoke/main.cpp の run_smoke の保存と再読込の段階。checkpoint_store の save_checkpoint / load_checkpoint を使用 / テスト: 同 main.cpp の検査、CTest の training_smoke_test が checkpoint の出力を確かめる）
   - [x] inference成功（実装場所: tools/reference_trainer/smoke/main.cpp の run_smoke の推論段階。復元した学習器の推論が有限値で、学習器の結果と一致することを確かめる / テスト: 同 main.cpp の検査）
-  - [x] failure時artifact/log取得（実装場所: .github/workflows/ci.yml の "Upload training smoke output on failure"（Linux のみ）/ テスト: なし。Windows の workflow には失敗時 artifact の取得が未実装（番号未確認））
+  - [x] failure時artifact/log取得（実装場所: .github/workflows/ci.yml と .github/workflows/windows-build.yml の "Upload training smoke output on failure"。煙試験の出力は smoke.log にも残す / テスト: なし。失敗時の upload は CI 上で失敗した場合にだけ動く）
 - 仕様（要約）:
   - tiny fixture dataset、CPU 前提の小モデル、数 step のみ train、loss / metric が finite であること、checkpoint の save / load、inference を 1 回以上、deterministic seed。
   - GPU 必須にしない。大規模学習をしない。CI 時間を過度に増やさない。

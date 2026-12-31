@@ -39,15 +39,23 @@ jobs:
         shell: cmd
         run: build\stage\bin\kadoka_wire_compat.exe build\stage\share\kadoka\wire_v1
 
+      # { 責務: [インストール済みの学習煙試験を実行し、出力をログファイルにも残す（Issue #100）], 処理: [shell を bash にして pipefail で煙試験の終了コードを保つ] }
       - name: Installed training smoke
-        run: build\stage\bin\kadoka_training_smoke.exe build\stage\share\kadoka\training_smoke build\training-smoke
+        shell: bash
+        run: |
+          mkdir -p build/training-smoke
+          ./build/stage/bin/kadoka_training_smoke.exe ./build/stage/share/kadoka/training_smoke ./build/training-smoke 2>&1 | tee build/training-smoke/smoke.log
 
+      # { 責務: [失敗時に学習煙試験の出力・ログと CTest のログを artifact として保存する（Issue #100）] }
       - name: Upload training smoke output on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: training-smoke-output-windows
-          path: build/training-smoke
+          path: |
+            build/training-smoke
+            build/training-smoke-ctest
+            build/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
 
       - name: Installed user model e2e
