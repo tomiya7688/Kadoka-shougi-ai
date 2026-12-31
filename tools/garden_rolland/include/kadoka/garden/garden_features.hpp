@@ -21,7 +21,7 @@ inline constexpr std::string_view kGardenRegistryId = "garden_rolland";
   "責務": { "TerritoryFeatures": "角換わり腰掛け銀の領域に入っているかを示す局面の特徴を保持する" },
   "フィールド": {
     "angle_exchanged": "両者が持ち駒に角を持つ（角交換直後）なら true（#349 既定の定義）",
-    "formation_silvers": "自分の銀のうち腰掛け銀の枠（中央 4-6 筋・自陣側の 3 段）にある数。0 から 2 に丸める（#349 既定値）",
+    "formation_silvers": "自分の銀のうち腰掛け銀の枠（中央 4-6 筋・自分視点の 6 から 9 段目、5 六の腰掛け銀を含む）にある数。0 から 2 に丸める（#349 既定値）",
     "gold_placed": "▲4八金 / △6二金 に相当する位置に自分の金があれば true（#349 既定値）",
     "rook_placed": "▲2九飛 / △8一飛 に相当する位置に自分の飛車があれば true（#349 既定値）",
     "ply": "局面の手数（参照用。信頼度の計算には使わない）"
@@ -43,7 +43,10 @@ struct TerritoryFeatures {
     "parity": "手数の偶奇。手番側から見た順番（0 か 1）",
     "useful_waits": "手待ちグラフで、コストが 1 以下の手待ちの数",
     "forced_commitment": "王手または取りがあり、手番を即決める必要がある局面なら true",
-    "desired_attack_timing": "仕掛けの候補（仕掛けゲート、▲4五桂相当）が合法手にあれば true"
+    "desired_attack_timing": "仕掛けの候補（仕掛けゲート、▲4五桂相当）が合法手にあれば true",
+    "king_waits": "玉の手待ちの数",
+    "rook_waits": "飛車の手待ちの数",
+    "opponent_waits": "手番を相手に移した局面の手待ちの数（王手中は 0）"
   }
 }
 */
@@ -52,6 +55,9 @@ struct TempoState {
     std::uint32_t useful_waits{0};
     bool forced_commitment{false};
     bool desired_attack_timing{false};
+    std::uint32_t king_waits{0};
+    std::uint32_t rook_waits{0};
+    std::uint32_t opponent_waits{0};
 };
 
 /*
@@ -115,8 +121,8 @@ struct BishopDropInputs {
     "bishop_synergy": "持ち駒に角があれば 1",
     "rook_synergy": "▲2九飛 相当に飛車があれば 1",
     "forced_response": "王手または取りで相手の応手が強制されるなら 1",
-    "knight_capture_risk": "桂が取られる危険（1 手先では未計算のため既定 0。#349）",
-    "counterattack": "相手の反撃の強さ（1 手先では未計算のため既定 0。#349）",
+    "knight_capture_risk": "相手の次の手で桂が取られるなら 1（#349 の既定値）",
+    "counterattack": "相手の次の手に王手があれば 1（#349 の既定値）",
     "premature": "腰掛け銀が未完成のまま突くなら 1（早すぎる仕掛け）"
   }
 }
@@ -247,7 +253,7 @@ enum class DatasetBucket : std::uint8_t {
 
 /*
 {
-  "責務": { "GardenState": "空中庭園の局面の段階（Issue #349 の 4 節の状態）を表す。状態の判定は未実装（依存: 手順の履歴と合法手の分類）" },
+  "責務": { "GardenState": "空中庭園の局面の段階（Issue #349 の 4 節の状態）を表す。状態の判定は classify_garden_state（garden_analysis.hpp）" },
   "値": {
     "Foundation": "FOUNDATION（角交換直後）",
     "Terrace": "TERRACE（腰掛け銀の形成）",
@@ -290,13 +296,13 @@ enum class GardenState : std::uint8_t {
 
 /*
 {
-  "責務": { "OpponentKind": "相手の集団（Issue #349 の 15 節 Anti-Specialist Population）の種類を表す。対局による比較は未実装（依存: 同 compute の対局）" },
+  "責務": { "OpponentKind": "相手の集団（Issue #349 の 15 節 Anti-Specialist Population）の種類を表す。対局は garden_arena.hpp" },
   "値": {
     "SameSpecialist": "同じ腰掛け銀の専門 AI",
     "StrongGeneralEngine": "強い汎用 AI",
     "AntiBookDeviator": "定跡から外す指し手",
     "EarlyHayakuriGin": "早繰り銀",
-    "BoginSwitch": "雁木への移行",
+    "BoginSwitch": "棒銀への移行",
     "UnusualKing": "玉の異形な配置",
     "EarlyKnight": "早い 4 五桂",
     "DelayedAttack": "仕掛けの延期",
@@ -430,6 +436,9 @@ class TheoryBook {
     */
     [[nodiscard]] std::size_t size() const noexcept;
 
+    /* {"責務": {"entries": "登録した定跡の全体を返す"}, "戻り値": "SFEN をキーにした定跡"} */
+    [[nodiscard]] const std::map<std::string, BookEntry>& entries() const noexcept { return entries_; }
+
     /*
     {
       "責務": { "bucket_counts": "区分ごとの件数を返し、区分の偏りを確かめられるようにする" },
@@ -456,7 +465,7 @@ class TheoryBook {
   "責務": { "territory_features": "局面から角換わり腰掛け銀の領域の特徴を数える" },
   "処理": [
     "両者の持ち駒に角があれば angle_exchanged を true にする",
-    "自分の銀のうち、腰掛け銀の枠（中央 4-6 筋・自陣側の 3 段）にある数を数える（上限 2）",
+    "自分の銀のうち、腰掛け銀の枠（中央 4-6 筋・自分視点の 6 から 9 段目、5 六の腰掛け銀を含む）にある数を数える（上限 2）",
     "▲4八金・▲2九飛 に相当する升の駒を調べる（後手は 180 度回転して調べる）"
   ],
   "引数": { "position": "局面", "me": "特徴を数える側" },
@@ -611,9 +620,9 @@ class TheoryBook {
 
 /*
 {
-  "責務": { "is_attack_gate": "合法手が仕掛け候補（5 段目への歩の突きか、桂馬の突撃）かを判定する" },
+  "責務": { "is_attack_gate": "合法手が仕掛け候補（5 段目への歩の突き・2 四歩の突き捨て・桂馬の突撃）かを判定する" },
   "処理": [
-    "歩の移動で、移動先を me 視点に写した段が 5 段目なら true",
+    "歩の移動で、移動先を me 視点に写した段が 5 段目、または 2 四なら true",
     "桂馬の突撃なら true"
   ],
   "引数": { "position": "指す前の局面", "move": "合法手", "me": "指す側" },

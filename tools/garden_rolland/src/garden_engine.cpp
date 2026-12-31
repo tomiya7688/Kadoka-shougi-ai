@@ -1,6 +1,7 @@
 #include "kadoka/garden/garden_engine.hpp"
 
 #include "kadoka/attack.hpp"
+#include "kadoka/garden/garden_analysis.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
@@ -21,10 +22,6 @@ constexpr std::size_t kMinHistoryForRepetition = 13;
 
 /* 汎用 fallback（駒得）の重み。#349 の既定値 */
 constexpr double kGeneralMaterialWeight = 0.1;
-
-/* 仕掛け候補の評価の既定値（#349） */
-constexpr double kGateBaseWin = 0.5;
-constexpr double kGateWinPerPoint = 0.05;
 
 /* 手待ちのボーナスと、仕掛けの時機に手待ちを減点する量（#349 の既定値） */
 constexpr double kWaitBonusWeight = 0.1;
@@ -57,18 +54,6 @@ double general_value(const Position& position, const Move& move) {
 
 /*
 {
-  "責務": { "gives_check_after": "指した後に相手へ王手が掛かるかを判定する" },
-  "引数": { "position": "指す前の局面", "move": "合法手", "me": "指す側" },
-  "戻り値": "王手なら true"
-}
-*/
-bool gives_check_after(const Position& position, const Move& move, Color me) {
-    const Color opponent = me == Color::Black ? Color::White : Color::Black;
-    return is_in_check(position.after_move(move), opponent);
-}
-
-/*
-{
   "責務": { "same_move": "2 つの合法手が同じかを判定する（Move に等値比較が無いため全フィールドを比べる）" },
   "引数": { "lhs": "比較する一方の手", "rhs": "比較するもう一方の手" },
   "戻り値": "同じなら true"
@@ -90,22 +75,18 @@ double garden_value(const Position& position, const Move& move, Color me, std::u
                     const std::optional<WaitEdge>& wait, bool attack_timing, const BookEntry* book) {
     double value = 0.0;
     if (has_feature(features, kFeatureAttackGate) && is_attack_gate(position, move, me)) {
-        const bool check = gives_check_after(position, move, me);
-        const std::int32_t gain = material_gain(position, move);
-        const TerritoryFeatures territory = territory_features(position, me);
-        GateInputs inputs;
-        inputs.pwin_after_defense = std::clamp(kGateBaseWin + kGateWinPerPoint * static_cast<double>(gain), 0.0, 1.0);
-        inputs.initiative = check ? 1.0 : 0.0;
-        inputs.research_depth = has_feature(features, kFeatureTheoryBook) ? research_frontier(book) : 0.0;
-        inputs.tactical_forcingness = (check || gain > 0) ? 1.0 : 0.0;
-        inputs.descendant_familiarity = static_cast<double>(territory.formation_silvers) / 2.0;
+        GateInputs inputs = gate_inputs(position, move, me, book);
+        if (!has_feature(features, kFeatureTheoryBook)) {
+            inputs.research_depth = 0.0;
+            inputs.novelty_uncertainty = 0.0;
+        }
         value += gate_value(inputs);
     }
     if (has_feature(features, kFeatureKnightLaunch)) {
         value += knight_launch_score(position, move, me);
     }
     if (has_feature(features, kFeatureBishopDrop)) {
-        value += bishop_drop_score(position, move, me);
+        value += bishop_drop_node(position, move, me).value;
     }
     if (has_feature(features, kFeatureWaitingGraph) && wait && !attack_timing && same_move(wait->move, move)) {
         value += kWaitBonusWeight * (1.0 / wait->cost);
@@ -350,7 +331,9 @@ SearchResult GardenRollandEngine::search_core(const Position& position, std::spa
     const bool use_garden = !cancelled && !exit_territory;
 
     /* 手待ちと仕掛けの時機は局面ごとに 1 回だけ作る */
-    const std::vector<WaitEdge> waits = waiting_move_graph(position, legal, me);
+    /* 中断や領域外では使わないので、手待ちの内訳は作らない */
+    const std::vector<WaitEdge> waits =
+        use_garden ? assessed_edges(assess_waits(position, legal, me, history)) : std::vector<WaitEdge>{};
     const std::optional<WaitEdge> wait = best_wait(waits);
     const bool attack_timing = tempo_state(position, legal, me).desired_attack_timing;
 

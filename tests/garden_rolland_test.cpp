@@ -1,6 +1,8 @@
 #undef NDEBUG
 #include "kadoka/attack.hpp"
 #include "kadoka/best/participant_registry.hpp"
+#include "kadoka/garden/garden_analysis.hpp"
+#include "kadoka/garden/garden_arena.hpp"
 #include "kadoka/garden/garden_engine.hpp"
 #include "kadoka/garden/garden_features.hpp"
 #include "kadoka/garden/garden_registry.hpp"
@@ -412,9 +414,175 @@ void test_states_opponents_saturation() {
     assert(branch_saturation_ratio(9, 8) == 1.0);
 }
 
+/* 両者が完成形（角は持ち駒）の局面と、先手だけ銀が出た局面、桂の突撃が出来る局面 */
+const char* kBothComplete = "lr5nl/3g2k2/2n1psgp1/p1pps1p1p/1p5P1/P1P1SPP1P/1PSPPGN2/2K2G3/LN5RL b Bb 1";
+
+/*
+{
+  "責務": { "test_territory_waits_gates": "領域特徴・手待ちの内訳・仕掛け口・段階を確かめる" },
+  "処理": ["完成形の特徴、手待ちのコストが基本以上で取られる手が高いこと、系統の分類と順序、段階と相手の手待ちを検査する"],
+  "引数": {},
+  "戻り値": "なし"
+}
+*/
+void test_territory_waits_gates() {
+    const Position position = Position::from_sfen(kBothComplete);
+    const std::vector<Move> legal = generate_legal_moves(position);
+    const GardenTerritory territory = garden_territory(position, Color::Black);
+    assert(territory.base.angle_exchanged && territory.base.gold_placed && territory.base.rook_placed);
+    assert(territory.affinity > 0.8 && territory.knight_ready && territory.launch_ready);
+    assert(territory.bishop_in_hand[0] && territory.bishop_in_hand[1]);
+
+    const std::vector<WaitAssessment> waits = assess_waits(position, legal, Color::Black);
+    assert(!waits.empty());
+    for (const WaitAssessment& wait : waits) {
+        assert(wait.edge.cost >= wait_cost(wait.edge.kind));
+    }
+    /* 同じ後の局面が履歴にあれば千日手の危険が加わる */
+    const std::vector<Position> history{position.after_move(waits.front().edge.move)};
+    assert(assess_waits(position, legal, Color::Black, history).front().repetition_risk > 0.0);
+
+    const TempoState tempo = tempo_state(position, legal, Color::Black);
+    assert(tempo.king_waits > 0 && tempo.rook_waits > 0 && tempo.opponent_waits > 0);
+
+    const std::vector<GateCandidate> gates = attack_gate_candidates(position, legal, Color::Black, nullptr);
+    std::set<GateFamily> families;
+    for (std::size_t i = 0; i < gates.size(); ++i) {
+        families.insert(gates[i].family);
+        assert(i == 0 || gates[i - 1].value >= gates[i].value);
+    }
+    assert(families.count(GateFamily::Knight45) != 0 && families.count(GateFamily::Delayed) != 0);
+    assert(families.count(GateFamily::BishopDrop) != 0);
+
+    assert(classify_garden_state(position, {}, nullptr) == GardenState::GateSelection);
+    assert(classify_garden_state(Position::from_sfen(kStartpos), {}, nullptr) == GardenState::Outside);
+    assert(classify_garden_state(Position::from_sfen(kAngleExchanged), {}, nullptr) == GardenState::Foundation);
+}
+
+/*
+{
+  "責務": { "test_bishop_graph": "角打ちのグラフと相手の脅威を確かめる" },
+  "処理": ["王手と飛車当たりの節点があること、相手の脅威が後手の角打ちから作られること、角が無ければ空を検査する"],
+  "引数": {},
+  "戻り値": "なし"
+}
+*/
+void test_bishop_graph() {
+    const Position position = Position::from_sfen("4k4/9/9/9/6r2/9/9/9/4K4 b Bb 1");
+    const BishopDropGraph graph = bishop_drop_graph(position, Color::Black);
+    bool check = false;
+    bool rook = false;
+    bool fork = false;
+    for (const BishopDropNode& node : graph.own) {
+        check = check || node.gives_check;
+        rook = rook || node.attacks_rook;
+        fork = fork || node.fork;
+        assert(node.denies_drop);
+    }
+    assert(check && rook && fork && !graph.opponent_threats.empty());
+    assert(bishop_drop_graph(Position::from_sfen(kKingsOnly), Color::Black).own.empty());
+}
+
+/*
+{
+  "責務": { "test_research": "取り込み・研究密度・飽和度・準備の推定・時間の再配分を確かめる" },
+  "処理": ["非合法手の拒否、再解析の一致が無い手を固定の正解にしないこと、子の集計、推定と残高を検査する"],
+  "引数": {},
+  "戻り値": "なし"
+}
+*/
+void test_research() {
+    TheoryCorpus corpus;
+    TheoryRecord record;
+    record.start_sfen = kAngleExchanged;
+    record.moves = {"3i4h", "7a6b"};
+    record.source = book_entry(kKingsOnly, "5i4h", 0.9).provenance;
+    assert(corpus.ingest(record) == 2);
+    assert(corpus.ingest(record) == 0);
+    record.source.source_game = "test-game-002";
+    record.moves = {"3i4h", "1a1i"};
+    bool rejected = false;
+    try {
+        static_cast<void>(corpus.ingest(record));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+
+    const Position root = Position::from_sfen(kAngleExchanged);
+    const TheoryDensity density = corpus.density(root);
+    assert(density.professional == 1 && density.depth == 2 && density.novelty_frontier);
+    const TheoryBook book = corpus.build_book();
+    assert(book.size() == 2);
+    assert(book.find(root.to_sfen())->branch_confidence == 0.0);
+    const BranchStats stats = branch_stats(root, book);
+    assert(stats.explored == 1 && stats.unresolved.size() == stats.legal - 1);
+
+    record.moves = {"3i4h"};
+    record.engine_agrees = {0};
+    assert(corpus.ingest(record) == 1);
+    assert(corpus.build_book().find(root.to_sfen())->branch_confidence == 0.5);
+
+    PreparationObservation observation;
+    observation.familiar_plies = 20;
+    observation.koshikakegin_specialist = true;
+    assert(estimate_opponent_depth(observation) == 30);
+
+    FrontierComputeBank bank;
+    bank.deposit(1000);
+    assert(bank.withdraw(0.25) == 250 && bank.balance() == 750);
+}
+
+/*
+{
+  "責務": { "test_arena_view_expert": "相手の集団・対局・Elo・昇格・表示・専門家の意見を確かめる" },
+  "処理": ["各相手が合法手を返すこと、領域外の開始の除外、先後 2 局、対局数不足で昇格しないこと、JSON の項目を検査する"],
+  "引数": {},
+  "戻り値": "なし"
+}
+*/
+void test_arena_view_expert() {
+    const Position position = Position::from_sfen(kBothComplete);
+    int built = 0;
+    for (int value = 0; value <= static_cast<int>(OpponentKind::ExternalStrongEngine); ++value) {
+        const std::unique_ptr<Engine> opponent = make_opponent(static_cast<OpponentKind>(value));
+        if (opponent) {
+            ++built;
+            assert(is_legal(position, opponent->search(position, SearchLimits{}).best_move));
+        }
+    }
+    assert(built == 9);
+
+    assert(elo_from_tally(Tally{}) == 0.0);
+    assert(elo_from_tally(Tally{3, 1, 0, 0}) > 190.0 && elo_from_tally(Tally{3, 1, 0, 0}) < 192.0);
+
+    const BenchmarkReport report = run_same_base_benchmark(
+        GardenEngineConfig{}, nullptr, {position, position, Position::from_sfen(kStartpos)},
+        {OpponentKind::EarlyKnight}, 6, 200);
+    assert(report.starts_used == 1 && report.starts_rejected == 1);
+    const Tally& h = report.head_to_head;
+    assert(h.wins + h.losses + h.draws == 2 && h.tactical_failures == 0);
+    assert(report.population.size() == 1 && !report.promoted);
+
+    const std::string json = garden_detail_json(position, {}, nullptr, {}, &report);
+    for (const char* key : {"\"territory\"", "\"state\"", "\"tempo\"", "\"waits\"", "\"gates\"", "\"bishop_drops\"",
+                            "\"knight_launch\"", "\"preparation_asymmetry\"", "\"specialist_elo_delta\""}) {
+        assert(json.find(key) != std::string::npos);
+    }
+
+    GardenRollandEngine engine;
+    const ExpertOpinion opinion = expert_opinion(engine, position);
+    assert(opinion.prefer_over_general && !opinion.move_usi.empty());
+    assert(!expert_opinion(engine, Position::from_sfen(kStartpos)).prefer_over_general);
+}
+
 } /* namespace */
 
 int main() {
+    test_territory_waits_gates();
+    test_bishop_graph();
+    test_research();
+    test_arena_view_expert();
     test_mirror_and_features();
     test_waits_tempo_and_drops();
     test_knight_and_gate();

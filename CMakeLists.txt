@@ -141,10 +141,12 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
-# { 責務: [kadoka_shogi_garden_rolland: 空中庭園ロールランドの領域特徴・手待ち・仕掛け・定跡の式と Engine、Registry 登録を提供する（Issue #349）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+# { 責務: [kadoka_shogi_garden_rolland: 空中庭園ロールランドの領域特徴・手待ち・仕掛け・定跡の式と Engine、局面分析・定跡の取り込み・相手の集団と対局比較・表示用 JSON、Registry 登録を提供する（Issue #349）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_garden_rolland tools/garden_rolland/src/garden_features.cpp
                                         tools/garden_rolland/src/garden_engine.cpp
-                                        tools/garden_rolland/src/garden_registry.cpp)
+                                        tools/garden_rolland/src/garden_registry.cpp
+                                        tools/garden_rolland/src/garden_analysis.cpp
+                                        tools/garden_rolland/src/garden_arena.cpp)
 set_target_properties(kadoka_shogi_garden_rolland PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_garden_rolland kadoka_rule_check)

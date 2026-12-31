@@ -1,6 +1,8 @@
 #include "kadoka/garden/garden_features.hpp"
 
 #include "kadoka/attack.hpp"
+#include "kadoka/garden/garden_analysis.hpp"
+#include "kadoka/movegen.hpp"
 #include "kadoka/usi.hpp"
 
 #include <algorithm>
@@ -12,10 +14,10 @@ namespace kadoka::shogi::garden {
 
 namespace {
 
-/* 腰掛け銀の枠（先手視点の中央 4-6 筋・自陣 3 段）の下限と上限。#349 の既定値 */
+/* 腰掛け銀の枠（先手視点の中央 4-6 筋・6 段目から 9 段目）の下限と上限。#349 の既定値 */
 constexpr std::uint8_t kFormationFileMin = 4;
 constexpr std::uint8_t kFormationFileMax = 6;
-constexpr std::uint8_t kFormationRankMin = 7;
+constexpr std::uint8_t kFormationRankMin = 6;
 constexpr std::uint8_t kFormationRankMax = 9;
 
 /* 信頼度の重み。#349 の既定値 */
@@ -477,7 +479,8 @@ std::optional<WaitEdge> best_wait(const std::vector<WaitEdge>& edges) {
     "手数の偶奇を parity にする",
     "手待ちグラフのうちコスト 1 以下の数を useful_waits にする",
     "王手または取りがあれば forced_commitment を true にする",
-    "仕掛け候補（▲4五桂相当の桂馬の移動）があれば desired_attack_timing を true にする"
+    "仕掛け候補（▲4五桂相当の桂馬の移動）があれば desired_attack_timing を true にする",
+    "玉と飛車の手待ちの数、手番を相手に移した局面の相手の手待ちの数を数える"
   ],
   "引数": { "position": "局面", "legal": "合法手", "me": "指す側" },
   "戻り値": { "state": "手番の状態" }
@@ -490,6 +493,12 @@ TempoState tempo_state(const Position& position, const std::vector<Move>& legal,
         if (edge.cost <= 1.0) {
             ++state.useful_waits;
         }
+        state.king_waits += edge.kind == WaitKind::King ? 1 : 0;
+        state.rook_waits += edge.kind == WaitKind::Rook ? 1 : 0;
+    }
+    if (const std::optional<Position> turn = with_side(position, me == Color::Black ? Color::White : Color::Black)) {
+        state.opponent_waits = static_cast<std::uint32_t>(
+            waiting_move_graph(*turn, generate_legal_moves(*turn), turn->side_to_move()).size());
     }
     const Color opponent = me == Color::Black ? Color::White : Color::Black;
     for (const Move& move : legal) {
@@ -593,6 +602,7 @@ bool is_knight_launch(const Position& position, const Move& move, Color me) {
   "処理": [
     "突撃でなければ 0 を返す",
     "腰掛け銀・角・飛車の有無から入力を作り、knight_launch_value に渡す",
+    "相手の合法手に桂の取りがあれば危険、王手があれば反撃を 1 にする",
     "premature は腰掛け銀が無い（formation_silvers が 0）時に 1"
   ],
   "引数": { "position": "指す前の局面", "move": "合法手", "me": "指す側" },
@@ -613,6 +623,15 @@ double knight_launch_score(const Position& position, const Move& move, Color me)
     inputs.forced_response =
         (!position.at(move.to).empty() || is_in_check(position.after_move(move), opponent)) ? 1.0 : 0.0;
     inputs.premature = features.formation_silvers == 0 ? 1.0 : 0.0;
+    const Position after = position.after_move(move);
+    for (const Move& reply : generate_legal_moves(after)) {
+        if (reply.to == move.to) {
+            inputs.knight_capture_risk = 1.0;
+        }
+        if (is_in_check(after.after_move(reply), me)) {
+            inputs.counterattack = 1.0;
+        }
+    }
     return knight_launch_value(inputs);
 }
 
@@ -631,9 +650,9 @@ double gate_value(const GateInputs& inputs) {
 
 /*
 {
-  "責務": { "is_attack_gate": "合法手が仕掛け候補（5 段目への歩の突きか、桂馬の突撃）かを判定する" },
+  "責務": { "is_attack_gate": "合法手が仕掛け候補（5 段目への歩の突き・2 四歩・桂馬の突撃）かを判定する" },
   "処理": [
-    "歩の移動で、移動先を me 視点に写した段が 5 段目なら true",
+    "歩の移動で、移動先を me 視点に写した段が 5 段目、または 2 四なら true",
     "桂馬の突撃なら true"
   ],
   "引数": { "position": "指す前の局面", "move": "合法手", "me": "指す側" },
@@ -648,7 +667,8 @@ bool is_attack_gate(const Position& position, const Move& move, Color me) {
         return false;
     }
     const Piece& piece = position.at(*move.from);
-    return piece.type == PieceType::Pawn && piece.color == me && mirror_square(me, move.to).rank == 5;
+    const Square target = mirror_square(me, move.to);
+    return piece.type == PieceType::Pawn && piece.color == me && (target.rank == 5 || (target.rank == 4 && target.file == 2));
 }
 
 /*
