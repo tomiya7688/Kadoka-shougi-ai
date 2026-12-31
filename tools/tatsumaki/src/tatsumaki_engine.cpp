@@ -4,6 +4,7 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
+#include "kadoka/usi.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -37,7 +38,7 @@ void validate_config(const TatsumakiConfig& config) {
         throw std::invalid_argument("tatsumaki search depth and node budget must be at least 1");
     }
     if (config.affinity_weight_cp < 0 || config.affinity_bonus_cap_cp < 0 || config.safety_floor_cp < 0 ||
-        config.recovery_bonus_cp < 0 || config.recovery_bonus_cap_cp < 0) {
+        config.recovery_bonus_cp < 0 || config.recovery_bonus_cap_cp < 0 || config.branch_bonus_cp < 0) {
         throw std::invalid_argument("tatsumaki bonus, cap and safety floor must not be negative");
     }
     validate_thresholds(config.thresholds);
@@ -139,7 +140,8 @@ std::size_t choose_candidate(std::vector<CandidateScore>& candidates, int safety
     for (std::size_t index = 0; index < candidates.size(); ++index) {
         CandidateScore& candidate = candidates[index];
         candidate.rejected = candidate.strength_cp < best_strength - safety_floor_cp;
-        candidate.opening_score_cp = candidate.strength_cp + candidate.affinity_bonus_cp + candidate.recovery_bonus_cp;
+        candidate.opening_score_cp = candidate.strength_cp + candidate.affinity_bonus_cp + candidate.recovery_bonus_cp +
+                                     candidate.branch_bonus_cp;
         if (candidate.rejected) {
             continue;
         }
@@ -265,6 +267,11 @@ TatsumakiOutcome run_tatsumaki(const Position& position, std::span<const Positio
     for (CandidateScore& candidate : outcome.candidates) {
         if (!config.territory_enabled) {
             continue;
+        }
+        // 分岐方策は領域から外れた後の局面だけで使う。安全下限は choose_candidate が適用する。
+        if (config.branch_policy && outcome.trace.deviation_ply) {
+            const double learned = config.branch_policy->value(position_key(position), move_to_usi(candidate.move));
+            candidate.branch_bonus_cp = static_cast<int>(std::llround(config.branch_bonus_cp * learned));
         }
         // 親和度の加点は上限で打ち切る（#337 暫定の上限）。
         const long long weighted = std::llround(static_cast<double>(config.affinity_weight_cp) * candidate.affinity);

@@ -161,7 +161,8 @@ target_link_libraries(
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
 # { 責務: [kadoka_shogi_tatsumaki: たつまき（#337）の親和度・Territory 判定・安全下限つき探索 Engine を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
-add_library(kadoka_shogi_tatsumaki tools/tatsumaki/src/territory.cpp tools/tatsumaki/src/tatsumaki_engine.cpp)
+add_library(kadoka_shogi_tatsumaki tools/tatsumaki/src/territory.cpp tools/tatsumaki/src/tatsumaki_engine.cpp
+                                   tools/tatsumaki/src/branch_policy.cpp)
 set_target_properties(kadoka_shogi_tatsumaki PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_tatsumaki kadoka_rule_check)
@@ -171,7 +172,8 @@ target_include_directories(kadoka_shogi_tatsumaki PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(kadoka_shogi_tatsumaki PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
 
 # { 責務: [kadoka_shogi_tatsumaki_league: たつまきの Registry 登録と ai_league 対局ハーネスを提供する（Issue #337）], 依存: [kadoka_shogi_tatsumaki] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
-add_library(kadoka_shogi_tatsumaki_league tools/tatsumaki/src/tatsumaki_league.cpp)
+add_library(kadoka_shogi_tatsumaki_league tools/tatsumaki/src/tatsumaki_league.cpp
+                                          tools/tatsumaki/src/detail_report.cpp)
 set_target_properties(kadoka_shogi_tatsumaki_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 target_link_libraries(
@@ -888,6 +890,16 @@ if(BUILD_TESTING)
     target_compile_options(tatsumaki_book_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(tatsumaki_book_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [tatsumaki_policy_test: たつまきの分岐方策の学習・加点・安全下限、Pure 版の登録、詳細指標を検証する], 依存: [kadoka_shogi_tatsumaki_learning] }
+  add_executable(tatsumaki_policy_test tests/tatsumaki_policy_test.cpp)
+  target_link_libraries(tatsumaki_policy_test PRIVATE kadoka_shogi_tatsumaki_learning)
+  add_test(NAME tatsumaki_policy_test COMMAND tatsumaki_policy_test)
+  if(MSVC)
+    target_compile_options(tatsumaki_policy_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(tatsumaki_policy_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [tatsumaki_ab: たつまきと generic 基準の A/B 対局を開始局面を変えて実行し集計する（#337 の計測用・テストではない）], 依存: [kadoka_shogi_tatsumaki_learning] }

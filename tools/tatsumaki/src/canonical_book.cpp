@@ -51,22 +51,6 @@ bool is_listed_move(const Position& position, const Move& move) {
 
 } // namespace
 
-std::string position_key(const Position& position) {
-    const std::string sfen = position.to_sfen();
-    // SFEN の先頭 3 項目（盤面・手番・持ち駒）を残し、手数の項目を捨てる
-    std::string key;
-    int fields = 0;
-    for (const char c : sfen) {
-        if (c == ' ') {
-            if (++fields == 3) {
-                break;
-            }
-        }
-        key.push_back(c);
-    }
-    return key;
-}
-
 std::vector<CanonicalLine> parse_canonical_lines(std::string_view text, const Position& start) {
     std::vector<CanonicalLine> lines;
     std::set<std::string> names;
@@ -182,7 +166,12 @@ std::string PureBookEngine::name() const {
     return name_;
 }
 
-SearchResult PureBookEngine::search(const Position& position, const SearchLimits& limits) {
+// {
+//   責務: [book_result: 定跡の合法な候補を信頼度と重みの順に選ぶ],
+//   引数: [position: 局面],
+//   戻り値: [result: 定跡の結果。無ければ空]
+// }
+std::optional<SearchResult> PureBookEngine::book_result(const Position& position) const {
     const std::vector<opening::OpeningCandidate> candidates = book_->candidates(position_key(position));
     const opening::OpeningCandidate* chosen = nullptr;
     for (const opening::OpeningCandidate& candidate : candidates) {
@@ -195,15 +184,48 @@ SearchResult PureBookEngine::search(const Position& position, const SearchLimits
             chosen = &candidate;
         }
     }
-    if (chosen != nullptr) {
-        SearchResult result;
-        result.best_move = chosen->move;
-        result.info = "book";
-        return result;
+    if (chosen == nullptr) {
+        return std::nullopt;
+    }
+    SearchResult result;
+    result.best_move = chosen->move;
+    result.info = "book";
+    return result;
+}
+
+// {
+//   責務: [search: 定跡が無ければ局面だけを履歴として fallback で指す],
+//   引数: [position: 局面] [limits: 探索の上限],
+//   戻り値: [result: 探索結果]
+// }
+SearchResult PureBookEngine::search(const Position& position, const SearchLimits& limits) {
+    if (const std::optional<SearchResult> booked = book_result(position)) {
+        return *booked;
     }
     std::atomic<bool> cancel{false};
     const std::vector<Position> history{position};
     return run_tatsumaki(position, history, limits, fallback_, cancel).result;
+}
+
+// {
+//   責務: [history_aware: 履歴つき探索を実装していることを返す],
+//   戻り値: [aware: true]
+// }
+bool PureBookEngine::history_aware() const {
+    return true;
+}
+
+// {
+//   責務: [search: 定跡が無ければ実対局の履歴つきで fallback の探索をする],
+//   引数: [request: 局面・上限・履歴],
+//   戻り値: [result: 探索結果]
+// }
+SearchResult PureBookEngine::search(const SearchRequest& request) {
+    if (const std::optional<SearchResult> booked = book_result(request.position)) {
+        return *booked;
+    }
+    std::atomic<bool> cancel{false};
+    return run_tatsumaki(request.position, request.history.positions, request.limits, fallback_, cancel).result;
 }
 
 } // namespace kadoka::shogi::tatsumaki

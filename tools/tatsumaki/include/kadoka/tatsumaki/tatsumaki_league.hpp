@@ -50,6 +50,30 @@ inline constexpr std::string_view kTatsumakiGenericBaseRegistryId = "tatsumaki_g
 best::Participant register_tatsumaki_participant(best::ParticipantRegistry& registry,
                                                  const TatsumakiConfig& config = {});
 
+// Pure/Reference の 3 版の Registry 識別子（Issue #337 の名前）。
+inline constexpr std::string_view kPureKamaitachiBookId = "pure_kamaitachi_book_v1";
+inline constexpr std::string_view kPureKamaitachiTerritoryId = "pure_kamaitachi_territory_v1";
+inline constexpr std::string_view kPureKamaitachiSpecializationId = "pure_opening_specialization_kamaitachi_v1";
+
+/*
+{
+  "責務": { "make_pure_participant": "Pure/Reference の版の競技個体を作る" },
+  "処理": [
+    "family と model_id を版の名前にする",
+    "探索の設定と定跡の内容を search_config_hash に入れる"
+  ],
+  "引数": {
+    "name": "3 版の識別子のいずれか",
+    "config": "探索の設定。book 版は territory_enabled=false、他の 2 版は true であること",
+    "book_text": "定跡の TSV の内容。territory 版は空であること（定跡が空の間の定跡版は空でよい）"
+  },
+  "戻り値": { "participant": "登録できる個体" },
+  "エラー": { "std::invalid_argument": "版の名前・領域の有無・定跡の指定が版の定義と合わない" }
+}
+*/
+[[nodiscard]] best::Participant make_pure_participant(std::string_view name, const TatsumakiConfig& config,
+                                                      std::string_view book_text = {});
+
 /*
 {
   "責務": { "LeagueEntrant": "対局ハーネスへ渡す個体と、その Engine の組" },
@@ -72,7 +96,8 @@ struct LeagueEntrant {
     "result": "結果名（black_win・white_win・draw など）",
     "plies": "指した手数",
     "black_illegal": "先手の不正出力の回数",
-    "white_illegal": "後手の不正出力の回数"
+    "white_illegal": "後手の不正出力の回数",
+    "history": "開始局面から終局までの局面列（#323 の詳細指標の入力）"
   }
 }
 */
@@ -85,6 +110,7 @@ struct LeagueGameLog {
     std::size_t plies{0};
     std::uint32_t black_illegal{0};
     std::uint32_t white_illegal{0};
+    std::vector<Position> history{};
 };
 
 /*

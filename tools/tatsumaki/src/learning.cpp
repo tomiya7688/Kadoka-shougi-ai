@@ -1,5 +1,8 @@
 #include "kadoka/tatsumaki/learning.hpp"
 
+#include "kadoka/movegen.hpp"
+#include "kadoka/usi.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <iterator>
@@ -199,6 +202,43 @@ AffinityCalibration calibrate_affinity(const std::vector<TrainingSample>& sample
         calibration.negative_mean = negative_sum / static_cast<double>(calibration.negatives);
     }
     return calibration;
+}
+
+// {
+//   責務: [fit_branch_policy: 逸脱の後の指し手を勝敗つきで方策へ足す],
+//   引数: [games: 対局の列] [side: 学習する側] [model: anchor] [thresholds: 区切り] [policy: 足し先],
+//   戻り値: [added: 足した指し手の数]
+// }
+std::size_t fit_branch_policy(const std::vector<DecidedGame>& games, Color side, const AffinityModel& model,
+                              const TerritoryThresholds& thresholds, BranchPolicy& policy) {
+    std::size_t added = 0;
+    for (const DecidedGame& game : games) {
+        if (!game.winner) {
+            continue;
+        }
+        const std::vector<TrainingSample> samples = label_game(game.record, side, model, thresholds);
+        for (std::size_t index = 0; index + 1 < samples.size(); ++index) {
+            const Position& before = samples[index].position;
+            if (samples[index].provenance.deviation_ply < 0 || before.side_to_move() != side) {
+                continue;
+            }
+            // 履歴は局面列のため、次の局面になる合法手を探して指し手を復元する
+            const std::string next = position_key(samples[index + 1].position);
+            bool found = false;
+            for (const Move& move : generate_legal_moves(before)) {
+                if (position_key(before.after_move(move)) == next) {
+                    policy.add(position_key(before), move_to_usi(move), *game.winner == side);
+                    ++added;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                throw std::invalid_argument("game history is not connected by a legal move");
+            }
+        }
+    }
+    return added;
 }
 
 } // namespace kadoka::shogi::tatsumaki

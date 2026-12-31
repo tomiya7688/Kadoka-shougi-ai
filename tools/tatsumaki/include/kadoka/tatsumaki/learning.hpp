@@ -5,10 +5,12 @@
 // 学習データは生成棋譜を絶対正解とせず、出自（Provenance）を必ず残す。
 
 #include "kadoka/position.hpp"
+#include "kadoka/tatsumaki/branch_policy.hpp"
 #include "kadoka/tatsumaki/territory.hpp"
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -201,5 +203,39 @@ struct AffinityCalibration {
 */
 [[nodiscard]] AffinityCalibration calibrate_affinity(const std::vector<TrainingSample>& samples, Color side,
                                                      const AffinityModel& model);
+
+/*
+{
+  "責務": { "DecidedGame": "分岐方策の学習に使う対局と勝者を保持する" },
+  "フィールド": { "record": "対局の履歴と出自", "winner": "勝者。引分・未決着なら空（学習に使わない）" }
+}
+*/
+struct DecidedGame {
+    GameRecord record{};
+    std::optional<Color> winner{};
+};
+
+/*
+{
+  "責務": { "fit_branch_policy": "逸脱・崩れ形・復帰・子孫の局面の指し手を、勝敗つきで方策へ学習する" },
+  "処理": [
+    "勝者の無い対局は飛ばす",
+    "label_game で判定し、逸脱の後（deviation_ply が 0 以上）で side の手番の局面を取る",
+    "次の局面になる合法手を求め、局面の識別子と指し手へ勝敗を足す"
+  ],
+  "引数": {
+    "games": "対局の列",
+    "side": "学習する側",
+    "model": "anchor の集合",
+    "thresholds": "区切り",
+    "policy": "学習を足し込む方策（旧世代から続けて学習できる）"
+  },
+  "戻り値": { "added": "足した指し手の数" },
+  "副作用": { "policy": "勝敗の数が増える" },
+  "エラー": { "std::invalid_argument": "履歴が空・区切りが不正・連続する局面が合法手で繋がらない" }
+}
+*/
+std::size_t fit_branch_policy(const std::vector<DecidedGame>& games, Color side, const AffinityModel& model,
+                              const TerritoryThresholds& thresholds, BranchPolicy& policy);
 
 } // namespace kadoka::shogi::tatsumaki

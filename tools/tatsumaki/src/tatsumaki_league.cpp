@@ -80,9 +80,36 @@ best::Participant make_tatsumaki_participant(const TatsumakiConfig& config) {
                            std::to_string(config.thresholds.outside) + "," +
                            std::to_string(config.thresholds.descendant_ply)},
         {"evaluator", "material"},
+        {"branch_policy", config.branch_policy ? config.branch_policy->serialize() : std::string()},
+        {"branch_bonus_cp", std::to_string(config.branch_bonus_cp)},
     });
     participant.orchestrator_config_hash = best::compute_config_hash({{"mode", "none"}});
     participant.time_control_config_hash = best::compute_config_hash({{"limit", "node_or_time_limit"}});
+    participant.id = best::participant_id(participant);
+    return participant;
+}
+
+// {
+//   責務: [make_pure_participant: 版の定義を確かめて Pure/Reference の個体を作る],
+//   引数: [name: 版の識別子] [config: 探索の設定] [book_text: 定跡の内容],
+//   戻り値: [participant: 個体],
+//   エラー: [std::invalid_argument: 版の定義と合わない]
+// }
+best::Participant make_pure_participant(std::string_view name, const TatsumakiConfig& config,
+                                        std::string_view book_text) {
+    const bool book_only = name == kPureKamaitachiBookId;
+    const bool territory_only = name == kPureKamaitachiTerritoryId;
+    if (!book_only && !territory_only && name != kPureKamaitachiSpecializationId) {
+        throw std::invalid_argument("unknown pure kamaitachi variant");
+    }
+    if (config.territory_enabled == book_only || (territory_only && !book_text.empty())) {
+        throw std::invalid_argument("config or book does not match the pure kamaitachi variant");
+    }
+    best::Participant participant = make_tatsumaki_participant(config);
+    participant.family = std::string(name);
+    participant.model_id = std::string(name);
+    participant.search_config_hash =
+        best::compute_config_hash({{"search", participant.search_config_hash}, {"book", std::string(book_text)}});
     participant.id = best::participant_id(participant);
     return participant;
 }
@@ -143,6 +170,10 @@ LeagueRun run_tatsumaki_league(const std::vector<LeagueEntrant>& entrants, const
         entry.plies = played.accepted_moves.size();
         entry.black_illegal = played.black_illegal_outputs;
         entry.white_illegal = played.white_illegal_outputs;
+        entry.history.push_back(opening);
+        for (const Move& move : played.accepted_moves) {
+            entry.history.push_back(entry.history.back().after_move(move));
+        }
         run.games.push_back(std::move(entry));
     }
     return run;

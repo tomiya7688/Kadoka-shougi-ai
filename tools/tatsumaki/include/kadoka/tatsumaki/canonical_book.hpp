@@ -7,10 +7,12 @@
 #include "kadoka/engine.hpp"
 #include "kadoka/opening/opening_provider.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/tatsumaki/branch_policy.hpp"
 #include "kadoka/tatsumaki/tatsumaki_engine.hpp"
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,16 +36,6 @@ struct CanonicalLine {
     std::vector<std::string> usi{};
     std::vector<Position> history{};
 };
-
-/*
-{
-  "責務": { "position_key": "局面の識別子（盤面・持ち駒・手番）を返す。手数は含めない" },
-  "処理": ["to_sfen の先頭 3 項目（盤面・手番・持ち駒）を使う"],
-  "引数": { "position": "識別する局面" },
-  "戻り値": { "key": "局面の識別子" }
-}
-*/
-[[nodiscard]] std::string position_key(const Position& position);
 
 /*
 {
@@ -141,7 +133,34 @@ class PureBookEngine final : public Engine {
     */
     [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
 
+    /*
+    {
+      "責務": { "history_aware": "fallback の Territory 判定に実対局の履歴を使うため true を返す" },
+      "戻り値": { "aware": "true" }
+    }
+    */
+    [[nodiscard]] bool history_aware() const override;
+
+    /*
+    {
+      "責務": { "search": "定跡を引き、無ければ実対局の履歴つきで fallback の探索をする" },
+      "引数": { "request": "局面・上限・履歴。履歴の末尾は局面と一致すること" },
+      "戻り値": { "result": "探索結果。定跡で指した時は info が book" },
+      "エラー": { "std::invalid_argument": "履歴が空、または末尾が局面と一致しない" }
+    }
+    */
+    [[nodiscard]] SearchResult search(const SearchRequest& request) override;
+
   private:
+    /*
+    {
+      "責務": { "book_result": "定跡の合法な候補があれば、その探索結果を返す" },
+      "引数": { "position": "局面" },
+      "戻り値": { "result": "定跡の結果。合法な候補が無ければ空" }
+    }
+    */
+    [[nodiscard]] std::optional<SearchResult> book_result(const Position& position) const;
+
     std::string name_;
     std::shared_ptr<const opening::OpeningProvider> book_;
     TatsumakiConfig fallback_;

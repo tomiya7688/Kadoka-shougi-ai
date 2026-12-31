@@ -4,11 +4,13 @@
 // 強さの下限（safety floor）を下回る手を拒否する。合法手・終局・千日手は Core だけを使う。
 
 #include "kadoka/engine.hpp"
+#include "kadoka/tatsumaki/branch_policy.hpp"
 #include "kadoka/tatsumaki/territory.hpp"
 
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -28,7 +30,9 @@ namespace kadoka::shogi::tatsumaki {
     "recovery_bonus_cap_cp": "復帰加点の上限（cp）（#337 暫定）",
     "territory_enabled": "false なら親和度と復帰を使わず強さだけで選ぶ（同系統の generic 基準）",
     "model": "かまいたち形状の anchor",
-    "thresholds": "Territory State の区切りと子孫の手数"
+    "thresholds": "Territory State の区切りと子孫の手数",
+    "branch_policy": "学習済みの分岐方策。null なら使わない。領域から外れた後の局面でだけ使う",
+    "branch_bonus_cp": "分岐方策の値 1.0 あたりの加点の上限（cp）（#337 暫定）"
   },
   "補足": ["既定値はすべて #337 の暫定値。学習で決める値ではなく、対局で測って調整する"]
 }
@@ -44,6 +48,8 @@ struct TatsumakiConfig {
     bool territory_enabled{true};
     AffinityModel model{default_kamaitachi_anchors()};
     TerritoryThresholds thresholds{};
+    std::shared_ptr<const BranchPolicy> branch_policy{};
+    int branch_bonus_cp{80}; // #337 暫定
 };
 
 /*
@@ -57,7 +63,8 @@ struct TatsumakiConfig {
     "affinity": "指した後の局面の親和度 K（手番側）",
     "affinity_bonus_cp": "親和度の加点（上限付き）",
     "recovery_bonus_cp": "復帰の加点（RECOVERABLE の時だけ）",
-    "opening_score_cp": "OpeningScore = 強さ + 親和度の加点 + 復帰の加点",
+    "branch_bonus_cp": "学習済み分岐方策の加点（逸脱の後だけ）",
+    "opening_score_cp": "OpeningScore = 強さ + 親和度の加点 + 復帰の加点 + 分岐の加点",
     "rejected": "安全下限を下回って拒否されたか"
   }
 }
@@ -70,6 +77,7 @@ struct CandidateScore {
     double affinity{0.0};
     int affinity_bonus_cp{0};
     int recovery_bonus_cp{0};
+    int branch_bonus_cp{0};
     int opening_score_cp{0};
     bool rejected{false};
 };
@@ -98,7 +106,7 @@ struct TatsumakiOutcome {
   "処理": [
     "詰みで勝つ手があれば、列挙順で最初のその手を選ぶ（詰み回避・詰み優先）",
     "最善の強さから safety_floor_cp を超えて低い手を rejected にする",
-    "opening_score_cp = strength + affinity_bonus + recovery_bonus を設定する",
+    "opening_score_cp = strength + affinity_bonus + recovery_bonus + branch_bonus を設定する",
     "rejected でない手の中で opening_score が最大の手（同点は先頭）を返す"
   ],
   "引数": {

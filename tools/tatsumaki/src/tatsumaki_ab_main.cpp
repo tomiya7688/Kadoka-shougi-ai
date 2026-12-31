@@ -5,6 +5,7 @@
 // }
 
 #include "kadoka/movegen.hpp"
+#include "kadoka/tatsumaki/detail_report.hpp"
 #include "kadoka/tatsumaki/tatsumaki_engine.hpp"
 #include "kadoka/tatsumaki/tatsumaki_league.hpp"
 #include "kadoka/terminal.hpp"
@@ -83,11 +84,13 @@ int main(int argc, char** argv) {
     std::uint64_t wins_white = 0;
     // 結果名ごとの件数（未決着の内訳を隠さないため）
     std::map<std::string, std::uint64_t> result_counts;
+    std::vector<LeagueGameLog> logs;
     for (std::uint64_t index = 0; index < openings; ++index) {
         const Position opening = random_opening(random_plies, rng);
         const LeagueRun run = run_tatsumaki_league(entrants, kadoka::league::SchedulerOptions{}, limits, opening);
         // 進捗を1開始局面ごとに出す（長い計測が途中で止まっても結果を確かめられるように）
         std::cout << "opening " << index + 1 << "/" << openings << " done" << std::endl;
+        logs.insert(logs.end(), run.games.begin(), run.games.end());
         for (const LeagueGameLog& game : run.games) {
             ++games;
             ++result_counts[game.result];
@@ -111,5 +114,9 @@ int main(int argc, char** argv) {
     for (const auto& [name, count] : result_counts) {
         std::cout << "result " << name << "=" << count << "\n";
     }
+    // 専門領域と領域外の成績を分けた詳細指標（#323 へ渡す形式）
+    std::cout << "detail "
+              << to_json(summarize_games(logs, tatsumaki_id, territory_config.model, territory_config.thresholds))
+              << "\n";
     return 0;
 }
