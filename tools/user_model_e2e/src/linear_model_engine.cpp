@@ -147,4 +147,45 @@ SearchResult FirstLegalEngine::search(const Position& position, const SearchLimi
     return result;
 }
 
+// {
+//   責務: [illegal_opening_move: 初期局面で歩を2マス進める不正手を返す],
+//   戻り値: [move: 不正手]
+// }
+Move IllegalFirstEngine::illegal_opening_move() {
+    return Move{shogi::Square{7, 7}, shogi::Square{7, 5}, shogi::PieceType::None, false};
+}
+
+// {
+//   責務: [IllegalFirstEngine: 委ね先のEngineを保持する],
+//   引数: [inner: 委ね先のEngine],
+//   戻り値: [engine: 初回だけ不正手を返すEngine]
+// }
+IllegalFirstEngine::IllegalFirstEngine(Engine& inner) : inner_(inner) {}
+
+// {
+//   責務: [name: Engineの表示名を返す],
+//   戻り値: [name: 表示名]
+// }
+std::string IllegalFirstEngine::name() const {
+    return "illegal-first-user-model";
+}
+
+// {
+//   責務: [search: 初回は不正手、以降は内側のEngineの結果を返す],
+//   引数: [position: 現在の局面] [limits: 探索上限],
+//   戻り値: [result: 探索結果],
+//   副作用: [calls_ を増やす]
+// }
+SearchResult IllegalFirstEngine::search(const Position& position, const SearchLimits& limits) {
+    // 1. 探索回数を数え、初回だけ不正手を返す。
+    if (++calls_ == 1) {
+        SearchResult result;
+        result.best_move = illegal_opening_move();
+        result.info = "illegal-first";
+        return result;
+    }
+    // 2. 以降は内側のEngineに委ねる。
+    return inner_.search(position, limits);
+}
+
 } // namespace kadoka::user_model_e2e

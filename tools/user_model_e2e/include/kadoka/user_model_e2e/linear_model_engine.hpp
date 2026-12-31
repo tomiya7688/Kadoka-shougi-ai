@@ -101,4 +101,45 @@ class FirstLegalEngine final : public Engine {
     [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
 };
 
+// {
+//   責務: [IllegalFirstEngine: 不正手の後も対局が続くことを確かめるため、最初の1手だけ不正手を返して以降は内側のEngineに委ねる],
+//   処理: [1: 初回は初期局面で指せない手を返す] [2: 2回目以降は内側のEngineに探索を委ねる],
+//   フィールド: [inner_: 委ね先のEngine（所有しない）] [calls_: 探索回数],
+//   副作用: [calls_ を増やす]
+// }
+class IllegalFirstEngine final : public Engine {
+  public:
+    // {
+    //   責務: [illegal_opening_move: 初回に返す不正手（初期局面で歩を2マス進める手）を返す],
+    //   戻り値: [move: 不正手]
+    // }
+    [[nodiscard]] static Move illegal_opening_move();
+
+    // {
+    //   責務: [IllegalFirstEngine: 委ね先のEngineを受け取って初期化する],
+    //   引数: [inner: 委ね先のEngine。このオブジェクトより長く生存させる],
+    //   戻り値: [engine: 初回だけ不正手を返すEngine]
+    // }
+    explicit IllegalFirstEngine(Engine& inner);
+
+    // {
+    //   責務: [name: Engineの表示名を返す],
+    //   戻り値: [name: 表示名]
+    // }
+    [[nodiscard]] std::string name() const override;
+
+    // {
+    //   責務: [search: 初回は不正手、以降は内側のEngineの結果を返す],
+    //   処理: [1: 探索回数を数える] [2: 初回は不正手を返す] [3: 以降は内側に委ねる],
+    //   引数: [position: 現在の局面] [limits: 探索上限],
+    //   戻り値: [result: 探索結果],
+    //   副作用: [calls_ を増やす]
+    // }
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+  private:
+    Engine& inner_;
+    unsigned calls_{0};
+};
+
 } // namespace kadoka::user_model_e2e

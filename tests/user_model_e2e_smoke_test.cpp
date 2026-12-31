@@ -3,7 +3,6 @@
 //   依存: [kadoka_shogi_user_model_e2e（作成・登録・読込）, kadoka_shogi_runtime（TurnRunner）]
 // }
 
-#undef NDEBUG
 #include "kadoka/model_registry/model_registry.hpp"
 #include "kadoka/runtime/turn_runner.hpp"
 #include "kadoka/user_model_e2e/linear_model_engine.hpp"
@@ -14,7 +13,6 @@
 #include <iostream>
 #include <memory>
 #include <string>
-#include <utility>
 
 using namespace kadoka::shogi;
 using namespace kadoka::shogi::runtime;
@@ -22,52 +20,6 @@ using namespace kadoka::shogi::runtime;
 namespace {
 
 namespace fs = std::filesystem;
-
-// {
-//   責務: [IllegalFirstEngine: 最初の1手だけ不正手を返し、以降は包んだEngineに委ねる],
-//   処理: [1: 初回は盤上にない不正な手を返す] [2: 2回目以降は内側のEngineに探索を委ねる],
-//   フィールド: [inner_: 作成済みモデルのEngine] [calls_: 探索回数],
-//   副作用: [calls_ を増やす]
-// }
-class IllegalFirstEngine final : public Engine {
-  public:
-    // {
-    //   責務: [IllegalFirstEngine: 内側のEngineを受け取って初期化する],
-    //   引数: [inner: 包むEngine],
-    //   戻り値: []
-    // }
-    explicit IllegalFirstEngine(std::unique_ptr<Engine> inner) : inner_(std::move(inner)) {}
-
-    // {
-    //   責務: [name: Engineの表示名を返す],
-    //   戻り値: [name: 表示名]
-    // }
-    [[nodiscard]] std::string name() const override {
-        return "illegal-first-user-model";
-    }
-
-    // {
-    //   責務: [search: 初回は不正手、以降は内側のEngineの結果を返す],
-    //   処理: [1: 探索回数を数える] [2: 初回は不正手を返す] [3: 以降は内側に委ねる],
-    //   引数: [position: 現在の局面] [limits: 探索上限],
-    //   戻り値: [result: 探索結果],
-    //   副作用: [calls_ を増やす]
-    // }
-    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override {
-        ++calls_;
-        if (calls_ == 1) {
-            SearchResult result;
-            result.best_move = Move{Square{7, 7}, Square{7, 5}, PieceType::None, false};
-            result.info = "illegal-first";
-            return result;
-        }
-        return inner_->search(position, limits);
-    }
-
-  private:
-    std::unique_ptr<Engine> inner_;
-    unsigned calls_{0};
-};
 
 // {
 //   責務: [require: 条件が偽なら、検査項目名を標準エラーに出して終了させる],
@@ -109,7 +61,7 @@ int main(const int argc, char** argv) {
     require(model != nullptr, "registered model must load");
 
     // 2. 不正手は TurnStatus::IllegalMove で拒否され、局面は変わらない。
-    IllegalFirstEngine black{std::move(model)};
+    kadoka::user_model_e2e::IllegalFirstEngine black{*model};
     kadoka::user_model_e2e::FirstLegalEngine white;
     Position position = Position::startpos();
     const std::string before = position.to_sfen();

@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -39,8 +40,74 @@ void require(const bool condition, const std::string& message) {
 }
 
 // {
+//   責務: [read_text: ファイル全体を文字列にする],
+//   引数: [path: 読むファイル],
+//   戻り値: [text: 内容]
+// }
+std::string read_text(const fs::path& path) {
+    std::ifstream input(path);
+    return std::string((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+}
+
+// {
+//   責務: [write_and_verify_history: 対局の全手順と結果を履歴2ファイルに書き出し、読み直して照合する],
+//   処理: [1: 不正手があれば最初に記録して局面が進まないことを確かめる] [2: 採用された手と終局結果を記録する]
+//   [3: 局面と出来事をJSONLに書く] [4: 読み直して件数・局面・結果を照合する],
+//   引数: [directory: 出力先] [match: 対局結果] [rejected_first: 対局の最初に拒否された手（無ければ空）],
+//   戻り値: [],
+//   副作用: [directory に history.jsonl と history_events.jsonl を作る],
+//   エラー: [std::runtime_error: 照合に失敗した場合]
+// }
+void write_and_verify_history(const fs::path& directory, const shogi::runtime::MatchResult& match,
+                              const std::optional<shogi::Move>& rejected_first) {
+    namespace runtime = shogi::runtime;
+    fs::create_directories(directory);
+    runtime::GameHistoryRecorder recorder(shogi::Position::startpos());
+
+    // 1. 拒否された手は結果付きの出来事になり、局面は進まない。
+    if (rejected_first.has_value()) {
+        const runtime::ActionResult rejected = recorder.apply_and_record(
+            recorder.position().side_to_move(), runtime::PlayerAction::move_action(*rejected_first));
+        require(rejected.status == runtime::ActionResultStatus::Illegal && recorder.ply() == 0,
+                "history must record the rejected move without advancing");
+    }
+
+    // 2. 採用された手を順に再生し、終局結果を記録する。
+    for (const shogi::Move& move : match.accepted_moves) {
+        const runtime::ActionResult result =
+            recorder.apply_and_record(recorder.position().side_to_move(), runtime::PlayerAction::move_action(move));
+        require(result.status == runtime::ActionResultStatus::Accepted, "accepted move must replay");
+    }
+    require(recorder.position().to_sfen() == match.final_position.to_sfen(), "replay must reach the final position");
+    recorder.record_terminal(match.outcome);
+
+    // 3. 書き出す。
+    const fs::path states_path = directory / "history.jsonl";
+    const fs::path events_path = directory / "history_events.jsonl";
+    std::ofstream states(states_path);
+    runtime::write_board_state_jsonl(states, recorder.board_states());
+    states.close();
+    std::ofstream events(events_path);
+    runtime::write_game_aux_jsonl(events, recorder.events());
+    events.close();
+    require(static_cast<bool>(states) && static_cast<bool>(events), "history must be written");
+
+    // 4. 読み直して照合する。
+    const auto restored_states = runtime::deserialize_board_state_jsonl(read_text(states_path));
+    require(restored_states.size() == match.accepted_moves.size() + 1 &&
+                restored_states.back().sfen == match.final_position.to_sfen(),
+            "board history must round-trip");
+    const auto restored_events = runtime::deserialize_game_aux_jsonl(read_text(events_path));
+    require(restored_events.size() == recorder.events().size() && restored_events.back().terminal.has_value() &&
+                restored_events.back().terminal->result == match.outcome.result &&
+                restored_events.back().terminal->reason == match.outcome.reason,
+            "match result must round-trip");
+}
+
+// {
 //   責務: [run_e2e: 作成から履歴出力までを1回通す],
-//   処理: [1: 学習して登録する] [2: 登録から読み直してEngineにする] [3: 参照対戦相手と短く対局する] [4: 対局履歴を書き出して検査する],
+//   処理: [1: 学習して登録する] [2: 登録から読み直してEngineにする] [3: 参照対戦相手と短く対局する]
+//   [4: 初回が不正手でも対局が続くことを確かめる] [5: 対局結果と履歴を書き出して検査する],
 //   引数: [fixture_dir: 同梱の固定データの場所] [work_dir: 出力先],
 //   戻り値: []
 // }
@@ -101,27 +168,23 @@ void run_e2e(const fs::path& fixture_dir, const fs::path& work_dir) {
     const std::string action_json = shogi::runtime::serialize_player_action(action);
     static_cast<void>(shogi::runtime::deserialize_player_action(action_json));
 
-    // 4. 対局の開始局面と終局局面を履歴として書き出し、読み直して照合する。
-    const std::string game_id = shogi::runtime::generate_ulid();
-    const shogi::runtime::BoardStateRecord first =
-        shogi::runtime::make_board_state_record(game_id, 0, shogi::Position::startpos());
-    const shogi::runtime::BoardStateRecord last =
-        shogi::runtime::make_board_state_record(game_id, match.accepted_moves.size(), match.final_position);
-    const fs::path history_path = work_dir / "history.jsonl";
-    std::ofstream history(history_path);
-    history << shogi::runtime::serialize_board_state_jsonl(std::vector<shogi::runtime::BoardStateRecord>{first, last});
-    history.close();
-    require(static_cast<bool>(history), "history must be written");
+    // 4. 作成モデルの初回を不正手にしても、API の定義どおり再試行され、同じ対局になる。
+    user_model_e2e::IllegalFirstEngine illegal_first(*engine);
+    const shogi::runtime::MatchResult retried =
+        shogi::runtime::run_headless_match(illegal_first, reference, shogi::Position::startpos(), limits);
+    require(retried.black_illegal_outputs == 1, "the illegal output must be counted");
+    require(retried.final_position.to_sfen() == match.final_position.to_sfen() &&
+                retried.accepted_moves.size() == match.accepted_moves.size(),
+            "the match must continue after an illegal move");
 
-    std::ifstream history_input(history_path);
-    const std::string history_text((std::istreambuf_iterator<char>(history_input)), std::istreambuf_iterator<char>());
-    const auto restored = shogi::runtime::deserialize_board_state_jsonl(history_text);
-    require(restored.size() == 2 && restored.front().sfen == first.sfen && restored.back().sfen == last.sfen,
-            "history must round-trip");
+    // 5. 対局の全手順と結果を履歴として書き出し、読み直して照合する。
+    write_and_verify_history(work_dir / "history", match, std::nullopt);
+    write_and_verify_history(work_dir / "illegal_history", retried,
+                             user_model_e2e::IllegalFirstEngine::illegal_opening_move());
 
     std::cout << "user model e2e: model=" << record.manifest.model_id << "@" << record.manifest.model_version
               << " loss=" << record.first_loss << "->" << record.last_loss << " plies=" << match.accepted_moves.size()
-              << " history=" << history_path.string() << '\n';
+              << " history=" << (work_dir / "history").string() << '\n';
 }
 
 } // namespace
