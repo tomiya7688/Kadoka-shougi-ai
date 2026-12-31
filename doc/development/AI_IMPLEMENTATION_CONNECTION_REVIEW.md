@@ -2,7 +2,7 @@
 
 - 目的: 全公式AI（名前付き103体、名前なし手法単体59体）を、既存の Engine・ParticipantRegistry・[AI 構築キュー](AI_BUILD_QUEUE.md) の契約に接続するための共通仕様と、設計欠落の一覧を示します。
 - 状態: 下書き（全体未承認）
-- 最終確認日: 2026-12-21
+- 最終確認日: 2026-12-31
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。承認欄は空のままです。承認は主担当が行います。
 
@@ -50,15 +50,15 @@
 | K-06 | 学習の有無の欄がありません。学習プロファイルの対象かどうかが、AI ごとに決まっていません。                                                                                                                   | 162件すべて                                                           | [#498](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/498) 共通仕様4                                    |
 | K-07 | 名前付きAIと名前なしAIの family token の対応表がありません。Registry の family を一覧で決める必要があります。                                                                                         | 162件すべて                                                           | [Registry v1](../ai/PARTICIPANT_REGISTRY_V1.md)。別 Issue は未起票                                               |
 | K-08 | 手法単体の件数が、文書間で一致していません。`PURE_TECHNIQUE_AI_QUEUE.md` は59件です。[目次](../README.md) は「86件、判断保留8件」と書いています。                                                               | 名前なし59件                                                           | [#473](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/473)                                          |
-| K-09 | `PURE_REFERENCE_AI_DESIGN.md` の識別子18件が、59件の台帳にありません（名称の不一致、または個別の test・engine 名）。一覧は3.3節です。                                                                      | 手法単体                                                              | [#473](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/473)、[#474〜#489](PURE_REFERENCE_AI_DESIGN.md) |
-| K-10 | 名前なし59件のうち42件に、個別設計がありません。一覧は3.2節です。                                                                                                                             | 手法単体42件                                                           | [#473](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/473)                                          |
+| K-09 | `PURE_REFERENCE_AI_DESIGN.md` の識別子20件が、59件の台帳にありません（名称の不一致、または個別の test・engine 名）。一覧は3.3節です。                                                                      | 手法単体                                                              | [#473](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/473)、[#474〜#489](PURE_REFERENCE_AI_DESIGN.md) |
+| K-10 | 名前なし59件のうち43件に、個別設計がありません。一覧は3.2節です。                                                                                                                             | 手法単体42件                                                           | [#473](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/473)                                          |
 | K-11 | 賢者メリースライムが依存する他 AI の部品が、設計に書かれていません。                                                                                                                             | [#443](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/443) | [#443](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/443)                                          |
 | K-12 | 参照されている [#493](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/493) と [#428](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/428) の本文を、本レビューでは未確認です。 | #493・#428                                                         | 未確認                                                                                                        |
 | K-13 | 先頭10体以外の152行（名前付き93体、手法単体59体）には欠落リストがありません。名前付きAIの Issue 本文は本レビューでは未照合です。                                                                                        | 152行                                                              | 各 AI の Issue（[AI 構築キュー](AI_BUILD_QUEUE.md) の表を参照）                                                          |
 
-### 3.2 手法単体（名前なし）で個別設計が無い42件（K-10）
+### 3.2 手法単体（名前なし）で個別設計が無い43件（K-10）
 
-| 識別子（台帳にある42件）                        |
+| 識別子（台帳にある43件）                        |
 | ------------------------------------ |
 | `pure_actor_critic`                  |
 | `pure_alpha_beta`                    |
@@ -99,11 +99,12 @@
 | `pure_td_lambda`                     |
 | `pure_topk_random`                   |
 | `pure_trajectory_transformer`        |
+| `pure_tree`                         |
 | `pure_uncertainty_random`            |
 | `pure_uniform_random`                |
 | `pure_value`                         |
 
-### 3.3 個別設計にあるが台帳に無い識別子（K-09、18件）
+### 3.3 個別設計にあるが台帳に無い識別子（K-09、20件）
 
 | 識別子                                |
 | ---------------------------------- |
@@ -121,6 +122,8 @@
 | `pure_tabu_match`                  |
 | `pure_tabu_participant`            |
 | `pure_tabu_search_test`            |
+| `pure_cma_es_test`                 |
+| `pure_cma_es_training`              |
 | `pure_thompson`                    |
 | `pure_thompson_league`             |
 | `pure_thompson_test`               |
@@ -256,7 +259,7 @@
 | 122 | Tomiya policy AI                        | 手法単体 | #473 台帳 | family候補 `pure_policy`。Engine派生を基本案とする（未承認）                        | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
 | 123 | Tomiya value AI                         | 手法単体 | #473 台帳 | family候補 `pure_value`。Engine派生を基本案とする（未承認）                         | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
 | 124 | Tomiya policy value AI                  | 手法単体 | #473 台帳 | family候補 `pure_policy_value`。Engine派生を基本案とする（未承認）                  | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
-| 125 | Tomiya tree AI                          | 手法単体 | #473 台帳 | family候補 `pure_tree`。Engine派生を基本案とする（未承認）                          | 個別設計有（PURE_REFERENCE_AI_DESIGN.md、未承認）。欠落リストは未作成  |
+| 125 | Tomiya tree AI                          | 手法単体 | #473 台帳 | family候補 `pure_tree`。Engine派生を基本案とする（未承認）                          | 個別設計無し（台帳のみ。tools/pure_tree は永続木の構造で AI の設計ではない）。欠落リストは未作成  |
 | 126 | Tomiya random avoid AI                  | 手法単体 | #473 台帳 | family候補 `pure_random_avoid`。Engine派生を基本案とする（未承認）                  | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
 | 127 | Tomiya td lambda AI                     | 手法単体 | #473 台帳 | family候補 `pure_td_lambda`。Engine派生を基本案とする（未承認）                     | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
 | 128 | Tomiya q learning AI                    | 手法単体 | #473 台帳 | family候補 `pure_q_learning`。Engine派生を基本案とする（未承認）                    | 個別設計無し（台帳のみ）。欠落リストは未作成                            |
