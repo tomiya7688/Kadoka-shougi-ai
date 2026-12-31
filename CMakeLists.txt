@@ -467,6 +467,11 @@ if(BUILD_TESTING)
   add_executable(fumkorogashi_scoring_test tests/fumkorogashi_scoring_test.cpp)
   target_link_libraries(fumkorogashi_scoring_test PRIVATE kadoka_shogi_fumkorogashi)
   add_test(NAME fumkorogashi_scoring_test COMMAND fumkorogashi_scoring_test)
+
+  # { 責務: [fumkorogashi_board_test: 局面評価・着手選択・参照AI・対抗集団・benchmark・出力データを検証する（Issue #342）], 依存: [kadoka_shogi_fumkorogashi] }
+  add_executable(fumkorogashi_board_test tests/fumkorogashi_board_test.cpp)
+  target_link_libraries(fumkorogashi_board_test PRIVATE kadoka_shogi_fumkorogashi)
+  add_test(NAME fumkorogashi_board_test COMMAND fumkorogashi_board_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
@@ -518,12 +523,15 @@ target_link_libraries(
   PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
          kadoka_shogi_league_scheduler)
 
-# { 責務: [kadoka_shogi_fumkorogashi: フンコロガシの入玉評価・王手の税・同一性制約の選択を行う純粋関数を提供する（Issue #342）], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_fumkorogashi tools/fumkorogashi/src/kyumu_scoring.cpp)
+# { 責務: [kadoka_shogi_fumkorogashi: フンコロガシの評価・着手選択・対抗集団と benchmark を提供する（Issue #342）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_core] }
+add_library(kadoka_shogi_fumkorogashi tools/fumkorogashi/src/kyumu_scoring.cpp tools/fumkorogashi/src/kyumu_board.cpp
+                                      tools/fumkorogashi/src/kyumu_league.cpp)
 
 set_target_properties(kadoka_shogi_fumkorogashi PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 target_include_directories(kadoka_shogi_fumkorogashi PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fumkorogashi/include)
+
+target_link_libraries(kadoka_shogi_fumkorogashi PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)

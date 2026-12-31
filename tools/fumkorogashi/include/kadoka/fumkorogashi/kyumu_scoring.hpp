@@ -29,7 +29,7 @@ inline constexpr double kDefaultSafetyFloor = 0.5;
     "material_deficit": "駒損の度合い（[0, 1]、減点）",
     "counter_declaration_risk": "相手に宣言を返される危険（[0, 1]、減点）"
   },
-  "補足": "各成分は既定で重み 1.0 とする。重みの自動調整は未実装（依存: 学習・対局評価）"
+  "補足": "各成分は既定で重み 1.0 とする。重みの調整は adjust_lambda（依存: 学習・対局評価）"
 } */
 struct EnteringKingFeatures {
     double entry_probability = 0.0;
@@ -84,7 +84,7 @@ struct ActiveKingFeatures {
     "mate_probability": "詰まされる確率（[0, 1]、減点）",
     "tactical_cutoff": "戦術的に遮断される度合い（[0, 1]、減点）"
   },
-  "補足": "辺の列挙（合法手・安全予測）は Core 接続後に行うため未実装（依存: #217 Core）"
+  "補足": "辺の列挙と安全予測は find_forward_corridor が行う"
 } */
 struct CorridorFeatures {
     double forward_progress = 0.0;
@@ -180,7 +180,7 @@ double active_king_value(const ActiveKingFeatures& features);
   "戻り値": { "score": "[-3, 4] に収まる回廊スコア" },
   "副作用": "なし",
   "エラー": "成分が非有限、または [0, 1] の外なら std::invalid_argument",
-  "補足": "経路全体の探索は Core 接続後に行う（依存: #217 Core）"
+  "補足": "経路全体の探索は Core 接続後に行う（find_forward_corridor が行う）"
 } */
 double corridor_score(const CorridorFeatures& features);
 
@@ -208,7 +208,7 @@ double check_tax(const CheckTaxFeatures& features);
   "戻り値": { "score": "0 以上の IdentityScore" },
   "副作用": "なし",
   "エラー": "成分が非有限、または負なら std::invalid_argument",
-  "補足": "λ の自動調整は未実装（依存: 対局評価）"
+  "補足": "λ の調整は adjust_lambda が行う"
 } */
 double identity_score(const IdentityFeatures& features);
 
@@ -238,7 +238,7 @@ bool should_push_forward(double forward_value, double tax);
   ],
   "引数": {
     "candidates": "候補手の一覧",
-    "lambda": "同一性の重み λ（0 以上の有限値。自動調整は未実装）",
+    "lambda": "同一性の重み λ（0 以上の有限値。調整は adjust_lambda）",
     "safety_floor": "安全下限（[0, 1]。既定は kDefaultSafetyFloor）"
   },
   "戻り値": { "index": "選ばれた候補の添字。対象が無ければ std::nullopt" },
