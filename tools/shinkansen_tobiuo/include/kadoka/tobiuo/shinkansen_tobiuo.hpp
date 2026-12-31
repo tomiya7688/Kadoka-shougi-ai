@@ -57,7 +57,8 @@ enum class TobiuoVariant : std::uint8_t {
     "refine_top_k": "臨界局面で深読みする上位根手の数（#327 仮）",
     "shock_width_threshold": "相手の逸脱後の自分の候補幅がこの値以上なら複雑さの衝撃とみなす（#327 仮）",
     "cache_capacity": "先読みキャッシュの最大件数（#327 仮）",
-    "future_discount": "数手先の費用の割引率（#327 仮。v1 は次の自分の手番のみ）",
+    "future_discount": "数手先の費用の割引率。次の手番の合法手数の項と、k 手番先の費用の両方に使う（#327 仮）",
+    "future_horizon": "費用を予測する自分の手番の数。1 なら次の手番だけ（#327 仮）",
     "weight_width": "予測式の候補幅の重み（#327 仮。学習前の固定値）",
     "weight_branch": "予測式の次の手番の合法手数の重み（#327 仮。学習前の固定値）",
     "weight_gap": "予測式の候補の差の重み（#327 仮。学習前の固定値）",
@@ -78,6 +79,7 @@ struct TobiuoConfig {
     std::size_t shock_width_threshold = 6;        // #327 仮
     std::size_t cache_capacity = 256;             // #327 仮
     double future_discount = 0.5;                 // #327 仮
+    std::size_t future_horizon = 2;               // #327 仮
     double weight_width = 1.0;                    // #327 仮
     double weight_branch = 0.05;                  // #327 仮
     double weight_gap = 0.5;                      // #327 仮
@@ -136,11 +138,26 @@ struct SafeCandidate {
   "戻り値": { "complexity": "予測した将来の自分の意思決定コスト" },
   "副作用": {},
   "エラー": {},
-  "補足": ["学習済みの重みは未作成。固定値の式で、教師データの作成は #498 #500 の後に行う"]
+  "補足": ["既定の重みは固定値。教師標本からの学習は shinkansen_tobiuo_learning.hpp を使う"]
 }
 */
 double predict_self_complexity(const SelfComplexityFeatures& features, const TobiuoConfig& config,
                                TobiuoVariant variant);
+
+/*
+{
+  "責務": { "discounted_future_cost": "自分の手番ごとの費用を割引して合計し、将来の計算費用（Future Compute Cost）を返す" },
+  "処理": ["k 番目（0 始まり）の費用に discount の k 乗を掛けて足す"],
+  "引数": {
+    "costs": "近い手番から順に並べた費用",
+    "discount": "割引率（0 以上 1 以下）"
+  },
+  "戻り値": { "cost": "割引した合計。空なら 0" },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+[[nodiscard]] double discounted_future_cost(const std::vector<double>& costs, double discount);
 
 /*
 {
@@ -325,7 +342,7 @@ class PreparedLineCache {
 /*
 {
   "責務": { "TobiuoFailure": "新幹線トビウオの失敗類型（検証で付ける名前の一覧）" },
-  "補足": ["自動分類は未実装。対局ログの分類器は #323 と対局記録の後に作る"]
+  "補足": ["対局記録からの自動分類は shinkansen_tobiuo_telemetry.hpp の classify_tobiuo_failures が行う"]
 }
 */
 enum class TobiuoFailure : std::uint8_t {
@@ -377,10 +394,57 @@ struct OfficialManifest {
 
 /*
 {
+  "責務": { "MoveTrace": "1 回の探索の判断と消費を保持する（テレメトリと失敗分類の入力）" },
+  "フィールド": {
+    "nodes": "使った葉評価の数",
+    "normal_budget": "この手の基準予算",
+    "bank_balance": "探索後の ComputeBank の残高",
+    "bank_available": "深読みを決めた時点で引き出せた量",
+    "bank_withdrawn": "深読みへ引き出した量",
+    "value": "選んだ手の値（手番側の視点。searched が false なら無効）",
+    "best_value": "読んだ根手の最良値（searched が false なら無効）",
+    "gap": "最良と次善の差",
+    "alarms": "戦術警報の数",
+    "candidates": "読み切れた根手の数",
+    "expected_width": "選んだ手の次の自分の手番の候補幅の予測",
+    "complexity": "選んだ手の予測複雑さ（将来費用の合計）",
+    "depth": "読んだ手数",
+    "searched": "根手を読んで値を得たか",
+    "critical": "臨界局面と判定したか",
+    "shock": "複雑さの衝撃と判定したか",
+    "prepared_hit": "先読みの手を即指ししたか",
+    "fallback": "読み切れず fallback の手を返したか"
+  }
+}
+*/
+struct MoveTrace {
+    std::uint64_t nodes = 0;
+    std::uint64_t normal_budget = 0;
+    std::uint64_t bank_balance = 0;
+    std::uint64_t bank_available = 0;
+    std::uint64_t bank_withdrawn = 0;
+    int value = 0;
+    int best_value = 0;
+    int gap = 0;
+    std::size_t alarms = 0;
+    std::size_t candidates = 0;
+    double expected_width = 0.0;
+    double complexity = 0.0;
+    unsigned depth = 0;
+    bool searched = false;
+    bool critical = false;
+    bool shock = false;
+    bool prepared_hit = false;
+    bool fallback = false;
+};
+
+/*
+{
   "責務": { "ShinkansenTobiuoEngine": "自分の次回以降の意思決定コストを下げる根手を選ぶ Engine。合法手・終局・千日手は Core に従う" },
   "処理": [
     "合法手が無ければ詰みの結果を返し、1手なら即座にその手を返す",
     "相手の応手ごとに次の自分の手番の候補幅を数え、各根手の3手先の値と予測複雑さを求める",
+    "Official は予想の進行に沿って future_horizon 手番先までの費用を割引して足す",
     "安全帯の中で予測複雑さが最小の根手を選ぶ",
     "Official では、先読みキャッシュの一致時は即指し、臨界局面は ComputeBank から引き出して上位根手を4手先まで読む"
   ],
@@ -389,7 +453,8 @@ struct OfficialManifest {
     "variant_": "公式または Pure 系の版",
     "bank_": "時間予備の銀行（Official のみ使う）",
     "cache_": "先読みキャッシュ（Official のみ使う）",
-    "last_expected_": "前回の探索で予想した相手の応手後の局面の SFEN が有るか"
+    "last_expected_": "前回の探索で予想した相手の応手後の局面の SFEN が有るか",
+    "trace_": "対局内の探索ごとの記録"
   },
   "補足": [
     "時間切れ・中断・予算切れでも、評価が完了した候補か合法手の先頭を返す",
@@ -442,12 +507,28 @@ class ShinkansenTobiuoEngine final : public shogi::Engine {
     // }
     [[nodiscard]] std::uint64_t bank_balance() const;
 
+    // {
+    //   "責務": { "new_game": "次の対局のために、ComputeBank・先読みキャッシュ・記録を初期化する" },
+    //   "副作用": { "bank_": "空になる", "cache_": "空になる", "trace_": "空になる" },
+    //   "エラー": {}
+    // }
+    void new_game();
+
+    // {
+    //   "責務": { "trace": "対局内の探索ごとの記録を返す" },
+    //   "戻り値": { "trace": "古い順の記録" },
+    //   "副作用": {},
+    //   "エラー": {}
+    // }
+    [[nodiscard]] const std::vector<MoveTrace>& trace() const;
+
   private:
     TobiuoConfig config_;
     TobiuoVariant variant_;
     ComputeBank bank_;
     PreparedLineCache cache_;
     bool last_expected_{false};
+    std::vector<MoveTrace> trace_{};
 };
 
 // {

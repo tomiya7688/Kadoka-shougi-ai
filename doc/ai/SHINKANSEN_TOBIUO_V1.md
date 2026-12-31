@@ -1,8 +1,8 @@
 # 新幹線トビウオ（公式AI）v1
 
 - 目的: 自分の次回以降の意思決定コストを下げる根手選択の公式AI「新幹線トビウオ」の v1 の設計と、実装済みの範囲・未実装の範囲を定めます（Issue #327）。
-- 状態: 一部実装（v1。コア・Registry・リーグ登録・テスト付き。#323 GUI と学習済み予測器は未実装）
-- 最終確認日: 2026-12-20
+- 状態: 実装済み（v1）。#323 GUI への接続と迷宮の入口 #326 との対局は、各 Issue の実装待ちで未接続
+- 最終確認日: 2026-12-31
 
 ## 要約
 
@@ -19,7 +19,8 @@
 2. 根手の値は `value(m) = min_r max_x (-eval(after(m, r, x)))` の3手先の値です。
 3. 応手 r の後の自分の候補幅は、最良から `width_tolerance_cp` 以内の x の数です（Decision Compression の「次の自分の手番の候補集合の幅」）。
 4. 予測複雑さ（小さいほど単純）は `predict_self_complexity` で求めます。公式は候補幅・次の手番の合法手数の割引・候補差の線形式です。
-5. 安全帯は `value(m) >= best - strength_tolerance_cp` の根手です。安全帯の中で予測複雑さが最小の手を選びます（`select_simplest_safe`）。同点は `seed` から決まる順で先の手です。
+5. 公式は、予想の進行（相手が最も嫌がる応手と自分の最良手）に沿って `future_horizon` 手番先まで読み、手番ごとの予測複雑さを `future_discount` で割り引いて足します（Future Compute Cost、`discounted_future_cost`）。対象は安全帯と深読み対象の根手です。予算内で全件を読めない時は、比較を公平にするため全件を次の手番だけの値で比べます。
+6. 安全帯は `value(m) >= best - strength_tolerance_cp` の根手です。安全帯の中で予測複雑さが最小の手を選びます（`select_simplest_safe`）。同点は `seed` から決まる順で先の手です。
 
 ## 臨界局面と深読み（critical-position detector と ComputeBank）
 
@@ -34,7 +35,7 @@
 
 ## 時間切れ・中断・合法手
 
-- 葉評価の予算または時間制限が切れたら、読み切れた根手の中から選びます。1手も読み切れなければ合法手の先頭を返します（合法 fallback）。
+- 葉評価の予算または時間制限が切れたら、読み切れた根手の中から選びます。1手も読み切れなければ、現局面の準備した手（候補幅が広く即指ししなかった手）、無ければ合法手の先頭を返します（安全な fallback）。
 - 合法手・終局・千日手は Core（`generate_legal_moves`・`is_in_check`・`after_move`）のみを使います。履歴は使いません（千日手の裁定は Core に任せます）。
 
 ## 版（variant）と Registry
@@ -48,30 +49,61 @@
 
 個体は `ParticipantRegistry` に `classical`・層 `raw` で登録します。ID は版と設定の SHA-256 から作るため、設定を変えると別の ID になります。公式 manifest の最小要素（名前・ID・版・Issue）は `official_manifest()` が返します。リーグ対局は `run_shinkansen_tobiuo_league()` が `ai_league` の計画に従って行います。
 
+## 学習（Self Complexity Predictor）
+
+`make_teacher_sample` は、候補手の後の相手の全応手について自分の手番を αβ 探索し、ノード数の平均を教師値にします（counterfactual relabel）。`fit_self_complexity_weights` は公式の線形式へ最小二乗で重みを当てはめ、`mean_prediction_error` が誤差を返します。学習した重みは `TobiuoConfig` に入るため、設定の hash と ID が変わります。大量の教師データの生成と学習済みの重みの配布は行っていません。既定の重みは暫定値（#327 仮）のままです。
+
+## 計測と失敗分類
+
+`run_shinkansen_tobiuo_league` は局ごとにトビウオの状態を初期化し（`new_game`）、両側の消費（`ThinkSample`）とトビウオの判断（`MoveTrace`）を記録します。`summarize_self_compute` が思考時間・ノード数・即指し率・残高・臨界の投資・時間超過を集計します。`tobiuo_timeline_tsv` は時系列を TSV にします。
+
+`classify_tobiuo_failures` の条件は次のとおりです（閾値は #327 仮）。
+
+| 類型                    | 条件                                                             |
+| ----------------------- | ---------------------------------------------------------------- |
+| FAST_LOSS               | 負けで、使ったノード数が基準予算の合計の半分未満                 |
+| FALSE_SIMPLE            | 即指しか大差の手の後、次の探索の値が `shock_cp` を超えて下がる   |
+| FUTURE_COMPLEXITY_BOMB  | 候補幅が閾値未満の後で、次の探索の候補幅が閾値以上になる         |
+| OVER_SIMPLIFICATION     | 負けで、最良値より許容幅の半分以上低い手を選んでいた             |
+| CLOCK_HOARDING          | 負けで、終局時の残高が 1 手分の基準予算を超える                  |
+| BANK_UNUSED             | 臨界局面で引き出せる残高があるのに引き出さない                   |
+| BAD_INVESTMENT          | 大差の明確な局面へ残高を投入した                                 |
+| MAZE_CAPTURED           | 勝てず、衝撃が 2 回以上                                          |
+| CACHE_TRAP              | 負けで、即指しの次の手が衝撃                                     |
+| DRAW_SIMPLIFICATION     | 引き分けで、勝勢の値の手があった                                 |
+| ENGINE_SPECIFIC_OVERFIT | 自分の候補幅は狭いが、別の探索設定で測った候補幅は閾値以上       |
+
+## 未接続の口
+
+- #323（League GUI）: `tobiuo_timeline_tsv` と `LeagueRun` が GUI へ渡すデータです。画面への表示と固定比較の一覧は、#323 の GUI ができてから接続します。
+- #326（迷宮の入口）: `LeagueEntrant` に迷宮の Engine を渡すと、同じ形式で相手側の消費と自分の残高・衝撃を記録できます。固定 benchmark の実行は #326 の Engine ができてから行います。
+
 ## 完了条件の達成状況（Issue #327）
 
-| 完了条件                         | 状態   | 内容・理由                                                                                  |
-| -------------------------------- | ------ | ------------------------------------------------------------------------------------------- |
-| 公式AI manifest「新幹線トビウオ」   | 達成   | `official_manifest()`（名前・ID・版・Issue）                                              |
-| SelfComplexity 定義              | 達成   | `SelfComplexityFeatures` と `predict_self_complexity`（版ごとの式）                         |
-| Decision Compression             | 達成   | 応手ごとの次の自分の手番の候補幅・候補差・合法手数を特徴量にする（v1 は次の手番のみ）          |
-| Future Compute Cost              | 一部   | 次の自分の手番（k=1）の候補幅と合法手数の割引和。k≥2 の数手先は未評価（#327 で後続）          |
-| Strength Constraint              | 達成   | `select_simplest_safe` が最良 - 許容幅の外の手を選ばない                                  |
-| Self Complexity Predictor        | 一部   | 学習前の固定重みの線形式のみ。教師データ（#498 #500）が無いため学習済み予測器は未作成          |
-| Fast Confidence                  | 達成   | `is_fast_confident`（差・警報・王手で判定）                                                |
-| prepared-line cache              | 達成   | `PreparedLineCache`（予想応手の局面 SFEN → 手・予測候補幅）                                |
-| ComputeBank time manager         | 達成   | `ComputeBank`（節約の貯蓄・予備の下限・臨界での引き出し・未使用分の返却）                       |
-| critical-position detector       | 達成   | `is_critical_position`（王手・僅差・警報）と衝撃の判定                                      |
-| Maze resistance                  | 一部   | 相手の逸脱の検出と衝撃時の深読み・安全な fallback は実装。迷宮の入口（#326）との対局試験は未実施 |
-| failure taxonomy                 | 一部   | `TobiuoFailure` と固定名。対局ログからの自動分類器は未実装（#323 と対局記録の後）               |
-| AI Pool / League 登録            | 達成   | `register_shinkansen_tobiuo_participant`・`run_shinkansen_tobiuo_league`                    |
-| #323 integration                 | 未達   | #323（League GUI）が未実装のため、GUI への統合と時系列の表示は行っていない                   |
-| Pure / Reference variants        | 達成   | 3版（上記の表）                                                                             |
+| 完了条件                          | 状態 | 内容                                                                  |
+| --------------------------------- | ---- | --------------------------------------------------------------------- |
+| 公式AI manifest「新幹線トビウオ」 | 達成 | `official_manifest()`                                                 |
+| SelfComplexity 定義               | 達成 | `SelfComplexityFeatures` と `predict_self_complexity`                 |
+| Decision Compression              | 達成 | 次の自分の手番の候補幅・候補差・合法手数                              |
+| Future Compute Cost               | 達成 | `future_horizon` 手番先までの割引和                                   |
+| Strength Constraint               | 達成 | `select_simplest_safe`                                                |
+| Self Complexity Predictor         | 達成 | 線形の予測器・教師標本の作成・当てはめ                                |
+| Fast Confidence                   | 達成 | `is_fast_confident`                                                   |
+| prepared-line cache               | 達成 | `PreparedLineCache`                                                   |
+| ComputeBank time manager          | 達成 | `ComputeBank`                                                         |
+| critical-position detector        | 達成 | `is_critical_position` と衝撃の判定                                   |
+| Maze resistance                   | 達成 | 逸脱の検出・深読み・準備手の fallback・予備の下限（対局測定は #326） |
+| failure taxonomy                  | 達成 | `classify_tobiuo_failures`                                            |
+| AI Pool / League 登録             | 達成 | `register_shinkansen_tobiuo_participant` とリーグハーネス             |
+| #323 integration                  | 残り | データの出力まで実装。GUI への接続は #323 待ち                        |
+| Pure / Reference variants         | 達成 | 3版                                                                   |
 
 ## 設計判断（退けた案）
 
 - 候補の値を1手先の静的評価にする案: 退けました。相手の即時の取り返しを見ないため、3手先（相手の応手を含む）の最悪値を使います。
 - 候補幅を駒交換の数で測る案: 退けました。仕様の「駒数ではなく候補の集合」に従い、次の自分の手番の候補集合の幅で測ります。
+- 予測器を外部の学習基盤（NN）で作る案: 退けました。重い推論は節約の目的に反し、線形式なら依存を増やさず学習できます。
+- 数手番先を全根手で読む案: 退けました。予算を使い切るため、安全帯と深読み対象に限ります。
 - 先読みキャッシュに全応手を入れる案: 退けました。予想は、相手が最も嫌がる応手（最小の値）1つだけにします。
 - 即指しの判断に葉評価を使う案: 退けました。即指しは葉評価を使わず、保存した候補幅だけで判定します（節約の目的に合うため）。
 - 候補幅の閾値（6）: 暫定値（#327 仮）。平手では駒得の差が出ない手が多く、候補幅が広くなるため、既定では即指しは使われません。閾値は実測後に定めます。

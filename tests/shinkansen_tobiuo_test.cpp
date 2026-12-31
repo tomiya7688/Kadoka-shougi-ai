@@ -1,8 +1,12 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/tobiuo/shinkansen_tobiuo.hpp"
 #include "kadoka/tobiuo/shinkansen_tobiuo_league.hpp"
+#include "kadoka/tobiuo/shinkansen_tobiuo_learning.hpp"
+#include "kadoka/tobiuo/shinkansen_tobiuo_telemetry.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -366,6 +370,8 @@ void test_league() {
                                                                   kadoka::shogi::Position::startpos());
     expect(!run.registry_text.empty(), "league must produce a registry text");
     expect(run.games.size() >= 2, "round robin of two entrants must play at least two games");
+    expect(!run.games.front().black_think.empty() && !run.games.front().black_trace.empty(), "league records traces");
+    expect(kadoka::tobiuo::tobiuo_timeline_tsv(run).find("\tblack\t") != std::string::npos, "timeline rows");
     for (const auto& game : run.games) {
         expect(game.black_illegal == 0 && game.white_illegal == 0, "league engines must not output illegal moves");
     }
@@ -379,6 +385,169 @@ void test_league() {
         threw = true;
     }
     expect(threw, "league with one entrant must be rejected");
+}
+
+// {
+//   責務: [test_future_cost: 割引の合計と、数手番先の費用が選択の記録に反映されることを検証する],
+//   処理: [1: 割引の合計の値を確認する] [2: horizon 1 と 2 で同じ局面を読み、2 の方が多く葉評価を使うことを確認する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証に失敗すれば std::runtime_error]
+// }
+void test_future_cost() {
+    expect(kadoka::tobiuo::discounted_future_cost({}, 0.5) == 0.0, "empty costs are zero");
+    expect(kadoka::tobiuo::discounted_future_cost({4.0, 2.0, 8.0}, 0.5) == 7.0, "costs are discounted per turn");
+
+    const auto start = kadoka::shogi::Position::startpos();
+    kadoka::tobiuo::TobiuoConfig near_config;
+    near_config.future_horizon = 1;
+    kadoka::tobiuo::ShinkansenTobiuoEngine near_engine(near_config);
+    kadoka::tobiuo::ShinkansenTobiuoEngine far_engine;
+    const auto near_result = near_engine.search(start, kadoka::shogi::SearchLimits{});
+    const auto far_result = far_engine.search(start, kadoka::shogi::SearchLimits{});
+    expect(far_result.nodes > near_result.nodes, "looking two own turns ahead must cost extra probes");
+    expect(is_legal_in(start, far_result.best_move), "future cost search must return a legal move");
+    expect(far_engine.trace().size() == 1 && far_engine.trace().front().searched, "search must be traced");
+    far_engine.new_game();
+    expect(far_engine.trace().empty() && far_engine.bank_balance() == 0, "new game must reset the state");
+}
+
+// {
+//   責務: [test_cached_fallback: 読み切れない時に、準備した手を fallback に使うことを検証する],
+//   処理: [1: 即指しを禁じる閾値で 1 手読む] [2: 相手の各応手の後を葉評価 1 で読み、準備した手の fallback が現れることを確認する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証に失敗すれば std::runtime_error]
+// }
+void test_cached_fallback() {
+    kadoka::tobiuo::TobiuoConfig config;
+    config.shock_width_threshold = 0;
+    kadoka::tobiuo::ShinkansenTobiuoEngine engine(config);
+    const auto start = kadoka::shogi::Position::startpos();
+    kadoka::shogi::SearchLimits limits;
+    limits.node_limit = 6000;
+    const auto after = start.after_move(engine.search(start, limits).best_move);
+    kadoka::shogi::SearchLimits tiny;
+    tiny.node_limit = 1;
+    std::size_t cached = 0;
+    for (const auto& reply : kadoka::shogi::generate_legal_moves(after)) {
+        kadoka::tobiuo::ShinkansenTobiuoEngine copy = engine;
+        const auto next = after.after_move(reply);
+        const auto result = copy.search(next, tiny);
+        expect(is_legal_in(next, result.best_move), "fallback must be legal");
+        if (result.info.find("cached_fallback") != std::string::npos) {
+            ++cached;
+        }
+    }
+    expect(cached == 1, "only the expected reply must use the cached fallback");
+}
+
+// {
+//   責務: [test_learning: 線形の教師標本から重みを復元できることと、不足標本の拒否、教師値の作成を検証する],
+//   処理: [1: 既知の重みで標本を作り学習する] [2: 予測が一致することを確認する] [3: 標本不足が拒否されることを確認する] [4: 実探索の教師標本が正の費用を持つことを確認する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証に失敗すれば std::runtime_error]
+// }
+void test_learning() {
+    kadoka::tobiuo::TobiuoConfig truth;
+    truth.weight_width = 3.0;
+    truth.weight_branch = 0.4;
+    truth.weight_gap = 2.0;
+    truth.bias = 7.0;
+    std::vector<kadoka::tobiuo::TeacherSample> samples;
+    for (int i = 0; i < 12; ++i) {
+        kadoka::tobiuo::TeacherSample sample;
+        sample.features.expected_width = 1.0 + i % 4;
+        sample.features.expected_branch = 10.0 + 3.0 * (i % 5);
+        sample.features.expected_gap = 0.5 * (i % 3) + 0.1 * i;
+        sample.future_compute =
+            kadoka::tobiuo::predict_self_complexity(sample.features, truth, kadoka::tobiuo::TobiuoVariant::Official);
+        samples.push_back(sample);
+    }
+    const auto fitted = kadoka::tobiuo::fit_self_complexity_weights(samples, kadoka::tobiuo::TobiuoConfig{});
+    expect(kadoka::tobiuo::mean_prediction_error(samples, fitted) < 0.01, "fit must recover the linear teacher");
+    expect(std::abs(fitted.weight_width - 3.0) < 0.01, "width weight must be recovered");
+
+    bool threw = false;
+    try {
+        (void)kadoka::tobiuo::fit_self_complexity_weights({}, kadoka::tobiuo::TobiuoConfig{});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "too few samples must be rejected");
+
+    const auto start = kadoka::shogi::Position::startpos();
+    const auto move = kadoka::shogi::generate_legal_moves(start).front();
+    const auto teacher = kadoka::tobiuo::make_teacher_sample(start, move, kadoka::tobiuo::TobiuoConfig{}, 1);
+    expect(teacher.future_compute > 0.0 && teacher.features.replies > 0, "teacher sample must measure future cost");
+}
+
+// {
+//   責務: [has_failure: 失敗類型の一覧に指定の類型があるかを返す],
+//   引数: [failures: 一覧] [failure: 類型],
+//   戻り値: [含まれれば true],
+//   処理: [1: 一覧を探す]
+// }
+bool has_failure(const std::vector<kadoka::tobiuo::TobiuoFailure>& failures, kadoka::tobiuo::TobiuoFailure failure) {
+    return std::find(failures.begin(), failures.end(), failure) != failures.end();
+}
+
+// {
+//   責務: [test_classifier: 失敗類型の自動分類と消費の集計を検証する],
+//   処理: [1: 類型ごとの記録を作り分類する] [2: 正常な勝ちに失敗が付かないことを確認する] [3: 消費の集計を確認する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証に失敗すれば std::runtime_error]
+// }
+void test_classifier() {
+    using kadoka::tobiuo::MoveTrace;
+    using kadoka::tobiuo::SelfOutcome;
+    using kadoka::tobiuo::TobiuoFailure;
+    MoveTrace calm;
+    calm.nodes = 900;
+    calm.normal_budget = 1000;
+    calm.searched = true;
+    calm.expected_width = 2.0;
+    expect(kadoka::tobiuo::classify_tobiuo_failures({calm}, SelfOutcome::Win).empty(), "a clean win has no failure");
+
+    MoveTrace hit;
+    hit.normal_budget = 1000;
+    hit.prepared_hit = true;
+    MoveTrace collapse = calm;
+    collapse.nodes = 0;
+    collapse.value = -900;
+    collapse.best_value = -700;
+    collapse.expected_width = 20.0;
+    collapse.shock = true;
+    collapse.critical = true;
+    collapse.bank_available = 500;
+    collapse.bank_balance = 5000;
+    const auto lost = kadoka::tobiuo::classify_tobiuo_failures({calm, hit, collapse, collapse}, SelfOutcome::Loss);
+    for (const auto failure : {TobiuoFailure::FastLoss, TobiuoFailure::FalseSimple, TobiuoFailure::FutureComplexityBomb,
+                               TobiuoFailure::OverSimplification, TobiuoFailure::ClockHoarding,
+                               TobiuoFailure::BankUnused, TobiuoFailure::MazeCaptured, TobiuoFailure::CacheTrap}) {
+        expect(has_failure(lost, failure), "expected loss failure is missing");
+    }
+
+    MoveTrace winning = calm;
+    winning.value = 900;
+    winning.gap = 900;
+    winning.bank_withdrawn = 100;
+    const auto drawn = kadoka::tobiuo::classify_tobiuo_failures({winning}, SelfOutcome::Draw, {}, {}, 30.0);
+    expect(has_failure(drawn, TobiuoFailure::DrawSimplification), "draw from a winning value");
+    expect(has_failure(drawn, TobiuoFailure::BadInvestment), "investment in a clear position");
+    expect(has_failure(drawn, TobiuoFailure::EngineSpecificOverfit), "simple only for its own search");
+
+    const auto metrics = kadoka::tobiuo::summarize_self_compute({{100, 10, 3, false}, {300, 30, 4, true}}, {calm, hit});
+    expect(metrics.moves == 2 && metrics.average_nodes == 200.0, "average nodes");
+    expect(metrics.average_micros == 20.0 && metrics.p95_micros == 30, "think time");
+    expect(metrics.timeouts == 1 && metrics.fast_exit_rate == 0.5, "timeouts and fast exits");
+    expect(kadoka::tobiuo::strength_per_cpu_second(1.0, metrics) == 25000.0, "strength per compute");
 }
 
 } // namespace
@@ -395,6 +564,10 @@ int main() {
         test_prepared_line();
         test_refinement();
         test_league();
+        test_future_cost();
+        test_cached_fallback();
+        test_learning();
+        test_classifier();
     } catch (const std::exception& error) {
         std::cerr << "shinkansen_tobiuo_test failed: " << error.what() << '\n';
         return 1;

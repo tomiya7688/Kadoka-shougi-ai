@@ -80,7 +80,8 @@ struct Budget {
     "reply_values": "相手の応手ごとの値（手番側の視点）",
     "principal_key": "予想した相手の応手の後の局面の SFEN",
     "principal_own": "予想した相手の応手の後に自分が指す手（無ければ空）",
-    "principal_width": "予想した相手の応手の後の候補幅"
+    "principal_width": "予想した相手の応手の後の候補幅",
+    "principal_position": "予想した相手の応手の後の局面（数手先の費用の予測に使う）"
   }
 }
 */
@@ -92,6 +93,7 @@ struct ProbeResult {
     std::string principal_key{};
     std::optional<shogi::Move> principal_own{};
     std::size_t principal_width = 0;
+    std::optional<shogi::Position> principal_position{};
 };
 
 // {
@@ -254,6 +256,7 @@ ProbeResult probe_root_move(const shogi::Position& root, const shogi::Move& move
             out.principal_key = grand.to_sfen();
             out.principal_own = own_best;
             out.principal_width = width;
+            out.principal_position = grand;
         }
     }
 
@@ -350,7 +353,55 @@ std::string_view variant_id(TobiuoVariant variant) {
     return kShinkansenTobiuoId;
 }
 
+// {
+//   責務: [future_cost: 根手の予想の進行に沿って、数手番先までの自分の費用を割引して合計する（Future Compute Cost）],
+//   処理: [
+//     "1 手番先は根手の特徴量から予測する",
+//     "予想した局面と自分の手から次の手番を先読みし、horizon まで繰り返す。詰みで手番が無ければ打ち切る",
+//     "予算が切れたら空を返す"
+//   ],
+//   引数: [first: 根手の先読み結果] [config: 設定] [evaluator: 評価関数] [budget: 葉評価の予算],
+//   戻り値: [cost: 割引した合計。予算切れなら空],
+//   副作用: [budget を書き換える],
+//   エラー: [なし]
+// }
+std::optional<double> future_cost(const ProbeResult& first, const TobiuoConfig& config,
+                                  const alpha_beta::Evaluator& evaluator, Budget& budget) {
+    std::vector<double> costs{predict_self_complexity(first.features, config, TobiuoVariant::Official)};
+    ProbeResult current = first;
+    for (std::size_t turn = 1; turn < config.future_horizon && current.principal_position && current.principal_own;
+         ++turn) {
+        ProbeResult next = probe_root_move(*current.principal_position, *current.principal_own, evaluator,
+                                           config.width_tolerance_cp, budget);
+        if (!next.complete) {
+            return std::nullopt;
+        }
+        costs.push_back(
+            next.features.replies == 0 ? 0.0 : predict_self_complexity(next.features, config, TobiuoVariant::Official));
+        current = std::move(next);
+    }
+    return discounted_future_cost(costs, config.future_discount);
+}
+
 } // namespace
+
+// {
+//   責務: [discounted_future_cost: 手番ごとの費用を割引して合計する],
+//   処理: [1: 先頭から割引の重みを掛けて足す],
+//   引数: [costs: 近い順の費用] [discount: 割引率],
+//   戻り値: [cost: 割引した合計],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+double discounted_future_cost(const std::vector<double>& costs, double discount) {
+    double total = 0.0;
+    double weight = 1.0;
+    for (const double cost : costs) {
+        total += weight * cost;
+        weight *= discount;
+    }
+    return total;
+}
 
 // {
 //   責務: [predict_self_complexity: 候補の特徴量から、自分の将来の意思決定コストを予測する（小さいほど単純）],
@@ -644,18 +695,46 @@ std::uint64_t ShinkansenTobiuoEngine::bank_balance() const {
 }
 
 // {
+//   責務: [new_game: 対局ごとの状態を初期化する],
+//   処理: [1: 銀行とキャッシュを作り直す] [2: 予想と記録を消す],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [bank_・cache_・last_expected_・trace_ を初期化する],
+//   エラー: [なし]
+// }
+void ShinkansenTobiuoEngine::new_game() {
+    bank_ = ComputeBank(config_.bank_reserve_floor);
+    cache_.clear();
+    last_expected_ = false;
+    trace_.clear();
+}
+
+// {
+//   責務: [trace: 探索ごとの記録を返す],
+//   戻り値: [trace: 古い順の記録],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+const std::vector<MoveTrace>& ShinkansenTobiuoEngine::trace() const {
+    return trace_;
+}
+
+// {
 //   責務: [search: 局面の根手を、自分の将来の意思決定コストを下げる基準で選ぶ],
 //   処理: [
 //     "合法手が無ければ詰みの結果を返し、1手なら即座にその手を返す",
 //     "Official は先読みの予想と一致し、候補幅が小さければ即指しする",
 //     "各根手を3手先まで読み、値と次の自分の手番の候補集合の特徴量を求める",
+//     "Official は安全帯と深読み対象の根手について、数手番先の費用を割引して足す（全件読めた時だけ使う）",
 //     "安全帯の中で予測複雑さが最小の根手を選ぶ",
+//     "Official は読み切れない時、現局面の準備した手があれば fallback に使う",
+//     "各探索の記録を trace_ に追加する",
 //     "Official は臨界局面（衝撃を含む）で ComputeBank から引き出して上位根手を4手先まで読み直す",
 //     "Official は選んだ手の予想した相手の応手と自分の応手を先読みキャッシュに登録する"
 //   ],
 //   引数: [position: 探索する局面（変更しない）] [limits: 時間・ノード・深さの制限。node_limit があれば深読みしない],
 //   戻り値: [result: 選んだ合法手・評価値（手番側の視点）・使った葉評価の数・深さ・停止理由],
-//   副作用: [bank_ と cache_ と last_expected_ を書き換える],
+//   副作用: [bank_ と cache_ と last_expected_ と trace_ を書き換える],
 //   エラー: [なし（時間切れ・予算切れでも合法手を返す）]
 // }
 shogi::SearchResult ShinkansenTobiuoEngine::search(const shogi::Position& position, const shogi::SearchLimits& limits) {
@@ -687,15 +766,26 @@ shogi::SearchResult ShinkansenTobiuoEngine::search(const shogi::Position& positi
             cache_.clear();
             last_expected_ = false;
         }
+        MoveTrace record;
+        record.normal_budget = normal;
+        record.bank_balance = bank_.balance();
+        record.gap = kGapCapCp;
+        record.candidates = 1;
+        trace_.push_back(record);
         return out;
     }
 
     // 先読みの一致（予想した相手の応手が指された）と、複雑さの衝撃を調べる
     std::uint64_t width_nodes = 0;
     bool shock = false;
+    std::optional<shogi::Move> prepared_fallback{};
     if (official && last_expected_) {
         // 予想した局面の候補幅が狭かった時だけ、準備した手を信用して即指しする（葉評価は使わない）
         const auto hit = cache_.lookup(position.to_sfen());
+        if (hit && contains_move(root, hit->move)) {
+            // 候補幅が広くても、読み切れない時の安全な手として残す
+            prepared_fallback = hit->move;
+        }
         if (hit && !in_check && contains_move(root, hit->move) &&
             hit->predicted_width < config_.shock_width_threshold) {
             out.best_move = hit->move;
@@ -705,6 +795,15 @@ shogi::SearchResult ShinkansenTobiuoEngine::search(const shogi::Position& positi
             bank_.deposit(normal);
             cache_.clear();
             last_expected_ = false;
+            MoveTrace record;
+            record.normal_budget = normal;
+            record.bank_balance = bank_.balance();
+            record.gap = kGapCapCp;
+            record.candidates = 1;
+            record.expected_width = static_cast<double>(hit->predicted_width);
+            record.depth = 1;
+            record.prepared_hit = true;
+            trace_.push_back(record);
             return out;
         }
         // 予想と違う局面（相手の逸脱）：現局面の候補幅を測り、大きければ複雑さの衝撃として臨界扱いにする
@@ -725,14 +824,22 @@ shogi::SearchResult ShinkansenTobiuoEngine::search(const shogi::Position& positi
     }
 
     if (probes.empty()) {
-        // 1手も読み切れなかった：合法手の先頭を返す（合法 fallback）
-        out.best_move = root.front();
+        // 1手も読み切れなかった：準備した手、無ければ合法手の先頭を返す（合法 fallback）
+        out.best_move = prepared_fallback ? *prepared_fallback : root.front();
         out.score_cp = 0;
         out.nodes = budget.used + width_nodes;
         out.depth = 0;
-        out.info = make_info(variant_, "fallback", out.nodes, bank_.balance(), 0, 0, 0);
+        out.info = make_info(variant_, prepared_fallback ? "cached_fallback" : "fallback", out.nodes, bank_.balance(),
+                             0, 0, 0);
         cache_.clear();
         last_expected_ = false;
+        MoveTrace record;
+        record.nodes = out.nodes;
+        record.normal_budget = normal;
+        record.bank_balance = bank_.balance();
+        record.shock = shock;
+        record.fallback = true;
+        trace_.push_back(record);
         return out;
     }
 
@@ -765,18 +872,48 @@ shogi::SearchResult ShinkansenTobiuoEngine::search(const shogi::Position& positi
         safe_in.push_back(SafeCandidate{probes[i].first, probes[i].second.value,
                                         predict_self_complexity(probes[i].second.features, config_, variant_)});
     }
+    // 数手番先の費用は、比較が公平になるよう対象の全件を読めた時だけ使う
+    if (official && config_.future_horizon >= 2) {
+        std::vector<std::size_t> ranked(probes.size());
+        std::iota(ranked.begin(), ranked.end(), std::size_t{0});
+        std::stable_sort(ranked.begin(), ranked.end(), [&probes](std::size_t lhs, std::size_t rhs) {
+            return probes[lhs].second.value > probes[rhs].second.value;
+        });
+        std::vector<std::pair<std::size_t, double>> extended;
+        bool all_read = true;
+        for (std::size_t rank = 0; rank < ranked.size(); ++rank) {
+            const std::size_t p = ranked[rank];
+            if (rank >= config_.refine_top_k && probes[p].second.value < best_value - config_.strength_tolerance_cp) {
+                break;
+            }
+            const auto cost = future_cost(probes[p].second, config_, evaluator, budget);
+            if (!cost) {
+                all_read = false;
+                break;
+            }
+            extended.emplace_back(p, *cost);
+        }
+        if (all_read) {
+            for (const auto& [p, cost] : extended) {
+                safe_in[p].complexity = cost;
+            }
+        }
+    }
     const std::size_t normal_pick = *select_simplest_safe(safe_in, config_.strength_tolerance_cp, config_.seed);
     std::size_t chosen_probe = normal_pick;
     int chosen_value = probes[normal_pick].second.value;
     std::string stop = official ? "normal" : "pure";
     std::uint64_t total = budget.used + width_nodes;
     bool refined = false;
+    std::uint64_t available = 0;
+    std::uint64_t withdrawn = 0;
 
     if (critical) {
         stop = shock ? "shock_unrefined" : "critical_unrefined";
         // 臨界局面では、ComputeBank から深読み用の予算を引き出す（衝撃時は引き出せる全量）
         const std::uint64_t extra =
             shock ? bank_.available() : std::min(config_.critical_extra_budget, bank_.available());
+        available = bank_.available();
         if (!explicit_budget && extra > 0) {
             const std::uint64_t granted = bank_.withdraw(extra);
             Budget refine_budget{granted, 0, deadline, false};
@@ -801,6 +938,7 @@ shogi::SearchResult ShinkansenTobiuoEngine::search(const shogi::Position& positi
             // 使わなかった予算は銀行へ戻す
             bank_.deposit(granted - refine_budget.used);
             total += refine_budget.used;
+            withdrawn = granted;
             if (const auto pick = select_simplest_safe(refined_in, config_.strength_tolerance_cp, config_.seed)) {
                 chosen_probe = refined_probe[*pick];
                 chosen_value = refined_in[*pick].value;
@@ -832,6 +970,25 @@ shogi::SearchResult ShinkansenTobiuoEngine::search(const shogi::Position& positi
     out.nodes = total;
     out.depth = refined ? 4U : 3U;
     out.info = make_info(variant_, stop, total, bank_.balance(), gap, alarms, probes.size());
+
+    MoveTrace record;
+    record.nodes = total;
+    record.normal_budget = normal;
+    record.bank_balance = bank_.balance();
+    record.bank_available = available;
+    record.bank_withdrawn = withdrawn;
+    record.value = chosen_value;
+    record.best_value = best_value;
+    record.gap = gap;
+    record.alarms = alarms;
+    record.candidates = probes.size();
+    record.expected_width = picked.features.expected_width;
+    record.complexity = safe_in[chosen_probe].complexity;
+    record.depth = out.depth;
+    record.searched = true;
+    record.critical = critical;
+    record.shock = shock;
+    trace_.push_back(record);
     return out;
 }
 
@@ -863,6 +1020,7 @@ kadoka::best::Participant make_shinkansen_tobiuo_participant(const TobiuoConfig&
         {"shock_width_threshold", std::to_string(config.shock_width_threshold)},
         {"cache_capacity", std::to_string(config.cache_capacity)},
         {"future_discount", std::to_string(config.future_discount)},
+        {"future_horizon", std::to_string(config.future_horizon)},
         {"weight_width", std::to_string(config.weight_width)},
         {"weight_branch", std::to_string(config.weight_branch)},
         {"weight_gap", std::to_string(config.weight_gap)},

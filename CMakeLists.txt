@@ -480,7 +480,9 @@ add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
 
 # { 責務: [kadoka_shogi_shinkansen_tobiuo: 新幹線トビウオの Engine・ComputeBank・先読みキャッシュ・Registry 個体を提供する（Issue #327）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
-add_library(kadoka_shogi_shinkansen_tobiuo tools/shinkansen_tobiuo/src/shinkansen_tobiuo.cpp)
+add_library(kadoka_shogi_shinkansen_tobiuo tools/shinkansen_tobiuo/src/shinkansen_tobiuo.cpp
+                                            tools/shinkansen_tobiuo/src/shinkansen_tobiuo_learning.cpp
+                                            tools/shinkansen_tobiuo/src/shinkansen_tobiuo_telemetry.cpp)
 set_target_properties(kadoka_shogi_shinkansen_tobiuo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 target_include_directories(kadoka_shogi_shinkansen_tobiuo
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/shinkansen_tobiuo/include)
