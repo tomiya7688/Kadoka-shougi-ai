@@ -319,6 +319,13 @@ add_library(kadoka_shogi_court tools/court/src/court.cpp)
 
 target_include_directories(kadoka_shogi_court PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/court/include)
 
+# { 責務: [kadoka_shogi_court_core: 司法裁判所の Core 接続、記録の保存と集計、敵対学習と蒸留、League 登録を提供する（#333）], 依存: [kadoka_shogi_court] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_court_core STATIC tools/court/src/core_adapter.cpp tools/court/src/court_log.cpp
+                                           tools/court/src/training.cpp)
+target_link_libraries(
+  kadoka_shogi_court_core PUBLIC kadoka_shogi_court kadoka_shogi_runtime kadoka_shogi_best_manifest
+                                 kadoka_shogi_league_scheduler kadoka_shogi_json)
+
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
                                    tools/relabeler/src/relabeler.cpp)
@@ -753,6 +760,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_court_test tests/kadoka_court_test.cpp)
   target_link_libraries(kadoka_court_test PRIVATE kadoka_shogi_court)
   add_test(NAME kadoka_court_test COMMAND kadoka_court_test)
+  # { 責務: [kadoka_court_core_test: 盤面検証、記録の往復、学習と蒸留、League 対局を検証する], 依存: [kadoka_shogi_court_core] }
+  add_executable(kadoka_court_core_test tests/kadoka_court_core_test.cpp)
+  target_link_libraries(kadoka_court_core_test PRIVATE kadoka_shogi_court_core)
+  add_test(NAME kadoka_court_core_test COMMAND kadoka_court_core_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
