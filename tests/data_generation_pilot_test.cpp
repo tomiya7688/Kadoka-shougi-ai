@@ -145,6 +145,52 @@ void test_allocation() {
 } // namespace
 
 /* {
+  "責務": "test_contributions: グループ別の手数・固有局面・未知 ID の拒否を確かめる",
+  "引数": "なし",
+  "戻り値": "なし"
+} */
+void test_contributions() {
+    const auto chooser = [](bool last) {
+        return MoveChooser([last](const Position& position, std::uint64_t) -> std::optional<ChosenMove> {
+            const auto moves = kadoka::shogi::generate_legal_moves(position);
+            ChosenMove chosen;
+            chosen.move = last ? moves.back() : moves.front();
+            chosen.record.chosen_move = kadoka::shogi::move_to_usi(chosen.move);
+            chosen.record.candidate_count = moves.size();
+            chosen.record.selection_probability = 1.0;
+            return chosen;
+        });
+    };
+    GameJob job;
+    job.job_key = "contribution-a";
+    job.black_id = "a";
+    job.white_id = "b";
+    const auto first = play_chosen_game(job, chooser(false), chooser(false), "hash", 2);
+    job.job_key = "contribution-c";
+    job.black_id = "c";
+    const auto second = play_chosen_game(job, chooser(true), chooser(false), "hash", 2);
+
+    const auto rows = measure_contributions({first, second}, {{"a", "x"}, {"b", "y"}, {"c", "z"}});
+    expect(rows.size() == 3 && rows[0].group == "x" && rows[2].group == "z", "group order");
+    expect(rows[0].games == 1 && rows[1].games == 2 && rows[2].games == 1, "group games");
+    expect(rows[0].moves == 1 && rows[1].moves == 2 && rows[2].moves == 1, "group moves");
+    // 初期局面は x と z の両方が供給するため、どちらの固有局面にもならない
+    expect(rows[0].useful_positions == 1 && rows[0].exclusive_useful_positions == 0, "shared position");
+    expect(rows[2].exclusive_useful_positions == 0 && rows[1].exclusive_useful_positions == 2, "exclusive");
+
+    const auto merged = measure_contributions({first}, {{"a", "x"}, {"b", "x"}});
+    expect(merged.size() == 1 && merged[0].games == 1 && merged[0].moves == 2, "same group");
+    expect(measure_contributions({}, {}).empty(), "empty contribution");
+    bool thrown = false;
+    try {
+        static_cast<void>(measure_contributions({first}, {{"a", "x"}}));
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    expect(thrown, "unknown participant");
+}
+
+/* {
   "責務": "main: pilot の独立検査・指標・閾値・配分の試験を実行する",
   "引数": "なし",
   "戻り値": "成功は0、失敗は1"
@@ -155,6 +201,7 @@ int main() {
         test_metrics();
         test_thresholds();
         test_allocation();
+        test_contributions();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

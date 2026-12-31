@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <iostream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -50,13 +51,28 @@ void print_metrics(const char* name, const PilotMetrics& m) {
               << " |" << std::endl;
 }
 
+/* {
+  "責務": "print_contributions: グループ別の寄与を表にして出力する",
+  "引数": "title: 分け方の名前 / rows: 寄与の列",
+  "戻り値": "なし",
+  "副作用": "標準出力へ書く"
+} */
+void print_contributions(const char* title, const std::vector<GroupContribution>& rows) {
+    std::cout << "| " << title
+              << " | games | moves | material_blunder | allows_mate | useful | exclusive_useful | game_cpu_s |\n";
+    for (const auto& row : rows)
+        std::cout << "| " << row.group << " | " << row.games << " | " << row.moves << " | " << row.material_blunders
+                  << " | " << row.allowed_mates << " | " << row.useful_positions << " | "
+                  << row.exclusive_useful_positions << " | " << row.game_cpu_seconds << " |" << std::endl;
+}
+
 } // namespace
 
 /* {
   "責務": "main: 60参加者のリーグ群と2つの対照を直列に対局し、指標と閾値判定を出力する",
   "引数": "argv[1]: 対照の局数（既定20） / argv[2]: 手数の予算（既定160） / argv[3]: root seed（既定1）",
   "戻り値": "全閾値に合格なら0、不合格があれば1",
-  "処理": "参加者 i を先手、i+1 を後手にした60局（各個体が先後1局ずつ）と、一様ランダム同士・balanced R0 同士の対照を指す",
+  "処理": "指標と family 別・選択プリセット別の寄与も出力する。参加者 i を先手、i+1 を後手にした60局（各個体が先後1局ずつ）と、一様ランダム同士・balanced R0 同士の対照を指す",
   "補足": "定跡・頻度・訪問数の snapshot は未接続なので空で指す。RandomAvoid の対照は未接続（#207、#500）"
 } */
 int main(int argc, char** argv) {
@@ -107,6 +123,16 @@ int main(int argc, char** argv) {
     print_metrics("league", league_metrics);
     print_metrics("uniform", uniform_metrics);
     print_metrics("greedy", greedy_metrics);
+    std::map<std::string, std::string> family_of;
+    std::map<std::string, std::string> selector_of;
+    for (const auto& config : configs) {
+        const auto id = to_participant(config).id.value;
+        family_of[id] = config.special ? std::string("special") : config.family;
+        selector_of[id] =
+            config.special ? std::string("special") : "r" + std::to_string(static_cast<int>(config.selector));
+    }
+    print_contributions("family", measure_contributions(league, family_of));
+    print_contributions("selector", measure_contributions(league, selector_of));
     bool passed = true;
     for (const auto& check : judge_pilot(league_metrics, uniform_metrics, greedy_metrics, PilotThresholds{})) {
         std::cout << check.name << " value=" << check.value << " limit=" << check.limit << ' '

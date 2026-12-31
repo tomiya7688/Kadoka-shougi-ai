@@ -2,7 +2,7 @@
 
 - 目的: 公式リーグとは別に、軽量な評価関数・ランダマイザー・特殊な生成方針の60参加者で、有用な棋譜を大量に作るデータ生成リーグの全体設計を定めます。
 - 状態: 実装中（接続部分と pilot は未実施です）
-- 最終確認日: 2026-12-28
+- 最終確認日: 2026-12-31
 - 親ページ: [教師データの出所と過学習の防止 v1](TRAINING_DATA_SOURCES_V1.md)
 - 関連: [参加者仕様](DATA_GENERATION_PARTICIPANTS_V1.md)、[生成ジョブと品質](DATA_GENERATION_QUALITY_V1.md)、[専門戦型と分岐の生成](DATA_GENERATION_SPECIALTY_V1.md)、Issue #500
 
@@ -94,6 +94,7 @@
 | 対照の RandomAvoid、公式AIの需要（DemandSpec） | 未接続 | #207、各公式AIの仕様 |
 | pilot の対照比較と閾値判定 | 実施済み | `pilot`。[実測](DATA_GENERATION_QUALITY_V1.md#pilot-の対照比較と閾値) |
 | family 最低 quota 付きの配分 | 実装済み | `allocate_games`。不足量の供給は未接続（#228） |
+| グループ別の寄与測定 | 実装済み | `measure_contributions`（family、選択プリセット） |
 | 閾値と配分の承認 | 未実施 | 主担当の確認が必要です（#500） |
 
 ## 実装順と状態
@@ -125,7 +126,7 @@
 | 検査の予算 | 上位8手に1ply、危険・犠牲候補は最大4手を追加 | pilot で、固定の評価回数とhard deadline を決める |
 | 開始局面の配分 | 通常70%、序盤 prefix 20%、archive 分岐10% | pilot の後 |
 | CPU 配分 | 通常70%、需要20%、探索10% | pilot の後 |
-| 品質の閾値 | [pilot の閾値](DATA_GENERATION_QUALITY_V1.md#pilot-の対照比較と閾値)（仮値 #500） | 1 seed の pilot は合格。承認は未実施 |
+| 品質の閾値 | [pilot の閾値](DATA_GENERATION_QUALITY_V1.md#pilot-の対照比較と閾値)（仮値 #500） | 3 seed の pilot は合格。承認は未実施 |
 
 ## 判断記録
 

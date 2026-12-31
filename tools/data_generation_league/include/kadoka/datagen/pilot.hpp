@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -120,5 +121,41 @@ struct ThresholdCheck {
 } */
 [[nodiscard]] std::vector<std::size_t> allocate_games(const std::vector<double>& deficits, std::size_t total,
                                                       std::size_t min_quota);
+
+/* {
+  "責務": "GroupContribution: family や選択プリセットなどの1グループが、生成した局面へどれだけ寄与したかを保持する",
+  "フィールド": {
+    "group": "グループ名",
+    "games": "グループの参加者が加わった局数",
+    "moves": "グループの参加者が指した、合法に再生できた手数",
+    "material_blunders": "そのうち material_blunder の手数",
+    "allowed_mates": "そのうち allows_mate の手数",
+    "useful_positions": "グループが ok の手を指した非重複局面の数",
+    "exclusive_useful_positions": "useful_positions のうち、他のグループが供給していない局面の数（除外すると失う数）",
+    "game_cpu_seconds": "グループが加わった局の CPU 時間の合計（相手の分も含む）"
+  },
+  "補足": "CPU 時間は局単位でしか測らないため、相手の分を分けられない（#500）。単一の点数へまとめない"
+} */
+struct GroupContribution {
+    std::string group;
+    std::size_t games = 0;
+    std::size_t moves = 0;
+    std::size_t material_blunders = 0;
+    std::size_t allowed_mates = 0;
+    std::size_t useful_positions = 0;
+    std::size_t exclusive_useful_positions = 0;
+    double game_cpu_seconds = 0.0;
+};
+
+/* {
+  "責務": "measure_contributions: 生成局の列から、グループ別の寄与（leave-one-group-out の失う局面を含む）を測る",
+  "引数": "games: 平手初期局面から始まる生成局の列 / group_of: 参加者 ID からグループ名への対応",
+  "戻り値": "グループ名の昇順に並べた GroupContribution の列。局が無ければ空",
+  "処理": "各局を合法再生し、手番の参加者のグループへ手数と独立検査の判定を加える。局面を供給したグループが1つだけなら固有の局面に数える",
+  "エラー": "group_of に無い参加者 ID を含む局は std::invalid_argument",
+  "補足": "既にある棋譜からグループを除く集計で、除外した配分での再対局ではない（#500）"
+} */
+[[nodiscard]] std::vector<GroupContribution> measure_contributions(const std::vector<GeneratedGame>& games,
+                                                                   const std::map<std::string, std::string>& group_of);
 
 } // namespace kadoka::datagen

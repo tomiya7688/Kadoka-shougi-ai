@@ -201,4 +201,67 @@ std::vector<std::size_t> allocate_games(const std::vector<double>& deficits, std
     return games;
 }
 
+/* {
+  "責務": "measure_contributions: グループ別の寄与を測る",
+  "引数": "games: 生成局の列 / group_of: 参加者 ID からグループ名への対応",
+  "戻り値": "グループ名の昇順の寄与",
+  "処理": "合法再生しながら手番のグループへ加算し、最後に局面の供給元が1つだけのものを数える",
+  "エラー": "対応の無い参加者 ID は std::invalid_argument"
+} */
+std::vector<GroupContribution> measure_contributions(const std::vector<GeneratedGame>& games,
+                                                     const std::map<std::string, std::string>& group_of) {
+    std::map<std::string, GroupContribution> groups;
+    std::map<std::string, std::set<std::string>> suppliers;
+    for (const auto& game : games) {
+        const auto black = group_of.find(game.record.black_id);
+        const auto white = group_of.find(game.record.white_id);
+        if (black == group_of.end() || white == group_of.end())
+            throw std::invalid_argument("participant has no contribution group");
+        for (const auto& name : std::set<std::string>{black->second, white->second}) {
+            auto& group = groups[name];
+            ++group.games;
+            group.game_cpu_seconds += game.record.cpu_seconds.value_or(0.0);
+        }
+
+        auto position = shogi::Position::startpos();
+        for (const auto& usi : game.usi_moves) {
+            const auto legal = shogi::generate_legal_moves(position);
+            const auto found = std::find_if(legal.begin(), legal.end(),
+                                            [&](const auto& move) { return shogi::move_to_usi(move) == usi; });
+            if (found == legal.end())
+                break;
+            const auto& name = position.side_to_move() == shogi::Color::Black ? black->second : white->second;
+            auto& group = groups[name];
+            ++group.moves;
+            const std::string sfen = position.to_sfen();
+            switch (judge_move(position, *found)) {
+            case MoveVerdict::ok:
+                suppliers[sfen.substr(0, sfen.rfind(' '))].insert(name);
+                break;
+            case MoveVerdict::material_blunder:
+                ++group.material_blunders;
+                break;
+            case MoveVerdict::allows_mate:
+                ++group.allowed_mates;
+                break;
+            }
+            position = position.after_move(*found);
+        }
+    }
+    for (const auto& [key, names] : suppliers) {
+        static_cast<void>(key);
+        for (const auto& name : names) {
+            ++groups[name].useful_positions;
+            if (names.size() == 1)
+                ++groups[name].exclusive_useful_positions;
+        }
+    }
+    std::vector<GroupContribution> result;
+    for (auto& [name, group] : groups) {
+        group.group = name;
+        result.push_back(group);
+    }
+    return result;
+}
+
 } // namespace kadoka::datagen
