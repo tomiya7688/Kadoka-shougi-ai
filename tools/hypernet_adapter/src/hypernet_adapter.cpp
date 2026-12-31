@@ -52,7 +52,9 @@ void require_finite(const double value, const char* message) {
 {
   "責務": { "require_unit_range": "値が0以上1以下の有限値であることを確かめる" },
   "引数": { "value": "確かめる値", "message": "失敗時の理由" },
-  "エラー": { "invalid_argument": "値が範囲外、または有限でない時" }
+  "エラー": { "invalid_argument": "値が範囲外、または有限でない時" },
+  "処理": ["値が有限で指定範囲内か検査する"],
+  "戻り値": "なし"
 }
 */
 void require_unit_range(const double value, const char* message) {
@@ -64,7 +66,9 @@ void require_unit_range(const double value, const char* message) {
 {
   "責務": { "require_vector": "列が期待の長さで、全要素が有限であることを確かめる" },
   "引数": { "values": "確かめる列", "expected": "期待する長さ", "message": "失敗時の理由" },
-  "エラー": { "invalid_argument": "長さが違う、または要素が有限でない時" }
+  "エラー": { "invalid_argument": "長さが違う、または要素が有限でない時" },
+  "処理": ["列の長さと各要素の有限性を検査する"],
+  "戻り値": "なし"
 }
 */
 void require_vector(std::span<const double> values, const std::size_t expected, const char* message) {
@@ -78,7 +82,8 @@ void require_vector(std::span<const double> values, const std::size_t expected, 
 {
   "責務": { "dot": "2つの列の内積を、先頭から順に足して求める" },
   "引数": { "left": "左の列", "right": "右の列（左と同じ長さ）" },
-  "戻り値": { "product": "内積" }
+  "戻り値": { "product": "内積" },
+  "処理": ["対応する要素の積を加算する"]
 }
 */
 double dot(std::span<const double> left, std::span<const double> right) {
@@ -174,7 +179,8 @@ constexpr std::string_view kAdapterTextHeader = "kadoka.hypernet_adapter.v1";
   "責務": { "next_line": "テキストから次の行を取り出し、読み位置を次の行の先頭へ進める" },
   "引数": { "text": "読むテキスト", "pos": "読み位置（呼び出し後は次の行の先頭）" },
   "戻り値": { "line": "改行を除いた行" },
-  "エラー": { "invalid_argument": "行が LF で終わっていない時" }
+  "エラー": { "invalid_argument": "行が LF で終わっていない時" },
+  "処理": ["次のLF区切り行を取り出して位置を進める"]
 }
 */
 std::string_view next_line(std::string_view text, std::size_t& pos) {
@@ -191,7 +197,8 @@ std::string_view next_line(std::string_view text, std::size_t& pos) {
   "責務": { "parse_size_field": "「キー=10進数」の行から値を読む" },
   "引数": { "line": "読む行", "key": "期待するキー" },
   "戻り値": { "value": "読んだ非負整数" },
-  "エラー": { "invalid_argument": "キーが違う、数字以外を含む、または桁あふれの時" }
+  "エラー": { "invalid_argument": "キーが違う、数字以外を含む、または桁あふれの時" },
+  "処理": ["指定キーの10進整数を検査して読む"]
 }
 */
 std::size_t parse_size_field(std::string_view line, std::string_view key) {
@@ -215,7 +222,8 @@ std::size_t parse_size_field(std::string_view line, std::string_view key) {
   "責務": { "parse_hex_double": "16進表記（%a）の浮動小数を、全文字を使って読む" },
   "引数": { "token": "読む1行の文字列（先頭は - か 0 のみ）" },
   "戻り値": { "value": "読んだ有限の値" },
-  "エラー": { "invalid_argument": "形式が不正、途中で切れている、または NaN や無限大の時" }
+  "エラー": { "invalid_argument": "形式が不正、途中で切れている、または NaN や無限大の時" },
+  "処理": ["16進の有限浮動小数点値を読む"]
 }
 */
 double parse_hex_double(std::string_view token) {
@@ -462,7 +470,8 @@ namespace {
 {
   "責務": { "games_of": "対局結果の件数から対局数を求める" },
   "引数": { "tally": "対局結果の件数" },
-  "戻り値": { "games": "勝ち・引き分け・負けの合計" }
+  "戻り値": { "games": "勝ち・引き分け・負けの合計" },
+  "処理": ["対局件数を桁あふれ検査付きで合計する"]
 }
 */
 std::size_t games_of(const StrengthTally& tally) {
@@ -476,7 +485,8 @@ std::size_t games_of(const StrengthTally& tally) {
 {
   "責務": { "score_rate_of": "対局結果の件数から得点率を求める。対局数は1以上であること" },
   "引数": { "tally": "対局結果の件数" },
-  "戻り値": { "rate": "(勝ち + 0.5 × 引き分け) ÷ 対局数" }
+  "戻り値": { "rate": "(勝ち + 0.5 × 引き分け) ÷ 対局数" },
+  "処理": ["勝ちと引き分けから得点率を計算する"]
 }
 */
 double score_rate_of(const StrengthTally& tally) {

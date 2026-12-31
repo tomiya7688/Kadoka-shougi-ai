@@ -92,63 +92,77 @@ struct ConditionVector {
     "生成行列は線形なので、学習の結果を保存すると adapter のサイズは target_dim × feature_dim 個の実数で決まる",
     "テキストの保存・読込は serialize_adapter と deserialize_adapter で行う。Model Registry への登録は未実装（仕様不足: artifact_format と保存先が Issue 本文にない）",
     "目標値の出どころ（対局の結果、教師の評価など）は呼び出し側が決める。本クラスは受け取った値に合わせる"
-  ]
+  ],
+  "引数": "なし",
+  "戻り値": "復元した adapter"
 }
 */
 class HypernetAdapter {
   public:
     /*
-    {
+{
       "責務": { "HypernetAdapter": "次元の設定を検証し、生成行列を0で初期化する" },
       "引数": { "config": "次元の設定（すべて1以上）" },
       "副作用": { "parameters_": "0で初期化された生成行列を確保する" },
-      "エラー": { "invalid_argument": "いずれかの次元が0の時" }
-    }
-    */
+      "エラー": { "invalid_argument": "いずれかの次元が0の時" },
+  "処理": ["設定の次元を検査して生成行列をゼロで初期化する"],
+  "戻り値": "復元した adapter"
+}
+*/
     explicit HypernetAdapter(AdapterConfig config);
 
     /*
-    {
+{
       "責務": { "config": "次元の設定を返す" },
-      "戻り値": { "config": "コンストラクタで渡された次元の設定" }
-    }
-    */
+      "戻り値": { "config": "コンストラクタで渡された次元の設定" },
+  "処理": ["現在の次元設定を参照する"],
+  "引数": "なし"
+}
+*/
     [[nodiscard]] const AdapterConfig& config() const noexcept;
 
     /*
-    {
+{
       "責務": { "feature_dim": "条件の特徴量の長さを返す" },
-      "戻り値": { "feature_dim": "opponent_dim + 1 + opening_family_count + 1 + 1 + 1" }
-    }
-    */
+      "戻り値": { "feature_dim": "opponent_dim + 1 + opening_family_count + 1 + 1 + 1" },
+  "処理": ["条件特徴量の要素数を返す"],
+  "引数": "なし"
+}
+*/
     [[nodiscard]] std::size_t feature_dim() const noexcept;
 
     /*
-    {
+{
       "責務": { "parameter_count": "生成行列の要素数を返す" },
-      "戻り値": { "count": "target_dim × feature_dim" }
-    }
-    */
+      "戻り値": { "count": "target_dim × feature_dim" },
+  "処理": ["生成行列の要素数を返す"],
+  "引数": "なし"
+}
+*/
     [[nodiscard]] std::size_t parameter_count() const noexcept;
 
     /*
-    {
+{
       "責務": { "memory_bytes": "生成行列が使うメモリ量（バイト）を返す" },
-      "戻り値": { "bytes": "parameter_count() × double のサイズ" }
-    }
-    */
+      "戻り値": { "bytes": "parameter_count() × double のサイズ" },
+  "処理": ["重みの要素数からバイト数を計算する"],
+  "引数": "なし"
+}
+*/
     [[nodiscard]] std::size_t memory_bytes() const noexcept;
 
     /*
-    {
+{
       "責務": { "parameters": "生成行列の全要素を行優先で返す（検査と保存用）" },
-      "戻り値": { "parameters": "target_dim 行 × feature_dim 列の要素" }
-    }
-    */
+      "戻り値": { "parameters": "target_dim 行 × feature_dim 列の要素" },
+  "処理": ["生成行列の読み取り専用ビューを返す"],
+  "引数": "なし"
+}
+*/
     [[nodiscard]] std::span<const double> parameters() const noexcept;
 
     /*
-    {
+{
       "責務": { "load_parameters": "保存済みの生成行列を読み込み、現在の生成行列を置き換える" },
       "処理": [
         "要素数が target_dim × feature_dim と一致するか確かめる",
@@ -157,9 +171,10 @@ class HypernetAdapter {
       ],
       "引数": { "parameters": "target_dim 行 × feature_dim 列の要素（行優先）" },
       "副作用": { "parameters_": "成功した時だけ生成行列を置き換える" },
-      "エラー": { "invalid_argument": "要素数が違う、または NaN や無限大を含む時。生成行列は変わらない" }
-    }
-    */
+      "エラー": { "invalid_argument": "要素数が違う、または NaN や無限大を含む時。生成行列は変わらない" },
+  "戻り値": "なし"
+}
+*/
     void load_parameters(std::span<const double> parameters);
 
     /*
@@ -287,13 +302,15 @@ class HypernetAdapter {
     "prototype_features_": "代表条件の特徴量の列",
     "models_": "代表条件ごとの完全な重み（target_dim 個ずつ）"
   },
-  "補足": ["距離が同じ時は登録順で先のモデルを選ぶ"]
+  "補足": ["距離が同じ時は登録順で先のモデルを選ぶ"],
+  "引数": "なし",
+  "戻り値": "なし"
 }
 */
 class FullModelRouter {
   public:
     /*
-    {
+{
       "責務": { "FullModelRouter": "代表条件と完全なモデルの対応を検証して保持する" },
       "処理": [
         "代表条件とモデルの数が同じで1以上か確かめる",
@@ -305,46 +322,53 @@ class FullModelRouter {
         "prototypes": "代表条件の列",
         "models": "代表条件ごとの完全な重みの列"
       },
-      "エラー": { "invalid_argument": "数の不一致、長さの不一致、条件の不正のいずれか" }
-    }
-    */
+      "エラー": { "invalid_argument": "数の不一致、長さの不一致、条件の不正のいずれか" },
+  "戻り値": "なし"
+}
+*/
     FullModelRouter(AdapterConfig config, std::vector<ConditionVector> prototypes,
                     std::vector<std::vector<double>> models);
 
     /*
-    {
+{
       "責務": { "route": "条件に最も近い代表条件のモデル番号を返す" },
       "引数": { "condition": "選ぶ条件" },
       "戻り値": { "index": "登録順のモデル番号（距離が同じなら小さい番号）" },
-      "エラー": { "invalid_argument": "条件が不正な時" }
-    }
-    */
+      "エラー": { "invalid_argument": "条件が不正な時" },
+  "処理": ["代表条件との距離を比較して最も近いモデルを選ぶ"]
+}
+*/
     [[nodiscard]] std::size_t route(const ConditionVector& condition) const;
 
     /*
-    {
+{
       "責務": { "score": "選ばれた完全なモデルで候補手の特徴量との内積を返す" },
       "引数": { "condition": "選ぶ条件", "move_features": "候補手の特徴量（target_dim 個）" },
       "戻り値": { "score": "候補手のスコア" },
-      "エラー": { "invalid_argument": "条件または特徴量の長さ・有限値が不正な時" }
-    }
-    */
+      "エラー": { "invalid_argument": "条件または特徴量の長さ・有限値が不正な時" },
+  "処理": ["基盤重みに生成した差分を足して候補手を評価する"]
+}
+*/
     [[nodiscard]] double score(const ConditionVector& condition, std::span<const double> move_features) const;
 
     /*
-    {
+{
       "責務": { "memory_bytes": "全モデルが使うメモリ量（バイト）を返す" },
-      "戻り値": { "bytes": "モデル数 × target_dim × double のサイズ" }
-    }
-    */
+      "戻り値": { "bytes": "モデル数 × target_dim × double のサイズ" },
+  "処理": ["重みの要素数からバイト数を計算する"],
+  "引数": "なし"
+}
+*/
     [[nodiscard]] std::size_t memory_bytes() const noexcept;
 
     /*
-    {
+{
       "責務": { "model_count": "登録したモデルの数を返す" },
-      "戻り値": { "count": "登録数" }
-    }
-    */
+      "戻り値": { "count": "登録数" },
+  "処理": ["登録モデル数を返す"],
+  "引数": "なし"
+}
+*/
     [[nodiscard]] std::size_t model_count() const noexcept;
 
   private:

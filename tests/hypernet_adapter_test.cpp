@@ -23,7 +23,9 @@ using kadoka::hypernet_adapter::StrengthReport;
 {
   "責務": { "require": "Releaseでも回帰条件を評価し、失敗理由を報告する" },
   "引数": { "condition": "期待条件", "message": "失敗理由" },
-  "エラー": { "runtime_error": "期待条件が偽の時" }
+  "エラー": { "runtime_error": "期待条件が偽の時" },
+  "処理": ["条件が偽なら試験を失敗させる"],
+  "戻り値": "なし"
 }
 */
 void require(const bool condition, const std::string& message) {
@@ -35,7 +37,8 @@ void require(const bool condition, const std::string& message) {
 {
   "責務": { "near": "2つの浮動小数が許容誤差内で等しいかを判定する" },
   "引数": { "left": "左の値", "right": "右の値", "tolerance": "許容誤差" },
-  "戻り値": { "equal": "許容誤差内なら true" }
+  "戻り値": { "equal": "許容誤差内なら true" },
+  "処理": ["許容誤差内かを比較する"]
 }
 */
 bool near(const double left, const double right, const double tolerance) {
@@ -52,7 +55,8 @@ bool near(const double left, const double right, const double tolerance) {
     "risk": "リスク選好",
     "budget": "計算予算"
   },
-  "戻り値": { "condition": "作った条件" }
+  "戻り値": { "condition": "作った条件" },
+  "処理": ["試験用の条件を組み立てる"]
 }
 */
 ConditionVector make_condition(std::vector<double> opponent, const double phase, const std::size_t family,
@@ -70,7 +74,9 @@ ConditionVector make_condition(std::vector<double> opponent, const double phase,
 {
   "責務": { "test_feature_layout": "特徴量の並びと長さが設計どおりかを確かめる" },
   "処理": ["条件を特徴量へ変換する", "one-hot と定数1の位置を確かめる"],
-  "エラー": { "runtime_error": "並びが違う時" }
+  "エラー": { "runtime_error": "並びが違う時" },
+  "引数": "なし",
+  "戻り値": "なし"
 }
 */
 void test_feature_layout() {
@@ -87,7 +93,9 @@ void test_feature_layout() {
 {
   "責務": { "test_zero_initial_adapter": "初期の adapter が0で、基盤モデルと同じ挙動になることを確かめる" },
   "処理": ["生成した adapter が全部0か確かめる", "スコアが基盤の内積と一致するか確かめる"],
-  "エラー": { "runtime_error": "初期値が0でない時" }
+  "エラー": { "runtime_error": "初期値が0でない時" },
+  "引数": "なし",
+  "戻り値": "なし"
 }
 */
 void test_zero_initial_adapter() {
@@ -105,7 +113,9 @@ void test_zero_initial_adapter() {
 {
   "責務": { "test_invalid_inputs": "不正な条件・次元・学習率が invalid_argument で拒否されることを確かめる" },
   "処理": ["次元0を拒否する", "範囲外・長さ違い・有限でない値を拒否する", "負の学習率を拒否する"],
-  "エラー": { "runtime_error": "拒否されるべき入力が通った時" }
+  "エラー": { "runtime_error": "拒否されるべき入力が通った時" },
+  "引数": "なし",
+  "戻り値": "なし"
 }
 */
 void test_invalid_inputs() {
@@ -157,7 +167,9 @@ void test_invalid_inputs() {
 {
   "責務": { "test_update_shrinks_error": "1回の更新で、同じ局面の誤差が (1 - 学習率) 倍に縮むことを確かめる" },
   "処理": ["更新前の誤差を取る", "学習率0.5で1回更新する", "更新後の誤差が半分になるか確かめる"],
-  "エラー": { "runtime_error": "誤差が期待どおりに縮まない時" }
+  "エラー": { "runtime_error": "誤差が期待どおりに縮まない時" },
+  "引数": "なし",
+  "戻り値": "なし"
 }
 */
 void test_update_shrinks_error() {
@@ -181,7 +193,9 @@ void test_update_shrinks_error() {
     "条件と候補手の組を巡回して正規化LMSで更新する",
     "全組の誤差が許容内に入り、条件ごとの adapter が異なることを確かめる"
   ],
-  "エラー": { "runtime_error": "収束しない、または条件ごとの違いが無い時" }
+  "エラー": { "runtime_error": "収束しない、または条件ごとの違いが無い時" },
+  "引数": "なし",
+  "戻り値": "なし"
 }
 */
 void test_conditions_learn_distinct_behaviour() {
@@ -247,7 +261,9 @@ void test_conditions_learn_distinct_behaviour() {
 {
   "責務": { "test_memory_accounting": "生成行列のメモリ量が target_dim × feature_dim × double になることを確かめる" },
   "処理": ["要素数を確かめる", "バイト数を確かめる"],
-  "エラー": { "runtime_error": "数が合わない時" }
+  "エラー": { "runtime_error": "数が合わない時" },
+  "引数": "なし",
+  "戻り値": "なし"
 }
 */
 void test_memory_accounting() {
@@ -264,7 +280,9 @@ void test_memory_accounting() {
     "距離が同じ代表条件では先のモデルを選ぶか確かめる",
     "メモリ量が全モデル分になるか確かめる"
   ],
-  "エラー": { "runtime_error": "選択やメモリ量が期待と違う時" }
+  "エラー": { "runtime_error": "選択やメモリ量が期待と違う時" },
+  "引数": "なし",
+  "戻り値": "なし"
 }
 */
 void test_router_selects_nearest_model() {
@@ -289,7 +307,9 @@ void test_router_selects_nearest_model() {
 {
   "責務": { "test_comparison_report": "メモリ量と時間の比較が出ることを確かめる" },
   "処理": ["報告のメモリ量を確かめる", "時間が有限の非負値か確かめる", "空の条件を拒否するか確かめる"],
-  "エラー": { "runtime_error": "報告が期待と違う時" }
+  "エラー": { "runtime_error": "報告が期待と違う時" },
+  "引数": "なし",
+  "戻り値": "なし"
 }
 */
 void test_comparison_report() {
@@ -329,7 +349,9 @@ void test_comparison_report() {
     "同じ件数の比較で差が0になることを確かめる",
     "どちらかの対局数が0の時に例外になることを確かめる"
   ],
-  "エラー": { "runtime_error": "期待と違う時" }
+  "エラー": { "runtime_error": "期待と違う時" },
+  "引数": "なし",
+  "戻り値": "なし"
 }
 */
 void test_strength_comparison() {
@@ -359,7 +381,9 @@ void test_strength_comparison() {
 {
   "責務": { "expect_rejected": "deserialize_adapter が入力を拒否することを確かめる" },
   "引数": { "text": "拒否されるべきテキスト", "message": "失敗時の理由" },
-  "エラー": { "runtime_error": "拒否されなかった時" }
+  "エラー": { "runtime_error": "拒否されなかった時" },
+  "処理": ["保存テキストの復元が拒否されることを確かめる"],
+  "戻り値": "なし"
 }
 */
 void expect_rejected(const std::string& text, const std::string& message) {
@@ -379,7 +403,9 @@ void expect_rejected(const std::string& text, const std::string& message) {
     "学習で0でない生成行列を作り、保存して読み直す",
     "要素・スコア・再保存のテキストが一致することを確かめる",
     "ヘッダー・要素数・値・末尾の不正を拒否することを確かめる"
-  ]
+  ],
+  "引数": "なし",
+  "戻り値": "なし"
 }
 */
 void test_serialization_round_trip() {
@@ -508,6 +534,14 @@ void test_numeric_boundaries() {
 
 } /* namespace */
 
+/*
+{
+  "責務": { "main": "hypernetwork adapter の試験を実行する" },
+  "処理": ["各試験を実行し、例外を失敗として報告する"],
+  "引数": "なし",
+  "戻り値": "成功時0、失敗時1"
+}
+*/
 int main() {
     try {
         test_feature_layout();
