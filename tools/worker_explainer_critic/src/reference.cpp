@@ -18,13 +18,13 @@ namespace {
 namespace shogi = kadoka::shogi;
 
 /* {
-  "責務": "kPieceValue: 駒得の仮の点数（PieceType 順）。対局評価で調整するまでの仮の値",
+  "責務": "kPieceValue: 駒得の仮の点数（PieceType 順）。対局評価で調整するまでの仮の値 (#332)",
   "値": "None から Dragon まで"
 } */
 constexpr std::array<int, 15> kPieceValue = {0, 1, 3, 3, 5, 6, 8, 10, 0, 6, 5, 5, 6, 10, 12}; // 仮の値 (#332)
 
 /* {
-  "責務": "kMateValue: 相手を詰ます手に与える仮の評価値",
+  "責務": "kMateValue: 相手を詰ます手に与える仮の評価値 (#332)",
   "値": 10000
 } */
 constexpr int kMateValue = 10000; // 仮の値 (#332)

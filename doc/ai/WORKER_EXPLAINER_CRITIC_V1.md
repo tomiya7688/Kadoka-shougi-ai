@@ -24,15 +24,15 @@ Worker が候補手を1つ出し、Explainer がその手を擁護する説明�
 
 ## 境界
 
-| 境界 | 役割 | v1 の実装 |
-| --- | --- | --- |
-| `WorkerPolicy` | 候補手を出す | 契約のみ。実体は呼び出し側（学習済みモデルや探索）。未実装（依存: 学習済み Worker、探索） |
-| `ExplainerPolicy` | 説明と claim を作る | 契約のみ。未実装（依存: 学習済み Explainer、探索） |
-| `CriticPolicy` | 反証と判定を返す | 契約のみ。未実装（依存: 学習済み Critic） |
-| `ClaimVerifier` | claim を道具で確かめる | 契約のみ。CoreRuleCheck などの実体は未実装（依存: Core、探索、教師エンジン） |
-| `DebateController` | 上限・予算・突き返し先・fallback を決める | 実装済み |
-| `CounterexampleMemory` | 反例を（局面パターン, 手）で保存する | 実装済み（メモリ内と JSON Lines の保存・復元。保存先のファイル管理は未実装） |
-| `CriticPool` | 過去世代と held-out の Critic を分けて選ぶ | 選択規則のみ実装 |
+| 境界                     | 役割                             | v1 の実装                                            |
+| ---------------------- | ------------------------------ | ------------------------------------------------- |
+| `WorkerPolicy`         | 候補手を出す                         | 契約のみ。実体は呼び出し側（学習済みモデルや探索）。未実装（依存: 学習済み Worker、探索） |
+| `ExplainerPolicy`      | 説明と claim を作る                  | 契約のみ。未実装（依存: 学習済み Explainer、探索）                   |
+| `CriticPolicy`         | 反証と判定を返す                       | 契約のみ。未実装（依存: 学習済み Critic）                         |
+| `ClaimVerifier`        | claim を道具で確かめる                 | 契約のみ。CoreRuleCheck などの実体は未実装（依存: Core、探索、教師エンジン）  |
+| `DebateController`     | 上限・予算・突き返し先・fallback を決める      | 実装済み                                              |
+| `CounterexampleMemory` | 反例を（局面パターン, 手）で保存する            | 実装済み（メモリ内と JSON Lines の保存・復元。保存先のファイル管理は未実装）      |
+| `CriticPool`           | 過去世代と held-out の Critic を分けて選ぶ | 選択規則のみ実装                                          |
 
 ## 役割の契約
 
@@ -44,27 +44,27 @@ Worker が候補手を1つ出し、Explainer がその手を擁護する説明�
 
 claim は種類（`ClaimKind`）ごとに、使う検証道具の並びが決まります（`tools_for`）。
 
-| claim の種類 | 使う道具（順に） |
-| --- | --- |
-| Tactical | TacticalSolver, SearchPv |
-| Strategic | SearchPv, ValueDelta |
-| RuleCheck | CoreRuleCheck |
-| Counterfactual | Counterfactual, ActualRollout |
-| ValueDelta | ValueDelta, TeacherEngine |
-| Other | TeacherEngine, LaterGameOutcome |
+| claim の種類      | 使う道具（順に）                        |
+| -------------- | ------------------------------- |
+| Tactical       | TacticalSolver, SearchPv        |
+| Strategic      | SearchPv, ValueDelta            |
+| RuleCheck      | CoreRuleCheck                   |
+| Counterfactual | Counterfactual, ActualRollout   |
+| ValueDelta     | ValueDelta, TeacherEngine       |
+| Other          | TeacherEngine, LaterGameOutcome |
 
 1つの claim の状態は `aggregate_claim_status` で決まります。道具の1つでも Refuted なら Refuted、無く1つでも Verified なら Verified、それ以外は Unverified です。`VerificationTool::None` の結果は、何と報告されても無視します。したがって言語だけの根拠は Verified になりません。
 
 ## 拒否の区別
 
-| 事象 | 突き返し先 | 記録される失敗分類 |
-| --- | --- | --- |
-| Explainer が根拠を作れない（`cannot_justify`） | Worker | WORKER_UNJUSTIFIABLE |
-| 合法でない手、または除外済みの手を提案した | Worker | WORKER_UNJUSTIFIABLE |
-| Critic が説明の欠陥を指摘した（ExplanationFlaw） | Explainer（修正） | 反駁された claim があれば EXPLAINER_HALLUCINATION、無ければ EXPLANATION_NOT_FAITHFUL |
-| 必須の claim が未検証、または反駁された | 説明の欠陥として扱う（ExplanationFlaw） | 同上 |
-| Critic が手の欠陥を指摘した（MoveFlaw） | Worker（反例を記憶） | WRONG_MOVE_PERSUASIVE_REASON |
-| 説明の修正が上限に達した | Worker | DEBATE_LOOP |
+| 事象                                   | 突き返し先                       | 記録される失敗分類                                                              |
+| ------------------------------------ | --------------------------- | ---------------------------------------------------------------------- |
+| Explainer が根拠を作れない（`cannot_justify`） | Worker                      | WORKER_UNJUSTIFIABLE                                                   |
+| 合法でない手、または除外済みの手を提案した                | Worker                      | WORKER_UNJUSTIFIABLE                                                   |
+| Critic が説明の欠陥を指摘した（ExplanationFlaw）  | Explainer（修正）               | 反駁された claim があれば EXPLAINER_HALLUCINATION、無ければ EXPLANATION_NOT_FAITHFUL |
+| 必須の claim が未検証、または反駁された              | 説明の欠陥として扱う（ExplanationFlaw） | 同上                                                                     |
+| Critic が手の欠陥を指摘した（MoveFlaw）          | Worker（反例を記憶）               | WRONG_MOVE_PERSUASIVE_REASON                                           |
+| 説明の修正が上限に達した                         | Worker                      | DEBATE_LOOP                                                            |
 
 「根拠を作れない」は説明の欠陥として Explainer へ戻しません。Issue の基本ループの図どおり、Worker へ戻します。
 
@@ -151,19 +151,19 @@ claim は種類（`ClaimKind`）ごとに、使う検証道具の並びが決ま
 
 ## 完了条件の対応状況（Issue #332）
 
-| 完了条件 | 状態 | 実装場所 / テスト・残る接続 |
-| --- | --- | --- |
-| role contracts | 実装 | `WorkerPolicy`・`ExplainerPolicy`・`CriticPolicy` / `kadoka_wec_test` |
-| explanation representation interface | 実装 | `Explanation`・`validate_explanation`・`validate_representation` / 両テスト |
-| explanation vs move rejection | 実装 | `DebateController::decide` / `kadoka_wec_test` |
-| claim grounding/verification | 実装（一部の道具は未接続） | `ToolRegistryVerifier`・`make_core_verifier` / `kadoka_wec_training_test`。SearchPv、ValueDelta、TeacherEngine などは探索器・教師エンジンに依存 |
-| adversarial training loop | 実装（重みの更新は未接続） | `AdversarialTrainingLoop` / `kadoka_wec_training_test`。`DebateTrainer` は学習基盤に依存 |
-| historical/held-out critics | 実装 | `CriticPool`・`AdversarialTrainingLoop` / 両テスト |
-| counterexample memory | 実装 | `CounterexampleMemory` / `kadoka_wec_test`。保存先のファイル管理は学習基盤の保存規則に依存 |
-| deadline/fallback | 実装 | 計算予算と `FallbackBestSoFar` / `kadoka_wec_test`。壁時計の期限は採らない |
-| distillation | 実装 | `DistilledFastPath`・`AcceptanceHead` / 両テスト |
-| Pure/Reference | 実装（棋力は未測定） | `make_pure_reference_controller` / `kadoka_wec_training_test`。対局評価は対局評価基盤に依存 |
-| #323 integration | 実装（画面表示は #323） | `trace_to_json`・`metrics_to_json` / 両テスト |
+| 完了条件                                 | 状態             | 実装場所 / テスト・残る接続                                                                                                             |
+| ------------------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| role contracts                       | 実装             | `WorkerPolicy`・`ExplainerPolicy`・`CriticPolicy` / `kadoka_wec_test`                                                         |
+| explanation representation interface | 実装             | `Explanation`・`validate_explanation`・`validate_representation` / 両テスト                                                       |
+| explanation vs move rejection        | 実装             | `DebateController::decide` / `kadoka_wec_test`                                                                              |
+| claim grounding/verification         | 実装（一部の道具は未接続）  | `ToolRegistryVerifier`・`make_core_verifier` / `kadoka_wec_training_test`。SearchPv、ValueDelta、TeacherEngine などは探索器・教師エンジンに依存 |
+| adversarial training loop            | 実装（重みの更新は未接続）  | `AdversarialTrainingLoop` / `kadoka_wec_training_test`。`DebateTrainer` は学習基盤に依存                                             |
+| historical/held-out critics          | 実装             | `CriticPool`・`AdversarialTrainingLoop` / 両テスト                                                                               |
+| counterexample memory                | 実装             | `CounterexampleMemory` / `kadoka_wec_test`。保存先のファイル管理は学習基盤の保存規則に依存                                                          |
+| deadline/fallback                    | 実装             | 計算予算と `FallbackBestSoFar` / `kadoka_wec_test`。壁時計の期限は採らない                                                                   |
+| distillation                         | 実装             | `DistilledFastPath`・`AcceptanceHead` / 両テスト                                                                                 |
+| Pure/Reference                       | 実装（棋力は未測定）     | `make_pure_reference_controller` / `kadoka_wec_training_test`。対局評価は対局評価基盤に依存                                                |
+| #323 integration                     | 実装（画面表示は #323） | `trace_to_json`・`metrics_to_json` / 両テスト                                                                                    |
 
 ## 未解決事項
 
