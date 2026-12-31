@@ -1,5 +1,7 @@
 #include "kadoka/dynamic_machine/board_delta.hpp"
 
+#include "kadoka/mei/core_adapter.hpp"
+
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -201,6 +203,7 @@ PositionFeatures extract_features(const Position& position) {
     for (const Color color : {Color::Black, Color::White}) {
         const std::size_t index = color_index(color);
         const Position side_position = with_side_to_move(position, color);
+        add_relations(side_position, color, features.relations);
         const auto pseudo = shogi::generate_pseudo_legal_moves(side_position);
         features.pseudo_mobility[index] = static_cast<int>(pseudo.size());
 
@@ -318,6 +321,7 @@ PositionFeatures extract_features(const Position& position) {
             features.king_danger[color_index(owner)] += danger;
         }
     }
+    normalize_relations(features.relations);
 
     return features;
 }
@@ -326,11 +330,12 @@ PositionFeatures extract_features(const Position& position) {
 {
   "責務": { "BoardDeltaEvaluator": "重みを検証して評価器を作る" },
   "処理": ["重みが有限で0以上であることを確かめる", "重みを保存する"],
-  "引数": { "weights": "成分ごとの重み" },
+  "引数": { "weights": "成分ごとの重み", "distance": "総量の距離" },
   "エラー": { "std::invalid_argument": "重みが負または非有限のとき" }
 }
 */
-BoardDeltaEvaluator::BoardDeltaEvaluator(std::array<double, kDeltaComponentCount> weights) : weights_(weights) {
+BoardDeltaEvaluator::BoardDeltaEvaluator(std::array<double, kDeltaComponentCount> weights, DeltaDistance distance)
+    : weights_(weights), distance_(distance) {
     for (const double weight : weights_) {
         // 負の重みや非有限の重みは、総量の意味を壊すため拒否する。
         if (!std::isfinite(weight) || weight < 0.0)
@@ -376,8 +381,6 @@ DynamicSignature BoardDeltaEvaluator::evaluate(const PositionFeatures& before, c
     double material = 0.0;
     double mobility = 0.0;
     double legal = 0.0;
-    double structure = 0.0;
-    double threat = 0.0;
     double king = 0.0;
     double promotion = 0.0;
     for (std::size_t color = 0; color < 2; ++color) {
@@ -385,10 +388,9 @@ DynamicSignature BoardDeltaEvaluator::evaluate(const PositionFeatures& before, c
         material += abs_diff(before.material_in_hand[color], after.material_in_hand[color]);
         mobility += abs_diff(before.pseudo_mobility[color], after.pseudo_mobility[color]);
         legal += abs_diff(before.legal_moves[color], after.legal_moves[color]);
-        structure += abs_diff(before.open_files[color], after.open_files[color]);
-        threat += abs_diff(before.threatened_pieces[color], after.threatened_pieces[color]);
-        threat += abs_diff(before.checking_moves[color], after.checking_moves[color]);
         king += abs_diff(before.king_danger[color], after.king_danger[color]);
+        king += abs_diff(before.relations.king_defenders[color], after.relations.king_defenders[color]);
+        king += abs_diff(before.relations.king_escapes[color], after.relations.king_escapes[color]);
         promotion += abs_diff(before.promoted_pieces[color], after.promoted_pieces[color]);
     }
 
@@ -398,18 +400,67 @@ DynamicSignature BoardDeltaEvaluator::evaluate(const PositionFeatures& before, c
     signature.raw[static_cast<std::size_t>(DeltaComponent::Mobility)] = mobility;
     signature.raw[static_cast<std::size_t>(DeltaComponent::LegalMoveSet)] = legal;
     signature.raw[static_cast<std::size_t>(DeltaComponent::Contact)] =
-        abs_diff(before.attack_edges, after.attack_edges);
-    signature.raw[static_cast<std::size_t>(DeltaComponent::Structure)] = structure;
-    signature.raw[static_cast<std::size_t>(DeltaComponent::Threat)] = threat;
+        relation_distance(before.relations.contact, after.relations.contact);
+    signature.raw[static_cast<std::size_t>(DeltaComponent::Structure)] =
+        relation_distance(before.relations.structure, after.relations.structure);
+    signature.raw[static_cast<std::size_t>(DeltaComponent::Threat)] =
+        relation_distance(before.relations.threat, after.relations.threat);
     signature.raw[static_cast<std::size_t>(DeltaComponent::KingSafety)] = king;
     signature.raw[static_cast<std::size_t>(DeltaComponent::Promotion)] = promotion;
 
-    // 成分ごとに scale で正規化し、重みを掛けて合計する。
-    for (std::size_t index = 0; index < kDeltaComponentCount; ++index) {
+    // 成分ごとに scale で正規化してから、重みと距離で総量にする。
+    for (std::size_t index = 0; index < kDeltaComponentCount; ++index)
         signature.normalized[index] = signature.raw[index] / kComponentScales[index];
+    combine(signature);
+    return signature;
+}
+
+/*
+{
+  "責務": { "combine": "正規化済みの成分から重み付きの値と総量を作り直す" },
+  "引数": { "signature": "normalized を入れた内訳" },
+  "戻り値": []
+}
+*/
+void BoardDeltaEvaluator::combine(DynamicSignature& signature) const noexcept {
+    double sum = 0.0;
+    for (std::size_t index = 0; index < kDeltaComponentCount; ++index) {
         signature.weighted[index] = weights_[index] * signature.normalized[index];
-        signature.total += signature.weighted[index];
+        sum += distance_ == DeltaDistance::WeightedL2 ? signature.weighted[index] * signature.normalized[index]
+                                                      : signature.weighted[index];
     }
+    signature.total = distance_ == DeltaDistance::WeightedL2 ? std::sqrt(sum) : sum;
+}
+
+/*
+{
+  "責務": { "evaluate_move": "指し手が分かる場合の BoardDelta を計算する（成る手は PromotionDelta を足す）" },
+  "処理": ["2局面の差を評価する", "成る手なら PromotionDelta の絶対値の合計を成り成分に足す"],
+  "引数": { "position": "着手前の局面", "move": "合法手", "before": "着手前の特徴量", "after": "着手後の特徴量" },
+  "戻り値": { "signature": "成分内訳と総量" }
+}
+*/
+DynamicSignature BoardDeltaEvaluator::evaluate_move(const Position& position, const shogi::Move& move,
+                                                    const PositionFeatures& before,
+                                                    const PositionFeatures& after) const {
+    DynamicSignature signature = evaluate(before, after);
+    if (!move.promote || !move.from)
+        return signature;
+
+    // 再利用する特徴量は promote の手だけから作る。候補の列挙はしない（合法手の再生成を避ける）。
+    kadoka::mei::PromotionCandidate candidate;
+    candidate.from = *move.from;
+    candidate.to = move.to;
+    candidate.promote_move = move;
+    const auto delta = kadoka::mei::promotion_delta_features(position, candidate);
+
+    // 方向を問わないため、符号付きの和ではなく項目ごとの絶対値を足す。
+    signature.promotion_activity = std::abs(delta.mobility_gain) + std::abs(delta.control_gain) +
+                                   std::abs(delta.tactical_gain) + std::abs(delta.king_pressure_gain) +
+                                   std::abs(delta.survival_gain) + std::abs(delta.lost_native_movement);
+    signature.normalized[static_cast<std::size_t>(DeltaComponent::Promotion)] +=
+        signature.promotion_activity / kPromotionActivityScale;
+    combine(signature);
     return signature;
 }
 
@@ -474,6 +525,32 @@ std::vector<std::string> dataset_tags(const DynamicSignature& signature, double 
             tags.push_back("dominant:" + std::string(name));
         }
     }
+    for (const DeltaComponent component :
+         {DeltaComponent::Material, DeltaComponent::Control, DeltaComponent::Mobility}) {
+        if (signature.normalized[static_cast<std::size_t>(component)] >= kExplosionThreshold)
+            tags.push_back(std::string(component_name(component)) + "_explosion");
+    }
+    return tags;
+}
+
+/*
+{
+  "責務": { "transition_tags": "指し手の種類から、遷移のデータセット用タグを作る" },
+  "引数": { "position": "着手前の局面", "move": "合法手" },
+  "戻り値": { "tags": "capture・drop・promotion・check の順" }
+}
+*/
+std::vector<std::string> transition_tags(const Position& position, const shogi::Move& move) {
+    std::vector<std::string> tags;
+    if (move.from && !position.at(move.to).empty())
+        tags.emplace_back("capture");
+    if (move.is_drop())
+        tags.emplace_back("drop");
+    if (move.promote)
+        tags.emplace_back("promotion");
+    const Position next = position.after_move(move);
+    if (shogi::is_in_check(next, next.side_to_move()))
+        tags.emplace_back("check");
     return tags;
 }
 

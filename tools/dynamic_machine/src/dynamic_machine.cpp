@@ -2,6 +2,7 @@
 
 #include "kadoka/movegen.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -105,7 +106,7 @@ std::vector<double> reply_deltas(shogi::Position position, PositionFeatures feat
         for (const auto& move : moves) {
             shogi::Position next = position.after_move(move);
             PositionFeatures next_features = extract_features(next);
-            const double total = evaluator.evaluate(features, next_features).total;
+            const double total = evaluator.evaluate_move(position, move, features, next_features).total;
             ++evaluated;
             if (!best_move || total > best_total || (total == best_total && move_key(move) < move_key(*best_move))) {
                 best_move = move;
@@ -129,7 +130,7 @@ std::vector<double> reply_deltas(shogi::Position position, PositionFeatures feat
   "処理": ["識別名ごとに有効にする成分と読み手数を決める"],
   "引数": { "name": "kReferenceNames の識別名" },
   "戻り値": { "options": "識別名に対応する設定" },
-  "エラー": { "std::invalid_argument": "未知の名前、または未実装の潜在距離のとき（#359）" }
+  "エラー": { "std::invalid_argument": "未知の名前のとき" }
 }
 */
 DynamicMachineOptions reference_options(std::string_view name) {
@@ -151,10 +152,55 @@ DynamicMachineOptions reference_options(std::string_view name) {
     } else if (name == kPureContactGraphDeltaName) {
         enable(DeltaComponent::Contact);
         options.identity = kPureContactGraphDeltaName;
+    } else if (name == kPureLatentStateDeltaName) {
+        weights = BoardDeltaEvaluator::default_weights();
+        options.identity = kPureLatentStateDeltaName;
     } else {
         throw std::invalid_argument("unsupported dynamic machine reference name: " + std::string(name));
     }
     options.evaluator = BoardDeltaEvaluator(weights);
+    return options;
+}
+
+/*
+{
+  "責務": { "options_from_components": "成分の名前と距離から設定を作る" },
+  "処理": ["名前の対応表を引き、重みと距離を検証して評価器を作る"],
+  "引数": { "components": "成分の名前", "distance": "距離の名前" },
+  "戻り値": { "options": "kCustomName の設定" },
+  "エラー": { "std::invalid_argument": "名前が未知・重複・空、または距離が未知のとき" }
+}
+*/
+DynamicMachineOptions options_from_components(std::span<const std::string_view> components, std::string_view distance) {
+    constexpr std::array<std::pair<std::string_view, DeltaComponent>, kDeltaComponentCount> names{{
+        {"piece", DeltaComponent::PiecePlacement},
+        {"material", DeltaComponent::Material},
+        {"control", DeltaComponent::Control},
+        {"mobility", DeltaComponent::Mobility},
+        {"legal_tree", DeltaComponent::LegalMoveSet},
+        {"contact", DeltaComponent::Contact},
+        {"structure", DeltaComponent::Structure},
+        {"threat", DeltaComponent::Threat},
+        {"king_safety", DeltaComponent::KingSafety},
+        {"promotion", DeltaComponent::Promotion},
+    }};
+    if (components.empty())
+        throw std::invalid_argument("at least one BoardDelta component is required");
+    std::array<double, kDeltaComponentCount> weights{};
+    for (const auto component : components) {
+        const auto found = std::find_if(names.begin(), names.end(),
+                                        [component](const auto& entry) { return entry.first == component; });
+        if (found == names.end() || weights[static_cast<std::size_t>(found->second)] != 0.0)
+            throw std::invalid_argument("unknown or duplicated BoardDelta component: " + std::string(component));
+        weights[static_cast<std::size_t>(found->second)] = 1.0;
+    }
+    if (distance != "weighted_l1" && distance != "weighted_l2")
+        throw std::invalid_argument("unsupported BoardDelta distance: " + std::string(distance));
+
+    DynamicMachineOptions options;
+    options.identity = kCustomName;
+    options.evaluator =
+        BoardDeltaEvaluator(weights, distance == "weighted_l2" ? DeltaDistance::WeightedL2 : DeltaDistance::WeightedL1);
     return options;
 }
 
@@ -173,8 +219,11 @@ DynamicMachine::DynamicMachine(DynamicMachineOptions options) : options_(std::mo
     const std::string_view identity = options_.identity;
     const bool cascade = identity == kPureDynamicCascadeName;
     if (identity != kPureName && !cascade && identity != kPureBoardStateDeltaName &&
-        identity != kPureControlMapDeltaName && identity != kPureContactGraphDeltaName)
+        identity != kPureControlMapDeltaName && identity != kPureContactGraphDeltaName &&
+        identity != kPureLatentStateDeltaName && identity != kCustomName)
         throw std::invalid_argument("unsupported dynamic machine identity");
+    if ((identity == kPureLatentStateDeltaName) != static_cast<bool>(options_.latent_encoder))
+        throw std::invalid_argument("latent encoder is required only for the latent state identity");
     if (cascade ? options_.cascade_depth < 2 : options_.cascade_depth != 1)
         throw std::invalid_argument("cascade depth does not match the dynamic machine identity");
     if (!std::isfinite(options_.cascade_gamma) || options_.cascade_gamma < 0.0 || options_.cascade_gamma > 1.0)
@@ -233,13 +282,23 @@ DynamicChoice DynamicMachine::choose_among(const shogi::Position& position,
     // 特徴量は手ごとに同じ前局面を使い、着手後の局面だけを作り直す。
     const shogi::Color mover = position.side_to_move();
     const PositionFeatures before = extract_features(position);
+    const std::vector<double> z_before =
+        options_.latent_encoder ? options_.latent_encoder(position) : std::vector<double>{};
 
+    /*
+    {
+      "責務": { "Candidate": "候補1手の評価の途中結果を保持する" },
+      "フィールド": { "move": "手", "signature": "内訳", "material": "材料差", "score": "順位の値", "guard": "ガードの Eval", "replies": "応手の変化量", "latent": "潜在距離" }
+    }
+    */
     struct Candidate {
         shogi::Move move{};
         DynamicSignature signature{};
         int material{0};
         double score{0.0};
         double guard{0.0};
+        std::vector<double> replies{};
+        std::optional<double> latent{};
     };
     std::vector<Candidate> scored;
     scored.reserve(moves.size());
@@ -248,24 +307,31 @@ DynamicChoice DynamicMachine::choose_among(const shogi::Position& position,
         const shogi::Position after = position.after_move(move);
         // 着手後の特徴量は1回だけ作り、変化量と材料差の両方に使う。
         const PositionFeatures after_features = extract_features(after);
-        const DynamicSignature signature = options_.evaluator.evaluate(before, after_features);
+        Candidate candidate;
+        candidate.move = move;
+        candidate.signature = options_.evaluator.evaluate_move(position, move, before, after_features);
         ++evaluated;
-        const int material = material_difference(after_features, mover);
+        candidate.material = material_difference(after_features, mover);
 
-        double score = signature.total;
+        candidate.score = candidate.signature.total;
         if (options_.cascade_depth > 1) {
-            const auto replies =
+            candidate.replies =
                 reply_deltas(after, after_features, options_.cascade_depth - 1, options_.evaluator, evaluated);
-            score = dynamic_cascade(signature.total, replies, options_.cascade_gamma);
+            candidate.score = dynamic_cascade(candidate.signature.total, candidate.replies, options_.cascade_gamma);
+        }
+        if (options_.latent_encoder) {
+            // 次元の不一致と非有限値は latent_distance が拒否する。
+            candidate.latent = latent_distance(z_before, options_.latent_encoder(after));
+            candidate.score = *candidate.latent;
         }
 
-        double guard = static_cast<double>(material);
+        candidate.guard = static_cast<double>(candidate.material);
         if (options_.guard_evaluator) {
-            guard = options_.guard_evaluator(after, mover);
-            if (!std::isfinite(guard))
+            candidate.guard = options_.guard_evaluator(after, mover);
+            if (!std::isfinite(candidate.guard))
                 throw std::runtime_error("guard evaluator must return a finite score");
         }
-        scored.push_back(Candidate{move, signature, material, score, guard});
+        scored.push_back(std::move(candidate));
     }
 
     // 強さガード変種は、最良の Eval から epsilon 以内の手だけを候補にする。
@@ -300,6 +366,23 @@ DynamicChoice DynamicMachine::choose_among(const shogi::Position& position,
     choice.evaluated = evaluated;
     choice.candidates = moves.size();
     choice.guarded = pool.size();
+    choice.replies = chosen->replies;
+    choice.latent = chosen->latent;
+    choice.tags = transition_tags(position, chosen->move);
+    for (auto& tag : dataset_tags(chosen->signature))
+        choice.tags.push_back(std::move(tag));
+
+    choice.ranking.reserve(scored.size());
+    for (const auto& candidate : scored) {
+        const bool passed =
+            !options_.strength_guard_epsilon || candidate.guard >= best_guard - *options_.strength_guard_epsilon;
+        choice.ranking.push_back(RankedMove{candidate.move, candidate.signature, candidate.score, passed});
+    }
+    std::sort(choice.ranking.begin(), choice.ranking.end(), [](const RankedMove& lhs, const RankedMove& rhs) {
+        if (lhs.score != rhs.score)
+            return lhs.score > rhs.score;
+        return move_key(lhs.move) < move_key(rhs.move);
+    });
     return choice;
 }
 

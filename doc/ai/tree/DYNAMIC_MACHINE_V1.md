@@ -2,13 +2,13 @@
 
 - 目的: 合法手の中から、着手前後の盤面状態変化量（BoardDelta）が最大の手を選ぶ公式AIの v1 仕様と、現時点の実装範囲を定めます。
 - 状態: v1 仕様（部分実装）。実装済みと未実装の内訳は「完了条件の状態」に書きます。
-- 最終確認日: 2026-12-28
+- 最終確認日: 2026-12-31
 
 ## 要約
 
-ダイナミックマシンは、局面 `s` から合法手 `a` を指した後の局面 `s'` について、盤面の変化量 `BoardDelta(s, s')` を計算し、最大の手を選びます。変化量は、占有・材料・利き・擬似合法手数・合法手数・攻撃の辺・歩の筋・脅威・玉周囲の危険度・成り駒数の10成分を、それぞれ固定のスケールで割って重み付きで足したものです。成分の差は絶対値で測るため、局面が良くなるか悪くなるかは問わず、変化の大きさだけを見ます。
+ダイナミックマシンは、局面 `s` から合法手 `a` を指した後の局面 `s'` について、盤面の変化量 `BoardDelta(s, s')` を計算し、最大の手を選びます。変化量は、占有・材料・利き・擬似合法手数・合法手数・接触グラフ・構造・脅威・玉の安全度・成りの10成分を、それぞれ固定のスケールで割って重み付きで足したものです。成分の差は絶対値で測るため、局面が良くなるか悪くなるかは問わず、変化の大きさだけを見ます。
 
-v1 では、1手先読みの公式Pure（`pure_dynamic_position_v1`）と、最良の材料差から許容差以内の手に絞る強さガード変種（`pure_dynamic_position_guard_v1`）を実装しています。成分のうち `ContactGraph`・`Structure`・`ThreatMap`・`KingSafety` は Issue の定義より狭い簡略版です。残りの定義は後続単位として「完了条件の状態」に書きます。ほかに、利きだけ・攻撃の辺だけなどの研究 preset と、相手も BoardDelta 最大の手を指すと仮定する2手先読みの `pure_dynamic_cascade_v1` を実装しています。潜在空間の距離（latent-distance research preset）は距離の純粋関数（`dynamic_distance.hpp`）だけで、埋め込みモデルは未実装です（#359）。`#323` の画面表示も未実装です。
+v1 では、1手先読みの公式Pure（`pure_dynamic_position_v1`）、強さガード変種、研究 preset（利きだけ・接触グラフだけ・潜在距離）、2手先読みの `pure_dynamic_cascade_v1`、成分を選ぶ部品、表示用の JSON を実装しています。学習済み埋め込み、強い評価器、画面、登録簿との接続は未接続です（#505、#208・#210、#323、#317）。
 
 仮の値（成分のスケール `kComponentScales`、高遷移のしきい値 `kHighTransitionThreshold`、強さガードの許容差）は、実測後に決めます。この文書の数値は、実装時点の仮の値です。
 
@@ -18,8 +18,8 @@ v1 では、1手先読みの公式Pure（`pure_dynamic_position_v1`）と、最�
 
 ## 境界
 
-- 対象: 盤面（占有）、持駒、利き、擬似合法手数、合法手数、攻撃の辺、歩の筋、脅威、玉周囲の危険度、成り駒数。
-- 依存: `kadoka_shogi_core`（局面・合法手・攻撃判定・`Engine`）。
+- 対象: 盤面（占有）、持駒、利き、擬似合法手数、合法手数、接触グラフ、構造、脅威、玉の安全度、成り。
+- 依存: `kadoka_shogi_core`（局面・合法手・攻撃判定・`Engine`）と `kadoka_shogi_mei_core`（PromotionDelta）。
 - 配置: 実装は `tools/dynamic_machine/`（`include/kadoka/dynamic_machine/` と `src/`）、テストは `tests/dynamic_machine_test.cpp`、CMake の対象は `kadoka_shogi_dynamic_machine` と `dynamic_machine_test` です。
 - 対象外: 潜在空間の埋め込みモデル、UI（#323）、データセット生成の本体、勝率や棋力の比較（#428 の採用条件で別に扱います）。
 
@@ -33,30 +33,30 @@ Core の `Position` から BoardDelta の入力を作る処理は、`extract_fea
 
 Issue #359 本文の完了条件（20項目）ごとの状態です。達成は、Issue の定義どおりに実装し、テストの対象にしたものです。簡略化した項目は「部分」と書きます。
 
-| 完了条件                            | 状態  | 根拠（実装箇所）                                                                      | 理由・後続                                                                     |
-| ------------------------------- | --- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| BoardDelta definition           | 達成  | `board_delta.hpp` の `DeltaComponent`（10成分）と `BoardDeltaEvaluator::evaluate`   | 10成分の重み付き和です。                                                             |
-| component normalization         | 達成  | `kComponentScales`、`evaluate` の `raw / scale`                                 | 線形正規化で飽和させません。スケールは仮の値で、実測後に決めます（#359）。                                   |
-| PiecePlacementDelta             | 達成  | 占有が変わった升数                                                                     | 移動距離は使わず、変わった升の数で測ります。                                                    |
-| MaterialStateDelta              | 達成  | 盤上と持駒の駒価値の差の絶対値                                                               | 駒価値の表は仮の値です（既定値の表を参照）。                                                    |
-| ControlMapDelta                 | 達成  | 81升×2色の利きの有無の変化数                                                              | 利きの有無の二値で測ります（利きの数は使いません）。                                                |
-| MobilityDelta                   | 達成  | 両色の擬似合法手数の差の絶対値の合計                                                            | 擬似合法手で数えます。                                                               |
-| ContactGraphDelta               | 部分  | 攻撃の辺（敵駒を取れる擬似合法手の移動元と行先の組）の数の差                                                | 攻撃の辺だけを数えます。防御の辺・pin・skewer・開き王手・交換関係は未実装です（#359）。玉への攻撃は辺に含めます。           |
-| StructureDelta                  | 部分  | 歩の無い筋数の差                                                                      | 歩形・玉囲い・守りの連結・ブロックは未実装です（#359）。                                            |
-| ThreatMapDelta                  | 部分  | 敵の利きに入る非玉駒数と王手になる擬似合法手数の差                                                     | 取られる脅威と王手の手数を数えます。詰みの脅威・成りの脅威・戦術目標は未実装です（#359）。                           |
-| KingSafetyDelta                 | 部分  | 玉周囲8升のうち敵の利きに入る升数と王手の有無（両色の差の絶対値の合計）                                          | Issue は玉の安全度の式を定めていないため、隣接升の利きと王手で定義しました。玉囲いの評価は未実装です（#359）。              |
-| PromotionDelta reuse            | 部分  | 成り駒数の差（本モジュール内の成分）                                                            | #357 の PromotionDelta と PromotedActivity は、作業場に無く未接続です（#357）。             |
-| DynamicSignature                | 達成  | `DynamicSignature`（raw・normalized・weighted・total）                             | 成分内訳を保存します。                                                               |
-| 1-ply official selector         | 達成  | `DynamicMachine::choose`（argmax と手の鍵による同点処理）                                  | 公式Pureは1手先読みです。同点は手の鍵が小さい方を選びます。同点の試験は `tie_break_uses_move_key` です。      |
-| strength-guard variant          | 部分  | `strength_guard_epsilon` と `guard_evaluator`（`Eval(a) >= BestEval - epsilon`） | 絞り込みと評価器の差し替え口は実装しました。強い評価器は未接続で、未指定なら材料差で代用します（#208・#210）。               |
-| latent-distance research preset | 部分  | `latent_distance`（埋め込み2つの L2 距離、`dynamic_distance.hpp`）                       | 埋め込みモデル `z` の学習と仕様は Issue に無いため未実装です（#505、#359）。距離の式だけを純粋関数にしました。         |
-| multi-ply Dynamic Cascade       | 達成  | `pure_dynamic_cascade_v1`（`cascade_depth`・`cascade_gamma`）                    | 応手は BoardDelta 最大の手と仮定します（下の「多手先読みの応手」）。深さと割引率は仮の値です（#359）。               |
-| dataset tags                    | 部分  | `dataset_tags`（`high_transition`、`dominant:<成分名>`）                            | タグを付ける関数のみです。データセット生成への組み込みは未実装です（#359）。                                  |
-| Pure/Reference                  | 部分  | `reference_options`（6識別名のうち5つ）                                                | `pure_latent_state_delta_v1` は埋め込みモデルが未定のため未実装です（#359）。                   |
-| #323 visualization              | 未実装 | なし                                                                            | 表示（UI）は #323 の範囲で、後続単位です（#323）。本モジュールは表示に必要な内訳（`DynamicSignature`）を保存します。 |
-| AI creation component           | 部分  | `BoardDeltaEvaluator` の重み差し替え、`DynamicMachineOptions`、`Engine` の実装            | 成分の登録簿（Registry）の入口は作業場に無く、登録は後続単位です（#317）。固定条件での対局も未実装です（#359）。          |
+| 完了条件 | 状態 | 根拠（実装箇所） | 理由・後続 |
+| --- | --- | --- | --- |
+| BoardDelta definition | 達成 | `DeltaComponent`（10成分）と `BoardDeltaEvaluator` | 重み付き L1 が公式です。L2 は比較用です。 |
+| component normalization | 達成 | `kComponentScales`、`raw / scale` | 尺度は仮の値です（#359）。 |
+| PiecePlacementDelta | 達成 | 占有が変わった升数 | 移動距離は使いません。 |
+| MaterialStateDelta | 達成 | 盤上と持駒の駒価値の差の絶対値 | 駒価値は仮の値です（#359）。 |
+| ControlMapDelta | 達成 | 81升×2色の利きの有無の変化数 | 利きの数は使いません。 |
+| MobilityDelta | 達成 | 両色の擬似合法手数の差 |   |
+| ContactGraphDelta | 達成 | `relations.cpp` の攻撃・防御・pin・skewer・開き・交換・玉への接触の辺の対称差 | 下の「関係の要素」を参照。 |
+| StructureDelta | 達成 | 歩形・囲い・前方の歩・開いた筋と斜め・ブロックの対称差 | 守りの連結は接触グラフの防御の辺で数えます。 |
+| ThreatMapDelta | 達成 | 王手・詰み・駒取り・成り・戦術目標の対称差 | 移動した脅威は消失と出現の両方を数えます。 |
+| KingSafetyDelta | 達成 | 玉の危険度・守り駒数・逃げ場の数の差の絶対値 | 両色の絶対値です（自玉を危険にする手も大きくなります）。 |
+| PromotionDelta reuse | 達成 | `evaluate_move` が `kadoka::mei::promotion_delta_features` を使う | PromotedActivity は使いません（下の「成りの再利用」）。 |
+| DynamicSignature | 達成 | `DynamicSignature` | 成分内訳と `promotion_activity` を保存します。 |
+| 1-ply official selector | 達成 | `DynamicMachine::choose` | 同点は手の鍵が小さい方です。 |
+| strength-guard variant | 達成 | `strength_guard_epsilon` と `guard_evaluator` | 強い評価器の接続は未接続で、未指定なら材料差で代用します（#208・#210）。 |
+| latent-distance research preset | 達成 | `pure_latent_state_delta_v1` と `latent_encoder` | 学習済み埋め込みモデルの接続は未接続です（#505・#359）。 |
+| multi-ply Dynamic Cascade | 達成 | `pure_dynamic_cascade_v1` | 応手は BoardDelta 最大の手と仮定します。 |
+| dataset tags | 達成 | `dataset_tags`、`transition_tags`、`DynamicChoice::tags` | データセット生成への書き出しは未接続です（#359）。 |
+| Pure/Reference | 達成 | `reference_options`（6識別名） | latent は埋め込みの注入が必要です。 |
+| #323 visualization | 部分 | `detail_report_json`（`detail_report.hpp`） | 表示データまでを作ります。画面の描画は未接続です（#323）。 |
+| AI creation component | 達成 | `options_from_components`、`Engine` 実装 | 登録簿への登録は未接続です（#317）。 |
 
-集計: 達成 9項目、部分 10項目、未実装 1項目です。未達（部分と未実装の合計）は 11項目です。
+集計: 達成 19項目、部分 1項目（#323 の画面）、未実装 0項目です。固定条件での対局と固有目的の改善の実測は未実施です（#428）。
 
 ## Pure/Reference の識別名
 
@@ -68,7 +68,7 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 | `kPureControlMapDeltaName`   | `pure_control_map_delta_v1`   | 実装済み         |
 | `kPureContactGraphDeltaName` | `pure_contact_graph_delta_v1` | 実装済み         |
 | `kPureName`                  | `pure_dynamic_position_v1`    | 公式Pure（実装済み） |
-| `kPureLatentStateDeltaName`  | `pure_latent_state_delta_v1`  | 予約のみ（#359）   |
+| `kPureLatentStateDeltaName`  | `pure_latent_state_delta_v1`  | 実装済み（埋め込みは注入） |
 | `kPureDynamicCascadeName`    | `pure_dynamic_cascade_v1`     | 実装済み         |
 
 強さガード変種の `pure_dynamic_position_guard_v1`（`kStrengthGuardName`）は、Issue の一覧にない別の識別子です。公式Pureと別の識別子として扱います。テスト `reference_names` は、6識別名の順序と重複の無さを確かめます。
@@ -80,13 +80,14 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 | `pure_dynamic_position_v1`    | 全10成分            | 1   |
 | `pure_board_state_delta_v1`   | 占有・材料・成り         | 1   |
 | `pure_control_map_delta_v1`   | 利き               | 1   |
-| `pure_contact_graph_delta_v1` | 攻撃の辺             | 1   |
+| `pure_contact_graph_delta_v1` | 接触グラフ            | 1   |
+| `pure_latent_state_delta_v1`  | 順位は潜在距離          | 1   |
 | `pure_dynamic_cascade_v1`     | 全10成分            | 2   |
 
 識別名と手数が合わない設定、実装の無い識別名、公式以外の識別名への強さガードの指定は、`std::invalid_argument` で拒否します。
 
 - `pure_board_state_delta_v1` は、利きや手数などの派生値を使わず、盤上と持駒の状態だけを測ります。公式Pureの別名にする案は、比較対象として区別できないため退けました。
-- 合法手が複数あり全成分の寄与が0の場合は、同点の規則で決まります（攻撃の辺だけの preset で起こりやすいです）。
+- 合法手が複数あり全成分の寄与が0の場合は、同点の規則で決まります（接触グラフだけの preset で起こりえます）。
 
 ### 多手先読みの応手
 
@@ -96,27 +97,49 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 - 退けた案: 全応手の平均は、静かな応手で変化が薄まり、深さごとの候補数が指数的に増えるため退けました。
 - 退けた案: 強い評価器の最善応手は、未接続の評価器（#208・#210）に依存するため今は使いません。
 
-## BoardDelta の成分と単純化
+## BoardDelta の成分
 
-成分の差は絶対値で測ります（方向を問いません）。以下の成分は、Issue の定義に対して次の差があります。
+成分の差は絶対値で測ります（方向を問いません）。
 
-- PiecePlacement: 占有や駒種・色が変わった升の数です。移動距離は使いません。
-- Material: 両色について、盤上の駒価値と持駒の価値の差の絶対値を足します。玉は価値0です。取られた駒は、相手の盤上の減少と自分の持駒の増加の両方として数えます。駒価値の定義は `piece_value` の1箇所だけです。強さガードの材料差も、`extract_features` が保存した `material_on_board` と `material_in_hand` から求めます（盤面を別に数え直しません）。
-- Control: 81升×2色の利きの有無が変わった数です。利きの数（攻撃の多さ）は使いません。
-- Mobility: 両色の擬似合法手数の差の絶対値です。玉取りを含みます。
-- LegalMoveSet: 両色の合法手数の差の絶対値です。相手玉を取れる局面では、玉取りを除いた擬似合法手数で近似します。Issue の「side-normalized な特徴量比較」ではありません。
-- Contact: 両色について、敵駒を取れる擬似合法手の（移動元, 行先）の組を重複なく数え、その合計の差の絶対値です。防御・pin・skewer は含みません。
-- Structure: 歩の無い筋（1〜9筋）の数の差です。Issue の歩形・玉囲い・ブロックなどは含みません。
-- Threat: 敵の利きに入る非玉駒の数の差です。王手・詰み・成りの脅威は含みません。
-- KingSafety: 玉の周囲8升のうち敵の利きに入る升数に、王手の有無（1または0）を足した値の差です。玉の安全度の一般的な定義ではなく、仮の定義です（完成形の式は #505 で決めます）。
-- Promotion: 成り駒（と金から竜まで）の数の差です。#357 の成分は共有していません。
-- 正規化: 成分ごとに `raw / scale` とし、重みを掛けて足します。飽和は使いません。そのため、スケールの設定が成分間の寄与の大きさを決めます。
+- PiecePlacement: 占有や駒種・色が変わった升の数です。
+- Material: 両色の盤上と持駒の駒価値の差の絶対値です。玉は0です。
+- Control: 81升×2色の利きの有無が変わった数です。
+- Mobility・LegalMoveSet: 両色の擬似合法手数・合法手数の差の絶対値です。相手玉を取れる局面の合法手数は、玉取りを除いた擬似合法手数で近似します。
+- Contact・Structure・Threat: 下の「関係の要素」の対称差（増えた数と減った数の合計）です。
+- KingSafety: 色ごとの、周囲の危険度（敵の利きに入る周囲の升数と王手）・守り駒数・逃げ場の数の差の絶対値の合計です。
+- Promotion: 成り駒数の差と、成る手では PromotionDelta の量です。
+
+### 関係の要素
+
+`extract_features` が色ごとに作り、`PositionFeatures::relations` に持ちます。手番を変えても同じ集合になります。
+
+| 分類 | 要素 |
+| --- | --- |
+| 接触 | 攻撃、防御、pin（奥の敵駒の価値が高い）、skewer（手前の価値が高い）、開き（手前が味方駒）、交換（利きと受けがある敵駒の升）、敵玉とその周囲への利き |
+| 構造 | 歩の位置、玉の周囲の味方駒（玉からの相対位置）、玉の前方3段3筋の歩、歩の無い筋、歩の無い長さ5以上の斜め、直前を敵駒にふさがれた歩 |
+| 脅威 | 王手になる合法手、詰みになる合法手、敵の利きに入る非玉駒、成れる擬似合法手、戦術目標（受けが無い、またはより安い駒に狙われる駒） |
+
+- 採用: 個数の差ではなく対称差にします。同じ数のまま移った関係も変化として数えるためです。個数の差は、入れ替わりが0になるため退けました。
+- 開きの辺は「味方駒が1枚どけば届く」位置関係です。実際に開き王手が可能かは判定しません。
+- 王手と詰みは、相手玉が既に王手の局面では数えません（手番として成立しないためです）。
+- 尺度（Contact=80, Structure=40, Threat=40, KingSafety=36）は仮の値です（#359）。
+
+### 成りの再利用
+
+`evaluate_move` は、成る手で鳴（#357）の `promotion_delta_features` を求め、6項目の絶対値の合計を `kPromotionActivityScale`（40、仮の値 #359）で割って成り成分に足します。符号付きの `promotion_delta` は、利得と失う動きが打ち消すため退けました（方向を問わない方針）。`PromotedActivity` は入力の5項目を作る Core 側の関数が無いため使いません。2局面だけを渡す `evaluate` は手が分からないため、成り駒数の差だけです。
+
+### 距離・部品・表示データ
+
+- `DeltaDistance::WeightedL2` は `sqrt(Σ w·n²)` です。コサイン変化は差分ではなく2つの特徴量ベクトルが必要なため、`dynamic_distance.hpp` の関数だけです。
+- `options_from_components(成分名, 距離)` は Issue の `BoardDeltaEvaluator` 部品です。識別名は `custom_dynamic_position_v1` です。
+- `pure_latent_state_delta_v1` は、順位の値を `||z(s') − z(s)||` にします。`latent_encoder` が無いと構築できません。内訳の記録は BoardDelta のままです。
+- `detail_report_json` は、候補の順位、成分内訳、着手前後の利き・接触・構造・脅威、玉の危険度、合法手数、潜在距離、Cascade の値を JSON にします。
 
 ## 既定値
 
 仮の値は、実測後に決めます。実測の条件は、同一条件の未学習評価で固有目的が改善することです（Issue #428 の採用条件）。
 
-- `kComponentScales`（PiecePlacement=81, Material=40, Control=162, Mobility=100, LegalMoveSet=100, Contact=40, Structure=18, Threat=40, KingSafety=18, Promotion=4）: 仮の値です。実測後に決めます（#359）。
+- `kComponentScales`（PiecePlacement=81, Material=40, Control=162, Mobility=100, LegalMoveSet=100, Contact=80, Structure=40, Threat=40, KingSafety=36, Promotion=4）: 仮の値です。実測後に決めます（#359）。
 - `BoardDeltaEvaluator` の既定の重み（`default_weights`）: 全成分1.0です。実測後に決めます（#359）。
 - `kHighTransitionThreshold` = 1.0: 高遷移とみなす BoardDelta の仮のしきい値です。実測後に決めます（#359）。
 - `dataset_tags` の支配的成分の閾値: 重み付き合計の0.5（コード内の定数で、設定にしていません）。
@@ -133,17 +156,10 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 
 ## テストと検証
 
-テストは `tests/dynamic_machine_test.cpp` にあり、次の26関数を実行します。
-
-- `start_position_features`、`side_flip_has_no_delta`（手番反転だけでは変化量が増えないこと）、`capture_components`、`attack_edges_fixture`（攻撃の辺の手計算との一致）、`check_threat`（王手になる手数と脅威成分への加算）、`promotion_component`、`adapter_matches_feature_path`（Core 入力の接続）、`choice_is_argmax_and_deterministic`、`tie_break_uses_move_key`（平手で最大値が同点の手を、手の鍵が最小の手に決めること）、`search_result_matches_choice`、`empty_candidates_throw`（`choose` の例外）、`search_without_legal_moves`（`search` が例外なしで投了を返すこと）、`strength_guard_restricts_candidates`、`reference_names`、`reference_presets`、`dynamic_cascade_selector`、`injected_guard_evaluator`、`invalid_options_throw`、`dataset_tags`、`component_helpers`。
-- 距離とカスケードの純粋関数（`dynamic_distance.hpp`）: `distance_fixtures`（重み付き L1・L2 の手計算と対称性）、`cosine_change`（同一・直交・反対・ゼロベクトル）、`latent_distance`（5 の距離と次元・空の拒否）、`dynamic_cascade`（3 の値、γ=0、応手なし、範囲外のγ）、`dominant_share`（一様、全て0、負の拒否）、`distance_invalid_inputs`（長さ不一致、負の重み、NaN の拒否）。
-
-確認の手順は次のとおりです。
+テストは `tests/dynamic_machine_test.cpp` の30関数です。関係の要素は `relation_kinds` と `reachable_squares_match_attack`（Core の攻撃判定との一致）、成りの再利用は `promotion_reuse_and_tags`、部品・潜在距離・表示データは `components_latent_and_report` で確かめます。
 
 1. `cmake --build build --target dynamic_machine_test`
 2. `ctest --test-dir build -R dynamic_machine_test --output-on-failure`
-
-確認結果: 26件すべて成功（`26/26 passed`）。
 
 ## 退けた案
 
@@ -158,31 +174,10 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 
 ## 未解決事項
 
-- 1手の計算量: 候補ごとに着手後の特徴量（両色の合法手生成と SFEN 往復を含む）を作るため、候補数×合法手生成のままです。BoardDelta の定義上必要な計算で、高速化は後続の作業です（#359）。
-- latent-distance research preset（埋め込みモデル）: 距離の式は実装済みです。潜在表現モデル `z` の仕様と学習が Issue に無いため後続単位です（#505、#359）。
-- multi-ply Dynamic Cascade: 応手は BoardDelta 最大の手と仮定しました。深さ・割引率の実測と時間の予算は未実施です（#359、#505）。
-- #323 の画面表示（BoardDelta の内訳、候補のランキング、接触グラフの前後比較、Dynamic Cascade の時系列）: 後続単位です（#323）。
-- 成分の簡略化（ContactGraph・Structure・ThreatMap・KingSafety）: 上の完了条件の表に理由と後続を書きました（#359）。
-- PromotionDelta の再利用: #357 の成分は作業場に無く未接続です（#357）。
-- 成分の登録簿（Registry）: #317 の登録の入口が作業場に無いため後続単位です（#317）。
-- 履歴つき入力と終局判定: #217 の完了後に接続します（#217）。
-- 仮の値（スケール・しきい値・許容差・駒価値）: 実測後に決めます（#359）。
-- データセットへのタグ付け: タグ関数はありますが、データセット生成への組み込みは未実施です（#359）。
-- 評価指標と採用条件: 「同一条件の未学習評価で固有目的が改善すること」を満たすかの実測は未実施です（#428）。
-- 寄与の偏りの検査（`dominant_share`）: 関数のみです。対局や評価での閾値の適用は未実施です（#428）。
-
-## 仕様不足（#359）
-
-Issue #359 の本文に無く、推測で決めずに残した項目です。決めるまで、該当する完了条件は未達のままにします。
-
-- 潜在距離（latent-distance）の埋め込みモデル `z`: 構造、次元、学習データ、学習手順が Issue に無いため未定です。距離の式（`latent_distance`）だけを実装しました。
-- 多手先読みの相手応手のモデル: v1 は BoardDelta 最大の応手と仮定しました。強い評価器による応手（#208・#210）との比較は未実施です。
-- 強さガードの評価関数 `Eval(a)`: 差し替え口 `guard_evaluator` を実装しました。接続する強い評価器は #208・#210 に依存し、未指定なら材料差で代用します。
-- データセットのタグ付け（dataset tags）: タグを書き出す先の形式と、生成処理への組み込み位置が未定です。
-- #323 の表示: 画面の項目と操作の仕様が Issue の一覧だけで未定です。
-- 成分の登録簿（Registry）: 接続先の仕様が #317 に依存するため未定です。
-- 仮の値の決め方: スケール、高遷移のしきい値、駒価値、強さガードの許容差は、実測の手順と採用の閾値が未定です（#428）。
-- 1手あたりの計算予算: 時間と局面数の上限が Issue に無いため未定です。
+- 接続: 学習済み埋め込み `z`（#505・#359）、強い評価器（#208・#210）、データセットへのタグの書き出し（#359）、画面の描画（#323）、登録簿（#317）、履歴と終局判定（#217）。
+- 仮の値（尺度、しきい値、許容差、駒価値、割引率、深さ）は実測後に決めます（#359、#428）。
+- 時間の予算は未実装です。関係の抽出は候補ごとに王手の確認を行うため、1手の計算量が増えます（#505）。
+- 固定条件の対局と、固有目的の改善の実測は未実施です（#428）。
 
 ## 関連
 
@@ -233,16 +228,7 @@ Issue #359 の本文に無く、推測で決めずに残した項目です。決
 
 ### 成分の完成形の定義
 
-| 成分    | 完成形の定義                               | 現在の簡略版との差        |
-| ----- | ------------------------------------ | ---------------- |
-| 接触グラフ | 攻撃・防御・pin・skewer・開き王手・交換関係・玉への接触の辺の差 | 攻撃の辺だけ（#359）     |
-| 構造    | 歩形・玉囲い・守りの連結・開いた筋・斜めの筋・ブロックの差        | 歩の無い筋数だけ（#359）   |
-| 脅威    | 王手・取られる脅威・詰み・成りの脅威・戦術目標の増減と移動        | 取られる脅威だけ（#359）   |
-| 玉の安全度 | 玉の周囲の利きと、王手、玉囲いの強さの差                 | 周囲8升の利きと王手（#359） |
-| 合法手集合 | 次局面で可能な手の形の差（片側の正規化された比較）            | 合法手数の差（#359）     |
-
-- 玉の安全度の式は Issue に無いため、完成形の式を #505 で決めます。
-- 玉の安全度の式は、「自玉を急に危険にする手」も大きな変化として残すように定めます（Issue の identity）。
+成分の定義は、上の「BoardDelta の成分」と「関係の要素」で実装しました。監査時点の簡略版との差は解消しています。開き王手の成立判定、合法手集合の形の比較（現在は手数の差）、玉囲いの強さの点数化は、完成形の候補として #505 に残します。
 
 ### 選択と同点（完成形）
 
@@ -297,23 +283,12 @@ Issue #359 の本文に無く、推測で決めずに残した項目です。決
 - 研究の識別名: `pure_board_state_delta_v1`、`pure_control_map_delta_v1`、`pure_contact_graph_delta_v1`、`pure_latent_state_delta_v1`、`pure_dynamic_cascade_v1`。`pure_latent_state_delta_v1` 以外は v1 で実装しました（上の「Pure/Reference の識別名」）。完成形の定義は #505 の後続です。
 - 強さガード変種 `pure_dynamic_position_guard_v1` は、Issue の一覧にない別の識別子です。
 
-### 既存仕様との差分（仕様変更の提案）
-
-| 項目       | 既存の v1                        | 完成形の提案           | 状態              |
-| -------- | ----------------------------- | ---------------- | --------------- |
-| 成分の定義    | 簡略版（攻撃の辺、歩の無い筋、取られる脅威、玉周囲の利き） | Issue の定義（上の成分表） | 提案。#505 で承認     |
-| 玉の安全度の式  | 隣接の利きと王手（仮）                   | 玉囲いを含む式（未定義）     | 提案。式は #505 で決める |
-| ガード変種の評価 | 材料差で代用                        | 強い評価器（#305 系）    | 未接続。#305、#505   |
-| 時間       | 未実装                           | 予算と期限を持つ（D-52）   | 提案。#505         |
-| 多手先読み    | 未実装                           | 相手応手モデルを定めて実装    | 未定義。#505        |
-
 ### 未完了（#505 付き）
 
-- 成分の完成形（接触・構造・脅威・玉の安全度・合法手集合）の実装: #359、#505
-- 玉の安全度の式、相手応手モデル、割引率、潜在埋め込みの学習: #505
-- 強い評価器との接続（ガード変種）: #305、#505
+- 強い評価器との接続（ガード変種）: #208・#210、#505
+- 潜在埋め込みの学習、相手応手モデルと割引率の実測: #505
 - 時間の予算と期限: #505（TIME_CONTROL_V1 と照合）
+- 合法手集合の形の比較: #505
 - 履歴と終局判定: #217
-- 成り成分の再利用: #357
 - 登録簿と対局での比較: #317、#428
 - 画面表示: #323

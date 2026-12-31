@@ -1,8 +1,10 @@
 #include "kadoka/dynamic_machine/board_delta.hpp"
+#include "kadoka/dynamic_machine/detail_report.hpp"
 #include "kadoka/dynamic_machine/dynamic_distance.hpp"
 #include "kadoka/dynamic_machine/dynamic_machine.hpp"
 #include "kadoka/movegen.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -241,17 +243,17 @@ void test_attack_edges_fixture() {
 
     const BoardDeltaEvaluator evaluator;
     const DynamicSignature signature = evaluator.evaluate(position, position.after_move(capture));
-    require(signature.raw[static_cast<std::size_t>(DeltaComponent::Contact)] == 0.0,
-            "contact component must be the absolute difference of attack edges");
+    require(signature.raw[static_cast<std::size_t>(DeltaComponent::Contact)] > 0.0,
+            "replacing one attack edge with another must be a contact change even if the count is equal");
 }
 
 /*
 {
-  "責務": { "test_check_threat": "王手になる手の数が脅威の成分に入ることを検証する" },
+  "責務": { "test_check_threat": "王手になる手の集合の変化が脅威の成分に入ることを検証する" },
   "処理": [
     "初期局面では両色とも王手になる手が無いことを確かめる",
     "飛車の王手局面で先手の王手手数が3（9一の成/不成と5五）であることを確かめる",
-    "飛車を5五へ動かした後は白玉が王手を受けているため王手手数が0になり、差分3が脅威の成分の値になることを確かめる"
+    "飛車を5五へ動かした後は白玉が王手を受けているため王手手数が0になり、脅威の成分が消えた王手3手分以上になることを確かめる"
   ],
   "引数": {},
   "戻り値": [],
@@ -278,8 +280,8 @@ void test_check_threat() {
 
     const BoardDeltaEvaluator evaluator;
     const DynamicSignature signature = evaluator.evaluate(position, after_position);
-    require(signature.raw[static_cast<std::size_t>(DeltaComponent::Threat)] == 3.0,
-            "threat component must include the absolute difference of checking moves (0 - 3)");
+    require(signature.raw[static_cast<std::size_t>(DeltaComponent::Threat)] >= 3.0,
+            "threat component must include the three checking moves that disappeared");
 }
 
 /*
@@ -834,7 +836,7 @@ void test_reference_presets() {
         require(control[index] == (index == static_cast<std::size_t>(DeltaComponent::Control) ? 1.0 : 0.0),
                 "control preset must enable only the control component");
     }
-    for (const auto name : {kadoka::dynamic_machine::kPureLatentStateDeltaName, std::string_view{"unknown"}}) {
+    for (const auto name : {std::string_view{"unknown"}}) {
         bool thrown = false;
         try {
             static_cast<void>(reference_options(name));
@@ -939,6 +941,126 @@ void test_injected_guard_evaluator() {
   "戻り値": { "exit_code": "全件成功なら0" }
 }
 */
+/*
+{
+  "責務": { "test_reachable_squares_match_attack": "利きの列挙が Core の攻撃判定と一致することを確かめる" },
+  "引数": {},
+  "戻り値": []
+}
+*/
+void test_reachable_squares_match_attack() {
+    for (const char* sfen : {"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+                             "4k4/1+R5+B1/9/2+P1+N4/4l4/2+L1+S4/9/1+r5+b1/4K4 b - 1"}) {
+        const Position position = Position::from_sfen(sfen);
+        std::array<std::array<bool, 81>, 2> mine{};
+        for (std::uint8_t file = 1; file <= 9; ++file) {
+            for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+                const Square from{file, rank};
+                for (const auto& to : kadoka::dynamic_machine::reachable_squares(position, from))
+                    mine[static_cast<std::size_t>(position.at(from).color)][kadoka::dynamic_machine::square_index(to)] =
+                        true;
+            }
+        }
+        const auto features = kadoka::dynamic_machine::extract_features(position);
+        require(mine == features.control, "reachable squares must agree with Core attack detection");
+    }
+}
+
+/*
+{
+  "責務": { "test_relation_kinds": "pin・skewer・開き・詰み・歩の構造が要素になることを確かめる" },
+  "引数": {},
+  "戻り値": []
+}
+*/
+void test_relation_kinds() {
+    using kadoka::dynamic_machine::RelationKind;
+    const auto count = [](const std::vector<std::uint32_t>& list, RelationKind kind) {
+        int total = 0;
+        for (const auto item : list)
+            total += kadoka::dynamic_machine::relation_kind(item) == kind ? 1 : 0;
+        return total;
+    };
+    const auto features = [](const char* sfen) {
+        return kadoka::dynamic_machine::extract_features(Position::from_sfen(sfen)).relations;
+    };
+    // 香の先に銀、その奥に玉（pin）。飛車に替えると skewer。手前が味方の歩なら開き。
+    require(count(features("4k4/9/4s4/9/9/9/9/9/K3L4 b - 1").contact, RelationKind::Pin) == 1, "pin");
+    require(count(features("4p4/9/4r4/9/9/9/9/9/K3L3k b - 1").contact, RelationKind::Skewer) == 1, "skewer");
+    require(count(features("4k4/9/4s4/9/9/9/4P4/9/K3L4 b - 1").contact, RelationKind::Discovered) >= 1,
+            "discovered line");
+    // 頭金の詰み。
+    require(count(features("4k4/9/4P4/9/9/9/9/9/4K4 b G 1").threat, RelationKind::Mate) == 1, "mate threat");
+    const auto start = features("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1");
+    require(count(start.structure, RelationKind::Pawn) == 18, "pawn structure");
+    require(count(start.structure, RelationKind::OpenFile) == 0, "no open files at the start");
+    require(count(start.structure, RelationKind::Shelter) == 6, "three shelter pawns for each king");
+}
+
+/*
+{
+  "責務": { "test_promotion_reuse_and_tags": "成る手で PromotionDelta を再利用し、遷移タグを付けることを確かめる" },
+  "引数": {},
+  "戻り値": []
+}
+*/
+void test_promotion_reuse_and_tags() {
+    const Position position = Position::from_sfen(kPromotionSfen);
+    const Move promote = find_move(kadoka::shogi::generate_legal_moves(position), 5, 3, 5, 2, true);
+    const BoardDeltaEvaluator evaluator;
+    const auto before = kadoka::dynamic_machine::extract_features(position);
+    const auto after = kadoka::dynamic_machine::extract_features(position.after_move(promote));
+    const auto plain = evaluator.evaluate(before, after);
+    const auto reused = evaluator.evaluate_move(position, promote, before, after);
+    require(reused.promotion_activity > 0.0, "PromotionDelta must be reused for promotions");
+    require(reused.total > plain.total, "promotion activity must add to BoardDelta");
+
+    const auto tags = kadoka::dynamic_machine::transition_tags(position, promote);
+    require(std::find(tags.begin(), tags.end(), "promotion") != tags.end(), "promotion tag");
+}
+
+/*
+{
+  "責務": { "test_components_latent_and_report": "成分指定の部品・潜在距離 preset・表示用 JSON を確かめる" },
+  "引数": {},
+  "戻り値": []
+}
+*/
+void test_components_latent_and_report() {
+    using kadoka::dynamic_machine::options_from_components;
+    const Position position = Position::from_sfen(kCaptureSfen);
+    const std::array<std::string_view, 2> names{"material", "legal_tree"};
+    const DynamicMachine custom(options_from_components(names, "weighted_l2"));
+    require(custom.name() == kadoka::dynamic_machine::kCustomName, "custom identity");
+    const DynamicChoice choice = custom.choose(position);
+    const auto& raw = choice.signature;
+    const double material = raw.weighted[static_cast<std::size_t>(DeltaComponent::Material)];
+    const double legal = raw.weighted[static_cast<std::size_t>(DeltaComponent::LegalMoveSet)];
+    require(std::abs(raw.total - std::sqrt(material * material + legal * legal)) < 1e-12, "weighted L2");
+    require(choice.ranking.size() == choice.candidates && same_move(choice.ranking.front().move, choice.move),
+            "ranking must start with the chosen move");
+    const std::array<std::string_view, 2> duplicated{"material", "material"};
+    require(throws_invalid_argument([&] { static_cast<void>(options_from_components(duplicated)); }),
+            "duplicated component");
+    require(throws_invalid_argument([&] { static_cast<void>(options_from_components(names, "cosine")); }),
+            "unknown distance");
+
+    auto latent = kadoka::dynamic_machine::reference_options(kadoka::dynamic_machine::kPureLatentStateDeltaName);
+    require(throws_invalid_argument([&] { static_cast<void>(DynamicMachine(latent)); }), "encoder is required");
+    const Move wanted = kadoka::shogi::generate_legal_moves(position).back();
+    const std::string sfen = position.after_move(wanted).to_sfen();
+    latent.latent_encoder = [sfen](const Position& target) {
+        return std::vector<double>{target.to_sfen() == sfen ? 3.0 : 0.0};
+    };
+    const DynamicChoice far = DynamicMachine(latent).choose(position);
+    require(same_move(far.move, wanted) && far.latent == 3.0, "latent preset must pick the farthest position");
+
+    const std::string json = kadoka::dynamic_machine::detail_report_json(position, far);
+    for (const char* key :
+         {"\"ranking\"", "\"signature\"", "\"control\"", "\"contact_graph\"", "\"latent_distance\":3", "\"cascade\""})
+        require(json.find(key) != std::string::npos, std::string("report key ") + key);
+}
+
 int run_all() {
     const std::vector<std::pair<std::string, std::function<void()>>> tests{
         {"start_position_features", test_start_position_features},
@@ -967,6 +1089,10 @@ int run_all() {
         {"dynamic_cascade", test_dynamic_cascade},
         {"dominant_share", test_dominant_share},
         {"distance_invalid_inputs", test_distance_invalid_inputs},
+        {"reachable_squares_match_attack", test_reachable_squares_match_attack},
+        {"relation_kinds", test_relation_kinds},
+        {"promotion_reuse_and_tags", test_promotion_reuse_and_tags},
+        {"components_latent_and_report", test_components_latent_and_report},
     };
 
     int failures = 0;

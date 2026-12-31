@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,9 @@ inline constexpr std::string_view kPureControlMapDeltaName = "pure_control_map_d
 inline constexpr std::string_view kPureContactGraphDeltaName = "pure_contact_graph_delta_v1";
 inline constexpr std::string_view kPureLatentStateDeltaName = "pure_latent_state_delta_v1";
 inline constexpr std::string_view kPureDynamicCascadeName = "pure_dynamic_cascade_v1";
+
+// 成分を選んで作る評価器（AI作成用の部品）の識別名。公式の6識別名とは別に扱う。
+inline constexpr std::string_view kCustomName = "custom_dynamic_position_v1";
 
 // Issue #359 の Pure/Reference の6識別名。順序は Issue の列挙順。
 inline constexpr std::array<std::string_view, 6> kReferenceNames{
@@ -55,6 +59,15 @@ using GuardEvaluator = std::function<double(const shogi::Position& after, shogi:
 
 /*
 {
+  "責務": { "LatentEncoder": "局面を潜在ベクトル z にする差し替え口。学習済みモデルはここから接続する（#505・#359）" },
+  "引数": { "position": "埋め込む局面" },
+  "戻り値": { "z": "次元が一定で有限値の空でないベクトル" }
+}
+*/
+using LatentEncoder = std::function<std::vector<double>(const shogi::Position& position)>;
+
+/*
+{
   "責務": { "DynamicMachineOptions": "公式AIの設定（識別名・評価器・強さガード・多手先読み）をまとめる" },
   "フィールド": {
     "strength_guard_epsilon": "空なら Pure。値があれば最良の Eval から epsilon 以内の手だけを候補にする（0以上の有限値）",
@@ -62,7 +75,8 @@ using GuardEvaluator = std::function<double(const shogi::Position& after, shogi:
     "identity": "ガードなしのときの識別名。kReferenceNames のうち実装があるもの",
     "cascade_depth": "読む手数。1は公式の1手先読み。2以上は identity が kPureDynamicCascadeName のときだけ指定できる",
     "cascade_gamma": "Dynamic Cascade の割引率（0以上1以下）",
-    "guard_evaluator": "強さガードの Eval。空なら材料差で代用する（#208・#210）"
+    "guard_evaluator": "強さガードの Eval。空なら材料差で代用する（#208・#210）",
+    "latent_encoder": "identity が kPureLatentStateDeltaName のときだけ指定する埋め込み。順位の値は ||z(s') - z(s)||"
   }
 }
 */
@@ -73,6 +87,7 @@ struct DynamicMachineOptions {
     int cascade_depth{1};
     double cascade_gamma{kDefaultCascadeGamma};
     GuardEvaluator guard_evaluator{};
+    LatentEncoder latent_encoder{};
 };
 
 // 多手先読みの preset が読む既定の手数（着手と相手の応手）。仮の値。#359
@@ -84,15 +99,52 @@ inline constexpr int kDefaultCascadeDepth = 2;
   "処理": [
     "pure_dynamic_position_v1 は全成分の重み1.0",
     "pure_board_state_delta_v1 は占有・材料・成りだけを重み1.0にする",
-    "pure_control_map_delta_v1 は利きだけ、pure_contact_graph_delta_v1 は攻撃の辺だけを重み1.0にする",
+    "pure_control_map_delta_v1 は利きだけ、pure_contact_graph_delta_v1 は接触グラフだけを重み1.0にする",
+    "pure_latent_state_delta_v1 は latent_encoder を呼び出し側が指定する",
     "pure_dynamic_cascade_v1 は全成分の重み1.0で kDefaultCascadeDepth 手を読む"
   ],
   "引数": { "name": "kReferenceNames の識別名" },
   "戻り値": { "options": "識別名に対応する設定（強さガードなし）" },
-  "エラー": { "std::invalid_argument": "未知の名前、または未実装の pure_latent_state_delta_v1（#359）のとき" }
+  "エラー": { "std::invalid_argument": "未知の名前のとき" }
 }
 */
 [[nodiscard]] DynamicMachineOptions reference_options(std::string_view name);
+
+/*
+{
+  "責務": { "options_from_components": "成分の名前と距離から評価器を組み立てる（AI作成用の部品）" },
+  "処理": [
+    "名前を成分に対応させて重み1.0にする（piece・material・control・mobility・king_safety・contact・promotion・legal_tree・threat・structure）",
+    "距離 weighted_l1 か weighted_l2 を設定し、識別名を kCustomName にする"
+  ],
+  "引数": {
+    "components": "使う成分の名前（1個以上、重複不可）",
+    "distance": "距離の名前"
+  },
+  "戻り値": { "options": "1手先読み・argmax の設定" },
+  "エラー": { "std::invalid_argument": "名前が未知・重複・空、または距離が未知のとき" }
+}
+*/
+[[nodiscard]] DynamicMachineOptions options_from_components(std::span<const std::string_view> components,
+                                                            std::string_view distance = "weighted_l1");
+
+/*
+{
+  "責務": { "RankedMove": "候補1手の順位の根拠を保持する" },
+  "フィールド": {
+    "move": "候補の手",
+    "signature": "BoardDelta の内訳",
+    "score": "順位に使う値",
+    "passed_guard": "強さガードを通過したか"
+  }
+}
+*/
+struct RankedMove {
+    shogi::Move move{};
+    DynamicSignature signature{};
+    double score{0.0};
+    bool passed_guard{true};
+};
 
 /*
 {
@@ -104,7 +156,11 @@ inline constexpr int kDefaultCascadeDepth = 2;
     "cascade_score": "手の順位に使った値（1手先読みでは signature.total と同じ）",
     "evaluated": "BoardDelta を計算した着手後局面の数（応手を含む）",
     "candidates": "合法手の数",
-    "guarded": "強さガードを通過した候補数（Pure では候補数と同じ）"
+    "guarded": "強さガードを通過した候補数（Pure では候補数と同じ）",
+    "replies": "選んだ手の Dynamic Cascade の応手ごとの BoardDelta（1手先読みでは空）",
+    "latent": "選んだ手の潜在距離（latent preset だけ）",
+    "tags": "選んだ手のデータセット用タグ（遷移の種類と変化量のタグ）",
+    "ranking": "全候補を score の降順（同点は手の鍵の昇順）に並べたもの"
   }
 }
 */
@@ -116,6 +172,10 @@ struct DynamicChoice {
     std::size_t evaluated{0};
     std::size_t candidates{0};
     std::size_t guarded{0};
+    std::vector<double> replies{};
+    std::optional<double> latent{};
+    std::vector<std::string> tags{};
+    std::vector<RankedMove> ranking{};
 };
 
 /*

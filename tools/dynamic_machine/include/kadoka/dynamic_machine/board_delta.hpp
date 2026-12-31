@@ -8,6 +8,7 @@
 */
 
 #include "kadoka/attack.hpp"
+#include "kadoka/dynamic_machine/relations.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 
@@ -34,10 +35,10 @@ using shogi::Square;
     "Control": "81升×2色の利きの有無が変わった数",
     "Mobility": "両色の擬似合法手数の差の絶対値の合計",
     "LegalMoveSet": "両色の合法手数の差の絶対値の合計",
-    "Contact": "攻撃の辺（敵駒を取れる移動元と行先の組）の数の差の絶対値",
-    "Structure": "歩の無い筋数の差の絶対値の合計",
-    "Threat": "敵の利きに入る非玉駒数と王手になる擬似合法手数の、両色の差の絶対値の合計",
-    "KingSafety": "玉の周囲の危険度（王手と隣接升の利き）の差の絶対値の合計",
+    "Contact": "接触グラフ（攻撃・防御・pin・skewer・開き・交換・玉への接触）の辺の対称差",
+    "Structure": "構造（歩形・囲い・前方の歩・開いた筋と斜め・ブロック）の要素の対称差",
+    "Threat": "脅威（王手・詰み・駒取り・成り・戦術目標）の要素の対称差",
+    "KingSafety": "玉の周囲の危険度・守り駒数・逃げ場の数の差の絶対値の合計",
     "Promotion": "成り駒数の差の絶対値の合計"
   }
 }
@@ -84,10 +85,10 @@ inline constexpr std::array<double, kDeltaComponentCount> kComponentScales{
     162.0, // Control: 81升×2色の利きの変化数（最大162） #359
     100.0, // Mobility: 両色の擬似合法手数の差の絶対値の合計 #359
     100.0, // LegalMoveSet: 両色の合法手数の差の絶対値の合計 #359
-    40.0,  // Contact: 両色の攻撃の辺の数の差の絶対値 #359
-    18.0,  // Structure: 歩の無い筋数の差の絶対値の合計 #359
-    40.0,  // Threat: 敵の利きに入る非玉駒数と王手の手数の差の絶対値の合計 #359
-    18.0,  // KingSafety: 玉周囲の危険度（最大9×2色）の差の絶対値の合計 #359
+    80.0,  // Contact: 接触グラフの辺の対称差 #359
+    40.0,  // Structure: 構造の要素の対称差 #359
+    40.0,  // Threat: 脅威の要素の対称差 #359
+    36.0,  // KingSafety: 玉の危険度・守り・逃げ場の差の合計 #359
     4.0,   // Promotion: 成り駒数の差の絶対値の合計 #359
 };
 
@@ -106,7 +107,8 @@ inline constexpr std::array<double, kDeltaComponentCount> kComponentScales{
     "threatened_pieces": "色ごとの敵の利きに入る非玉駒数",
     "checking_moves": "色ごとの王手になる擬似合法手数（相手玉を取る手は除く。相手玉が既に王手を受けている局面では0）",
     "open_files": "色ごとの自分の歩の無い筋数",
-    "attack_edges": "両色の攻撃の辺の数の合計（色ごとに、敵駒を取れる擬似合法手の移動元と行先の組を重複なく数える）"
+    "attack_edges": "両色の攻撃の辺の数の合計（色ごとに、敵駒を取れる擬似合法手の移動元と行先の組を重複なく数える）",
+    "relations": "接触グラフ・構造・脅威の要素と、玉の守り駒数・逃げ場の数"
   },
   "補足": ["色の添字は Color の値（黒=0, 白=1）"]
 }
@@ -124,6 +126,7 @@ struct PositionFeatures {
     std::array<int, 2> checking_moves{};
     std::array<int, 2> open_files{};
     int attack_edges{0};
+    BoardRelations relations{};
 };
 
 /*
@@ -169,7 +172,8 @@ struct PositionFeatures {
     "raw": "成分ごとの生の差分",
     "normalized": "raw を scale で割った値",
     "weighted": "重みを掛けた値",
-    "total": "weighted の合計（BoardDelta）"
+    "total": "weighted の合計（BoardDelta。L2 距離では重み付き二乗和の平方根）",
+    "promotion_activity": "成る手の PromotionDelta（#357 の成分ごとの絶対値の合計）。2局面だけの評価では0"
   }
 }
 */
@@ -178,12 +182,27 @@ struct DynamicSignature {
     std::array<double, kDeltaComponentCount> normalized{};
     std::array<double, kDeltaComponentCount> weighted{};
     double total{0.0};
+    double promotion_activity{0.0};
 };
 
 /*
 {
+  "責務": { "DeltaDistance": "成分の差分から総量を作る距離の種類" },
+  "フィールド": { "WeightedL1": "重み×正規化差分の和（公式）", "WeightedL2": "重み×正規化差分の二乗和の平方根（比較用）" }
+}
+*/
+enum class DeltaDistance : std::uint8_t {
+    WeightedL1 = 0,
+    WeightedL2,
+};
+
+// PromotionDelta の合計を割る固定の尺度。仮の値。#359
+inline constexpr double kPromotionActivityScale = 40.0;
+
+/*
+{
   "責務": { "BoardDeltaEvaluator": "2局面の特徴量の差から BoardDelta と成分内訳を計算する差し替え可能な評価器" },
-  "フィールド": { "weights_": "成分ごとの非負の重み（既定はすべて1.0）" },
+  "フィールド": { "weights_": "成分ごとの非負の重み（既定はすべて1.0）", "distance_": "総量の作り方（既定は重み付き L1）" },
   "補足": ["成分の差は絶対値で測るため、良し悪しではなく変化の大きさを見る（方向を問わない）"]
 }
 */
@@ -193,12 +212,13 @@ class BoardDeltaEvaluator {
     {
       "責務": { "BoardDeltaEvaluator": "重みを検証して評価器を作る" },
       "処理": ["重みが有限で0以上であることを確かめる", "重みを保存する"],
-      "引数": { "weights": "成分ごとの重み（既定は全成分1.0）" },
+      "引数": { "weights": "成分ごとの重み（既定は全成分1.0）", "distance": "総量の距離（既定は重み付き L1）" },
       "戻り値": [],
       "エラー": { "std::invalid_argument": "重みが負または非有限のとき" }
     }
     */
-    explicit BoardDeltaEvaluator(std::array<double, kDeltaComponentCount> weights = default_weights());
+    explicit BoardDeltaEvaluator(std::array<double, kDeltaComponentCount> weights = default_weights(),
+                                 DeltaDistance distance = DeltaDistance::WeightedL1);
 
     /*
     {
@@ -231,6 +251,25 @@ class BoardDeltaEvaluator {
 
     /*
     {
+      "責務": { "evaluate_move": "指し手が分かる場合の BoardDelta を計算する（成る手は #357 の PromotionDelta を成り成分に足す）" },
+      "処理": [
+        "2局面の特徴量から evaluate する",
+        "成る手なら kadoka::mei の promotion_delta_features を求め、絶対値の合計を尺度で割って成り成分に足し、総量を作り直す"
+      ],
+      "引数": {
+        "position": "着手前の局面",
+        "move": "position の合法手",
+        "before": "position の特徴量",
+        "after": "着手後の特徴量"
+      },
+      "戻り値": { "signature": "成分内訳と総量" }
+    }
+    */
+    [[nodiscard]] DynamicSignature evaluate_move(const Position& position, const shogi::Move& move,
+                                                 const PositionFeatures& before, const PositionFeatures& after) const;
+
+    /*
+    {
       "責務": { "weights": "設定された重みを返す" },
       "引数": {},
       "戻り値": { "weights": "成分ごとの重み" }
@@ -239,7 +278,17 @@ class BoardDeltaEvaluator {
     [[nodiscard]] const std::array<double, kDeltaComponentCount>& weights() const noexcept;
 
   private:
+    /*
+    {
+      "責務": { "combine": "正規化済みの成分から重み付きの値と総量を作り直す" },
+      "引数": { "signature": "normalized を入れた内訳" },
+      "戻り値": []
+    }
+    */
+    void combine(DynamicSignature& signature) const noexcept;
+
     std::array<double, kDeltaComponentCount> weights_{};
+    DeltaDistance distance_{DeltaDistance::WeightedL1};
 };
 
 /*
@@ -250,12 +299,16 @@ class BoardDeltaEvaluator {
 */
 inline constexpr double kHighTransitionThreshold = 1.0; // 仮の値。実測後に定める #359
 
+// 成分の急な変化とみなす正規化値。仮の値。#359
+inline constexpr double kExplosionThreshold = 0.25;
+
 /*
 {
   "責務": { "dataset_tags": "1着手の変化量から、データセット用のタグを作る" },
   "処理": [
     "総量が0より大きく threshold 以上なら high_transition を付ける",
-    "重み付き合計の半分以上を占める成分があれば dominant:成分名 を付ける（総量が0なら付けない）"
+    "重み付き合計の半分以上を占める成分があれば dominant:成分名 を付ける（総量が0なら付けない）",
+    "正規化値が kExplosionThreshold 以上の material・control・mobility は 成分名_explosion を付ける"
   ],
   "引数": {
     "signature": "変化量の内訳",
@@ -267,5 +320,18 @@ inline constexpr double kHighTransitionThreshold = 1.0; // 仮の値。実測後
 */
 [[nodiscard]] std::vector<std::string> dataset_tags(const DynamicSignature& signature,
                                                     double threshold = kHighTransitionThreshold);
+
+/*
+{
+  "責務": { "transition_tags": "指し手の種類から、遷移のデータセット用タグを作る" },
+  "処理": ["取る手は capture、打つ手は drop、成る手は promotion、王手は check を付ける"],
+  "引数": {
+    "position": "着手前の局面",
+    "move": "position の合法手"
+  },
+  "戻り値": { "tags": "付けたタグの列（capture・drop・promotion・check の順）" }
+}
+*/
+[[nodiscard]] std::vector<std::string> transition_tags(const Position& position, const shogi::Move& move);
 
 } // namespace kadoka::dynamic_machine
