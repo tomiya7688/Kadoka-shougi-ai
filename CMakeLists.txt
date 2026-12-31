@@ -83,6 +83,10 @@ add_library(
   ai_package/src/json_player_observation_parser.cpp
   ai_package/src/observation.cpp
   ai_package/src/path_history.cpp
+  ai_package/src/position_key.cpp
+  ai_package/src/experience_store.cpp
+  ai_package/src/position_learner.cpp
+  ai_package/src/exploration_policy.cpp
   ai_package/src/integrity_checker.cpp
   ai_package/src/manifest_permissions.cpp
   ai_package/src/preset_manifest.cpp
@@ -985,6 +989,11 @@ if(BUILD_TESTING)
   add_executable(path_history_test tests/path_history_test.cpp)
   target_link_libraries(path_history_test PRIVATE kadoka_shogi_ai_package)
   add_test(NAME path_history_test COMMAND path_history_test)
+
+  # { 責務: [position_mine_learning_test: 局面キー・経験ストア・学習器・探索方針の回帰検証を登録する], 依存: [kadoka_shogi_ai_package] }
+  add_executable(position_mine_learning_test tests/position_mine_learning_test.cpp)
+  target_link_libraries(position_mine_learning_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME position_mine_learning_test COMMAND position_mine_learning_test)
 
   add_executable(game_history_test tests/game_history_test.cpp)
   target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
