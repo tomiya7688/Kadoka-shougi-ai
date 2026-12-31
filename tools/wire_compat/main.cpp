@@ -68,7 +68,7 @@ const BoardStateRecord* find_board(const std::vector<BoardStateRecord>& boards, 
 /*
 {
   "責務": {
-    "validate_player_fixtures": "プレイヤー向けのfixtureを読み、正規形の往復と不正入力の拒否を検査する"
+    "validate_player_fixtures": "プレイヤー向けのfixtureを読み、正規形の往復・未知の任意フィールドの無視・不正入力の拒否を検査する"
   },
   "引数": {
     "root": "fixtureのあるディレクトリ"
@@ -154,12 +154,23 @@ void validate_player_fixtures(const std::filesystem::path& root) {
     require(illegal.status == ActionResultStatus::Illegal && illegal.reason == "illegal_move",
             "illegal result fixture changed");
     require(serialize_action_result(illegal) == one_line(illegal_text), "illegal result canonical round-trip changed");
+
+    // 目的: PlayerAction / ActionResult も未知の任意フィールドを無視し、未対応版を拒否することを確認する
+    require(serialize_player_action(deserialize_player_action(
+                read_text(root / "player_action_unknown_optional.json"))) == one_line(move_text),
+            "unknown optional fields changed canonical action");
+    require(serialize_action_result(deserialize_action_result(
+                read_text(root / "action_result_unknown_optional.json"))) == one_line(illegal_text),
+            "unknown optional fields changed canonical action result");
+    const std::string unsupported_result = read_text(root / "action_result_unsupported_version.json");
+    require_rejected([&] { (void)deserialize_action_result(unsupported_result); },
+                     "ActionResult unsupported version was accepted");
 }
 
 /*
 {
   "責務": {
-    "validate_history_fixtures": "履歴のfixtureを読み、正規形の往復と不正入力の拒否を検査する"
+    "validate_history_fixtures": "履歴のfixtureを読み、正規形の往復・clock非0値・未知の任意フィールドの無視・不正入力の拒否を検査する"
   },
   "引数": {
     "root": "fixtureのあるディレクトリ"
@@ -187,6 +198,24 @@ void validate_history_fixtures(const std::filesystem::path& root) {
         "BoardState unsupported version was accepted");
     require_rejected([&] { (void)deserialize_game_aux_record(read_text(root / "game_aux_unsupported_version.json")); },
                      "GameAux unsupported version was accepted");
+
+    // 目的: BoardState / GameAux が未知の任意フィールドを無視して同じ正規形になることを確認する
+    require(serialize_board_state_record(deserialize_board_state_record(
+                read_text(root / "board_state_unknown_optional.json"))) == serialize_board_state_record(boards[0]),
+            "unknown optional fields changed canonical BoardState");
+    require(serialize_game_aux_record(deserialize_game_aux_record(
+                read_text(root / "game_aux_unknown_optional.json"))) == serialize_game_aux_record(events[0]),
+            "unknown optional fields changed canonical GameAux");
+
+    // 目的: 履歴の clock の秒読み・加算時間・1手上限の非0値が配布物で往復することを確認する
+    const std::string full_clock_text = read_text(root / "board_state_full_clock.json");
+    const BoardStateRecord full_clock = deserialize_board_state_record(full_clock_text);
+    require(serialize_board_state_record(full_clock) == one_line(full_clock_text),
+            "BoardState full clock canonical round-trip changed");
+    require(full_clock.clock.black_byoyomi_ms == 10000 && full_clock.clock.white_byoyomi_ms == 0 &&
+                full_clock.clock.black_increment_ms == 2000 && full_clock.clock.white_increment_ms == 3000 &&
+                full_clock.clock.per_move_limit_ms == 5000,
+            "BoardState full clock fixture changed");
 
     require(boards[0].game_id == boards[1].game_id, "BoardState fixture game_id split");
     require(boards[0].ply == 0 && boards[1].ply == 1, "BoardState ply progression changed");

@@ -1,7 +1,11 @@
 # Wire Compatibility Fixtures
 
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-31
+
+## 要約
+
+v1 の fixture は固定です。配布候補の verifier が読み書きの互換性を確かめ、通常 CI が既存 fixture の書き換えを拒否します。fixture の追加はできます。
 
 ## 目的
 
@@ -36,12 +40,18 @@ CIはsource treeのfixtureパスをverifierへ直接渡さない。
 - `player_action_move.json`
 - `player_action_resign.json`
 - `player_action_unsupported_version.json`
+- `player_action_unknown_optional.json`
 - `action_result_accepted.json`
 - `action_result_illegal.json`
+- `action_result_unknown_optional.json`
+- `action_result_unsupported_version.json`
 - `board_state.jsonl`
 - `board_state_unsupported_version.json`
+- `board_state_unknown_optional.json`
+- `board_state_full_clock.json`（秒読み・加算時間・1手上限の非0値）
 - `game_aux.jsonl`
 - `game_aux_unsupported_version.json`
+- `game_aux_unknown_optional.json`
 
 CMake installではこれらを:
 
@@ -81,6 +91,8 @@ kadoka_wire_compat <fixture-directory>
 - accepted
 - illegal + reason
 - canonical round-trip
+- unknown optional field tolerance
+- unsupported version rejection
 
 ### BoardState / GameAux JSONL
 
@@ -88,7 +100,9 @@ kadoka_wire_compat <fixture-directory>
 - fixed game_id
 - `game_id + ply` join
 - `event_index` 単調増加
-- visible clock round-trip
+- visible clock round-trip（非0値を含む）
+- unknown optional field tolerance
+- unsupported version rejection
 - illegal actionがplyを進めない
 - accepted moveのみ次BoardStateを生成
 - resign action
@@ -127,16 +141,36 @@ breaking changeが必要な場合は:
 
 既存v1 fixtureを単純上書きしてCIを通すことはしない。
 
+## fixture の固定
+
+canonical round-trip だけでは、serializer と fixture を同時に書き換えると CI を通ります。
+そこで `tools/check_wire_fixtures.py` が基点との差分を調べ、`tests/fixtures/wire_v1/` の既存ファイルの変更・削除・改名を失敗にします。追加は通します。
+判定の動作は CTest の `wire_fixtures_check_test` で確かめます。
+
+```text
+python3 tools/check_wire_fixtures.py --base origin/main --head HEAD
+```
+
+| 案 | 内容 | 判定 |
+|---|---|---|
+| 基点との git 差分を調べる | 追加だけを許可する | 採用。管理する値が増えず、同じ PR 内では許可の書き換えができません |
+| ハッシュ一覧を置いて照合する | 一覧と fixture を比べる | 不採用。一覧も同時に書き換えられます |
+| verifier にハッシュを埋め込む | 実行時に照合する | 不採用。コードと同時に書き換えられ、破損の検出は内容の検査で足ります |
+| レビューだけに任せる | 運用で守る | 不採用。自動の回帰検査になりません |
+
+v1 の fixture を直す必要がある場合は、この検査を外さず、上の compatibility policy に従って新しい version のディレクトリを追加します。
+
 ## CI
 
 Linux:
 
-1. Release configure
-2. build
-3. CTest
-4. `cmake --install ... --prefix build/stage`
-5. installed `kadoka_wire_compat`
-6. installed `kadoka_shogi` smoke
+1. 固定 fixture の書き換え検査（Linux のみ。差分の判定は OS に依存しません）
+2. Release configure
+3. build
+4. CTest
+5. `cmake --install ... --prefix build/stage`
+6. installed `kadoka_wire_compat`
+7. installed `kadoka_shogi` smoke
 
 Windows:
 

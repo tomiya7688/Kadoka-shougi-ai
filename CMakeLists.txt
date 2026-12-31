@@ -990,6 +990,10 @@ if(BUILD_TESTING)
   target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME game_history_test COMMAND game_history_test)
 
+  # { 責務: [wire_fixtures_check_test: 固定fixtureの書き換え検査が、追加を通し変更・削除・改名を拒否することを確かめる] }
+  add_test(NAME wire_fixtures_check_test COMMAND ${Python3_EXECUTABLE}
+                                                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/wire_fixtures_check_test.py)
+
   add_executable(training_record_test tests/training_record_test.cpp)
   target_link_libraries(training_record_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME training_record_test COMMAND training_record_test)
