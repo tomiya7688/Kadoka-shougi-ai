@@ -16,7 +16,7 @@ namespace kadoka::model_registry {
 //   フィールド: [model_id: 安定ID] [model_version: モデル版] [model_type: モデル種別]
 //     [artifact_format: 重み等の形式ID] [artifact_format_version: 形式版]
 //     [api_version: 実行API版] [artifact_sha256: 配布物のSHA-256]
-//     [source_kind: bundled/downloaded/user_trained] [source_reference: 出典識別子]
+//     [source_kind: bundled/downloaded/user_trained/external] [source_reference: 出典識別子]
 //     [license: 利用ライセンス] [runtime_id: 必須runtime]
 //     [min_memory_mb: 必須メモリMiB] [min_threads: 必須スレッド数]
 // }

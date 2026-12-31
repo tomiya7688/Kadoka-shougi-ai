@@ -93,7 +93,7 @@ template <typename Action> void expect_invalid(Action action) {
 
 // {
 //   責務: [test_round_trip_and_compatibility: JSON復元と実行互換性を確認する],
-//   処理: [1: 全フィールドを往復する] [2: 非対応形式・API・資源を拒否する],
+//   処理: [1: 全フィールドを往復する] [2: 非対応の形式・形式版・API・runtime・資源を拒否する],
 //   引数: [],
 //   戻り値: []
 // }
@@ -152,12 +152,20 @@ void test_round_trip_and_compatibility() {
     check(check_compatibility(restored, target).compatible, "supported model must be compatible");
     target.formats.clear();
     check(check_compatibility(restored, target).reason == "artifact_format", "unsupported format must fail");
-    target.formats.insert({"kadoka.weights", 2});
+    target.formats.insert({"kadoka.weights", 1});
+    check(check_compatibility(restored, target).reason == "artifact_format", "format version mismatch must fail");
+    target.formats = {{"kadoka.weights", 2}};
     target.api_version = 2;
     check(check_compatibility(restored, target).reason == "api_version", "API mismatch must fail");
     target.api_version = 1;
+    target.runtime_id = "other_runtime";
+    check(check_compatibility(restored, target).reason == "runtime_id", "runtime mismatch must fail");
+    target.runtime_id = "kadoka_shogi_runtime";
     target.memory_mb = 100;
     check(check_compatibility(restored, target).reason == "min_memory_mb", "insufficient memory must fail");
+    target.memory_mb = 1024;
+    target.threads = 1;
+    check(check_compatibility(restored, target).reason == "min_threads", "insufficient threads must fail");
     manifest.model_id = "../escape";
     expect_invalid([&manifest] { validate_manifest(manifest); });
     manifest = make_manifest();
