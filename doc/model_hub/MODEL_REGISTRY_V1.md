@@ -61,13 +61,13 @@ registry保存先はアプリケーション専用ディレクトリとし、同
 
 ## Issue #10 本文との対応
 
-| 本文の完了条件 | 実装・試験 | 状態 |
-| --- | --- | --- |
-| manifest v1 | `ModelManifest`、`manifest_to_json`、`manifest_from_json` | 実装済み |
-| local registry API（add/remove/list/get） | `LocalModelRegistry` | 実装済み |
-| compatibility check | `check_compatibility` | 実装済み |
-| tests（round-trip、重複version、非互換format、再読込） | `kadoka_model_registry_test` | 実装済み |
-| doc/model_hub | 本文書 | 実装済み |
+| 本文の完了条件                                   | 実装・試験                                                   | 状態   |
+| ----------------------------------------- | ------------------------------------------------------- | ---- |
+| manifest v1                               | `ModelManifest`、`manifest_to_json`、`manifest_from_json` | 実装済み |
+| local registry API（add/remove/list/get）   | `LocalModelRegistry`                                    | 実装済み |
+| compatibility check                       | `check_compatibility`                                   | 実装済み |
+| tests（round-trip、重複version、非互換format、再読込） | `kadoka_model_registry_test`                            | 実装済み |
+| doc/model_hub                             | 本文書                                                     | 実装済み |
 
 - 本文の `hash field` は形式（64桁小文字hex）の検証まで実装しています。配布物の内容hash照合は Issue #40 の download・install 側で行い、本APIには含みません。
 - `source_kind` は `bundled`、`downloaded`、`user_trained`、`external` の4種類です。本文の `user-trained` は、保存値では `user_trained` と書きます。
