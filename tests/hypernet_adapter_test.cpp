@@ -446,6 +446,21 @@ void test_serialization_round_trip() {
                     "an infinite value must be rejected");
     expect_rejected(std::string(text).replace(after_count, first_line - after_count, " 0x0p+0\n"),
                     "a value with a leading space must be rejected");
+    const auto max_dimension = std::to_string(std::numeric_limits<std::size_t>::max());
+    expect_rejected("kadoka.hypernet_adapter.v1\nopponent_dim=" + max_dimension +
+                        "\nopening_family_count=1\ntarget_dim=1\nparameter_count=0\n",
+                    "overflowing feature dimensions must be rejected");
+    expect_rejected("kadoka.hypernet_adapter.v1\nopponent_dim=1\nopening_family_count=1\ntarget_dim=" + max_dimension +
+                        "\nparameter_count=0\n",
+                    "overflowing parameter dimensions must be rejected");
+    bool overflow_rejected = false;
+    try {
+        const HypernetAdapter oversized(AdapterConfig{std::numeric_limits<std::size_t>::max(), 1, 1});
+    } catch (const std::invalid_argument&) {
+        overflow_rejected = true;
+    }
+    require(overflow_rejected, "constructor must reject overflowing dimensions");
+
     expect_rejected(std::string(text).replace(text.find("opponent_dim=2"), 14, "opponent_dim=0"),
                     "a zero dimension must be rejected");
 }

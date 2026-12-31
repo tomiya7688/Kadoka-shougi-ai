@@ -23,6 +23,17 @@ namespace {
   "エラー": { "invalid_argument": "値が NaN または無限大の時" }
 }
 */
+std::size_t checked_feature_dim(const AdapterConfig& config) {
+    constexpr auto max = std::numeric_limits<std::size_t>::max();
+    if (config.opponent_dim == 0 || config.opening_family_count == 0 || config.target_dim == 0 ||
+        config.opponent_dim > max - 4 || config.opening_family_count > max - 4 - config.opponent_dim)
+        throw std::invalid_argument("hypernet adapter dimensions are invalid or overflow");
+    const auto features = config.opponent_dim + config.opening_family_count + 4;
+    if (config.target_dim > max / features)
+        throw std::invalid_argument("hypernet adapter dimensions overflow");
+    return features;
+}
+
 void require_finite(const double value, const char* message) {
     if (!std::isfinite(value))
         throw std::invalid_argument(message);
@@ -112,7 +123,7 @@ HypernetAdapter::HypernetAdapter(AdapterConfig config) : config_(config) {
     if (config_.opponent_dim == 0 || config_.opening_family_count == 0 || config_.target_dim == 0)
         throw std::invalid_argument("hypernet adapter dimensions must be at least 1");
     /* 特徴量の長さは 相手埋め込み + 局面段階 + 定跡系統のone-hot + リスク + 計算予算 + 定数1 */
-    feature_dim_ = config_.opponent_dim + 1 + config_.opening_family_count + 1 + 1 + 1;
+    feature_dim_ = checked_feature_dim(config_);
     /* 初期値は0。最初の adapter は基盤モデルと同じ挙動になる。 */
     parameters_.assign(config_.target_dim * feature_dim_, 0.0);
 }
@@ -249,9 +260,7 @@ HypernetAdapter deserialize_adapter(std::string_view text) {
     /* 確保の前に次元と要素数を確かめる。巨大な次元で大量の領域を取らないため */
     if (config.opponent_dim == 0 || config.opening_family_count == 0 || config.target_dim == 0)
         throw std::invalid_argument("hypernet adapter dimensions must be at least 1");
-    const std::size_t feature_dim = config.opponent_dim + config.opening_family_count + 4;
-    if (config.target_dim > std::numeric_limits<std::size_t>::max() / feature_dim)
-        throw std::invalid_argument("hypernet adapter dimensions overflow");
+    const std::size_t feature_dim = checked_feature_dim(config);
     if (count != config.target_dim * feature_dim)
         throw std::invalid_argument("parameter_count does not match the dimensions");
     /* 1行は少なくとも「0\n」の2文字なので、残りの文字数で要素数の上限を確かめる */
