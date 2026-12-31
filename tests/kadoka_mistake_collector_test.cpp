@@ -118,6 +118,25 @@ void test_false_negative_priority() {
 }
 
 // {
+//   責務: [test_priority_boundary: 高優先度の境界値（ちょうどの値）と閾値の境界を検証する],
+//   処理: [1: 高優先度の下限ちょうどの false negative を置く] [2: 高優先度の下限と収集の下限が等しい設定を許すことを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_priority_boundary() {
+    const std::vector<JudgementCase> cases{
+        make_case("fn-edge", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.9),
+    };
+    const auto result = collect_mistakes(cases, MistakeThresholds{0.6, 0.9});
+    require(result.mistakes.size() == 1, "confidence at the high priority threshold must be collected");
+    require(result.mistakes[0].priority == MistakePriority::high,
+            "confidence exactly at high_priority_confidence must be high");
+    const auto equal = collect_mistakes(cases, MistakeThresholds{0.9, 0.9});
+    require(equal.mistakes.size() == 1 && equal.mistakes[0].priority == MistakePriority::high,
+            "high_priority_confidence equal to min_confidence must be accepted");
+}
+
+// {
 //   責務: [test_counts_and_order: 一致数と出所の整列を検証し、入力順に依存しないことを確認する],
 //   処理: [1: 同じ判定を逆順で与える] [2: 一致数と結果の並びを比べる],
 //   引数: [],
@@ -152,6 +171,23 @@ void test_invalid_inputs_are_rejected() {
     const std::vector<JudgementCase> cases{make_case("a", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.8)};
     expect_invalid([&] { collect_mistakes(cases, MistakeThresholds{-0.1, 0.9}); }, "negative threshold");
     expect_invalid([&] { collect_mistakes(cases, MistakeThresholds{0.9, 0.6}); }, "high below minimum");
+    expect_invalid([&] { collect_mistakes(cases, MistakeThresholds{0.6, 1.5}); }, "high above unit interval");
+
+    auto out_of_range = make_case("o", SafetyVerdict::safe, SafetyVerdict::unsafe, 1.5);
+    const std::vector<JudgementCase> range_cases{out_of_range};
+    expect_invalid([&] { collect_mistakes(range_cases, MistakeThresholds{}); }, "confidence above 1");
+
+    auto infinite_case = make_case("i", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.0);
+    infinite_case.observed_confidence = std::numeric_limits<double>::infinity();
+    const std::vector<JudgementCase> infinite_cases{infinite_case};
+    expect_invalid([&] { collect_mistakes(infinite_cases, MistakeThresholds{}); }, "infinite confidence");
+
+    const std::vector<JudgementCase> empty_dataset{
+        JudgementCase{{"", "rev-1", "x"}, SafetyVerdict::safe, SafetyVerdict::unsafe, 0.8}};
+    expect_invalid([&] { collect_mistakes(empty_dataset, MistakeThresholds{}); }, "empty dataset_id");
+    const std::vector<JudgementCase> empty_revision{
+        JudgementCase{{"dataset-a", "", "x"}, SafetyVerdict::safe, SafetyVerdict::unsafe, 0.8}};
+    expect_invalid([&] { collect_mistakes(empty_revision, MistakeThresholds{}); }, "empty dataset_revision");
 
     auto nan_case = make_case("n", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.0);
     nan_case.observed_confidence = std::numeric_limits<double>::quiet_NaN();
@@ -174,6 +210,7 @@ int main() {
         test_classification();
         test_confidence_threshold_skips_low_confidence();
         test_false_negative_priority();
+        test_priority_boundary();
         test_counts_and_order();
         test_invalid_inputs_are_rejected();
     } catch (const std::exception& error) {
