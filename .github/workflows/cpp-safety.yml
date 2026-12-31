@@ -34,7 +34,8 @@ jobs:
   sanitizers:
     name: Sanitizers (${{ matrix.compiler }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Full sanitizer CTest runs can exceed 30 minutes on hosted runners.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
