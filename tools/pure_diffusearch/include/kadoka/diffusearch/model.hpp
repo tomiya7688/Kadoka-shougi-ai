@@ -82,7 +82,7 @@ struct DeviceSelection {
 /*
 {
   "責務": { "DiffusionModelConfig": "拡散モデルの構成（未来系列の配置と幅）を保持する" },
-  "フィールド": { "layout": "未来系列の配置", "hidden": "隠れ幅 d（4 以上）", "seed": "重み初期化の seed" },
+  "フィールド": { "layout": "未来系列の配置", "hidden": "隠れ幅 d（4 以上）", "seed": "重み初期化の seed", "history_moves": "条件に入れる直近の着手数 K（0 は履歴なし、上限 64）" },
   "補足": ["幅・horizon は同予算比較のために設定化している（既定値は暫定、#444）"]
 }
 */
@@ -90,6 +90,7 @@ struct DiffusionModelConfig {
     FutureLayout layout{};
     std::uint32_t hidden{16};
     std::uint64_t seed{1};
+    std::uint32_t history_moves{0};
 };
 
 /*
@@ -152,7 +153,7 @@ class DiffusionModel {
     /*
     {
       "責務": { "forward": "現在局面と（部分的に MASK の）未来系列から、各スロットの中間値を計算する" },
-      "引数": { "root": "現在局面の 96 トークン", "tokens": "未来系列（スロット数ぶん。MASK 可）", "cache": "結果の格納先" },
+      "引数": { "root": "条件トークン。現在局面の 96 トークンと、直近 K 手の 3K トークン（新しい順、無い手は PAD）", "tokens": "未来系列（スロット数ぶん。MASK 可）", "cache": "結果の格納先" },
       "副作用": { "cache": "上書きされる" },
       "エラー": { "std::invalid_argument": "個数が違う、または範囲外のトークンを含む" }
     }
@@ -172,13 +173,14 @@ class DiffusionModel {
     {
       "責務": { "accumulate_gradient": "MASK を復元する損失とパラメータの勾配を加算する" },
       "処理": ["noisy が MASK で slot_weight が正のスロットだけ、target との交差エントロピーを重み付きで足す", "逆伝播で勾配を grad へ加算する"],
-      "引数": { "root": "現在局面", "noisy": "破損した未来系列", "target": "正解の未来系列", "slot_weight": "スロットごとの損失の重み", "cache": "作業領域", "grad": "勾配の加算先（パラメータと同じ長さ）" },
+      "引数": { "root": "条件トークン", "noisy": "破損した未来系列", "target": "正解の未来系列", "slot_weight": "スロットごとの損失の重み", "cache": "作業領域", "grad": "勾配の加算先（パラメータと同じ長さ）", "legal": "整合性 loss 用のスロットごとの合法トークン集合（空なら使わない）", "consistency_weight": "整合性 loss の重み（合法集合の確率の和の負の対数）" },
       "戻り値": { "loss": "重み付き損失の合計" },
       "エラー": { "std::invalid_argument": "長さが違う、または target が種類の語彙に無い" }
     }
     */
     double accumulate_gradient(std::span<const Token> root, std::span<const Token> noisy, std::span<const Token> target,
-                               std::span<const float> slot_weight, ForwardCache& cache, std::vector<float>& grad) const;
+                               std::span<const float> slot_weight, ForwardCache& cache, std::vector<float>& grad,
+                               std::span<const std::vector<Token>> legal = {}, float consistency_weight = 0.0F) const;
 
     /*
     {
@@ -217,6 +219,7 @@ class DiffusionModel {
     std::size_t off_mix_{0};
     std::size_t off_out_{0};
     std::size_t off_bias_{0};
+    std::size_t off_history_{0};
 };
 
 /*
@@ -227,7 +230,8 @@ class DiffusionModel {
     "min_mask_ratio": "破損率 t の下限（t は [min, 1] の一様）", "inverse_t_weight": "損失を 1/t で重み付けるか（吸収型 ELBO の重み）",
     "action_weight": "着手スロットの損失の重み（現在手の精度を優先する、暫定、#444）", "compute": "計算装置の希望",
     "workers": "CPU 並列のスレッド数（0 は自動）", "chunk_size": "勾配の和を取る固定の塊の大きさ（スレッド数に依らず結果を同じにする）",
-    "gradient_clip": "勾配のノルム上限（0 以下は無効）"
+    "gradient_clip": "勾配のノルム上限（0 以下は無効）",
+    "consistency_weight": "整合性 loss の重み（0 は純粋版。正の値は別拡張の ablation。最適値は暫定、#444）"
   }
 }
 */
@@ -243,6 +247,7 @@ struct TrainConfig {
     unsigned workers{0};
     std::uint32_t chunk_size{4};
     float gradient_clip{5.0F};
+    float consistency_weight{0.0F};
 };
 
 /*

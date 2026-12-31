@@ -24,11 +24,24 @@ enum class FutureAblation : std::uint8_t { None, BlockFuture, ShuffleFuture };
 
 /*
 {
+  "責務": { "ConsistencyMode": "生成した未来の整合性を扱う別拡張の種類を表す（純粋版は None）" },
+  "フィールド": {
+    "None": "原手法。診断だけで着手選択へ反映しない",
+    "ConstrainedDenoise": "未来の着手を手順の順に Core の合法手だけから確定し、盤面は Core の再生結果を使う",
+    "ReplayRepair": "確定した未来を再生し、最初の不合法手以降を MASK に戻して復元し直す",
+    "Rerank": "複数 sample の現在手の分布を、未来の合法接頭辞の長さで重み付けして平均する"
+  }
+}
+*/
+enum class ConsistencyMode : std::uint8_t { None, ConstrainedDenoise, ReplayRepair, Rerank };
+
+/*
+{
   "責務": { "InferenceConfig": "推論（反復 denoise）の設定を保持する" },
   "フィールド": {
     "passes": "順伝播の回数（1 以上）。1 は未来を一切復元しない 1 手方策。2 以上で未来を段階的に復元して現在手を修正する",
     "samples": "独立に生成する未来の数（1 以上）。2 番目以降はトークンを確率分布からサンプルする",
-    "seed": "サンプルとシャッフルの seed", "ablation": "未来情報の遮断"
+    "seed": "サンプルとシャッフルの seed", "ablation": "未来情報の遮断", "consistency": "整合性の別拡張（既定は None の純粋版）"
   },
   "補足": ["既定値は暫定（#444）。追加計算は passes・samples・horizon に配分する"]
 }
@@ -38,6 +51,7 @@ struct InferenceConfig {
     std::uint32_t samples{1};
     std::uint64_t seed{1};
     FutureAblation ablation{FutureAblation::None};
+    ConsistencyMode consistency{ConsistencyMode::None};
 };
 
 /*
@@ -93,7 +107,7 @@ struct DenoiseOutcome {
     "sample が複数なら、完了した sample の現在手の分布を平均する",
     "sample 0 が完了したら、復元した未来を Core で再生して診断する"
   ],
-  "引数": { "model": "モデル", "position": "根局面", "history": "履歴（末尾は position）", "limits": "time_limit は時間上限、node_limit は順伝播の総回数の上限", "config": "推論の設定", "cancel": "中断旗" },
+  "引数": { "model": "モデル", "position": "根局面", "history": "履歴（末尾は position）", "limits": "time_limit は時間上限、node_limit は順伝播の総回数の上限", "config": "推論の設定", "cancel": "中断旗", "past_moves": "履歴トークン（新しい順）。空なら history の連続する局面から着手を復元する" },
   "戻り値": { "outcome": "推論結果" },
   "副作用": { "なし": "引数は変更しない。乱数は呼び出しごとに seed から作り直す（同じ入力と seed と step 数なら同じ結果）" },
   "エラー": { "std::invalid_argument": "履歴が空・末尾が不一致、passes または samples が 0" },
@@ -102,7 +116,8 @@ struct DenoiseOutcome {
 */
 [[nodiscard]] DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position,
                                          std::span<const Position> history, const SearchLimits& limits,
-                                         const InferenceConfig& config, const std::atomic<bool>& cancel);
+                                         const InferenceConfig& config, const std::atomic<bool>& cancel,
+                                         std::span<const Token> past_moves = {});
 
 /*
 {

@@ -295,6 +295,22 @@ FutureReplay replay_future(const Position& root, std::span<const Position> histo
 
 /*
 {
+  "責務": { "encode_history": "指された順の着手列を、新しい順の履歴トークンへ変換する" },
+  "引数": { "played": "指された順の着手", "max_moves": "残す最大手数" },
+  "戻り値": { "tokens": "新しい順に 1 手 3 トークン" }
+}
+*/
+std::vector<Token> encode_history(std::span<const Move> played, std::size_t max_moves) {
+    std::vector<Token> tokens;
+    for (std::size_t back = 0; back < std::min(played.size(), max_moves); ++back) {
+        const std::array<Token, kMoveTokens> move = encode_move(played[played.size() - 1 - back]);
+        tokens.insert(tokens.end(), move.begin(), move.end());
+    }
+    return tokens;
+}
+
+/*
+{
   "責務": { "build_record_from_moves": "根局面と着手列から、正解の未来系列を持つ学習系列を作る" },
   "引数": { "root": "現在局面", "moves": "着手列", "layout": "配置", "meta": "出典など" },
   "戻り値": { "record": "学習系列" },
@@ -427,6 +443,7 @@ std::vector<SequenceRecord> generate_teacher_dataset(const MoveTeacher& teacher,
     for (std::uint32_t game = 0; game < options.games; ++game) {
         std::uint64_t rng = options.seed * 1000003ULL + game;
         Position position = Position::startpos();
+        std::vector<Move> played;
         const std::string game_id =
             options.game_prefix + "-" + std::to_string(options.seed) + "-" + std::to_string(game);
         for (std::uint32_t ply = 0; ply < options.plies_per_game; ++ply) {
@@ -446,6 +463,7 @@ std::vector<SequenceRecord> generate_teacher_dataset(const MoveTeacher& teacher,
             meta.synthetic = true;
             meta.teacher_score_cp = ranked.front().score_cp;
             meta.variant_label = "main";
+            meta.history = encode_history(played);
             const std::vector<Move> pv = teacher_pv(teacher, position, options.layout.horizon, false);
             records.push_back(build_record_from_moves(position, pv, options.layout, meta));
             if (options.diversify_reply && options.layout.horizon >= 2) {
@@ -457,6 +475,7 @@ std::vector<SequenceRecord> generate_teacher_dataset(const MoveTeacher& teacher,
             }
             // 局面を進める手は上位から seed 付き乱数で選ぶ
             const std::size_t pick = static_cast<std::size_t>(splitmix(rng) % ranked.size());
+            played.push_back(ranked[pick].move);
             position = position.after_move(ranked[pick].move);
         }
     }

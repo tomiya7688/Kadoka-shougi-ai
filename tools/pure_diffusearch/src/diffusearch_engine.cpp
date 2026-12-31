@@ -196,6 +196,8 @@ best::Participant make_diffusearch_participant(const DiffusionModel& model, cons
         {"samples", std::to_string(config.samples)},
         {"seed", std::to_string(config.seed)},
         {"ablation", ablation_name(config.ablation)},
+        {"consistency", std::to_string(static_cast<int>(config.consistency))},
+        {"history_moves", std::to_string(model.config().history_moves)},
         {"variant", std::to_string(static_cast<int>(layout.variant))},
         {"horizon", std::to_string(layout.horizon)},
         {"hidden", std::to_string(model.config().hidden)},

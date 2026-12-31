@@ -113,7 +113,8 @@ enum class DataSource : std::uint8_t { ObservedGame, TeacherPv, SelfPlay, OtherA
     "teacher_id": "教師の識別子（観測棋譜では空）", "teacher_budget": "教師の探索予算（観測棋譜では空）",
     "synthetic": "生成した架空棋譜か。実対局と混同しないための印",
     "root": "現在局面 s0 の 96 トークン", "future": "未来系列のトークン", "root_move": "系列の最初の着手（正解）",
-    "teacher_score_cp": "教師の評価値（s-asv の価値に使う）"
+    "teacher_score_cp": "教師の評価値（s-asv の価値に使う）",
+    "history": "根より前の直近の着手トークン（新しい順、1 手 3 個）。モデルの history_moves で切り詰め・PAD 埋めする"
   }
 }
 */
@@ -129,7 +130,17 @@ struct SequenceRecord {
     std::vector<Token> future;
     Move root_move{};
     std::int32_t teacher_score_cp{0};
+    std::vector<Token> history;
 };
+
+/*
+{
+  "責務": { "encode_history": "指された順の着手列を、新しい順の履歴トークンへ変換する" },
+  "引数": { "played": "指された順の着手", "max_moves": "残す最大手数" },
+  "戻り値": { "tokens": "新しい順に 1 手 3 トークン。手が少なければ短い" }
+}
+*/
+[[nodiscard]] std::vector<Token> encode_history(std::span<const Move> played, std::size_t max_moves = 64);
 
 /*
 {

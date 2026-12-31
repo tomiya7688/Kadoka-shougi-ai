@@ -164,17 +164,28 @@ target_link_libraries(
 add_library(
   kadoka_shogi_diffusearch
   tools/pure_diffusearch/src/tokenizer.cpp tools/pure_diffusearch/src/sequence.cpp tools/pure_diffusearch/src/model.cpp
-  tools/pure_diffusearch/src/denoise.cpp tools/pure_diffusearch/src/diffusearch_engine.cpp)
+  tools/pure_diffusearch/src/denoise.cpp tools/pure_diffusearch/src/diffusearch_engine.cpp
+  tools/pure_diffusearch/src/experiment.cpp tools/pure_diffusearch/src/usi_session.cpp)
 set_target_properties(kadoka_shogi_diffusearch PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_diffusearch kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_diffusearch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_diffusearch/include)
+target_include_directories(kadoka_shogi_diffusearch PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
 
 find_package(Threads REQUIRED)
 target_link_libraries(
   kadoka_shogi_diffusearch PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_runtime
-                                  kadoka_shogi_best_manifest kadoka_shogi_league_scheduler Threads::Threads)
+                                  kadoka_shogi_best_manifest kadoka_shogi_champion_gate kadoka_shogi_league_scheduler
+                                  Threads::Threads)
+
+# { 責務: [kadoka_usi_diffusearch: 誰も知らないせかいの USI エンジンの実行ファイルを作る], 依存: [kadoka_shogi_diffusearch] }
+add_executable(kadoka_usi_diffusearch tools/pure_diffusearch/src/usi_main.cpp)
+target_link_libraries(kadoka_usi_diffusearch PRIVATE kadoka_shogi_diffusearch)
+
+# { 責務: [kadoka_diffusearch_experiment: horizon・推論条件の比較、モデル保存、自己対局 1 世代の小規模実験を実行する], 依存: [kadoka_shogi_diffusearch] }
+add_executable(kadoka_diffusearch_experiment tools/pure_diffusearch/src/experiment_main.cpp)
+target_link_libraries(kadoka_diffusearch_experiment PRIVATE kadoka_shogi_diffusearch)
 
 add_library(
   kadoka_shogi_training_recipe
@@ -858,6 +869,19 @@ if(BUILD_TESTING)
     target_compile_options(pure_diffusearch_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_diffusearch_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_diffusearch_extension_test: 履歴 token・整合性の拡張・自己対局と Champion 判定・USI・AI Package を検証する], 依存: [kadoka_shogi_diffusearch] [kadoka_shogi_ai_package] }
+  add_executable(pure_diffusearch_extension_test tests/pure_diffusearch_extension_test.cpp)
+  target_link_libraries(pure_diffusearch_extension_test PRIVATE kadoka_shogi_diffusearch kadoka_shogi_ai_package)
+  target_compile_definitions(
+    pure_diffusearch_extension_test
+    PRIVATE KADOKA_DIFFUSEARCH_MANIFEST="${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_diffusearch/package/preset_manifest.json")
+  add_test(NAME pure_diffusearch_extension_test COMMAND pure_diffusearch_extension_test)
+  if(MSVC)
+    target_compile_options(pure_diffusearch_extension_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_diffusearch_extension_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
