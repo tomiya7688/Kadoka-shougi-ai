@@ -668,7 +668,8 @@ bool is_attack_gate(const Position& position, const Move& move, Color me) {
     }
     const Piece& piece = position.at(*move.from);
     const Square target = mirror_square(me, move.to);
-    return piece.type == PieceType::Pawn && piece.color == me && (target.rank == 5 || (target.rank == 4 && target.file == 2));
+    return piece.type == PieceType::Pawn && piece.color == me &&
+           (target.rank == 5 || (target.rank == 4 && target.file == 2));
 }
 
 /*

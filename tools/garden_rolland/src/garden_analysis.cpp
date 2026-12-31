@@ -182,8 +182,8 @@ std::vector<WaitAssessment> assess_waits(const Position& position, const std::ve
         if (const std::optional<Position> mine = with_side(after, me)) {
             const std::vector<Move> next = generate_legal_moves(*mine);
             wait.rook_efficiency = kRookMobilityWeight * std::max(0, rook_before - rook_moves(*mine, next));
-            wait.option_loss = kOptionLossWeight *
-                               std::max(0, static_cast<int>(legal.size()) - static_cast<int>(next.size()));
+            wait.option_loss =
+                kOptionLossWeight * std::max(0, static_cast<int>(legal.size()) - static_cast<int>(next.size()));
             wait.reversible = std::any_of(next.begin(), next.end(), [&](const Move& back) {
                 return back.from && *back.from == edge.move.to && back.to == *edge.move.from && !back.promote;
             });
@@ -191,8 +191,8 @@ std::vector<WaitAssessment> assess_waits(const Position& position, const std::ve
         const auto seen = std::count_if(history.begin(), history.end(),
                                         [&](const Position& past) { return detail::same_position(past, after); });
         wait.repetition_risk = kRepetitionWeight * static_cast<double>(seen);
-        wait.edge.cost += wait.king_safety + wait.rook_efficiency + wait.tactical_exposure + wait.option_loss +
-                          wait.repetition_risk;
+        wait.edge.cost +=
+            wait.king_safety + wait.rook_efficiency + wait.tactical_exposure + wait.option_loss + wait.repetition_risk;
         result.push_back(wait);
     }
     return result;
@@ -304,8 +304,7 @@ BishopDropNode bishop_drop_node(const Position& position, const Move& move, Colo
         }
         const bool rook = piece.type == PieceType::Rook || piece.type == PieceType::Dragon;
         node.attacks_rook = node.attacks_rook || rook;
-        if (rook || piece.type == PieceType::King || piece.type == PieceType::Gold ||
-            piece.type == PieceType::Silver) {
+        if (rook || piece.type == PieceType::King || piece.type == PieceType::Gold || piece.type == PieceType::Silver) {
             ++targets;
         }
     }
@@ -494,8 +493,7 @@ std::size_t TheoryCorpus::ingest(const TheoryRecord& record, double threshold) {
         } else {
             ++node.density.professional;
         }
-        node.density.depth =
-            std::max(node.density.depth, static_cast<std::uint32_t>(record.moves.size() - i));
+        node.density.depth = std::max(node.density.depth, static_cast<std::uint32_t>(record.moves.size() - i));
         MoveStats& stats = node.moves[record.moves[i]];
         ++stats.count;
         if (std::count(record.engine_agrees.begin(), record.engine_agrees.end(), i) != 0) {

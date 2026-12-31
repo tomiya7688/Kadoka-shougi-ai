@@ -437,7 +437,9 @@ class TheoryBook {
     [[nodiscard]] std::size_t size() const noexcept;
 
     /* {"責務": {"entries": "登録した定跡の全体を返す"}, "戻り値": "SFEN をキーにした定跡"} */
-    [[nodiscard]] const std::map<std::string, BookEntry>& entries() const noexcept { return entries_; }
+    [[nodiscard]] const std::map<std::string, BookEntry>& entries() const noexcept {
+        return entries_;
+    }
 
     /*
     {

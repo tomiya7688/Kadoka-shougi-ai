@@ -63,12 +63,10 @@ struct BenchmarkReport {
 };
 
 /* {"責務": {"run_same_base_benchmark": "同じ評価の土台を持つ汎用（全機能を切った Engine）と専門を領域内の局面で比べる"}, "処理": ["領域外の開始局面を除く", "専門と汎用を先後入れ替えで対局し、Elo の差を求める", "population を順に専門と対局させる", "差が正、対局数が min_games 以上、専門の非合法手が 0 なら昇格"], "引数": {"config": "専門の設定", "book": "定跡", "starts": "開始局面", "population": "対局させる相手の種類", "max_plies": "手数の上限", "min_games": "必要な対局数", "limits": "両者同じ上限"}, "戻り値": "報告"} */
-[[nodiscard]] BenchmarkReport run_same_base_benchmark(const GardenEngineConfig& config,
-                                                      std::shared_ptr<const TheoryBook> book,
-                                                      const std::vector<Position>& starts,
-                                                      const std::vector<OpponentKind>& population,
-                                                      std::size_t max_plies, std::uint64_t min_games,
-                                                      const SearchLimits& limits = {});
+[[nodiscard]] BenchmarkReport
+run_same_base_benchmark(const GardenEngineConfig& config, std::shared_ptr<const TheoryBook> book,
+                        const std::vector<Position>& starts, const std::vector<OpponentKind>& population,
+                        std::size_t max_plies, std::uint64_t min_games, const SearchLimits& limits = {});
 
 /* {"責務": {"garden_detail_json": "#323 の詳細表示の項目を JSON にする。GUI への接続は #323 側（未接続）"}, "引数": {"position": "局面", "history": "履歴", "book": "定跡（nullptr 可）", "observation": "相手の観測値", "benchmark": "測定結果（未測定は nullptr で null を出す）"}, "戻り値": "JSON の文字列"} */
 [[nodiscard]] std::string garden_detail_json(const Position& position, std::span<const Position> history,

@@ -59,9 +59,8 @@ struct GateCandidate {
 };
 
 /* {"責務": {"attack_gate_candidates": "仕掛け候補と延期の手を GateValue で比べる"}, "引数": {"position": "局面", "legal": "Core の合法手", "me": "指す側", "book": "現局面の定跡（無ければ nullptr）"}, "戻り値": "値の大きい順（同値は USI 順）の候補"} */
-[[nodiscard]] std::vector<GateCandidate> attack_gate_candidates(const Position& position,
-                                                                const std::vector<Move>& legal, Color me,
-                                                                const BookEntry* book);
+[[nodiscard]] std::vector<GateCandidate>
+attack_gate_candidates(const Position& position, const std::vector<Move>& legal, Color me, const BookEntry* book);
 
 /* {"責務": {"BishopDropNode": "BishopDropGraph の 1 節点（持ち角を打てる升）の性質"}, "フィールド": {"move": "角打ちの合法手", "gives_check": "王手", "attacks_rook": "飛車・竜への当たり", "fork": "玉・飛車・金銀の 2 枚以上への当たり", "makes_horse": "次に成れる升（敵陣への利きまたは敵陣の升）", "defensive": "打った角が自玉の隣に利く", "denies_drop": "相手も角を持ち、この升が相手の打てる升である", "long_diagonal": "長い斜め", "safe": "相手がすぐに取れない", "value": "節点の値"}} */
 struct BishopDropNode {

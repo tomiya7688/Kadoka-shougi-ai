@@ -88,8 +88,7 @@ SearchResult OpponentPolicyEngine::search(const Position& position, const Search
         result.action = EngineAction::Resign;
         return result;
     }
-    std::sort(legal.begin(), legal.end(),
-              [](const Move& a, const Move& b) { return move_to_usi(a) < move_to_usi(b); });
+    std::sort(legal.begin(), legal.end(), [](const Move& a, const Move& b) { return move_to_usi(a) < move_to_usi(b); });
     if (kind_ == OpponentKind::NoveltyGenerator) {
         /* 定跡の最善手を除き、種と手数から決定的に選ぶ */
         const BookEntry* entry = book_ ? book_->find(position.to_sfen()) : nullptr;
@@ -151,9 +150,8 @@ MatchRecord play_match(Engine& black, Engine& white, const Position& start, std:
             record.winner = opposite(side);
             return record;
         }
-        const std::optional<Move> move = result.action == EngineAction::Move
-                                             ? move_from_usi(position, move_to_usi(result.best_move))
-                                             : std::nullopt;
+        const std::optional<Move> move =
+            result.action == EngineAction::Move ? move_from_usi(position, move_to_usi(result.best_move)) : std::nullopt;
         if (!move) {
             record.winner = opposite(side);
             record.illegal_loser = side;

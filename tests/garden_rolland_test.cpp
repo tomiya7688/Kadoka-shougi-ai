@@ -556,9 +556,9 @@ void test_arena_view_expert() {
     assert(elo_from_tally(Tally{}) == 0.0);
     assert(elo_from_tally(Tally{3, 1, 0, 0}) > 190.0 && elo_from_tally(Tally{3, 1, 0, 0}) < 192.0);
 
-    const BenchmarkReport report = run_same_base_benchmark(
-        GardenEngineConfig{}, nullptr, {position, position, Position::from_sfen(kStartpos)},
-        {OpponentKind::EarlyKnight}, 6, 200);
+    const BenchmarkReport report =
+        run_same_base_benchmark(GardenEngineConfig{}, nullptr, {position, position, Position::from_sfen(kStartpos)},
+                                {OpponentKind::EarlyKnight}, 6, 200);
     assert(report.starts_used == 1 && report.starts_rejected == 1);
     const Tally& h = report.head_to_head;
     assert(h.wins + h.losses + h.draws == 2 && h.tactical_failures == 0);

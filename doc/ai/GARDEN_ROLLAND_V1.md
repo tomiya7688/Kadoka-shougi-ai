@@ -19,14 +19,14 @@ v1 は、1 手先の評価、局面の分析、手順の取り込み、相手の
 
 ## 構成
 
-| 層 | ファイル | 責務 |
-| --- | --- | --- |
-| 特徴・式 | `tools/garden_rolland/src/garden_features.cpp` | 領域特徴、信頼度、手待ちグラフ、手番の状態、角打ち・桂馬・仕掛けの式、定跡、由来、区分、昇格判定 |
-| Engine | `tools/garden_rolland/src/garden_engine.cpp` | 定跡の優先、領域の混合と fallback、千日手の回避、中断、Pure/Reference の設定 |
-| Registry | `tools/garden_rolland/src/garden_registry.cpp` | 本体 1 件と Pure/Reference 6 件の `ParticipantRegistry` 登録 |
-| 分析 | `tools/garden_rolland/src/garden_analysis.cpp` | 領域の全特徴、手待ちの内訳、仕掛け口、角打ちグラフ、段階判定、枝の集計、準備の推定、時間の再配分、手順の取り込み |
-| 対局・表示 | `tools/garden_rolland/src/garden_arena.cpp` | 相手の方針、対局、同 base 比較と昇格、#323 用 JSON、#16 用の意見 |
-| 試験 | `tests/garden_rolland_test.cpp` | 上記の全項目の単体試験（CTest 名 `garden_rolland_test`） |
+| 層        | ファイル                                           | 責務                                                       |
+| -------- | ---------------------------------------------- | -------------------------------------------------------- |
+| 特徴・式     | `tools/garden_rolland/src/garden_features.cpp` | 領域特徴、信頼度、手待ちグラフ、手番の状態、角打ち・桂馬・仕掛けの式、定跡、由来、区分、昇格判定         |
+| Engine   | `tools/garden_rolland/src/garden_engine.cpp`   | 定跡の優先、領域の混合と fallback、千日手の回避、中断、Pure/Reference の設定       |
+| Registry | `tools/garden_rolland/src/garden_registry.cpp` | 本体 1 件と Pure/Reference 6 件の `ParticipantRegistry` 登録     |
+| 分析       | `tools/garden_rolland/src/garden_analysis.cpp` | 領域の全特徴、手待ちの内訳、仕掛け口、角打ちグラフ、段階判定、枝の集計、準備の推定、時間の再配分、手順の取り込み |
+| 対局・表示    | `tools/garden_rolland/src/garden_arena.cpp`    | 相手の方針、対局、同 base 比較と昇格、#323 用 JSON、#16 用の意見               |
+| 試験       | `tests/garden_rolland_test.cpp`                | 上記の全項目の単体試験（CTest 名 `garden_rolland_test`）               |
 
 CMake は `kadoka_shogi_garden_rolland` の静的ライブラリを追加し、Core と `kadoka_shogi_best_manifest` へ依存させます。
 
@@ -39,17 +39,17 @@ CMake は `kadoka_shogi_garden_rolland` の静的ライブラリを追加し、C
 
 ## 評価の式
 
-| 項目 | 関数 | 式（v1） |
-| --- | --- | --- |
-| 手待ち | `assess_waits` `best_wait` | 基本コスト（玉・端歩 1、金銀 2、飛車 2.5）＋王の安全＋飛車の働き＋戦術上の露出＋将来の選択肢＋千日手の危険 |
-| 手番の状態 | `tempo_state` | 手数の偶奇、コスト 1 以下・玉・飛車・相手の手待ちの数、王手・取りの有無、仕掛けの時機 |
-| 角打ち | `bishop_drop_graph` | 王手 0.5、長い斜め・中央の筋 各 0.25、飛車当たり・両取り 各 0.5、馬・自玉の守り 各 0.25、相手の打ち場の消去 0.1、取られる升は -0.5 |
-| 桂馬の突撃 | `knight_launch_value` | attack_tempo + silver_pressure + bishop_synergy + rook_synergy + forced_response − knight_capture_risk − counterattack − premature |
-| 仕掛け | `gate_value` | pwin + initiative + research_depth + tactical_forcingness + descendant_familiarity − counterattack_risk − novelty_uncertainty |
-| 研究の frontier | `research_frontier` | 定跡が無ければ 0。あれば min(1, depth/40) + saturation + agreement − (1 − confidence) |
-| 準備の非対称 | `preparation_asymmetry` | own − opponent |
-| 枝の優先度 | `branch_priority` | 6 項の和 |
-| 新手 | `novelty_value` | pwin_gain + escape + asymmetry − own_uncertainty |
+| 項目           | 関数                         | 式（v1）                                                                                                                              |
+| ------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 手待ち          | `assess_waits` `best_wait` | 基本コスト（玉・端歩 1、金銀 2、飛車 2.5）＋王の安全＋飛車の働き＋戦術上の露出＋将来の選択肢＋千日手の危険                                                                          |
+| 手番の状態        | `tempo_state`              | 手数の偶奇、コスト 1 以下・玉・飛車・相手の手待ちの数、王手・取りの有無、仕掛けの時機                                                                                       |
+| 角打ち          | `bishop_drop_graph`        | 王手 0.5、長い斜め・中央の筋 各 0.25、飛車当たり・両取り 各 0.5、馬・自玉の守り 各 0.25、相手の打ち場の消去 0.1、取られる升は -0.5                                                   |
+| 桂馬の突撃        | `knight_launch_value`      | attack_tempo + silver_pressure + bishop_synergy + rook_synergy + forced_response − knight_capture_risk − counterattack − premature |
+| 仕掛け          | `gate_value`               | pwin + initiative + research_depth + tactical_forcingness + descendant_familiarity − counterattack_risk − novelty_uncertainty      |
+| 研究の frontier | `research_frontier`        | 定跡が無ければ 0。あれば min(1, depth/40) + saturation + agreement − (1 − confidence)                                                         |
+| 準備の非対称       | `preparation_asymmetry`    | own − opponent                                                                                                                     |
+| 枝の優先度        | `branch_priority`          | 6 項の和                                                                                                                              |
+| 新手           | `novelty_value`            | pwin_gain + escape + asymmetry − own_uncertainty                                                                                   |
 
 Engine は、有効な機能の値を足して領域の評価とし、`confidence × 領域の評価 + (1 − confidence) × 駒得` で最大の手を選びます。千日手になる手は、他に手があれば避けます。
 
@@ -68,28 +68,28 @@ Engine は、有効な機能の値を足して領域の評価とし、`confidenc
 
 ## Pure/Reference
 
-| ID | 使う機能 |
-| --- | --- |
-| `pure_kakugawari_koshikakegin_book_v1` | 領域判定と定跡 |
-| `pure_tempo_geometry_v1` | 手番の状態 |
-| `pure_waiting_move_graph_v1` | 手待ちグラフ |
-| `pure_bishop_drop_geometry_v1` | 角打ち |
-| `pure_koshikakegin_attack_gate_v1` | 仕掛け |
-| `pure_research_frontier_v1` | 定跡（frontier） |
+| ID                                     | 使う機能         |
+| -------------------------------------- | ------------ |
+| `pure_kakugawari_koshikakegin_book_v1` | 領域判定と定跡      |
+| `pure_tempo_geometry_v1`               | 手番の状態        |
+| `pure_waiting_move_graph_v1`           | 手待ちグラフ       |
+| `pure_bishop_drop_geometry_v1`         | 角打ち          |
+| `pure_koshikakegin_attack_gate_v1`     | 仕掛け          |
+| `pure_research_frontier_v1`            | 定跡（frontier） |
 
 本体の Registry ID は `garden_rolland` です（#349 の既定値）。
 
 ## 仕様の判断
 
-| 論点 | 比べた案 | 採用と理由 |
-| --- | --- | --- |
-| 腰掛け銀の枠 | 7-9 段目のまま／6-9 段目 | 6-9 段目。7-9 段目では 5 六の銀が数えられず、完成形を判定できないため（#349） |
-| 段階の判定 | 学習で分類／盤面と履歴の規則 | 規則。教師データが無く、決定的に試験できるため。優先順は領域外、定跡の末端、王手、空中戦、戦端、組み替え、完成形、銀、角交換、派生 |
-| 外部棋譜の手 | 最頻手を正解にする／再解析の一致率を確からしさにする | 後者。一致が無い手の確からしさは 0 とし、指し手を固定しないため |
-| 手順の転置 | SFEN 全体／手数を除く | 手数を除く。同じ形を 1 つの枝として数えるため |
-| 同 base の汎用 AI | 別の Engine／同じ Engine の全機能を切る | 後者。評価の土台（駒得）と上限が同じになるため |
-| 同じ開始局面 | 繰り返す／1 回にまとめる | 1 回。決定的な Engine では同じ棋譜になり、対局数が水増しされるため |
-| 相手の集団 | 外部 Engine を同梱／方針の Engine | 方針の Engine 9 種。強い汎用と外部 Engine の 2 種は呼び出し側が渡す（未接続） |
+| 論点            | 比べた案                        | 採用と理由                                                             |
+| ------------- | --------------------------- | ----------------------------------------------------------------- |
+| 腰掛け銀の枠        | 7-9 段目のまま／6-9 段目            | 6-9 段目。7-9 段目では 5 六の銀が数えられず、完成形を判定できないため（#349）                    |
+| 段階の判定         | 学習で分類／盤面と履歴の規則              | 規則。教師データが無く、決定的に試験できるため。優先順は領域外、定跡の末端、王手、空中戦、戦端、組み替え、完成形、銀、角交換、派生 |
+| 外部棋譜の手        | 最頻手を正解にする／再解析の一致率を確からしさにする  | 後者。一致が無い手の確からしさは 0 とし、指し手を固定しないため                                 |
+| 手順の転置         | SFEN 全体／手数を除く               | 手数を除く。同じ形を 1 つの枝として数えるため                                          |
+| 同 base の汎用 AI | 別の Engine／同じ Engine の全機能を切る | 後者。評価の土台（駒得）と上限が同じになるため                                           |
+| 同じ開始局面        | 繰り返す／1 回にまとめる               | 1 回。決定的な Engine では同じ棋譜になり、対局数が水増しされるため                            |
+| 相手の集団         | 外部 Engine を同梱／方針の Engine    | 方針の Engine 9 種。強い汎用と外部 Engine の 2 種は呼び出し側が渡す（未接続）                 |
 
 ## 退けた案
 
@@ -102,24 +102,24 @@ Engine は、有効な機能の値を足して領域の評価とし、`confidenc
 
 「達成」は、仕組みと単体試験がある状態です。棋力の効果は測定していません。
 
-| 完了条件 | 状態 | 内容・残り |
-| --- | --- | --- |
-| Floating Garden Territory | 達成 | 特徴（`garden_territory`）、信頼度、fallback、段階の判定 |
-| modern theory ingestion | 達成（データ未投入） | `TheoryCorpus` が手順を検査して集計し、定跡を作る。棋譜の読み込み元は未接続 |
-| Tempo Geometry | 達成 | #349 の 7 節の 7 項目 |
-| Waiting Move Graph | 達成 | 5 種のコストと戻せる手の印 |
-| Attack Gate | 達成 | 系統の分類と延期の手を含む比較 |
-| BishopDropGraph | 達成 | 両者の打てる升の全節点と脅威 |
-| KnightLaunchValue | 達成 | 取られる危険と反撃を含む |
-| Research Frontier | 達成（時間管理は未接続） | 指標の式と `FrontierComputeBank` |
-| PreparationAsymmetry | 達成（観測値は未接続） | `estimate_opponent_depth` と差 |
-| Branch Saturation | 達成 | `branch_stats` が定跡の子を集計 |
-| anti-specialist population | 達成（2 種は未接続） | 9 種の Engine |
-| same-base benchmark | 達成（実測なし） | `run_same_base_benchmark` |
-| Specialist Elo Delta promotion | 達成（実測なし） | Elo の差、対局数、非合法手 0 の判定。昇格はまだしていない |
-| Pure/Reference | 達成 | 6 種を Registry に登録 |
-| #323 visualization | 未接続 | `garden_detail_json` まで。画面は #323 |
-| #16 Expert integration | 未接続 | `expert_opinion` まで。呼び出しは #16 |
+| 完了条件                           | 状態           | 内容・残り                                         |
+| ------------------------------ | ------------ | --------------------------------------------- |
+| Floating Garden Territory      | 達成           | 特徴（`garden_territory`）、信頼度、fallback、段階の判定     |
+| modern theory ingestion        | 達成（データ未投入）   | `TheoryCorpus` が手順を検査して集計し、定跡を作る。棋譜の読み込み元は未接続 |
+| Tempo Geometry                 | 達成           | #349 の 7 節の 7 項目                              |
+| Waiting Move Graph             | 達成           | 5 種のコストと戻せる手の印                                |
+| Attack Gate                    | 達成           | 系統の分類と延期の手を含む比較                               |
+| BishopDropGraph                | 達成           | 両者の打てる升の全節点と脅威                                |
+| KnightLaunchValue              | 達成           | 取られる危険と反撃を含む                                  |
+| Research Frontier              | 達成（時間管理は未接続） | 指標の式と `FrontierComputeBank`                   |
+| PreparationAsymmetry           | 達成（観測値は未接続）  | `estimate_opponent_depth` と差                  |
+| Branch Saturation              | 達成           | `branch_stats` が定跡の子を集計                       |
+| anti-specialist population     | 達成（2 種は未接続）  | 9 種の Engine                                   |
+| same-base benchmark            | 達成（実測なし）     | `run_same_base_benchmark`                     |
+| Specialist Elo Delta promotion | 達成（実測なし）     | Elo の差、対局数、非合法手 0 の判定。昇格はまだしていない              |
+| Pure/Reference                 | 達成           | 6 種を Registry に登録                             |
+| #323 visualization             | 未接続          | `garden_detail_json` まで。画面は #323              |
+| #16 Expert integration         | 未接続          | `expert_opinion` まで。呼び出しは #16                 |
 
 ## 既定値（#349）
 
