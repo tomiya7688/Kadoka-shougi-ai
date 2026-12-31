@@ -9,6 +9,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <set>
 #include <span>
@@ -492,6 +494,120 @@ void test_generation_and_metrics() {
     assert(chosen_usi(decide_at(engine, Position::startpos())) == "5g5f");
 }
 
+// {
+//   責務: [SameEmbedder: 埋め込み層の接続口を確かめる固定値の実装],
+// }
+class SameEmbedder final : public PositionEmbedder {
+  public:
+    // { 責務: [id: 固定の識別子を返す], 戻り値: [id: 文字列] }
+    [[nodiscard]] std::string id() const override {
+        return "same_v1";
+    }
+    // { 責務: [similarity: 常に 1 を返す], 引数: [lhs: 局面] [rhs: 局面], 戻り値: [similarity: 1] }
+    [[nodiscard]] double similarity(const PositionFeatures&, const PositionFeatures&) const override {
+        return 1.0;
+    }
+};
+
+// {
+//   責務: [test_reanalysis_import: 再評価が観測と分かれ、完全一致を上書きせず、時系列と不正の除外と未知局面への寄与を持つ],
+// }
+void test_reanalysis_import() {
+    const Position start = Position::startpos();
+    const std::string sfen = start.to_sfen();
+    SnapshotBuildOptions options;
+    options.cutoff_timestamp = 100;
+    options.excluded_game_ids = {99};
+    options.reanalysis = {
+        {sfen, "2g2f", 3000, 4, 100, "x", 10, 0}, {sfen, "2g2f", 2000, 5, 200, "x", 20, 0},
+        {sfen, "7g7f", 0, 1, 1, "x", 200, 0},     {sfen, "7g7f", 0, 1, 1, "x", 10, 99},
+        {sfen, "1a1b", 0, 1, 1, "x", 10, 0},      {"broken", "7g7f", 0, 1, 1, "x", 10, 0},
+    };
+    const auto snapshot = build_league_db_snapshot(exact_records(), options);
+    assert(snapshot->reanalysis.size() == 1);
+    assert(snapshot->reanalysis[0].score_cp == 2000);
+    assert(snapshot->rejected_reanalysis == 2);
+    assert(snapshot->excluded_future_reanalysis == 1);
+    assert(snapshot->position_count == build_league_db_snapshot(exact_records())->position_count);
+    assert(snapshot->checksum != build_league_db_snapshot(exact_records())->checksum);
+    LeagueDatabaseGoEngine engine(LeagueDatabaseGoConfig{}, snapshot);
+    assert(chosen_usi(decide_at(engine, start)) == "5g5f");
+
+    // 観測が無くても再評価だけで未知局面の寄与になる。PureLeagueMemory は使わない
+    const auto only = build_league_db_snapshot(std::vector<LeagueGameRecord>{}, options);
+    LeagueDatabaseGoEngine by_reanalysis(LeagueDatabaseGoConfig{}, only);
+    const LeagueDecision decision = decide_at(by_reanalysis, start);
+    assert(chosen_usi(decision) == "2g2f");
+    assert(decision.provenance.reanalysis_observations == 1);
+    LeagueDatabaseGoConfig memory;
+    memory.component = ComponentKind::PureLeagueMemoryV1;
+    assert(decide_at(LeagueDatabaseGoEngine(memory, only), start).provenance.selection_source == "fallback");
+
+    // relabeler の記録は成功した評価だけを取り込む
+    kadoka::relabel::RelabelRecord record;
+    record.source.position_sfen = sfen;
+    kadoka::relabel::RelabelEvaluation good;
+    good.participant.value = "evaluator";
+    good.status = kadoka::relabel::RelabelEvaluationStatus::completed;
+    good.search_result = SearchResult{};
+    good.search_result->best_move = *move_from_usi(start, "7g7f");
+    good.search_result->score_cp = 120;
+    record.evaluations = {good, kadoka::relabel::RelabelEvaluation{}};
+    const std::vector<ReanalysisEntry> entries = reanalysis_entries_from_relabel(record, 5);
+    assert(entries.size() == 1);
+    assert(entries[0].move_usi == "7g7f" && entries[0].score_cp == 120 && entries[0].timestamp == 5);
+}
+
+// {
+//   責務: [test_generation_decay_and_embedding: 古い自己世代の重みが下がり、埋め込み層が類似度と設定 hash に入る],
+// }
+void test_generation_decay_and_embedding() {
+    std::vector<LeagueGameRecord> records{
+        game(1, 1, "league_database_go", {"7g7f"}, GameResult::BlackWin),
+        game(2, 2, "league_database_go", {"2g2f"}, GameResult::BlackWin),
+    };
+    records[0].generation = 1;
+    records[1].generation = 3;
+    const auto snapshot = build_league_db_snapshot(records);
+    assert(std::abs(snapshot->observations[0].weight - 0.64 * snapshot->observations[1].weight) < 1e-12);
+    assert(snapshot->self_game_count == 2);
+    assert(snapshot_metrics(*snapshot).self_game_ratio == 1.0);
+    assert(snapshot_metrics(*snapshot).family_concentration == 1.0);
+
+    const PositionFeatures a = position_features(Position::startpos());
+    const PositionFeatures b = position_features(play(Position::startpos(), "7g7f"));
+    LeagueDatabaseGoConfig with;
+    with.embedder = std::make_shared<SameEmbedder>();
+    assert(similarity(a, b, with) > similarity(a, b, LeagueDatabaseGoConfig{}));
+    LeagueDatabaseGoEngine plain(LeagueDatabaseGoConfig{}, snapshot);
+    LeagueDatabaseGoEngine embedded(with, snapshot);
+    assert(decide_at(plain, Position::startpos()).provenance.weighting_config_hash !=
+           decide_at(embedded, Position::startpos()).provenance.weighting_config_hash);
+    assert(make_league_database_go_participant(with, *snapshot).id.value !=
+           make_league_database_go_participant(LeagueDatabaseGoConfig{}, *snapshot).id.value);
+}
+
+// {
+//   責務: [test_expert_and_explorer_json: #16 向けの要約と #323 向けの JSON が件数どおりに出る],
+// }
+void test_expert_and_explorer_json() {
+    const auto snapshot = build_league_db_snapshot(exact_records());
+    const LeagueMemoryExpertReport report = league_memory_expert(*snapshot, Position::startpos());
+    assert(report.exact_games == 8 && report.prior.size() == 3 && !report.rare);
+    assert(report.disagreement > 0.0 && report.disagreement <= 1.0);
+    const LeagueMemoryExpertReport none = league_memory_expert(LeagueDBSnapshot{}, Position::startpos());
+    assert(none.exact_games == 0 && none.prior.empty() && !none.rare);
+
+    const std::string json = explorer_json(*snapshot, Position::startpos(), {}, 2);
+    assert(json.find("\"exact_games\":8") != std::string::npos);
+    assert(json.find("\"decision\":{\"move\":\"5g5f\"") != std::string::npos);
+    assert(json.find("\"neighbors\":[{\"sfen\":") != std::string::npos);
+    assert(json.find("\"growth\":[[1,1],") != std::string::npos);
+    if (const char* path = std::getenv("LEAGUE_DB_EXPLORER_JSON")) {
+        std::ofstream(path) << json;
+    }
+}
+
 } // namespace
 
 int main() {
@@ -508,5 +624,8 @@ int main() {
     test_determinism_and_history();
     test_registry_and_league();
     test_generation_and_metrics();
+    test_reanalysis_import();
+    test_generation_decay_and_embedding();
+    test_expert_and_explorer_json();
     return 0;
 }

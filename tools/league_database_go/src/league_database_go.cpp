@@ -12,6 +12,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace kadoka::shogi::league_db_go {
@@ -268,6 +269,70 @@ std::vector<ReplayedPly> replay_record(const LeagueGameRecord& record, bool& ano
         current = current.after_move(*move);
     }
     return plies;
+}
+
+/*
+{
+  "責務": { "add_reanalysis": "再評価を検証して snapshot へ観測と分けて取り込む" },
+  "処理": [
+    "カットオフより後と除外対局の再評価を除く",
+    "局面と手を合法手で検証し、不正は件数を数えて捨てる",
+    "同じ局面・手・評価個体は最新の 1 件にする",
+    "同じ局面の件数の逆数を重みにし、checksum 用の文字列へ加える"
+  ],
+  "引数": {
+    "snapshot": "書き込み先",
+    "options": "再評価の列とカットオフ",
+    "excluded": "除外する対局 ID",
+    "canonical": "checksum 用の文字列の追記先"
+  },
+  "副作用": { "snapshot": "reanalysis と件数が入る", "canonical": "再評価がある時だけ行が増える" }
+}
+*/
+void add_reanalysis(LeagueDBSnapshot& snapshot, const SnapshotBuildOptions& options,
+                    const std::set<std::uint64_t>& excluded, std::string& canonical) {
+    std::map<std::string, std::pair<ReanalysisEntry, PositionFeatures>> latest;
+    for (const ReanalysisEntry& entry : options.reanalysis) {
+        if (entry.timestamp > options.cutoff_timestamp) {
+            ++snapshot.excluded_future_reanalysis;
+            continue;
+        }
+        if (entry.game_id != 0 && excluded.count(entry.game_id) != 0) {
+            continue;
+        }
+        PositionFeatures features;
+        try {
+            const Position position = Position::from_sfen(entry.position_sfen);
+            if (!move_from_usi(position, entry.move_usi)) {
+                ++snapshot.rejected_reanalysis;
+                continue;
+            }
+            features = position_features(position);
+        } catch (const std::exception&) {
+            ++snapshot.rejected_reanalysis;
+            continue;
+        }
+        const std::string key = features.key + "|" + entry.move_usi + "|" + entry.source;
+        const auto found = latest.find(key);
+        const auto rank = [](const ReanalysisEntry& item) {
+            return std::tie(item.timestamp, item.depth, item.nodes, item.score_cp);
+        };
+        if (found == latest.end() || rank(found->second.first) < rank(entry)) {
+            latest.insert_or_assign(key, std::make_pair(entry, std::move(features)));
+        }
+    }
+    std::map<std::string, std::size_t> per_position;
+    for (const auto& [key, item] : latest) {
+        ++per_position[item.second.key];
+    }
+    for (const auto& [key, item] : latest) {
+        const auto& [entry, features] = item;
+        snapshot.reanalysis.push_back(ReanalysisObservation{features, entry.move_usi, entry.score_cp, entry.depth,
+                                                            entry.nodes, entry.source,
+                                                            1.0 / static_cast<double>(per_position.at(features.key))});
+        canonical += "R|" + key + "|" + std::to_string(entry.score_cp) + "|" + std::to_string(entry.depth) + "|" +
+                     std::to_string(entry.nodes) + "\n";
+    }
 }
 
 /*
@@ -549,6 +614,24 @@ bool decide_weighted(const DecisionContext& context, const std::string& source, 
             ++reanalysis_observations;
         }
     }
+    if (reanalysis_on) {
+        for (const ReanalysisObservation& entry : context.snapshot.reanalysis) {
+            if (const std::optional<std::string> stop = interruption(context)) {
+                decision.provenance.stop = *stop;
+                return false;
+            }
+            if (entry.features.side != context.position.side_to_move() || candidate_usi.count(entry.move_usi) == 0) {
+                continue;
+            }
+            const double sim = similarity(entry.features, context.features, context.config);
+            if (sim <= 0.0) {
+                continue;
+            }
+            const double cp = static_cast<double>(entry.score_cp);
+            reanalysis[entry.move_usi] += sim * entry.weight / (1.0 + std::exp(-cp / kReanalysisCpScale));
+            ++reanalysis_observations;
+        }
+    }
     decision.provenance.observations_scanned = scanned;
     decision.provenance.neighbor_count = neighbors;
     decision.provenance.reanalysis_observations = reanalysis_observations;
@@ -658,8 +741,49 @@ std::string weighting_config_hash(const LeagueDatabaseGoConfig& config, const Le
         std::string(component_name(config.component)) + "|" + std::to_string(static_cast<int>(config.pin_mode)) + "|" +
         std::to_string(config.w_structural) + "|" + std::to_string(config.w_local) + "|" +
         std::to_string(config.w_strategic) + "|" + std::to_string(config.reanalysis_weight) + "|" +
-        std::to_string(config.confidence_k) + "|" + std::to_string(config.score_scale_cp) + "|" + snapshot.checksum;
+        std::to_string(config.confidence_k) + "|" + std::to_string(config.score_scale_cp) + "|" +
+        (config.embedder ? config.embedder->id() + "|" + std::to_string(config.w_embedding) + "|" : std::string()) +
+        snapshot.checksum;
     return "fnv1a64:" + hex64(fnv1a64(text));
+}
+
+/*
+{
+  "責務": { "json_string": "文字列を引用符付きの JSON 文字列にする" },
+  "引数": { "text": "元の文字列" },
+  "戻り値": { "json": "引用符・逆斜線・制御文字をエスケープした文字列" }
+}
+*/
+std::string json_string(std::string_view text) {
+    std::string out = "\"";
+    for (const char ch : text) {
+        if (ch == '"' || ch == '\\') {
+            out += '\\';
+            out += ch;
+        } else if (static_cast<unsigned char>(ch) < 0x20) {
+            char buffer[7];
+            std::snprintf(buffer, sizeof(buffer), "\\u%04x", static_cast<unsigned>(static_cast<unsigned char>(ch)));
+            out += buffer;
+        } else {
+            out += ch;
+        }
+    }
+    return out + "\"";
+}
+
+/*
+{
+  "責務": { "json_counts": "名前ごとの件数を JSON オブジェクトにする" },
+  "引数": { "counts": "名前と件数" },
+  "戻り値": { "json": "名前の昇順のオブジェクト" }
+}
+*/
+std::string json_counts(const std::map<std::string, std::uint64_t>& counts) {
+    std::string out = "{";
+    for (const auto& [name, count] : counts) {
+        out += std::string(out.size() > 1 ? "," : "") + json_string(name) + ":" + std::to_string(count);
+    }
+    return out + "}";
 }
 
 } // namespace
@@ -777,6 +901,15 @@ std::shared_ptr<const LeagueDBSnapshot> build_league_db_snapshot(std::span<const
     snapshot->game_count = included.size();
     snapshot->filters = options.filters;
 
+    std::uint32_t latest_self_generation = 0;
+    for (const Included& item : included) {
+        if (item.record->self_generated || item.record->source_family == options.self_family) {
+            latest_self_generation = std::max(latest_self_generation, item.record->generation);
+            ++snapshot->self_game_count;
+        }
+        snapshot->game_timestamps.push_back(item.record->timestamp);
+    }
+
     std::string canonical;
     for (const Included& item : included) {
         const LeagueGameRecord& record = *item.record;
@@ -788,6 +921,10 @@ std::shared_ptr<const LeagueDBSnapshot> build_league_db_snapshot(std::span<const
         }
         if (self) {
             game_weight *= options.self_weight_cap;
+            if (record.generation > 0) {
+                game_weight *= std::pow(options.self_generation_decay,
+                                        static_cast<double>(latest_self_generation - record.generation));
+            }
         }
         for (std::size_t index = 0; index < item.plies.size(); ++index) {
             const ReplayedPly& ply = item.plies[index];
@@ -796,6 +933,7 @@ std::shared_ptr<const LeagueDBSnapshot> build_league_db_snapshot(std::span<const
             observation.family = record.source_family;
             observation.mover = mover;
             observation.features = position_features(ply.position);
+            observation.sfen = ply.position.to_sfen();
             observation.move_usi = ply.move_usi;
             observation.weight = game_weight * outcome_signal(record.result, mover, options.outcome_floor);
             if (index < record.reanalysis_cp_by_ply.size()) {
@@ -814,8 +952,14 @@ std::shared_ptr<const LeagueDBSnapshot> build_league_db_snapshot(std::span<const
             canonical += move + " ";
         }
         canonical += std::string("|") + result_name(record.result) + "|" + std::to_string(record.reliability) + "|" +
-                     (self ? "self" : "other") + "|" + (item.anomaly ? "anomaly" : "normal") + "\n";
+                     (self ? "self" : "other") + "|" + (item.anomaly ? "anomaly" : "normal");
+        if (self && record.generation > 0) {
+            canonical +=
+                "|gen=" + std::to_string(record.generation) + "|" + std::to_string(options.self_generation_decay);
+        }
+        canonical += "\n";
     }
+    add_reanalysis(*snapshot, options, excluded, canonical);
     snapshot->position_count = snapshot->observations.size();
     snapshot->checksum = "fnv1a64:" + hex64(fnv1a64(canonical));
     snapshot->schema_version = kSchemaVersion;
@@ -906,12 +1050,16 @@ double similarity(const PositionFeatures& lhs, const PositionFeatures& rhs, cons
         std::min(1.0, std::abs(static_cast<double>(lhs.material - rhs.material)) / kStrategicMaterialScale);
     const double strategic = 0.5 * (1.0 - ply_gap) + 0.5 * (1.0 - material_gap);
 
-    const double total = config.w_structural + config.w_local + config.w_strategic;
+    double total = config.w_structural + config.w_local + config.w_strategic;
+    double sum = config.w_structural * structural + config.w_local * local + config.w_strategic * strategic;
+    if (config.embedder && config.w_embedding > 0.0) {
+        total += config.w_embedding;
+        sum += config.w_embedding * std::clamp(config.embedder->similarity(lhs, rhs), 0.0, 1.0);
+    }
     if (total <= 0.0) {
         return 0.0;
     }
-    const double value =
-        (config.w_structural * structural + config.w_local * local + config.w_strategic * strategic) / total;
+    const double value = sum / total;
     return std::clamp(value, 0.0, 1.0);
 }
 
@@ -1026,6 +1174,15 @@ SnapshotMetrics snapshot_metrics(const LeagueDBSnapshot& snapshot) {
     metrics.exact_position_count = snapshot.exact_index.size();
     metrics.family_count = snapshot.family_game_counts.size();
     metrics.generation_count = snapshot.generation_game_counts.size();
+    metrics.reanalysis_count = snapshot.reanalysis.size();
+    if (snapshot.game_count > 0) {
+        const double total = static_cast<double>(snapshot.game_count);
+        metrics.self_game_ratio = static_cast<double>(snapshot.self_game_count) / total;
+        for (const auto& [family, games] : snapshot.family_game_counts) {
+            const double share = static_cast<double>(games) / total;
+            metrics.family_concentration += share * share;
+        }
+    }
     for (const auto& [key, moves] : snapshot.exact_index) {
         for (const auto& [usi, stats] : moves) {
             ++metrics.exact_move_count;
@@ -1039,6 +1196,151 @@ SnapshotMetrics snapshot_metrics(const LeagueDBSnapshot& snapshot) {
         }
     }
     return metrics;
+}
+
+/*
+{
+  "責務": { "league_memory_expert": "局面の事前分布・件数・信頼度・意見の割れ・稀少さをまとめて返す（#16 向け）" },
+  "処理": [
+    "事前分布は league_memory_prior を使う",
+    "事前分布に入る手の件数から件数の合計と正規化エントロピーを作る"
+  ],
+  "引数": { "snapshot": "対象の snapshot", "position": "局面", "config": "信頼度の k", "rare_threshold": "稀少の上限" },
+  "戻り値": { "report": "要約" },
+  "副作用": { "状態": "なし" }
+}
+*/
+LeagueMemoryExpertReport league_memory_expert(const LeagueDBSnapshot& snapshot, const Position& position,
+                                              const LeagueDatabaseGoConfig& config, std::uint64_t rare_threshold) {
+    LeagueMemoryExpertReport report;
+    report.snapshot_id = snapshot.snapshot_id;
+    report.prior = league_memory_prior(snapshot, position);
+    if (report.prior.empty()) {
+        return report;
+    }
+    const auto& moves = snapshot.exact_index.at(position_features(position).key);
+    for (const auto& [usi, weight] : report.prior) {
+        report.exact_games += moves.at(usi).games;
+    }
+    const double total = static_cast<double>(report.exact_games);
+    report.confidence = total / (total + config.confidence_k);
+    report.rare = report.exact_games < rare_threshold;
+    if (report.prior.size() > 1) {
+        double entropy = 0.0;
+        for (const auto& [usi, weight] : report.prior) {
+            const double share = static_cast<double>(moves.at(usi).games) / total;
+            entropy -= share * std::log(share);
+        }
+        report.disagreement = std::clamp(entropy / std::log(static_cast<double>(report.prior.size())), 0.0, 1.0);
+    }
+    return report;
+}
+
+/*
+{
+  "責務": { "explorer_json": "DB explorer（#323）の画面に必要な局面の詳細を JSON にする" },
+  "引数": {
+    "snapshot": "対象の snapshot",
+    "position": "掘る局面",
+    "config": "決定と類似度の設定",
+    "neighbor_limit": "類似局面を書く上限"
+  },
+  "戻り値": { "json": "1 つの JSON オブジェクト" },
+  "副作用": { "状態": "なし" }
+}
+*/
+std::string explorer_json(const LeagueDBSnapshot& snapshot, const Position& position,
+                          const LeagueDatabaseGoConfig& config, std::size_t neighbor_limit) {
+    const ExplorerView view = explore_position(snapshot, position);
+    const SnapshotMetrics metrics = snapshot_metrics(snapshot);
+    const std::atomic<bool> cancel{false};
+    const DecisionProvenance provenance =
+        decide_move(snapshot, config, position, std::span<const Position>(&position, 1), SearchLimits{}, cancel)
+            .provenance;
+
+    std::string out = "{\"snapshot_id\":" + json_string(snapshot.snapshot_id);
+    out += ",\"checksum\":" + json_string(snapshot.checksum);
+    out += ",\"ruleset\":" + json_string(snapshot.ruleset);
+    out += ",\"sfen\":" + json_string(position.to_sfen());
+    out += ",\"game_count\":" + std::to_string(snapshot.game_count);
+    out += ",\"position_count\":" + std::to_string(snapshot.position_count);
+    out += ",\"exact_hit\":" + std::string(view.exact_games > 0 ? "true" : "false");
+    out += ",\"exact_games\":" + std::to_string(view.exact_games);
+
+    out += ",\"growth\":[";
+    for (std::size_t index = 0; index < snapshot.game_timestamps.size(); ++index) {
+        out += std::string(index ? "," : "") + "[" + std::to_string(snapshot.game_timestamps[index]) + "," +
+               std::to_string(index + 1) + "]";
+    }
+    out += "],\"metrics\":{\"self_game_ratio\":" + std::to_string(metrics.self_game_ratio) +
+           ",\"family_concentration\":" + std::to_string(metrics.family_concentration) +
+           ",\"single_win_move_count\":" + std::to_string(metrics.single_win_move_count) +
+           ",\"reanalysis_count\":" + std::to_string(metrics.reanalysis_count) + "}";
+
+    out += ",\"family_games\":" + json_counts(snapshot.family_game_counts);
+    out += ",\"moves\":[";
+    for (std::size_t index = 0; index < view.rows.size(); ++index) {
+        const ExplorerRow& row = view.rows[index];
+        out += std::string(index ? "," : "") + "{\"move\":" + json_string(row.move_usi) +
+               ",\"games\":" + std::to_string(row.games) + ",\"wins\":" + std::to_string(row.wins) +
+               ",\"draws\":" + std::to_string(row.draws) + ",\"losses\":" + std::to_string(row.losses) +
+               ",\"win_rate\":" + std::to_string(row.win_rate) + ",\"families\":" + json_counts(row.family_games) + "}";
+    }
+
+    const PositionFeatures features = position_features(position);
+    std::vector<std::size_t> histogram(10, 0);
+    std::vector<std::pair<double, const PlyObservation*>> neighbors;
+    for (const PlyObservation& observation : snapshot.observations) {
+        if (observation.mover != position.side_to_move()) {
+            continue;
+        }
+        const double sim = similarity(observation.features, features, config);
+        if (sim <= 0.0) {
+            continue;
+        }
+        ++histogram[std::min<std::size_t>(9, static_cast<std::size_t>(sim * 10.0))];
+        neighbors.emplace_back(sim, &observation);
+    }
+    std::stable_sort(neighbors.begin(), neighbors.end(),
+                     [](const auto& lhs, const auto& rhs) { return lhs.first > rhs.first; });
+    neighbors.resize(std::min(neighbors.size(), neighbor_limit));
+    out += "],\"neighbors\":[";
+    for (std::size_t index = 0; index < neighbors.size(); ++index) {
+        const PlyObservation& observation = *neighbors[index].second;
+        out += std::string(index ? "," : "") + "{\"sfen\":" + json_string(observation.sfen) +
+               ",\"move\":" + json_string(observation.move_usi) + ",\"family\":" + json_string(observation.family) +
+               ",\"similarity\":" + std::to_string(neighbors[index].first) + "}";
+    }
+    out += "],\"similarity_histogram\":[";
+    for (std::size_t index = 0; index < histogram.size(); ++index) {
+        out += std::string(index ? "," : "") + std::to_string(histogram[index]);
+    }
+
+    out += "],\"reanalysis\":[";
+    bool first = true;
+    for (const ReanalysisObservation& entry : snapshot.reanalysis) {
+        if (entry.features.key != features.key) {
+            continue;
+        }
+        out += std::string(first ? "" : ",") + "{\"move\":" + json_string(entry.move_usi) +
+               ",\"score_cp\":" + std::to_string(entry.score_cp) + ",\"depth\":" + std::to_string(entry.depth) +
+               ",\"nodes\":" + std::to_string(entry.nodes) + ",\"source\":" + json_string(entry.source) + "}";
+        first = false;
+    }
+
+    out += "],\"decision\":{\"move\":" + json_string(provenance.selected_move) +
+           ",\"source\":" + json_string(provenance.selection_source) +
+           ",\"confidence\":" + std::to_string(provenance.confidence) +
+           ",\"move_weight\":" + std::to_string(provenance.move_weight) +
+           ",\"effective_sample_size\":" + std::to_string(provenance.effective_sample_size) +
+           ",\"config_hash\":" + json_string(provenance.weighting_config_hash) + ",\"votes\":[";
+    for (std::size_t index = 0; index < provenance.top_alternatives.size(); ++index) {
+        const MoveVote& vote = provenance.top_alternatives[index];
+        out += std::string(index ? "," : "") + "{\"move\":" + json_string(vote.move_usi) +
+               ",\"score\":" + std::to_string(vote.score) + ",\"games\":" + std::to_string(vote.games) + "}";
+    }
+    out += "]}}";
+    return out;
 }
 
 /*

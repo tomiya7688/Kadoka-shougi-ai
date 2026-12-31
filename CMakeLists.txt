@@ -156,7 +156,8 @@ add_library(kadoka_shogi_league_database_go_league tools/league_database_go/src/
 set_target_properties(kadoka_shogi_league_database_go_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 target_link_libraries(kadoka_shogi_league_database_go_league PUBLIC kadoka_shogi_league_database_go kadoka_shogi_runtime
-                                                                  kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+                                                                  kadoka_shogi_best_manifest kadoka_shogi_league_scheduler
+                                                                  kadoka_shogi_relabeler)
 
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)

@@ -4,6 +4,7 @@
 #include "kadoka/engine.hpp"
 #include "kadoka/league/match_scheduler.hpp"
 #include "kadoka/league_database_go/league_database_go.hpp"
+#include "kadoka/relabel/relabeler.hpp"
 #include "kadoka/runtime/headless_match.hpp"
 
 #include <cstdint>
@@ -121,5 +122,21 @@ struct LeagueRun {
 [[nodiscard]] LeagueRun run_league_database_go_league(const std::vector<LeagueEntrant>& entrants,
                                                       const league::SchedulerOptions& options,
                                                       const runtime::MatchLimits& limits, const Position& opening);
+
+/*
+{
+  "責務": { "reanalysis_entries_from_relabel": "relabeler の再評価記録を snapshot へ取り込む形にする" },
+  "処理": ["成功して指し手を返した評価だけを、最善手・評価値・深さ・ノード数・評価個体の組にする"],
+  "引数": {
+    "record": "再評価の記録",
+    "timestamp": "再評価した時刻（記録は時刻を持たないため呼び出し側が渡す）",
+    "game_id": "局面の元の対局 ID。0 は不明"
+  },
+  "戻り値": { "entries": "SnapshotBuildOptions::reanalysis へ渡す列" }
+}
+*/
+[[nodiscard]] std::vector<ReanalysisEntry> reanalysis_entries_from_relabel(const relabel::RelabelRecord& record,
+                                                                           std::int64_t timestamp,
+                                                                           std::uint64_t game_id = 0);
 
 } // namespace kadoka::shogi::league_db_go

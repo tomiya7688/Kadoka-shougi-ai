@@ -1,5 +1,7 @@
 #include "kadoka/league_database_go/league_database_go_league.hpp"
 
+#include "kadoka/usi.hpp"
+
 #include <map>
 #include <stdexcept>
 #include <utility>
@@ -51,6 +53,8 @@ best::Participant make_league_database_go_participant(const LeagueDatabaseGoConf
     participant.layer = best::LayerType::raw;
     participant.model_id = std::string(component_name(config.component));
     participant.model_version = "v1";
+    const std::string embedding =
+        config.embedder ? config.embedder->id() + ":" + std::to_string(config.w_embedding) : std::string("none");
     participant.search_config_hash = best::compute_config_hash({
         {"component", std::string(component_name(config.component))},
         {"pin_mode", config.pin_mode == PinMode::Frozen ? "frozen" : "live"},
@@ -64,6 +68,7 @@ best::Participant make_league_database_go_participant(const LeagueDatabaseGoConf
         {"confidence_k", std::to_string(config.confidence_k)},
         {"score_scale_cp", std::to_string(config.score_scale_cp)},
         {"tie_break", "games_wins_usi"},
+        {"embedding", embedding},
     });
     participant.orchestrator_config_hash = best::compute_config_hash({{"mode", "none"}});
     participant.time_control_config_hash = best::compute_config_hash({{"limit", "single_pass"}});
@@ -136,6 +141,29 @@ LeagueRun run_league_database_go_league(const std::vector<LeagueEntrant>& entran
         run.games.push_back(std::move(entry));
     }
     return run;
+}
+
+/*
+{
+  "責務": { "reanalysis_entries_from_relabel": "relabeler の再評価記録を snapshot へ取り込む形にする" },
+  "引数": { "record": "再評価の記録", "timestamp": "再評価した時刻", "game_id": "元の対局 ID" },
+  "戻り値": { "entries": "成功した評価の列" }
+}
+*/
+std::vector<ReanalysisEntry> reanalysis_entries_from_relabel(const relabel::RelabelRecord& record,
+                                                             std::int64_t timestamp, std::uint64_t game_id) {
+    std::vector<ReanalysisEntry> entries;
+    for (const relabel::RelabelEvaluation& evaluation : record.evaluations) {
+        if (evaluation.status != relabel::RelabelEvaluationStatus::completed || !evaluation.search_result ||
+            evaluation.search_result->action != EngineAction::Move) {
+            continue;
+        }
+        const SearchResult& result = *evaluation.search_result;
+        entries.push_back(ReanalysisEntry{record.source.position_sfen, move_to_usi(result.best_move), result.score_cp,
+                                          result.depth, result.nodes, evaluation.participant.value, timestamp,
+                                          game_id});
+    }
+    return entries;
 }
 
 } // namespace kadoka::shogi::league_db_go

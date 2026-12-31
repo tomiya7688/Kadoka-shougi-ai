@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>リーグDB explorer</title>
+  <style>
+    body { font-family: sans-serif; margin: 16px; }
+    table { border-collapse: collapse; margin-bottom: 16px; }
+    th, td { border: 1px solid #999; padding: 2px 8px; text-align: left; }
+  </style>
+</head>
+<body>
+  <h1>リーグデータベースゴー DB explorer</h1>
+  <p>explorer_json が出力した JSON ファイルを選びます。</p>
+  <input type="file" id="file" accept=".json">
+  <main id="view"></main>
+  <script src="app.js"></script>
+</body>
+</html>

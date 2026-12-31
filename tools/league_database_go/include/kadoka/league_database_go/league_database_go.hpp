@@ -161,6 +161,32 @@ struct LeagueGameRecord {
 
 /*
 {
+  "責務": { "ReanalysisEntry": "後から行った再評価 1 件を snapshot へ取り込む入力（#36 の保存結果など）。実際に指された手とは分ける" },
+  "フィールド": {
+    "position_sfen": "再評価した局面の SFEN",
+    "move_usi": "再評価で最善とされた手",
+    "score_cp": "手番側から見た評価値（cp）",
+    "depth": "探索の深さ",
+    "nodes": "探索ノード数",
+    "source": "評価した個体の識別子",
+    "timestamp": "再評価した時刻。カットオフより後は含めない",
+    "game_id": "局面の元の対局 ID。0 は不明。除外 ID と照合する"
+  }
+}
+*/
+struct ReanalysisEntry {
+    std::string position_sfen;
+    std::string move_usi;
+    std::int32_t score_cp{0};
+    std::uint32_t depth{0};
+    std::uint64_t nodes{0};
+    std::string source;
+    std::int64_t timestamp{0};
+    std::uint64_t game_id{0};
+};
+
+/*
+{
   "責務": { "SnapshotBuildOptions": "snapshot の作り方（カットオフ・除外・重みの既定）を保持する" },
   "フィールド": {
     "cutoff_timestamp": "これより後の棋譜は含めない（時系列の公正性）",
@@ -170,7 +196,9 @@ struct LeagueGameRecord {
     "self_family": "自分自身の系統名。自己影響の補正に使う",
     "self_weight_cap": "自己系統の重みに掛ける上限係数（暫定 #345）",
     "anomaly_factor": "異常棋譜の重みに掛ける係数（暫定 #345）",
-    "outcome_floor": "負け手の結果信号の下限（暫定 #345）"
+    "outcome_floor": "負け手の結果信号の下限（暫定 #345）",
+    "self_generation_decay": "自己棋譜の世代が 1 つ古いごとに重みへ掛ける係数（暫定 #345）",
+    "reanalysis": "取り込む再評価の列。観測の集計には混ぜない"
   }
 }
 */
@@ -180,9 +208,11 @@ struct SnapshotBuildOptions {
     std::string filters{"all_eligible"};
     std::string label{"league_database_go"};
     std::string self_family{"league_database_go"};
-    double self_weight_cap{0.5}; // 暫定 #345
-    double anomaly_factor{0.5};  // 暫定 #345
-    double outcome_floor{0.25};  // 暫定 #345
+    double self_weight_cap{0.5};       // 暫定 #345
+    double anomaly_factor{0.5};        // 暫定 #345
+    double outcome_floor{0.25};        // 暫定 #345
+    double self_generation_decay{0.8}; // 暫定 #345
+    std::vector<ReanalysisEntry> reanalysis{};
 };
 
 /*
@@ -194,7 +224,8 @@ struct SnapshotBuildOptions {
     "features": "指す前の局面の特徴",
     "move_usi": "指された手",
     "weight": "RecordWeight と OutcomeSignal を掛けた重み",
-    "reanalysis_cp": "再解析評価値（cp）。無ければ空"
+    "reanalysis_cp": "再解析評価値（cp）。無ければ空",
+    "sfen": "指す前の局面の SFEN。explorer の表示に使う"
   }
 }
 */
@@ -205,6 +236,31 @@ struct PlyObservation {
     std::string move_usi;
     double weight{0.0};
     std::optional<std::int32_t> reanalysis_cp{};
+    std::string sfen{};
+};
+
+/*
+{
+  "責務": { "ReanalysisObservation": "取り込んだ再評価 1 件を局面の特徴と重み付きで保持する" },
+  "フィールド": {
+    "features": "再評価した局面の特徴",
+    "move_usi": "再評価で最善とされた手",
+    "score_cp": "手番側から見た評価値（cp）",
+    "depth": "探索の深さ",
+    "nodes": "探索ノード数",
+    "source": "評価した個体の識別子",
+    "weight": "同じ局面の件数の逆数。再評価が多い局面への偏りを防ぐ"
+  }
+}
+*/
+struct ReanalysisObservation {
+    PositionFeatures features;
+    std::string move_usi;
+    std::int32_t score_cp{0};
+    std::uint32_t depth{0};
+    std::uint64_t nodes{0};
+    std::string source;
+    double weight{0.0};
 };
 
 /*
@@ -262,7 +318,12 @@ struct MoveStats {
     "family_game_counts": "系統ごとの棋譜数",
     "generation_game_counts": "世代タグごとの棋譜数（0 は世代不明）。重みには使わない（#345）",
     "observations": "全手の観測。類似検索と一般化で全件を走査する",
-    "exact_index": "局面キー → 手ごとの集計。完全一致の参照に使う"
+    "exact_index": "局面キー → 手ごとの集計。完全一致の参照に使う",
+    "reanalysis": "取り込んだ再評価。観測と分けて持つ",
+    "rejected_reanalysis": "局面や手が不正で捨てた再評価の件数",
+    "excluded_future_reanalysis": "カットオフより後として除いた再評価の件数",
+    "self_game_count": "含めた棋譜のうち自己系統の数",
+    "game_timestamps": "含めた棋譜の時刻（昇順）。DB の成長曲線に使う"
   },
   "補足": ["構築後は変更しない。DB の更新は新しい snapshot を作って差し替える"]
 }
@@ -284,6 +345,44 @@ struct LeagueDBSnapshot {
     std::map<std::uint32_t, std::uint64_t> generation_game_counts{};
     std::vector<PlyObservation> observations{};
     std::map<std::string, std::map<std::string, MoveStats>> exact_index{};
+    std::vector<ReanalysisObservation> reanalysis{};
+    std::uint64_t rejected_reanalysis{0};
+    std::uint64_t excluded_future_reanalysis{0};
+    std::uint64_t self_game_count{0};
+    std::vector<std::int64_t> game_timestamps{};
+};
+
+/*
+{
+  "責務": { "PositionEmbedder": "学習した埋め込みの類似度を差し込む接続口（Learned 層）" },
+  "補足": ["学習済みモデルは学習基盤が未整備のため接続していない（#345）。null なら埋め込み層を使わない"]
+}
+*/
+class PositionEmbedder {
+  public:
+    /*
+    {
+      "責務": { "~PositionEmbedder": "派生クラスを安全に破棄する" }
+    }
+    */
+    virtual ~PositionEmbedder() = default;
+
+    /*
+    {
+      "責務": { "id": "モデルと版を一意に表す識別子を返す（設定 hash に入る）" },
+      "戻り値": { "id": "識別子" }
+    }
+    */
+    [[nodiscard]] virtual std::string id() const = 0;
+
+    /*
+    {
+      "責務": { "similarity": "2 局面の埋め込みの類似度を返す。同じ入力には同じ値を返すこと" },
+      "引数": { "lhs": "一方の局面", "rhs": "もう一方の局面" },
+      "戻り値": { "similarity": "[0,1]。範囲外は呼び出し側が丸める" }
+    }
+    */
+    [[nodiscard]] virtual double similarity(const PositionFeatures& lhs, const PositionFeatures& rhs) const = 0;
 };
 
 /*
@@ -298,9 +397,10 @@ struct LeagueDBSnapshot {
     "reanalysis_weight": "再解析の寄与の重み。観測の重みとは別に掛ける（暫定 #345）",
     "confidence_k": "信頼度 n/(n+k) の k（暫定 #345）",
     "score_scale_cp": "勝率から評価値 cp へ写す倍率（暫定 #345）",
-    "top_alternatives": "provenance へ残す代替手の件数"
-  },
-  "補足": ["埋め込み層（Learned）は未実装のため重みを持たない（#345 未完了）"]
+    "top_alternatives": "provenance へ残す代替手の件数",
+    "w_embedding": "類似度の埋め込み層の重み（暫定 #345）。embedder が null なら使わない",
+    "embedder": "埋め込み層の実装。null なら使わない"
+  }
 }
 */
 struct LeagueDatabaseGoConfig {
@@ -313,6 +413,8 @@ struct LeagueDatabaseGoConfig {
     double confidence_k{5.0};          // 暫定 #345
     std::int32_t score_scale_cp{1000}; // 暫定 #345
     std::size_t top_alternatives{3};
+    double w_embedding{0.25}; // 暫定 #345
+    std::shared_ptr<const PositionEmbedder> embedder{};
 };
 
 /*
@@ -408,11 +510,12 @@ build_league_db_snapshot(std::span<const LeagueGameRecord> records, const Snapsh
 
 /*
 {
-  "責務": { "similarity": "2 局面の類似度を構造・局所・戦略の 3 層の重み付き平均で返す" },
+  "責務": { "similarity": "2 局面の類似度を構造・局所・戦略と任意の埋め込み層の重み付き平均で返す" },
   "処理": [
     "構造層は 81 マスの一致率と持ち駒の一致を 8:2 で合わせる",
     "局所層は先手玉と後手玉の位置の一致を見る",
     "戦略層は手数差と駒価値差から作る",
+    "embedder がある時は埋め込み層を足す",
     "重みの和で割り [0,1] に収める"
   ],
   "引数": {
@@ -489,7 +592,10 @@ struct ExplorerView {
     "single_game_move_count": "件数が 1 の組の数（標本 1 件の手）",
     "single_win_move_count": "件数が 1 で勝ちも 1 の組の数（1/1 の 100% 問題の観測）",
     "family_count": "系統の数",
-    "generation_count": "世代タグの種類の数"
+    "generation_count": "世代タグの種類の数",
+    "self_game_ratio": "自己系統の棋譜の割合（self-influence）",
+    "family_concentration": "系統ごとの棋譜割合の二乗和（1 に近いほど偏る）",
+    "reanalysis_count": "取り込んだ再評価の件数"
   },
   "補足": ["補正をしない生の件数である。経験勝率を見直す材料として表示する（#345）"]
 }
@@ -502,6 +608,9 @@ struct SnapshotMetrics {
     std::size_t single_win_move_count{0};
     std::size_t family_count{0};
     std::size_t generation_count{0};
+    double self_game_ratio{0.0};
+    double family_concentration{0.0};
+    std::size_t reanalysis_count{0};
 };
 
 /*
@@ -523,6 +632,66 @@ struct SnapshotMetrics {
 */
 [[nodiscard]] std::vector<std::pair<std::string, double>> league_memory_prior(const LeagueDBSnapshot& snapshot,
                                                                               const Position& position);
+
+/*
+{
+  "責務": { "LeagueMemoryExpertReport": "#16 の League Memory Expert へ渡す、局面の集合記憶の要約" },
+  "フィールド": {
+    "snapshot_id": "参照した snapshot",
+    "prior": "完全一致の手の事前分布（league_memory_prior と同じ）",
+    "exact_games": "完全一致局面の件数",
+    "confidence": "件数 n/(n+k)",
+    "disagreement": "手の件数分布の正規化エントロピー [0,1]（0 は全員が同じ手）",
+    "rare": "完全一致が 1 件以上で rare_threshold 未満なら true"
+  },
+  "補足": ["Merry Slime 側の Expert 境界への接続は未実装（依存: #16）"]
+}
+*/
+struct LeagueMemoryExpertReport {
+    std::string snapshot_id;
+    std::vector<std::pair<std::string, double>> prior{};
+    std::uint64_t exact_games{0};
+    double confidence{0.0};
+    double disagreement{0.0};
+    bool rare{false};
+};
+
+/*
+{
+  "責務": { "league_memory_expert": "局面の事前分布・件数・信頼度・意見の割れ・稀少さをまとめて返す（#16 向け）" },
+  "引数": {
+    "snapshot": "対象の snapshot",
+    "position": "局面",
+    "config": "信頼度の k を使う",
+    "rare_threshold": "稀少とみなす件数の上限（未満）。暫定 #345"
+  },
+  "戻り値": { "report": "要約。完全一致が無ければ全て 0 と空" }
+}
+*/
+[[nodiscard]] LeagueMemoryExpertReport league_memory_expert(const LeagueDBSnapshot& snapshot, const Position& position,
+                                                            const LeagueDatabaseGoConfig& config = {},
+                                                            std::uint64_t rare_threshold = 3); // 暫定 #345
+
+/*
+{
+  "責務": { "explorer_json": "DB explorer（#323）の画面に必要な局面の詳細を JSON にする" },
+  "処理": [
+    "snapshot の規模と成長曲線と指標、完全一致の手ごとの集計と再評価を書く",
+    "類似局面の上位と類似度の分布を書く",
+    "decide_move の選択と provenance を書く"
+  ],
+  "引数": {
+    "snapshot": "対象の snapshot",
+    "position": "掘る局面",
+    "config": "決定と類似度の設定",
+    "neighbor_limit": "類似局面を書く上限"
+  },
+  "戻り値": { "json": "1 つの JSON オブジェクト" },
+  "補足": ["Rating と snapshot 規模の関係は Rating を持たないため含めない（依存: #323）"]
+}
+*/
+[[nodiscard]] std::string explorer_json(const LeagueDBSnapshot& snapshot, const Position& position,
+                                        const LeagueDatabaseGoConfig& config = {}, std::size_t neighbor_limit = 10);
 
 /*
 {
