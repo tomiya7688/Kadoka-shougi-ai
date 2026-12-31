@@ -54,6 +54,24 @@ Kadoka Shougi AI は、姉妹プロジェクト Kadoka Othello AI および Kado
 
 これらのフィールド名は、3つの姉妹プロジェクトすべてで同じ意味を持ちます。将棋固有のメタデータには、未知のフィールドを追加できます。
 
+## ゲーム固有の拡張点
+
+ゲーム固有の情報は、トップレベルの `game_extension` オブジェクトに入れます。共通項目の意味は変えません。検査は `game_extension` がオブジェクトであることだけを確認し、中身は各ゲームが決めます（META107）。
+
+```json
+"game_extension": {"shogi_eval": "nnue-like", "book": "none"}
+```
+
+## provenanceとlicense
+
+- `dataset_provenance` は配列です。各要素は `dataset_id` を必須とし、`recipe_id`、`sha256` を推奨します（META108、META111）。
+- `license` は文字列か、`technical` を持つオブジェクトです。キャラクターなどの条件を分けるときは `character` を追加します（META105、META106）。
+- 外部モデルの `distribution` は `kind`、`sha256`、`source_url`、`redistribution` を残します。
+
+## 既存manifestとの整合
+
+`validate_metadata.py --manifest <model_manifest>` は、metadata と将棋の manifest（`kadoka.model_manifest.v1`）で重複する項目の値が一致することを確認します（META120からMETA126）。CI では同梱例を `--manifest` 付きで検査します。対応表と既定値の理由は [既定値の判断](../ai/AI_MODEL_METADATA_V1_DEFAULTS.md) にあります。
+
 ## Issue #10との関係
 
 この形式は、#10 で説明されている同梱モデル、ダウンロードモデル、ユーザー学習モデル、外部ベースモデルに共通のメタデータ層を提供します。ダウンロード管理や学習テンプレートの実装そのものは、この形式には含まれません。
