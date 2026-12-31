@@ -1,11 +1,15 @@
 #undef NDEBUG
+#include "kadoka/attack.hpp"
 #include "kadoka/hyper_fast/hyper_fast.hpp"
 #include "kadoka/hyper_fast/hyper_fast_league.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/repetition.hpp"
+#include "kadoka/usi.hpp"
 
 #include <cassert>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -365,6 +369,130 @@ void test_dataset_registration() {
 
 /*
 {
+  "責務": { "test_perpetual_check_avoidance": "履歴上で連続王手の千日手負けになる手を、順位が高くても選ばないことを検査する（#503）" },
+  "処理": [
+    "履歴なしで選ぶ手が可逆な王手になる局面を使う",
+    "その手が 4 回目の同一局面になる履歴を、飛車の王手の往復で作る",
+    "Core の裁定で負けになることを確かめ、Engine が別の合法手を返すことを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_perpetual_check_avoidance() {
+    const Position s0 = Position::from_sfen("5k3/9/9/9/9/9/9/9/K3+R4 b - 1");
+    HyperFastConfig config;
+    config.fixed_work_units = 400;
+    HyperFastEngine engine(config);
+    const std::string preferred = move_to_usi(engine.search(s0, SearchLimits{}).best_move);
+    // 手数を除いた局面の文字列（同一局面の比較に使う）
+    const auto key = [](const Position& position) {
+        const std::string sfen = position.to_sfen();
+        return sfen.substr(0, sfen.rfind(' '));
+    };
+    // 王手 -> 玉の移動 -> 逆向きの王手 -> 玉の戻り、で s0 に戻る往復を探す
+    const std::string reverse = preferred.substr(2, 2) + preferred.substr(0, 2);
+    std::vector<Position> cycle;
+    for (const Move& first : generate_legal_moves(s0)) {
+        if (move_to_usi(first) != preferred) {
+            continue;
+        }
+        const Position s1 = s0.after_move(first);
+        for (const Move& escape : generate_legal_moves(s1)) {
+            const Position s2 = s1.after_move(escape);
+            for (const Move& back : generate_legal_moves(s2)) {
+                if (!cycle.empty() || move_to_usi(back) != reverse) {
+                    continue;
+                }
+                const Position s3 = s2.after_move(back);
+                if (!is_in_check(s1, Color::White) || !is_in_check(s3, Color::White)) {
+                    continue;
+                }
+                for (const Move& restore : generate_legal_moves(s3)) {
+                    if (cycle.empty() && key(s3.after_move(restore)) == key(s0)) {
+                        cycle = {s0, s1, s2, s3};
+                    }
+                }
+            }
+        }
+    }
+    assert(cycle.size() == 4);
+    std::vector<Position> history;
+    for (int i = 0; i < 3; ++i) {
+        history.insert(history.end(), cycle.begin(), cycle.end());
+    }
+    history.push_back(s0);
+    std::vector<Position> repeated = history;
+    repeated.push_back(cycle[1]);
+    assert(adjudicate_repetition(repeated).status == RepetitionStatus::BlackLosesPerpetualCheck);
+
+    const SearchRequest request{s0, SearchLimits{}, SearchHistoryView{std::span<const Position>(history)}};
+    const SearchResult result = engine.search(request);
+    assert(move_to_usi(result.best_move) != preferred);
+    bool legal = false;
+    for (const Move& move : generate_legal_moves(s0)) {
+        legal = legal || move_to_usi(move) == move_to_usi(result.best_move);
+    }
+    assert(legal);
+}
+
+/*
+{
+  "責務": { "test_trajectory_file_and_opponents": "trajectory 本体の書き出しと、data-generation League の標準の相手を検査する（#503）" },
+  "処理": [
+    "2 件の判断を書き出して 2 行になり、各行が trajectory_to_json と一致することを確かめる",
+    "空の入力を拒否する",
+    "標準の相手の ID が重複せず、学習中の Hyper Fast と対局して不正手が無く記録が集まることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_trajectory_file_and_opponents() {
+    namespace fs = std::filesystem;
+    const fs::path directory = fs::current_path() / "hyper_fast_trajectory_file_test";
+    fs::remove_all(directory);
+    DecisionTrajectory decision;
+    decision.provenance = make_provenance(HyperFastConfig{});
+    decision.side = "b";
+    const fs::path path = directory / "trajectory.jsonl";
+    write_trajectory_jsonl(path, {decision, decision});
+    {
+        std::ifstream in(path);
+        std::string line;
+        int lines = 0;
+        while (std::getline(in, line)) {
+            assert(line == trajectory_to_json(decision));
+            ++lines;
+        }
+        assert(lines == 2);
+    }
+    expect_throws([&] { write_trajectory_jsonl(path, {}); });
+    fs::remove_all(directory);
+
+    DataGenerationOpponents opponents = make_data_generation_opponents(32);
+    assert(opponents.entrants.size() == 4 && opponents.engines.size() == 4);
+    expect_throws([&] { (void)make_data_generation_opponents(0); });
+    HyperFastConfig config;
+    config.fixed_work_units = 64;
+    config.record_trajectory = true;
+    HyperFastEngine hyper(config);
+    std::vector<LeagueEntrant> entrants = opponents.entrants;
+    entrants.push_back({make_hyper_fast_participant(config), &hyper});
+    std::set<std::string> ids;
+    for (const LeagueEntrant& entrant : entrants) {
+        assert(ids.insert(entrant.participant.id.value).second);
+    }
+    const LeagueRun run = run_hyper_fast_data_generation_league(entrants, kadoka::league::SchedulerOptions{},
+                                                                short_limits(8), Position::startpos());
+    assert(!run.games.empty() && !run.trajectories.empty());
+    for (const LeagueGameLog& game : run.games) {
+        assert(game.black_illegal == 0 && game.white_illegal == 0);
+    }
+}
+
+/*
+{
   "責務": { "main": "Hyper Fast の Engine・Registry・League・dataset 登録の試験を順に実行する" },
   "戻り値": { "exit_code": "失敗すれば assert で異常終了、成功なら 0" }
 }
@@ -376,5 +504,7 @@ int main() {
     test_official_league();
     test_data_generation_league();
     test_dataset_registration();
+    test_perpetual_check_avoidance();
+    test_trajectory_file_and_opponents();
     return 0;
 }

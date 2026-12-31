@@ -9,6 +9,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -172,5 +174,54 @@ make_trajectory_dataset_metadata(const std::vector<DecisionTrajectory>& trajecto
                                                const std::vector<DecisionTrajectory>& trajectories,
                                                const std::string& dataset_id, const std::string& created_at,
                                                const std::string& license, kadoka::dataset::DatasetRole role);
+
+/*
+{
+  "責務": { "write_trajectory_jsonl": "candidate trajectory の本体を 1 判断 1 行の JSON Lines ファイルへ書き出す（#503）" },
+  "処理": [
+    "親ディレクトリが無ければ作る",
+    "同じ場所の .tmp へ全件を書き、成功してから本来の名前へ置き換える（途中の失敗で壊れたファイルを残さない）"
+  ],
+  "引数": { "path": "出力先", "trajectories": "判断ごとの記録（1 件以上）" },
+  "戻り値": {},
+  "エラー": { "std::invalid_argument": "trajectories が空", "std::runtime_error": "書き込みに失敗した" }
+}
+*/
+void write_trajectory_jsonl(const std::filesystem::path& path, const std::vector<DecisionTrajectory>& trajectories);
+
+/*
+{
+  "責務": { "DataGenerationOpponents": "data-generation League の標準の相手と、その Engine の所有者を保持する" },
+  "フィールド": {
+    "engines": "相手の Engine（entrants が指す実体を所有する）",
+    "entrants": "個体と Engine の組"
+  },
+  "補足": ["entrants は engines が生きている間だけ有効"]
+}
+*/
+struct DataGenerationOpponents {
+    std::vector<std::unique_ptr<Engine>> engines;
+    std::vector<LeagueEntrant> entrants;
+};
+
+/*
+{
+  "責務": { "make_data_generation_opponents": "data-generation League の標準の相手の組を作る（#503）" },
+  "処理": [
+    "過去の Hyper Fast checkpoint: プリセット 0 の scan のみと、プリセット 0 の固定 work",
+    "Pure AI: pure_best_first_search",
+    "specialist: ダイナミックマシン（盤面変化量を最大化する方針）",
+    "呼び出し側は、学習中の Hyper Fast を entrants の先頭などへ足して run_hyper_fast_data_generation_league へ渡す"
+  ],
+  "引数": { "work_units": "旧 checkpoint の固定 work unit（1 以上）" },
+  "戻り値": { "opponents": "相手の Engine と個体" },
+  "エラー": { "std::invalid_argument": "work_units が 0" },
+  "補足": [
+    "RandomAvoid family は #207 が未実装のため含めない（#207）",
+    "評価関数型は #206 の Engine が無いため含めない（#206）。どちらも実装後に entrants へ足すだけで接続できる"
+  ]
+}
+*/
+[[nodiscard]] DataGenerationOpponents make_data_generation_opponents(std::uint64_t work_units = 256);
 
 } // namespace kadoka::shogi::hyper_fast

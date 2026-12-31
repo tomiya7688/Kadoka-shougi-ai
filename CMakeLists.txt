@@ -171,6 +171,22 @@ if(NOT MSVC)
   target_compile_options(kadoka_shogi_hyper_fast_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# { 責務: [KADOKA_HYPER_FAST_PGO: C コアの profile-guided 最適化の段階を選ぶ。generate で計測用に作り、benchmark を実行した後に use で作り直す（Issue #503）], 引数: [KADOKA_HYPER_FAST_PGO: OFF・generate・use], 補足: [GCC のみ対応。profile は build ディレクトリに残る] }
+set(KADOKA_HYPER_FAST_PGO "OFF" CACHE STRING "Hyper Fast C コアの PGO 段階 (OFF, generate, use)")
+if(NOT KADOKA_HYPER_FAST_PGO STREQUAL "OFF")
+  if(NOT CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    message(FATAL_ERROR "KADOKA_HYPER_FAST_PGO は GCC が必要です")
+  endif()
+  if(KADOKA_HYPER_FAST_PGO STREQUAL "generate")
+    target_compile_options(kadoka_shogi_hyper_fast_core PRIVATE -fprofile-generate)
+    target_link_options(kadoka_shogi_hyper_fast_core PUBLIC -fprofile-generate)
+  elseif(KADOKA_HYPER_FAST_PGO STREQUAL "use")
+    target_compile_options(kadoka_shogi_hyper_fast_core PRIVATE -fprofile-use -Wno-missing-profile)
+  else()
+    message(FATAL_ERROR "KADOKA_HYPER_FAST_PGO は OFF・generate・use のいずれかです")
+  endif()
+endif()
+
 # { 責務: [kadoka_shogi_hyper_fast: SearchRequest と履歴を C コアへ渡す Engine、candidate trajectory、dataset provenance を提供する（Issue #503）], 依存: [kadoka_shogi_hyper_fast_core] [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_hyper_fast tools/hyper_fast/src/hyper_fast.cpp)
 set_target_properties(kadoka_shogi_hyper_fast PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -185,6 +201,7 @@ set_target_properties(kadoka_shogi_hyper_fast_league PROPERTIES WINDOWS_EXPORT_A
 target_link_libraries(kadoka_shogi_hyper_fast_league PUBLIC kadoka_shogi_hyper_fast kadoka_shogi_runtime
                                                             kadoka_shogi_best_manifest kadoka_shogi_league_scheduler
                                                             kadoka_shogi_dataset_registry)
+target_link_libraries(kadoka_shogi_hyper_fast_league PRIVATE kadoka_shogi_dynamic_machine kadoka_shogi_pure_best_first)
 
 # { 責務: [kadoka_shogi_hyper_fast_bench: quality-latency benchmark、teacher 比較、offline の tiny 重み学習を提供する（Issue #503）], 依存: [kadoka_shogi_hyper_fast] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_hyper_fast_bench tools/hyper_fast/src/hyper_fast_bench.cpp)

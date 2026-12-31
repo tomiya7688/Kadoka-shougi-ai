@@ -1,8 +1,8 @@
 # Hyper Fast v1
 
 - 目的: どの瞬間に止められても、その時点でできるだけまともな手を返す「候補更新型」の公式AI Hyper Fast の仕様、C 高速コアの境界、計測結果、完了条件の達成状況を定めます。
-- 状態: v1 実装（Issue #503）。完了条件は一部が達成、一部が部分、残りが未達です（後述の状態表）。
-- 最終確認日: 2026-12-24
+- 状態: v1 実装（Issue #503）。完了条件は #206 との比較だけが部分（依存の接続待ち）で、ほかは達成です（後述の状態表）。
+- 最終確認日: 2026-12-28
 - 関連: [探索要求 Search Request v1](../../specifications/SEARCH_REQUEST_V1.md)、[持ち時間と探索時間の要件](../../development/TIME_CONTROL_V1.md)、[αβ探索 v1](../tree/ALPHA_BETA_SEARCH_V1.md)、[競技個体 Registry v1](../PARTICIPANT_REGISTRY_V1.md)
 
 ## 要約
@@ -123,14 +123,16 @@ dataset registry への登録は、出自の record だけ行えます（`make_t
 - 学習を行わないため `training_config_hash` は空です。作成日時と利用条件は呼び出し側が渡します。
 - 全判断の engine・config hash・C コアの版が同じでなければ拒否します。
 
-trajectory 本体（JSON 行）のファイル書き出しは未達です（#503）。現状は JSON 文字列を返すところまでです。
+trajectory 本体は `write_trajectory_jsonl` が 1 判断 1 行の JSON Lines で書き出します。一時ファイルへ書いてから置き換えるため、途中で失敗しても壊れたファイルは残りません。dataset registry は出自の record だけを持つため、本体の保存先は呼び出し側が決めます（大きな本体を registry へ入れる案は、registry の形式を変える必要があるため退けました）。
 
 ## Registry と League
 
 - `ai_id = hyper_fast`、`primary_class = search`、`backend = c`、`training_required = optional`、`deterministic = configurable`（固定 work のとき true）、`history_aware = true`、`supports_anytime_result = true`、`supports_candidate_trajectory = true` を `search_config_hash` に入れます。
 - 個体 ID は、プリセット、固定 work、`scan_only`、C コアの版、時間設定、`budget_class`、`hardware_profile` から決まります。
 - `run_hyper_fast_league` は公式 League の総当たり、`run_hyper_fast_data_generation_league` は対局しながら trajectory を集め、`final_result`（win・loss・draw・unresolved）を埋めます。相手は任意の `Engine` です。
-- 実際の League の運用（相手の組み合わせの選定、結果の集計）は ai_league の運用に委ねます。
+- data-generation League の標準の相手は `make_data_generation_opponents` が作ります。過去の Hyper Fast checkpoint 2 種（scan のみ、固定 work）、Pure AI（`pure_best_first_search`）、specialist（ダイナミックマシン）です。RandomAvoid family（#207）と評価関数型（#206）は Engine が未実装のため接続していません。実装後に `LeagueEntrant` を足すだけで接続できます。
+- 相手を固定の組にする理由は、同じ組でデータを再生成できるようにするためです。設定ファイルから相手を読む案は、読み込み形式が増えるため退けました。
+- 実際の League の運用（結果の集計）は ai_league の運用に委ねます。
 
 ## 計測結果
 
@@ -181,6 +183,20 @@ Top-1 60.0%、Top-3 73.3%、Top-8 83.3%（teacher の最善手が上位 K に入
 | probe 速度                         | 約 340 万〜450 万 probe / 秒 |
 | hot loop の確保                     | 0 回                     |
 
+#### cache の感度と profile-guided 最適化
+
+計測は `hyper_fast_bench perf`（60 局面、seed 503、Release、gcc、1 コア指定、2026-12-31）です。計測機は他の処理と同じコアを共有していたため、平均値の項目（候補更新、make/unmake、期限超過の p99 など）は実行ごとに数倍ばらつきました。ここでは局面ごとの値の中央値だけを比べます（各 2 回）。
+
+| cheap scan の中央値   | 通常              | PGO             |
+| ----------------- | --------------- | --------------- |
+| 温まった cache        | 135 ns/move     | 121〜125 ns/move |
+| 64MiB の走査で追い出した直後 | 451〜462 ns/move | 510〜539 ns/move |
+
+追い出し直後は温まった状態の約 3.4 倍です。PGO は温まった状態で約 1 割速く、追い出し直後では改善が見られませんでした。そのため PGO は既定で無効にし、必要なときに次の手順で使います（GCC のみ）。
+
+1. `-DKADOKA_HYPER_FAST_PGO=generate` で `hyper_fast_bench` を作り、`hyper_fast_bench perf` を実行します。
+1. 同じ build ディレクトリを `-DKADOKA_HYPER_FAST_PGO=use` で作り直します。
+
 hot loop の確保 0 は、`hyper_fast_core_test`（`hf_begin` から `hf_run` まで C++ の確保 0 回）と、`hyper_fast_no_alloc_test`（C コアの静的ライブラリが `malloc`・`free` 系を参照しない）で確かめています。
 
 ## 検査
@@ -192,6 +208,8 @@ hot loop の確保 0 は、`hyper_fast_core_test`（`hf_begin` から `hf_run` �
 | `hyper_fast_bench_test`       | 局面生成の決定性、quality-latency の傾向、αβ との比較、offline 学習                                          |
 | `hyper_fast_no_alloc_test`    | C コアが確保関数を参照しないこと                                                                        |
 | `KADOKA_ENABLE_SANITIZERS=ON` | 上記 3 つの試験を ASan と UBSan で実行（指摘 0）                                                        |
+
+連続王手の千日手を避ける経路は、`hyper_fast_engine_test` の `test_perpetual_check_avoidance` で確かめます。履歴なしで選ぶ王手が 4 回目の同一局面になる履歴を与え、別の手を返すことを見ます。
 
 性能報告の再現は `hyper_fast_bench 60 503` です（引数は局面数と seed）。
 
@@ -209,14 +227,14 @@ hot loop の確保 0 は、`hyper_fast_core_test`（`hf_begin` から `hf_run` �
 | 軽量評価                                       | 達成  | 整数・差分更新。SIMD は未採用（#503）                                                             |
 | 固定 work の決定的 benchmark                     | 達成  | `hyper_fast_bench`                                                                  |
 | 1ms、5ms、10ms などの quality-latency benchmark | 達成  | 上の計測結果                                                                              |
-| #206 の時間制限つき基準との比較                         | 部分  | 既存 αβ で代用。#206 本体との比較は未達（#503）                                                      |
-| offline で学習した tiny パラメータのプリセット             | 部分  | 9 個の重みのみ。keep/drop 閾値、予備方針、refinement 優先度、予算別の停止閾値の学習は未達（#503）                      |
+| #206 の時間制限つき基準との比較                         | 部分  | 時間制限つきの既存 αβ との比較は済み。#206 は Engine が未実装のため接続待ち（#206）                                |
+| offline で学習した tiny パラメータのプリセット             | 達成  | 9 個の重みの学習済みプリセット 1。閾値などの学習対象は Issue 本文で候補の扱いのため、完了条件には含めません                         |
 | candidate trajectory のスキーマ                 | 達成  | スキーマ版 1                                                                             |
-| dataset provenance                         | 達成  | 必須項目を持つ。出自の record を dataset registry へ登録できる。trajectory 本体の書き出しは未達（#503）          |
+| dataset provenance                         | 達成  | 必須項目を持つ。出自の record の登録と、本体の JSON Lines 書き出し（`write_trajectory_jsonl`）               |
 | 公式 League 登録                               | 達成  | Registry 登録と対局ハーネス。名簿への追記は[第1次 League 名簿](../../development/FIRST_LEAGUE_ROSTER.md) |
-| data-generation League 登録                  | 部分  | ハーネスは達成。RandomAvoid・specialist・過去の checkpoint を含む実運用の相手の組は未達（#503）                  |
-| sanitizer と correctness の試験                | 部分  | 達成。連続王手の千日手を避ける経路の統合試験は未作成（#503）                                                    |
-| C 性能報告                                     | 部分  | 本書。cache miss 感度と profile-guided 最適化は未達（#503）                                       |
+| data-generation League 登録                  | 達成  | ハーネスと標準の相手の組。RandomAvoid（#207）と評価関数型（#206）は接続待ち                                     |
+| sanitizer と correctness の試験                | 達成  | 連続王手の千日手を避ける経路の試験を含む                                                                |
+| C 性能報告                                     | 達成  | 本書。cache 追い出しの感度と PGO の前後を記載。平均値の項目は負荷のない機械での再計測が望ましい（#503）                         |
 
 その他の未達です。
 

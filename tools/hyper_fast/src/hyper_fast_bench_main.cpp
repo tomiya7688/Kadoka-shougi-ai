@@ -135,6 +135,52 @@ void perf_report(const std::vector<TeacherEntry>& entries) {
                 overshoot[std::min(overshoot.size() - 1, overshoot.size() * 99 / 100)]);
 }
 
+/*
+{
+  "責務": { "cache_report": "cache miss への感度を、温まった状態と追い出した状態の cheap scan 時間の差で出す（#503）" },
+  "処理": [
+    "各局面で hf_begin と全合法手の採点を 1 回温めてから測る",
+    "最終段 cache より大きい 64MiB の領域を走査して追い出してから、同じ処理を測る"
+  ],
+  "引数": { "entries": "teacher 付き局面" },
+  "戻り値": {}
+}
+*/
+void cache_report(const std::vector<TeacherEntry>& entries) {
+    HyperFastRunner runner;
+    std::vector<unsigned char> evictor(64u * 1024u * 1024u, 1);
+    volatile unsigned sink = 0;
+    std::vector<double> warm;
+    std::vector<double> cold;
+    for (const TeacherEntry& entry : entries) {
+        const hf_position pos = to_core_position(entry.position);
+        std::vector<hf_move> moves;
+        for (const Move& m : entry.moves) {
+            moves.push_back(to_core_move(m));
+        }
+        const auto scan = [&]() {
+            const std::uint64_t start = hf_now_ns();
+            (void)hf_begin(runner.core(), &pos, moves.data(), static_cast<std::uint32_t>(moves.size()));
+            hf_limits limits{};
+            limits.max_work_units = moves.size();
+            (void)hf_run(runner.core(), &limits, nullptr);
+            return static_cast<double>(hf_now_ns() - start);
+        };
+        const double per_move = 1.0 / static_cast<double>(moves.size());
+        (void)scan();
+        warm.push_back(scan() * per_move);
+        for (std::size_t i = 0; i < evictor.size(); i += 64) {
+            evictor[i] = static_cast<unsigned char>(evictor[i] + 1);
+            sink = sink + evictor[i];
+        }
+        cold.push_back(scan() * per_move);
+    }
+    std::sort(warm.begin(), warm.end());
+    std::sort(cold.begin(), cold.end());
+    std::printf("| cheap scan warm cache (中央値) | %.0f ns/move |\n", warm[warm.size() / 2]);
+    std::printf("| cheap scan cold cache (64MiB 追い出し後、中央値) | %.0f ns/move |\n", cold[cold.size() / 2]);
+}
+
 } // namespace
 
 /*
@@ -168,6 +214,19 @@ int main(int argc, char** argv) {
                     tuned.params.w_capture, tuned.params.w_promo, tuned.params.w_check, tuned.params.w_hang,
                     tuned.params.w_king_danger, tuned.params.w_attack_delta, tuned.params.w_activity,
                     tuned.params.w_locality, tuned.params.w_king_move);
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "perf") {
+        // C の性能だけを測る（teacher を読まないため短時間で終わる。PGO の profile 収集にも使う）
+        std::vector<TeacherEntry> entries;
+        for (const Position& position : generate_positions(503, 60, 8, 90)) {
+            TeacherEntry entry;
+            entry.position = position;
+            entry.moves = generate_legal_moves(position);
+            entries.push_back(std::move(entry));
+        }
+        perf_report(entries);
+        cache_report(entries);
         return 0;
     }
     const std::size_t count = argc > 1 ? static_cast<std::size_t>(std::atoi(argv[1])) : 40;
@@ -222,5 +281,6 @@ int main(int argc, char** argv) {
     }
 
     perf_report(entries);
+    cache_report(entries);
     return 0;
 }

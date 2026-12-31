@@ -1,7 +1,12 @@
 #include "kadoka/hyper_fast/hyper_fast_league.hpp"
 
+#include "kadoka/dynamic_machine/dynamic_machine.hpp"
+#include "kadoka/pure_best_first/core_engine.hpp"
+
+#include <fstream>
 #include <map>
 #include <stdexcept>
+#include <system_error>
 #include <utility>
 
 namespace kadoka::shogi::hyper_fast {
@@ -112,6 +117,27 @@ LeagueRun play_schedule(const std::vector<LeagueEntrant>& entrants, const league
         }
     }
     return run;
+}
+
+/*
+{
+  "責務": { "make_opponent_participant": "Hyper Fast 以外の相手を Registry の個体にする" },
+  "引数": { "id": "相手の固定名", "policy": "設定を区別する文字列" },
+  "戻り値": { "participant": "ID を設定した個体" }
+}
+*/
+best::Participant make_opponent_participant(const std::string& id, const std::string& policy) {
+    best::Participant participant;
+    participant.kind = best::ParticipantKind::classical;
+    participant.family = id;
+    participant.layer = best::LayerType::raw;
+    participant.model_id = id;
+    participant.model_version = "v1";
+    participant.search_config_hash = best::compute_config_hash({{"policy", policy}});
+    participant.orchestrator_config_hash = best::compute_config_hash({{"mode", "none"}});
+    participant.time_control_config_hash = best::compute_config_hash({{"limit", "match"}});
+    participant.id = best::participant_id(participant);
+    return participant;
 }
 
 } // namespace
@@ -236,6 +262,77 @@ bool register_trajectory_dataset(kadoka::dataset::DatasetRegistry& registry,
                                  const std::string& created_at, const std::string& license,
                                  kadoka::dataset::DatasetRole role) {
     return registry.add(make_trajectory_dataset_metadata(trajectories, dataset_id, created_at, license, role));
+}
+
+/*
+{
+  "責務": { "write_trajectory_jsonl": "candidate trajectory の本体を JSON Lines ファイルへ書き出す（#503）" },
+  "処理": ["親ディレクトリを作る", ".tmp へ書いてから置き換える", "失敗したら .tmp を消して例外にする"],
+  "引数": { "path": "出力先", "trajectories": "判断ごとの記録" },
+  "戻り値": {},
+  "エラー": { "std::invalid_argument": "trajectories が空", "std::runtime_error": "書き込みに失敗した" }
+}
+*/
+void write_trajectory_jsonl(const std::filesystem::path& path, const std::vector<DecisionTrajectory>& trajectories) {
+    if (trajectories.empty()) {
+        throw std::invalid_argument("no trajectory to write");
+    }
+    std::error_code error;
+    if (path.has_parent_path()) {
+        std::filesystem::create_directories(path.parent_path(), error);
+    }
+    std::filesystem::path temporary = path;
+    temporary += ".tmp";
+    bool written = false;
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        for (const DecisionTrajectory& decision : trajectories) {
+            out << trajectory_to_json(decision) << '\n';
+        }
+        out.flush();
+        written = static_cast<bool>(out);
+    }
+    if (written) {
+        std::filesystem::rename(temporary, path, error);
+        written = !error;
+    }
+    if (!written) {
+        std::filesystem::remove(temporary, error);
+        throw std::runtime_error("could not write the trajectory file");
+    }
+}
+
+/*
+{
+  "責務": { "make_data_generation_opponents": "data-generation League の標準の相手の組を作る（#503）" },
+  "処理": ["旧 checkpoint 2 件、Pure AI 1 件、specialist 1 件を作り、個体と Engine を組にする"],
+  "引数": { "work_units": "旧 checkpoint の固定 work unit" },
+  "戻り値": { "opponents": "相手の Engine と個体" },
+  "エラー": { "std::invalid_argument": "work_units が 0" }
+}
+*/
+DataGenerationOpponents make_data_generation_opponents(std::uint64_t work_units) {
+    if (work_units == 0) {
+        throw std::invalid_argument("opponent work units must be positive");
+    }
+    DataGenerationOpponents opponents;
+    const auto add = [&opponents](best::Participant participant, std::unique_ptr<Engine> engine) {
+        opponents.entrants.push_back({std::move(participant), engine.get()});
+        opponents.engines.push_back(std::move(engine));
+    };
+    HyperFastConfig scan;
+    scan.fixed_work_units = work_units;
+    scan.scan_only = true;
+    add(make_hyper_fast_participant(scan), std::make_unique<HyperFastEngine>(scan));
+    HyperFastConfig fixed;
+    fixed.fixed_work_units = work_units;
+    add(make_hyper_fast_participant(fixed), std::make_unique<HyperFastEngine>(fixed));
+    pure_best_first::PureBestFirstConfig pure;
+    pure.expansion_budget = work_units;
+    add(make_opponent_participant("pure_best_first_search", "expansion=" + std::to_string(work_units)),
+        std::make_unique<pure_best_first::PureBestFirstSearchEngine>(pure));
+    add(make_opponent_participant("dynamic_machine", "pure"), std::make_unique<dynamic_machine::DynamicMachine>());
+    return opponents;
 }
 
 } // namespace kadoka::shogi::hyper_fast
