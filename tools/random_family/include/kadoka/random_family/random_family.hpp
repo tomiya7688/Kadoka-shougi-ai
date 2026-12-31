@@ -9,6 +9,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -66,7 +68,37 @@ enum class GamePhase {
     Endgame,
 };
 
-/* {"責務": "RandomFamilyConfig: Random Family の方式と全パラメータ（config schema）を保持する", "フィールド": {"family": "方式", "global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "child_depth": "候補の着手後をαβ探索する深さ（1以上64以下、既定2）", "node_limit": "候補1手あたりの探索ノード上限（1以上）", "avoid_preset": "RandomAvoid の悪手回避の強さ", "softmax_temperature": "Softmax の温度T（0以上。0は最善の手の一様抽選）", "top_k": "Top-K の K（1以上）", "adaptive_top_k": "trueならKを最善との差が adaptive_margin 以内の候補数にする", "adaptive_margin": "adaptive_top_k の評価差（0以上）", "epsilon": "Epsilon-Greedy の確率（0以上1以下）", "rank_lambda": "Rank Random の lambda（0以上）", "confidence_scale": "Confidence Random の評価差の尺度（0より大きい）", "confidence_max_epsilon": "Confidence Random の epsilon の上限（0以上1以下）", "phase_epsilon": "段階ごとの epsilon（序盤・中盤・終盤の順、各0以上1以下）", "opening_plies_end": "序盤の終わりの手数（この手数未満が序盤）", "endgame_start_ply": "終盤の始まりの手数", "budget_min_depth": "探索量の下限の深さ（1以上）", "budget_max_depth": "探索量の上限の深さ（下限以上64以下）", "evaluator_alpha": "評価項目の重みの Dirichlet パラメータ（6項目、各0より大きい）", "opening_min_plies": "序盤ランダムの手数の下限", "opening_max_plies": "序盤ランダムの手数の上限（下限以上）", "branch_plies": "分岐点として乱数化する手数の列"}} */
+/* {"責務": "ScheduleKind: R4 Epsilon-Greedy の epsilon の決め方（RandomSchedule の部品）を表す", "値": {"Fixed": "epsilon をそのまま使う", "Phase": "局面の段階の phase_epsilon を使う", "Confidence": "最善と次善の差から求める（confidence_max_epsilon と confidence_scale）", "Decay": "epsilon を対局数で減衰させる（epsilon / (1 + 対局数 / decay_half_games)）"}} */
+enum class ScheduleKind {
+    Fixed,
+    Phase,
+    Confidence,
+    Decay,
+};
+
+/* {"責務": "PhasePreset: R7 の段階ごとの epsilon の preset を表す（どの段階の乱数が効くかを比べるため）", "値": {"ExploreOpening": "序盤で多く、終盤は決定的", "ExploreEndgame": "上の逆順", "OpeningOnly": "序盤だけ乱数化", "MiddlegameOnly": "中盤だけ乱数化", "EndgameOnly": "終盤だけ乱数化"}} */
+enum class PhasePreset {
+    ExploreOpening,
+    ExploreEndgame,
+    OpeningOnly,
+    MiddlegameOnly,
+    EndgameOnly,
+};
+
+/* {"責務": "StopReason: 選択がどう終わったかを表す", "値": {"Completed": "手を選んだ", "NoLegalMoves": "合法手が無い（終局）", "Cancelled": "停止要求により手を選ばず終えた"}} */
+enum class StopReason {
+    Completed,
+    NoLegalMoves,
+    Cancelled,
+};
+
+/* {"責務": "SelectionControl: 1回の選択に呼び出し側が渡す、設定ではない入力（停止要求と手の出現数）を保持する", "フィールド": {"should_stop": "trueを返すと選択を取り消す（空なら取り消さない。候補の評価の前ごとに呼ぶ）", "move_count": "R10 の rare_move が使う、この局面で手が現れた回数（空なら希少度を使わない。定跡や対局記録の読み込みは呼び出し側）"}} */
+struct SelectionControl {
+    std::function<bool()> should_stop{};
+    std::function<std::size_t(const Move&)> move_count{};
+};
+
+/* {"責務": "RandomFamilyConfig: Random Family の方式と全パラメータ（config schema）を保持する", "フィールド": {"family": "方式", "global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "child_depth": "候補の着手後をαβ探索する深さ（1以上64以下、既定2）", "node_limit": "候補1手あたりの探索ノード上限（1以上）", "avoid_preset": "RandomAvoid の悪手回避の強さ", "softmax_temperature": "Softmax の温度T（0以上。0は最善の手の一様抽選）", "top_k": "Top-K の K（1以上）", "adaptive_top_k": "trueならKを最善との差が adaptive_margin 以内の候補数にする", "adaptive_margin": "adaptive_top_k の評価差（0以上）", "epsilon": "Epsilon-Greedy の確率（0以上1以下）", "rank_lambda": "Rank Random の lambda（0以上）", "confidence_scale": "Confidence Random の評価差の尺度（0より大きい）", "confidence_max_epsilon": "Confidence Random の epsilon の上限（0以上1以下）", "phase_epsilon": "段階ごとの epsilon（序盤・中盤・終盤の順、各0以上1以下）", "opening_plies_end": "序盤の終わりの手数（この手数未満が序盤）", "endgame_start_ply": "終盤の始まりの手数", "budget_min_depth": "探索量の下限の深さ（1以上）", "budget_max_depth": "探索量の上限の深さ（下限以上64以下）", "evaluator_alpha": "評価項目の重みの Dirichlet パラメータ（6項目、各0より大きい）", "opening_min_plies": "序盤ランダムの手数の下限", "opening_max_plies": "序盤ランダムの手数の上限（下限以上）", "branch_plies": "分岐点として乱数化する手数の列", "schedule": "R4 の epsilon の決め方", "decay_half_games": "Decay で epsilon が半分になる対局数（0より大きい）", "completed_games": "終えた対局数（Decay が使う。対局ごとの値で個体IDに含めない）", "confidence_disagreement_specs": "R6 が不一致を測る評価器の spec の列（空なら差 gap だけを使う）", "confidence_disagreement_weight": "R6 の不確かさに占める不一致の割合（0以上1以下）", "evaluator_sample_per_game": "trueなら R9 の重みを対局ごとに1回サンプルする（falseは着手ごと）", "rare_move_bonus": "R10 の rare_move で希少度1の手に足す評価値（0以上、仮の既定値 #352）", "opening_temperature": "R11 の序盤を一様でなく Softmax にする温度（空なら一様）"}} */
 struct RandomFamilyConfig {
     Family family = Family::Uniform;
     std::uint64_t global_seed = 0;
@@ -92,9 +124,17 @@ struct RandomFamilyConfig {
     int opening_min_plies = 8;
     int opening_max_plies = 16;
     std::vector<int> branch_plies{};
+    ScheduleKind schedule = ScheduleKind::Fixed;
+    double decay_half_games = 1000.0; /* 仮の既定値（#352） */
+    std::uint64_t completed_games = 0;
+    std::vector<std::string> confidence_disagreement_specs{};
+    double confidence_disagreement_weight = 0.5; /* 仮の既定値（#352） */
+    bool evaluator_sample_per_game = false;
+    int rare_move_bonus = 100; /* 仮の既定値（#352） */
+    std::optional<double> opening_temperature{};
 };
 
-/* {"責務": "DecisionTrace: 1手の選択の記録（seed・サンプル値・候補集合・確率分布・選んだ手）を保持する。データセットの provenance に使う", "フィールド": {"family_name": "方式の機械名（pure_..._v1）", "source_family": "常に random_exploration（探索用の棋譜であることを示す tag）", "location": "この方式の主な乱数の場所", "seed": "この決定に使った seed", "rng_version": "乱数の版（再現の条件）", "ply": "手数", "phase": "局面の段階", "sampled_values": "方式がサンプルした値の名前と値の列", "candidates": "合法手（生成順）", "scores": "候補ごとの評価値（手番側の視点。未完了は0）", "complete": "候補ごとに評価が確定したか", "probabilities": "候補ごとの選択確率（candidates と同じ順）", "selected_index": "選んだ手の candidates 上の添字（無ければ空）", "selected": "選んだ手", "best_score": "確定した候補の最大評価（無ければ空）", "regret": "最大評価から選んだ手の評価を引いた値（確定した場合のみ）", "fallback": "方式の条件を満たさず代わりの分布を使ったならtrue", "stochastic": "確率が正の手が2つ以上ならtrue", "nodes": "評価に使った探索ノード数の合計"}} */
+/* {"責務": "DecisionTrace: 1手の選択の記録（seed・サンプル値・候補集合・確率分布・選んだ手）を保持する。データセットの provenance に使う", "フィールド": {"family_name": "方式の機械名（pure_..._v1）", "source_family": "常に random_exploration（探索用の棋譜であることを示す tag）", "location": "この方式の主な乱数の場所", "seed": "この決定に使った seed", "rng_version": "乱数の版（再現の条件）", "ply": "手数", "phase": "局面の段階", "sampled_values": "方式がサンプルした値の名前と値の列", "candidates": "合法手（生成順）", "scores": "候補ごとの評価値（手番側の視点。未完了は0）", "complete": "候補ごとに評価が確定したか", "probabilities": "候補ごとの選択確率（candidates と同じ順）", "selected_index": "選んだ手の candidates 上の添字（無ければ空）", "selected": "選んだ手", "best_score": "確定した候補の最大評価（無ければ空）", "regret": "最大評価から選んだ手の評価を引いた値（確定した場合のみ）", "fallback": "方式の条件を満たさず代わりの分布を使ったならtrue", "stochastic": "確率が正の手が2つ以上ならtrue", "nodes": "評価に使った探索ノード数の合計", "stop_reason": "選択の終わり方"}} */
 struct DecisionTrace {
     std::string family_name;
     std::string source_family = "random_exploration";
@@ -115,6 +155,7 @@ struct DecisionTrace {
     bool fallback = false;
     bool stochastic = false;
     std::uint64_t nodes = 0;
+    StopReason stop_reason = StopReason::Completed;
 };
 
 /* {"責務": "SelectionResult: 1手の選択の結果（選んだ手と記録）を保持する", "フィールド": {"move": "選んだ手（合法手が無ければ空）", "trace": "選択の記録"}} */
@@ -129,8 +170,9 @@ class RandomFamilySelector {
     /* {"責務": "RandomFamilySelector: 設定を検証して選択器を作る", "引数": {"config": "方式と全パラメータ"}, "戻り値": {"selector": "作った選択器"}, "副作用": "なし", "エラー": "設定が範囲外なら invalid_argument"} */
     explicit RandomFamilySelector(RandomFamilyConfig config);
 
-    /* {"責務": "select: 局面と手数から、設定の方式で1手を選ぶ", "処理": ["1: 手数が負なら例外にする", "2: 合法手を生成する。無ければ空の結果を返す", "3: 方式に応じて評価し、確率分布を作る", "4: seedから作った乱数で1回抽選する"], "引数": {"position": "局面（変更しない）", "ply": "手数（0以上）"}, "戻り値": {"result": "選んだ手と記録"}, "副作用": "なし", "エラー": "手数が負なら invalid_argument"} */
-    [[nodiscard]] SelectionResult select(const shogi::Position& position, int ply) const;
+    /* {"責務": "select: 局面と手数から、設定の方式で1手を選ぶ", "処理": ["1: 手数が負なら例外にする", "2: 合法手を生成する。無ければ空の結果を返す", "3: 方式に応じて評価し、確率分布を作る", "4: seedから作った乱数で1回抽選する", "5: 停止要求があれば手を返さず stop_reason を Cancelled にする"], "引数": {"position": "局面（変更しない）", "ply": "手数（0以上）", "control": "停止要求と手の出現数（省略可）"}, "戻り値": {"result": "選んだ手と記録"}, "副作用": "なし", "エラー": "手数が負なら invalid_argument"} */
+    [[nodiscard]] SelectionResult select(const shogi::Position& position, int ply,
+                                         const SelectionControl& control = {}) const;
 
     /* {"責務": "config: 検証済みの設定を返す", "引数": {}, "戻り値": {"config": "設定の参照"}, "副作用": "なし", "エラー": "なし"} */
     [[nodiscard]] const RandomFamilyConfig& config() const noexcept;
@@ -138,6 +180,15 @@ class RandomFamilySelector {
   private:
     RandomFamilyConfig config_;
 };
+
+/* {"責務": "phase_epsilon_preset: preset に対応する段階ごとの epsilon（序盤・中盤・終盤）を返す", "引数": {"preset": "preset"}, "戻り値": {"epsilon": "3段階の epsilon（仮の値、#352）"}, "副作用": "なし", "エラー": "なし"} */
+[[nodiscard]] std::array<double, 3> phase_epsilon_preset(PhasePreset preset);
+
+/* {"責務": "config_to_map: 再現に効く全設定を名前と値の map にする（config schema の保存形式と個体IDの入力）", "処理": ["1: 全項目を文字列にする", "2: 対局ごとの値（participant_id・game_id・completed_games）は入れない"], "引数": {"config": "設定"}, "戻り値": {"map": "名前と値"}, "副作用": "なし", "エラー": "なし"} */
+[[nodiscard]] std::map<std::string, std::string> config_to_map(const RandomFamilyConfig& config);
+
+/* {"責務": "config_from_map: 名前と値の map から設定を組み立てる（AI creation tool が部品を組み合わせる口）", "処理": ["1: 既定値から始めて指定の項目を上書きする", "2: 選択器で範囲を検査する"], "引数": {"values": "config_to_map の名前と値（一部だけでもよい）"}, "戻り値": {"config": "検証済みの設定"}, "副作用": "なし", "エラー": "未知の名前・解釈できない値・範囲外は invalid_argument"} */
+[[nodiscard]] RandomFamilyConfig config_from_map(const std::map<std::string, std::string>& values);
 
 /* {"責務": "derive_seed: 大域seed・参加者・対局・手数・構成要素から、1つの決定に使う seed を作る", "処理": ["1: 大域seedを splitmix64 で混ぜる", "2: 参加者・対局・手数・構成要素を順に混ぜ込む（段ごとに混ぜるので入れ替えた組は別の seed になる）"], "引数": {"global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "ply": "手数（対局開始時の値は0）", "component_id": "構成要素の番号（方式ごとの乱数を分けるため）"}, "戻り値": {"seed": "決定に使う seed"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] std::uint64_t derive_seed(std::uint64_t global_seed, std::uint64_t participant_id, std::uint64_t game_id,
@@ -245,13 +296,16 @@ struct DatasetCoverage {
 [[nodiscard]] DatasetCoverage measure_dataset_coverage(std::span<const DatasetCoverageRecord> records,
                                                        std::span<const DatasetCoverageRecord> reference);
 
+/* {"責務": "edge_record: 局面と手から、被覆の計算に使う鍵の組を作る", "処理": ["1: SFEN と USI 表記を FNV-1a で64bitの鍵にする（実行環境が変わっても同じ値）"], "引数": {"position": "局面", "move": "手"}, "戻り値": {"record": "局面鍵と手鍵"}, "副作用": "なし", "エラー": "なし"} */
+[[nodiscard]] DatasetCoverageRecord edge_record(const shogi::Position& position, const Move& move);
+
 /* {"責務": "detect_branch_plies: 定跡の各手数で定跡手が2つ以上ある手数（分岐点）を昇順に返す。R12 の branch_plies を定跡から作る純粋部分（定跡の読み込みは含まない）", "処理": ["1: 手数0から順に、その手数の定跡手の数を見る", "2: 数が2以上の手数を集める（1手だけの手数は分岐ではない）"], "引数": {"book_move_counts": "手数0からの定跡手の数の列（各値は0以上）"}, "戻り値": {"plies": "分岐点の手数の列（昇順）"}, "副作用": "なし", "エラー": "負の定跡手数があれば invalid_argument"} */
 [[nodiscard]] std::vector<int> detect_branch_plies(std::span<const int> book_move_counts);
 
 /* {"責務": "trace_to_json: 選択の記録を provenance 用の1行のJSON文字列にする", "処理": ["1: seed・rng版・段階・方式・source_family を並べる", "2: サンプル値・候補・評価・確率・選んだ手を並べる"], "引数": {"trace": "選択の記録"}, "戻り値": {"json": "1行のJSON文字列"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] std::string trace_to_json(const DecisionTrace& trace);
 
-/* {"責務": "FamilyBenchmarkRow: 方式ごとの Strength × Diversity の指標を保持する", "フィールド": {"name": "方式の機械名", "decisions": "決定の数", "mean_regret": "平均の後悔（強さの損失。小さいほど強い）", "move_entropy": "選んだ手の経験分布のエントロピー（多様性。大きいほど多様）", "distinct_ratio": "異なる選択手の数 ÷ 決定数", "pareto_optimal": "他のどの方式より強さと多様性の両方で劣らず、片方で勝るなら false（非支配ならtrue）"}} */
+/* {"責務": "FamilyBenchmarkRow: 方式ごとの Strength × Diversity の指標を保持する", "フィールド": {"name": "方式の機械名", "decisions": "決定の数", "mean_regret": "平均の後悔（強さの損失。小さいほど強い）", "move_entropy": "選んだ手の経験分布のエントロピー（多様性。大きいほど多様）", "distinct_ratio": "異なる選択手の数 ÷ 決定数", "coverage_gain": "基準の辺の集合に無い辺の割合（coverage_gain_score、0以上1以下）", "rating": "対局評価が与える rating（未計測は空。#351 の対局評価が入れる）", "pareto_optimal": "他のどの方式より強さと多様性の両方で劣らず、片方で勝るなら false（非支配ならtrue）"}} */
 struct FamilyBenchmarkRow {
     std::string name;
     std::size_t decisions = 0;
@@ -259,11 +313,14 @@ struct FamilyBenchmarkRow {
     double move_entropy = 0.0;
     double distinct_ratio = 0.0;
     bool pareto_optimal = false;
+    double coverage_gain = 0.0;
+    std::optional<double> rating{};
 };
 
-/* {"責務": "benchmark_families: 同じ局面列に各方式を適用し、強さと多様性の指標を求める（同じ seed の規則で再現する）", "処理": ["1: 各方式の選択器を作る", "2: 各局面で select し、後悔と選んだ手を集める", "3: 選んだ手の経験分布のエントロピーを求める", "4: mark_pareto_frontier で非支配かを判定する"], "引数": {"configs": "方式ごとの設定", "positions": "局面の列（変更しない）"}, "戻り値": {"rows": "方式ごとの指標（configs と同じ順）"}, "副作用": "なし", "エラー": "設定が不正なら invalid_argument"} */
+/* {"責務": "benchmark_families: 同じ局面列に各方式を適用し、強さと多様性の指標を求める（同じ seed の規則で再現する）", "処理": ["1: 各方式の選択器を作る", "2: 各局面で select し、後悔と選んだ手を集める", "3: 選んだ手の経験分布のエントロピーを求める", "4: mark_pareto_frontier で非支配かを判定する"], "引数": {"configs": "方式ごとの設定", "positions": "局面の列（変更しない）", "reference": "CoverageGain の基準の辺（空なら全件が新規）"}, "戻り値": {"rows": "方式ごとの指標（configs と同じ順）"}, "副作用": "なし", "エラー": "設定が不正なら invalid_argument"} */
 [[nodiscard]] std::vector<FamilyBenchmarkRow> benchmark_families(std::span<const RandomFamilyConfig> configs,
-                                                                 std::span<const shogi::Position> positions);
+                                                                 std::span<const shogi::Position> positions,
+                                                                 std::span<const DatasetCoverageRecord> reference = {});
 
 /* {"責務": "mark_pareto_frontier: 強さ（後悔の小ささ）と多様性（エントロピーの大きさ）の Pareto 前線を印す", "処理": ["1: 各行について、片方で劣らず片方で勝つ行があるか調べる", "2: 無ければ pareto_optimal を true にする"], "引数": {"rows": "指標の行（変更される）"}, "戻り値": {}, "副作用": "rows の pareto_optimal が変わる", "エラー": "なし"} */
 void mark_pareto_frontier(std::vector<FamilyBenchmarkRow>& rows);

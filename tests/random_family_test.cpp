@@ -1,11 +1,14 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/random_family/random_family.hpp"
+#include "kadoka/random_family/random_family_analysis.hpp"
 #include "kadoka/usi.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -416,6 +419,167 @@ void test_terminal_position() {
     }
 }
 
+/* {"責務": "sampled: 記録から名前のサンプル値を取り出す（無ければ -1）", "引数": {"trace": "記録", "name": "名前"}, "戻り値": {"value": "値"}, "副作用": "なし", "エラー": "なし"} */
+double sampled(const DecisionTrace& trace, const std::string& name) {
+    for (const auto& [key, value] : trace.sampled_values)
+        if (key == name)
+            return value;
+    return -1.0;
+}
+
+/* {"責務": "test_stop_reason_and_cancel: 取消と正常終了の停止理由を検証する", "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "失敗は例外"} */
+void test_stop_reason_and_cancel() {
+    using namespace kadoka::random_family;
+    const Position position = Position::from_sfen(kStartSfen);
+    const RandomFamilySelector selector(base_config(Family::Softmax));
+    require(selector.select(position, 0).trace.stop_reason == StopReason::Completed, "normal end must be completed");
+    for (const int limit : {0, 5}) {
+        int calls = 0;
+        SelectionControl control;
+        control.should_stop = [&calls, limit] { return calls++ >= limit; };
+        const SelectionResult stopped = selector.select(position, 0, control);
+        require(!stopped.move && stopped.trace.probabilities.empty() &&
+                    stopped.trace.stop_reason == StopReason::Cancelled,
+                "cancel must return no move");
+        require(trace_to_json(stopped.trace).find("\"stop_reason\":\"cancelled\"") != std::string::npos,
+                "json must keep the stop reason");
+    }
+}
+
+/* {"責務": "test_color_mirror: 先後を反転した局面で、候補の評価と確率の集合が一致することを検証する", "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "失敗は例外"} */
+void test_color_mirror() {
+    const RandomFamilySelector selector(base_config(Family::Softmax));
+    const SelectionResult first = selector.select(Position::from_sfen("4k4/9/9/9/4r4/9/2P6/9/4K4 b G 1"), 0);
+    const SelectionResult second = selector.select(Position::from_sfen("4k4/9/6p2/9/4R4/9/9/9/4K4 w g 1"), 0);
+    const auto sorted = [](auto values) {
+        std::sort(values.begin(), values.end());
+        return values;
+    };
+    require(sorted(first.trace.scores) == sorted(second.trace.scores), "mirrored position must have mirrored scores");
+    const auto p = sorted(first.trace.probabilities);
+    const auto q = sorted(second.trace.probabilities);
+    require(p.size() == q.size(), "mirrored position must have the same number of moves");
+    for (std::size_t i = 0; i < p.size(); ++i)
+        require(near(p[i], q[i]), "mirrored position must have the same distribution");
+}
+
+/* {"責務": "test_schedule_and_options: 減衰・段階 preset・不一致・対局ごとの重み・希少手・重み付き序盤を検証する", "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "失敗は例外"} */
+void test_schedule_and_options() {
+    using namespace kadoka::random_family;
+    const Position position = Position::from_sfen(kStartSfen);
+    RandomFamilyConfig decay = base_config(Family::EpsilonGreedy);
+    decay.schedule = ScheduleKind::Decay;
+    decay.epsilon = 0.4;
+    decay.decay_half_games = 100.0;
+    decay.completed_games = 100;
+    require(near(sampled(RandomFamilySelector(decay).select(position, 0).trace, "epsilon"), 0.2),
+            "decay must halve epsilon");
+    decay.schedule = ScheduleKind::Phase;
+    decay.phase_epsilon = phase_epsilon_preset(PhasePreset::ExploreEndgame);
+    require(near(sampled(RandomFamilySelector(decay).select(position, 200).trace, "epsilon"), 0.3),
+            "phase schedule must use the phase epsilon");
+    decay.schedule = ScheduleKind::Confidence;
+    require(sampled(RandomFamilySelector(decay).select(position, 0).trace, "epsilon") > 0.0,
+            "confidence schedule must give epsilon");
+
+    RandomFamilyConfig doubt = base_config(Family::ConfidenceRandom);
+    doubt.confidence_disagreement_specs = {"material=1", "material=1,mobility=5", "material=1,king_safety=5"};
+    const SelectionResult unsure = RandomFamilySelector(doubt).select(position, 0);
+    check_distribution(unsure.trace);
+    require(sampled(unsure.trace, "disagreement") >= 0.0, "disagreement must be recorded");
+
+    RandomFamilyConfig mix = base_config(Family::EvaluatorMix);
+    mix.evaluator_sample_per_game = true;
+    const RandomFamilySelector mixer(mix);
+    require(near(sampled(mixer.select(position, 0).trace, "weight_material"),
+                 sampled(mixer.select(position, 9).trace, "weight_material")),
+            "per game weights must stay fixed");
+
+    RandomFamilyConfig persona = base_config(Family::Persona);
+    for (persona.game_id = 0; persona.game_id < 200; ++persona.game_id)
+        if (sampled(RandomFamilySelector(persona).select(position, 0).trace, "persona_index") == 8.0)
+            break;
+    require(persona.game_id < 200, "rare move persona must be reachable");
+    persona.rare_move_bonus = 100000;
+    SelectionControl counts;
+    counts.move_count = [](const kadoka::shogi::Move& move) {
+        return kadoka::shogi::move_to_usi(move) == "1g1f" ? std::size_t{0} : std::size_t{50};
+    };
+    const SelectionResult rare = RandomFamilySelector(persona).select(position, 0, counts);
+    require(rare.move && kadoka::shogi::move_to_usi(*rare.move) == "1g1f",
+            "rare move persona must prefer the never played move");
+
+    RandomFamilyConfig opening = base_config(Family::OpeningRandom);
+    opening.opening_temperature = 50.0;
+    const SelectionResult weighted = RandomFamilySelector(opening).select(position, 0);
+    check_distribution(weighted.trace);
+    require(near(sampled(weighted.trace, "temperature"), 50.0), "weighted opening must use softmax");
+}
+
+/* {"責務": "test_config_map: 設定の往復と、不正な部品の指定の拒否を検証する", "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "失敗は例外"} */
+void test_config_map() {
+    using namespace kadoka::random_family;
+    RandomFamilyConfig config = base_config(Family::EpsilonGreedy);
+    config.schedule = ScheduleKind::Decay;
+    config.branch_plies = {3, 5};
+    config.confidence_disagreement_specs = {"material=1", "material=1,mobility=2"};
+    config.opening_temperature = 12.5;
+    const auto map = config_to_map(config);
+    require(config_to_map(config_from_map(map)) == map, "config map must round trip");
+    const std::vector<std::map<std::string, std::string>> invalid = {
+        {{"unknown", "1"}}, {{"epsilon", "x"}}, {{"epsilon", "2"}}, {{"family", "none"}}};
+    for (const auto& bad : invalid) {
+        bool rejected = false;
+        try {
+            (void)config_from_map(bad);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, "invalid config map must be rejected");
+    }
+}
+
+/* {"責務": "test_analysis: 学習記録・被覆比較・画面向け JSON・CoverageGain を検証する", "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "失敗は例外"} */
+void test_analysis() {
+    using namespace kadoka::random_family;
+    const Position position = Position::from_sfen(kStartSfen);
+    const SelectionResult result = RandomFamilySelector(base_config(Family::Uniform)).select(position, 0);
+    TrajectoryRecord record;
+    record.trace = result.trace;
+    require(trajectory_to_json(record).find("\"reanalysis\":null,\"result\":null") != std::string::npos,
+            "unlabeled record must keep null labels");
+    record.reanalysis = Reanalysis{"strong\"eval", result.trace.candidates[0], 10};
+    record.result = "black_win";
+    require(trajectory_to_json(record).find("strong\\\"eval") != std::string::npos, "strings must be escaped");
+    const RelabelCounts relabel = count_relabel_changes(std::vector<TrajectoryRecord>{record});
+    require(relabel.relabeled == 1 && relabel.changed == (result.trace.selected_index.value() == 0 ? 0U : 1U),
+            "relabel changes must be counted");
+
+    const std::vector<ExplorationRun> runs = {{"random", {{{1, 1}, {1, 2}}, {{1, 1}, {2, 1}}}, 1000000},
+                                              {"minor", {}, 0}};
+    const std::vector<DatasetCoverageRecord> reference = {{1, 1}};
+    const std::vector<DatasetCoverageRecord> useful = {{1, 2}, {1, 1}};
+    const std::vector<DatasetCoverageRecord> golden = {{2, 1}};
+    const auto rows = compare_exploration(runs, reference, useful, golden);
+    require(near(rows[0].new_edges_per_1k_games, 1000.0) && rows[0].useful_rare_edges == 1 &&
+                rows[0].golden_discoveries == 1 && near(rows[0].duplicate_ratio, 0.25) &&
+                near(rows[0].new_edges_per_million_nodes.value(), 2.0),
+            "exploration metrics must match the definition");
+    require(!rows[1].new_edges_per_million_nodes, "no nodes must give no efficiency");
+
+    const std::vector<Position> positions = {position};
+    const std::vector<RandomFamilyConfig> configs = {base_config(Family::Uniform)};
+    const auto fresh = benchmark_families(configs, positions);
+    require(near(fresh[0].coverage_gain, 1.0), "all edges must be new without reference");
+    const std::vector<DatasetCoverageRecord> seen = {edge_record(position, result.move.value())};
+    require(near(benchmark_families(configs, positions, seen)[0].coverage_gain, 0.0), "known edge must not count");
+
+    const std::string json = dashboard_json(fresh[0], std::vector<DecisionTrace>{result.trace}, {});
+    require(json.find("\"rating\":null") != std::string::npos && json.find("\"selected_rank\":") != std::string::npos,
+            "dashboard json must carry rating and rank");
+    require(component_catalog_json().find("\"RandomSchedule\"") != std::string::npos, "catalog must list components");
+}
+
 } /* namespace */
 
 /* {"責務": "main: Random Family の全検証を実行し、失敗があれば終了コードを1にする", "処理": ["1: 各検証を順に実行する", "2: 失敗を標準エラーに出す"], "引数": {}, "戻り値": {"exit_code": "0なら全て通過"}, "副作用": "標準出力・標準エラーへ結果を書く", "エラー": "検証が失敗すると1"} */
@@ -434,6 +598,11 @@ int main() {
         test_dataset_value_parts();
         test_branch_plies_detection();
         test_invalid_inputs();
+        test_stop_reason_and_cancel();
+        test_color_mirror();
+        test_schedule_and_options();
+        test_config_map();
+        test_analysis();
         test_terminal_position();
     } catch (const std::exception& error) {
         std::cerr << "random_family_test failed: " << error.what() << '\n';

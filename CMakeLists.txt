@@ -521,7 +521,8 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_random_family: 乱数を入れる場所を分けたRandom Family（R0〜R12）の選択器と記録・Strength×Diversity指標を提供する（Issue #352）], 依存: [kadoka_shogi_alpha_beta] }
-add_library(kadoka_shogi_random_family tools/random_family/src/random_family.cpp)
+add_library(kadoka_shogi_random_family tools/random_family/src/random_family.cpp
+                                          tools/random_family/src/random_family_analysis.cpp)
 
 target_include_directories(kadoka_shogi_random_family PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/random_family/include)
 

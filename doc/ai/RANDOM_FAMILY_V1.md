@@ -3,16 +3,16 @@
 ## 要約
 
 - 目的: 乱数を入れる場所を分けた探索AI群（R0〜R12）を作り、強さ（後悔の小ささ）と多様性（確率分布のエントロピー）の組で比較できるようにします。
-- 状態: 実装済み（部分）。方式と記録・指標の核、R0〜R12 の Registry 登録は実装しました。GUI、MINOR との比較、定跡の読み込みは未実装です（後述の「未達」）。定跡の手数ごとの手の数から分岐点を求める部品は実装しました。
-- 最終確認日: 2026-12-24
+- 状態: 実装済み（部分）。R0〜R12、設定の保存形式、取消、記録、指標、被覆比較、画面向け JSON、Registry 登録を実装しました。対局ハーネス、#351 の MINOR の棋譜、#323 の画面への接続は未接続です（後述の「未接続の依存」）。
+- 最終確認日: 2026-12-28
 - 親ページ: [設計書の目次](../README.md)
 - 関連機能・ADR: [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、[移動選択 v1](../training/MOVE_SELECTOR_V1.md)、Issue #352（親 #205、関連 #207 #317 #323 #351 #350 #16 #473 #428 #217）
 
 ## 背景と範囲
 
 - 解決する問題: 単一の「ランダムAI」では、生成される探索分布や棋譜の多様性を制御できません。乱数を入れる場所ごとに方式を分け、同じ条件で比べられるようにします。
-- 対象: 方式の選択（R0〜R12）、設定の検査、seed による再現、選択の記録（provenance）、RandomnessBudget、DatasetValue の式、強さと多様性の指標と Pareto 前線、AI creation tool 向けの対応表。
-- 対象外: 対局の組み合わせ（PairingValue）、family cap の運用、Registry 登録、#323 の画面、#351 の MINOR との比較。
+- 対象: 方式の選択（R0〜R12）、設定の検査、seed による再現、選択の記録（provenance）、RandomnessBudget、DatasetValue の式、強さと多様性の指標と Pareto 前線、被覆比較、画面向け JSON、AI creation tool 向けの部品、Registry 登録。
+- 対象外: 対局の組み合わせ（PairingValue）、family cap の運用、#323 の画面の描画、#351 の MINOR の実装。
 
 ## 乱数を入れる場所（11分類）
 
@@ -41,6 +41,10 @@
 
 値の範囲は `validate_config` が検査し、範囲外は `invalid_argument` にします。
 
+追加の項目は `schedule`（fixed / phase / confidence / decay）、`decay_half_games`、`completed_games`、`confidence_disagreement_specs`・`confidence_disagreement_weight`、`evaluator_sample_per_game`、`rare_move_bonus`、`opening_temperature` です。
+
+`config_to_map` と `config_from_map` が保存形式です。AI creation tool はこの名前と値で部品（RandomSelector・RandomSchedule・RandomizedCompute・RandomizedEvaluator・RandomizedPersona）を組み合わせます。未知の名前と解釈できない値は拒否します。対局ごとの値（`participant_id`・`game_id`・`completed_games`）は含めません。
+
 ## 抽選の仕組み
 
 1. 合法手を生成し、方式に応じて候補ごとの確率分布 P(a|s) を作ります。
@@ -57,16 +61,22 @@
 - R1 RandomAvoid: 評価 ≥ -基準 の候補に一様。候補が無ければ最善の手。
 - R2 Softmax: P(a) ∝ exp((s(a) − max) / T)。T=0 は最善（同点は均等）。
 - R3 Top-K: 評価の高い順の先頭 K 手に一様。`adaptive_top_k` では最善との差が `adaptive_margin` 以内の数（最低1）。
-- R4 Epsilon-Greedy: P = ε/n + (1−ε)·最善の一様分布。
+- R4 Epsilon-Greedy: P = ε/n + (1−ε)·最善の一様分布。ε は `schedule` で、固定値、段階別（`phase_epsilon`）、差から計算（R6 の gap の式）、対局数で減衰（ε / (1 + 対局数 / `decay_half_games`)、仮の半減数 1000、#352）から選びます。
 - R5 Rank Random: 順位 r に exp(−λr) を正規化して割り当てる（評価の絶対差は使わない）。
-- R6 Confidence Random: ε = max_ε × scale / (scale + gap)。gap は最善と次善の差（候補が1つ以下なら0）。
-- R7 Phase Random: 段階（序盤・中盤・終盤）ごとの ε で、R4 と同じ混合。
-- R8 Search-Budget Random: 深さを [min, max] から一様に決め、その深さの評価で最善を選ぶ。
-- R9 Evaluator Mix: 評価項目6種の重みを Dirichlet(α) からサンプルし、整数の重みの spec を作って最善を選ぶ。
-- R10 Persona: 対局開始時（手数0）に9種の人格から1つ選ぶ。対局中は同じ人格を使う。
-- R11 Opening Random: 対局開始時に序盤の手数 N を [min, max] から決める。手数が N 未満は一様、以後は最善。
+- R6 Confidence Random: ε = max_ε × u。u は scale / (scale + gap)。gap は最善と次善の差（候補が1つ以下なら0）。`confidence_disagreement_specs` を指定した時は、各評価器の最善手から不一致度 d を求め、u = (1−w)·u + w·d にします（w の仮の既定値 0.5、#352）。指定が空なら gap だけを使います（評価器の数だけ探索量が増えるため、既定は空です）。
+- R7 Phase Random: 段階（序盤・中盤・終盤）ごとの ε で、R4 と同じ混合。`phase_epsilon_preset` が、順方向、逆順、1段階だけの preset を返します（値は仮、#352）。
+- R8 Search-Budget Random: 深さを [min, max] から一様に決め、その深さの評価で最善を選ぶ。探索量は深さだけを乱数化します。実時間は seed で再現できず、ノード数の打ち切りは候補ごとの深さが揃わないため退けました。
+- R9 Evaluator Mix: 評価項目6種の重みを Dirichlet(α) からサンプルし、整数の重みの spec を作って最善を選ぶ。`evaluator_sample_per_game` を true にすると、対局ごとに1回だけサンプルします。
+- R10 Persona: 対局開始時（手数0）に9種の人格から1つ選ぶ。対局中は同じ人格を使う。rare_move は、呼び出し側が手の出現数を渡すと `round(希少度 × rare_move_bonus)` を抽選用の評価に足します（記録の評価と regret は変えません。仮の加点 100、#352）。出現数が無い時は素材評価だけです。
+- R11 Opening Random: 対局開始時に序盤の手数 N を [min, max] から決める。手数が N 未満は一様（`opening_temperature` を指定した時は Softmax の重み付き）、以後は最善。
 - R12 Branch Random: `branch_plies` の手数だけ上位K手に一様。それ以外は最善。
 - 分岐点の判定（`detect_branch_plies`）: 定跡の各手数で定跡手が2つ以上ある手数を昇順に返す。負の手数は `invalid_argument`。
+
+## 停止理由と取消
+
+`select` の第3引数 `SelectionControl` に停止要求を渡せます。候補の評価の前ごとに確認し、要求があれば手も確率も返さず、`stop_reason` を `cancelled` にします。代わりの手を返す案は、取消した手が学習データに混ざるため退けました。1候補の探索の途中では止まりません。合法手が無い局面は `no_legal_moves`、通常は `completed` です。
+
+先後を反転した局面では、手番側の視点の評価と確率の集合が一致することを期待値にします（候補の生成順は反転で変わるため、順序は比べません）。
 
 ## seed と再現
 
@@ -92,6 +102,14 @@
 - `measure_dataset_coverage` は、呼び出し側が作る鍵（局面の鍵・手の鍵）から一意な局面数・一意な辺数（局面と手の組）・基準集合に無い新しい辺数を数えます。Core に依存しない部品です。
 - 各項目は 0 以上 1 以下の割合を返す純粋関数です（`coverage_gain_score`・`novelty_score`・`relabel_utility_score`・`diversity_score`・`corruption_cost_score`。共通部分は `unit_ratio`）。重みは `DatasetValueWeights` で、既定値は仮の 1.0（#352）です。`weighted_dataset_value` が重み付きの和を返します。定義と既定値は次の節を正とします。
 
+## 学習記録・被覆比較・画面向け JSON
+
+`random_family_analysis.hpp` が次を提供します。
+
+- `TrajectoryRecord`: 打った手の記録、後からの強い再解析、対局結果を別の項目にします。`count_relabel_changes` は `relabel_utility_score` の入力を数えます。
+- `compare_exploration`: 方式ごとの対局の辺から、1000対局あたりの新しい辺、有用な稀な辺と golden の発見数、重複率、100万ノードあたりの新しい辺を求めます。#351 の MINOR は同じ `ExplorationRun` を渡して比べます。
+- `dashboard_json`: seed、確率分布、選んだ順位、regret、サンプル値、予算、段階ごとのエントロピー、rating、CoverageGain、DatasetValue を #323 の画面へ渡す形にします。
+
 ## 指標と Pareto 前線
 
 `benchmark_families` は同じ局面列に各方式を適用し、次を集計します。
@@ -99,8 +117,10 @@
 - 平均の後悔（強さの損失。小さいほど強い）。
 - 平均のエントロピー（決定ごとの確率分布。大きいほど多様）。
 - 異なる選択手の割合（決定数に対する比）。
+- CoverageGain（`reference` の辺に無い辺の割合）。
+- rating は空です。対局評価（#351）の値を呼び出し側が入れます。
 
-`mark_pareto_frontier` は、後悔の小ささと多様性の大きさの両方で他に支配されない方式に `pareto_optimal` を付けます。局面の手数は、列の添字とします。
+`mark_pareto_frontier` は、後悔の小ささと多様性の大きさの両方で他に支配されない方式に `pareto_optimal` を付けます。局面の手数は、列の添字とします。Pareto の軸は後悔とエントロピーの2つです。rating は未計測があり、CoverageGain は基準の集合に依存するため、軸にしませんでした。
 
 ## 純粋部品の既定値と退けた案
 
@@ -117,31 +137,26 @@ Issue #352 で仕様が未定の項目は、次の仮の定義で純粋関数に
 | `disagreement_score`（R6） | (評価器数 − 最善手の最多件数) ÷ 評価器数。0 または 1 個なら 0 | 最善手の分布のエントロピー（評価器数が少ないと段階が粗く、log の底も決める必要があるため退けた）。全員一致か否かの2値（段階が無いため退けた） |
 | `move_rarity_scores`（R10） | 1 − 出現数 ÷ 総出現数。総出現数が 0 なら全て 0 | 1 ÷ 出現数（上限が無く正規化が必要なため退けた）。−log(出現割合)（上限が無いため退けた） |
 
-`disagreement_score` と `move_rarity_scores` は純粋関数だけです。R6 の評価器の並びへの接続と、R10 の rare_move の重みへの組み込みは後続の作業で、対局や定跡の読み込みには依存しません。
+`disagreement_score` は R6、`move_rarity_scores` は R10 の rare_move が使います。
 
-## 未達と後回し
+## 未接続の依存
 
-Issue #352 の完了条件21件のうち、次は未達です。
+完了条件のうち、次の接続部分だけが未接続です。
 
-- 対局ハーネスへの接続（登録した個体を対局に使う処理）は未実装（依存: #351 の対局ハーネス、対局評価）。
-- #323 の画面（dashboard）は未実装（依存: #323 の画面基盤）。本設計は JSON の記録と指標の値までです。
-- #351 の MINOR との比較は未実装（依存: #351 の coverage-aware の方式と対局評価）。
-- 定跡の読み込みは未実装（依存: 定跡のファイル形式と読み込み。`detect_branch_plies` は手数ごとの定跡手の数の列を受け取り、2手以上の手数を分岐点として返す純粋部分。その結果を R12 の `branch_plies` に渡す接続も後続）。
-- 実際の棋譜を使う Strength × Diversity のベンチマークは未実装（依存: 対局の実行と学習済み評価。局面の数も未決、#352）。
-- AI creation tool の GUI は未実装（依存: #323 の画面基盤。`component_catalog_json` は対応表の JSON まで）。
+- RandomAvoid（#207）: 本方式の R1 が正式な member です。#207 の悪手判定の差し替えは、#207 の実装が main に入った後に接続します。
+- 対局と rating（#351 の対局評価）: `FamilyBenchmarkRow::rating` と `TrajectoryRecord::result` が口です。
+- MINOR（#351）: `ExplorationRun` が口です。MINOR の棋譜が無いため、実測の比較はしていません。
+- 画面（#323）: `dashboard_json` と `component_catalog_json` が口です。画面の描画と GUI の部品の組み合わせは未実装です。
+- 定跡の読み込み: `detect_branch_plies` の結果を `branch_plies` に渡します。手の出現数は `SelectionControl::move_count` が口です。
+- 実棋譜の Strength × Diversity の実測は、対局の実行と局面の選定が必要です（未決、#352）。
 
 初期値（悪手の閾値・人格の重み・整数化の倍率 100）は、Issue #352 の番号つきで実装に書いています。実測後に決めます。
 
-## 仕様不足（#352）
+## 仮の扱い（#352）
 
-実装着手仕様 v2 に対して、次の項目は仕様が足りないため推測で決めていません。決めるまで実装と試験はしません。
-
-- 取消（停止要求）: 試験項目に「取消」がありますが、停止要求の受け方と、取消時に手を返すか記録を残すかが未定です。現在の選択器には取消の仕組みがありません（探索量の上限 `node_limit` だけです）。
-- 先後反転: 試験項目に「先後反転」がありますが、どの量が反転すると期待するか（評価の符号、候補の順序、確率分布）が未定です。既存の符号規則（手番側の視点）は `not_minus` と同じですが、反転時の期待値は定めていません。
-- 千日手・入玉宣言・持将棋の扱い: 合法手が無い局面（詰み）の試験は追加しました。千日手と入玉宣言は選択器の対象外で、扱いが未定です。
-- 同点の規則: Softmax（T=0）と Top-K は同点を生成順（添字の小さい順）で扱います。同点を均等に扱う規則は仕様に無いため、この規則は仮です。
-- DatasetValue の正規化・重み、R6 の disagreement、R10 の希少度: 「正規化と重み」の節の仮の定義を使います。実測の根拠が無いため変えていません。
-- 局面数・対局の数・定跡の形式: 実棋譜のベンチマークと定跡の読み込みの範囲が未定です（「未達と後回し」を参照）。
+- 千日手・入玉宣言・持将棋: 選択器は履歴を受け取らないため判定しません。対局ハーネス側の終局判定に任せます。
+- 同点: Softmax（T=0）と最善の選択は均等に扱い、Top-K と Rank は生成順（添字の小さい順）で順位を付けます。
+- DatasetValue の正規化と重み、disagreement、希少度は「純粋部品の既定値と退けた案」の仮の定義です。
 
 ## Registry 登録
 
@@ -154,7 +169,7 @@ Issue #352 の完了条件21件のうち、次は未達です。
 
 ## 検証
 
-- 単体テスト: `kadoka_random_family_test`（`tests/random_family_test.cpp`）が、一様・seed 再現・Softmax・Top-K・Rank・Epsilon・RandomAvoid・段階・探索量・重み・人格・序盤・分岐・記録・予算・DatasetValue の部品（一意な局面・辺）・指標・不正入力・詰みの局面（合法手なし）の空の記録を検証します。
+- 単体テスト: `kadoka_random_family_test`（`tests/random_family_test.cpp`）が、一様・seed 再現・Softmax・Top-K・Rank・Epsilon・RandomAvoid・段階・探索量・重み・人格・序盤・分岐・記録・予算・DatasetValue の部品（一意な局面・辺）・指標・不正入力・詰みの局面（合法手なし）の空の記録・取消・先後反転・schedule・不一致・対局ごとの重み・希少手・重み付き序盤・設定の往復・学習記録・被覆比較・画面向け JSON を検証します。
 - Registry 登録: `kadoka_random_family_registry_test`（`tests/random_family_registry_test.cpp`）が、13方式のIDの一意性と再現性、対局ごとの識別子が ID に入らないこと、二重登録と範囲外の拒否、保存形式の往復を検証します。
 - 実行: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`ctest -R random_family`。
 
