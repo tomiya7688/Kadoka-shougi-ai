@@ -95,6 +95,29 @@ void test_grid_count_limit() {
 }
 
 // {
+//   責務: [test_grid_interior_and_seed_independent: 格子の内点が線形に並び、seedが格子の結果に影響しないことを検証する],
+//   処理: [1: 3×2の格子で内点の値を確認する] [2: 異なるseedで同じ格子が得られることを確認する],
+//   引数: [],
+//   戻り値: [],
+//   エラー: [期待と異なる場合はruntime_error]
+// }
+void test_grid_interior_and_seed_independent() {
+    const auto candidates = GridSearchStrategy{}.generate(make_space(), 100, 0);
+    // learning_rate は 0, 0.5, 1 の順に並ぶ（内点 0.5 を含む）
+    require(candidates[2].values[0].value == 0.5 && candidates[2].values[1].value == 2.0,
+            "interior grid point must be linearly interpolated");
+    require(candidates[4].values[0].value == 1.0 && candidates[4].values[1].value == 2.0,
+            "upper learning_rate must follow the interior point");
+
+    const auto other_seed = GridSearchStrategy{}.generate(make_space(), 100, 999);
+    require(other_seed.size() == candidates.size(), "grid must not depend on seed");
+    for (std::size_t i = 0; i < candidates.size(); ++i)
+        require(other_seed[i].values[0].value == candidates[i].values[0].value &&
+                    other_seed[i].values[1].value == candidates[i].values[1].value,
+                "grid values must not depend on seed");
+}
+
+// {
 //   責務: [test_grid_single_step_uses_lower_bound: 分割数1のパラメータが下限だけを使うことを検証する],
 //   処理: [1: 分割数1のパラメータと分割数2のパラメータで格子を作る] [2: 分割数1の値が常に下限であることを確認する],
 //   引数: [],
@@ -138,12 +161,15 @@ void test_grid_zero_count_and_overflow() {
 
 // {
 //   責務: [test_random_is_deterministic_and_in_range: 乱数探索が再現でき、範囲内に収まることを検証する],
-//   処理: [1: 同じseedで2回生成して一致を確認する] [2: 値が範囲内にあることを確認する] [3: 別seedで結果が変わることを確認する],
+//   処理: [1: 件数0で空になることを確認する] [2: 同じseedで2回生成して一致を確認する] [3: 値が範囲内にあることを確認する]
+//        [4: 別seedで結果が変わることを確認する],
 //   引数: [],
-//   戻り値: []
+//   戻り値: [],
+//   エラー: [期待と異なる場合はruntime_error]
 // }
 void test_random_is_deterministic_and_in_range() {
     const auto space = make_space();
+    require(RandomSearchStrategy{}.generate(space, 0, 7).empty(), "random count 0 must give no candidates");
     const auto a = RandomSearchStrategy{}.generate(space, 50, 7);
     const auto b = RandomSearchStrategy{}.generate(space, 50, 7);
     require(a.size() == 50, "random must produce count candidates");
@@ -196,9 +222,28 @@ void test_invalid_space_is_rejected() {
 }
 
 // {
+//   責務: [test_strategies_reject_invalid_space: 戦略の生成入口でも不正な探索空間を拒否することを検証する],
+//   処理: [1: 逆転した範囲を格子探索と乱数探索の両方で拒否する] [2: 分割数0を両方で拒否する],
+//   引数: [],
+//   戻り値: [],
+//   エラー: [拒否されない場合はruntime_error]
+// }
+void test_strategies_reject_invalid_space() {
+    ParameterSpace reversed;
+    reversed.parameters.push_back(ParameterSpec{"x", 1.0, 0.0, 2});
+    expect_invalid([&] { (void)GridSearchStrategy{}.generate(reversed, 1, 0); }, "grid must reject reversed range");
+    expect_invalid([&] { (void)RandomSearchStrategy{}.generate(reversed, 1, 0); }, "random must reject reversed range");
+
+    ParameterSpace zero_steps;
+    zero_steps.parameters.push_back(ParameterSpec{"x", 0.0, 1.0, 0});
+    expect_invalid([&] { (void)GridSearchStrategy{}.generate(zero_steps, 1, 0); }, "grid must reject zero steps");
+    expect_invalid([&] { (void)RandomSearchStrategy{}.generate(zero_steps, 1, 0); }, "random must reject zero steps");
+}
+
+// {
 //   責務: [test_select_best: 最良の候補を選び、同点は小さいindexを選ぶことを検証する],
 //   処理: [1: 空の結果でnulloptになることを確認する] [2: 最大値を選ぶ] [3: 同点はindexが小さい方を選ぶ]
-//        [4: 非有限値を拒否する],
+//        [4: 非有限値（NaNと負の無限大）を拒否する],
 //   引数: [],
 //   戻り値: []
 // }
@@ -213,6 +258,9 @@ void test_select_best() {
 
     const std::vector<ObjectiveResult> bad{{0, std::numeric_limits<double>::quiet_NaN()}};
     expect_invalid([&] { select_best(bad); }, "NaN objective must be rejected");
+
+    const std::vector<ObjectiveResult> infinite{{0, -std::numeric_limits<double>::infinity()}};
+    expect_invalid([&] { select_best(infinite); }, "infinite objective must be rejected");
 }
 
 } // namespace
@@ -221,10 +269,12 @@ int main() {
     try {
         test_grid_is_lexicographic();
         test_grid_count_limit();
+        test_grid_interior_and_seed_independent();
         test_grid_single_step_uses_lower_bound();
         test_grid_zero_count_and_overflow();
         test_random_is_deterministic_and_in_range();
         test_invalid_space_is_rejected();
+        test_strategies_reject_invalid_space();
         test_select_best();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_auto_tuning_test: " << error.what() << '\n';
