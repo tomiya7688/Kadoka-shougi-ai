@@ -9,7 +9,7 @@
 
 Shougi man は、棋力帯ごとに人間同士の棋譜だけを分け、その帯の人が実際に指した手を教師として Policy を学習する AI です。この文書は、学習や取得に依存せずに作れる部分を定めます。具体的には、Rating から棋力帯の添字を決める規則、人間の手が方策の何位だったかを測る指標、温度付きの着手選択、同じプレイヤーが訓練と検証に混ざらないことを確かめる検査です。
 
-部品は `tools/human_policy` にあります。棋譜の取得元への接続、実データでの境界決定と学習、League GUI と対局評価への接続は未実装です。
+部品は `tools/human_policy` にあります。棋譜の取得元への接続、実データでの境界決定と学習、League GUI とリーグの Rating への接続は未実装です。
 
 ## 目的と非目標
 
@@ -67,8 +67,9 @@ CMake の登録は `kadoka_shogi_human_policy`（ライブラリ）と `kadoka_h
 | `fetcher.hpp` / `fetcher.cpp` | 低負荷取得、再開、重複排除、キルスイッチ |
 | `games.hpp` / `games.cpp` | 棋譜の形式、human-vs-human 抽出、分布と境界案、Lv別データセット |
 | `policy.hpp` / `policy.cpp` | 学習、checkpoint、帯間評価、表示データ、Pure 登録 |
+| `engine.hpp` / `engine.cpp` | 対局用 Engine と競技個体の作成 |
 
-上の3組は `kadoka_shogi_human_policy_pipeline`（Core と Preset catalog に依存）、試験は `kadoka_human_policy_pipeline_test` です。
+上の4組は `kadoka_shogi_human_policy_pipeline`（Core、Preset catalog、Participant registry に依存）、試験は `kadoka_human_policy_pipeline_test` です。
 
 ## 低負荷取得
 
@@ -93,9 +94,18 @@ CMake の登録は `kadoka_shogi_human_policy`（ライブラリ）と `kadoka_h
 ## 学習と評価
 
 - 学習器は、合法手上の線形 softmax（ハッシュ化した駒・移動・取り・成りの特徴と、局面と手の組）です。GPU や外部ライブラリなしで帯ごとに独立して学習でき、序盤の知識も保持できるためです。ニューラル網は、実データでの一致率を基準に比べてから差し替えを検討します。
-- 抽選には、既存の `argmax`・`top_k` と `TemperatureSelector` をそのまま使えます。合法手が無い局面は空の候補になります。
+- 合法手が無い局面は空の候補になります。
 - 帯間評価は、同じ帯の held-out 局面へ4方策を掛け、Top-1・Top-3・Top-5・交差エントロピー・対角方策との分布距離を出します。指し手分布と序盤分布は、人間の頻度との全変動距離です。
 - 自己評価は `SelfEvaluationLog` に蓄えます。教師の型（`HumanDataset`）は抽出を通った人間棋譜からしか作れず、自己評価を変換する経路はありません。
+
+## 対局参加
+
+- `HumanPolicyEngine` は共通の `Engine` を実装します。探索せず、推論1回で指します。合法手が無い局面は投了です。
+- 方式は argmax・温度・top-k です。既定は温度1（学習した分布のまま）です。人間の打ちやすい手の分布を再現するためで、argmax は比較用です。
+- top-k は次の2案から後者を選びました。上位k手を一様に選ぶ案（既存の `TopKSelector`）は、学習した人間の比率が失われます。上位k手に絞って温度付きで抽選する案は、比率を保ちます。
+- `Engine` に取消の口は無く、時間・ノードの制限は使いません（推論1回のためです）。
+- `make_human_policy_participant` は、checkpoint と着手設定を含む ID の競技個体を作ります。共通の Participant registry へ登録し、`run_headless_match` で対局できます。
+- League の対局予定と Rating への接続は #323 側の接続です。
 
 ## 表示と登録
 
@@ -114,13 +124,13 @@ CMake の登録は `kadoka_shogi_human_policy`（ライブラリ）と `kadoka_h
 | Lv1〜Lv4境界決定 | 案の生成のみ実装 | 実データでの決定 |
 | Lv別dataset生成 | 実装済み | 実データでの生成 |
 | Lv別Human Policy学習 | 実装済み | 実データでの学習 |
-| held-out human move benchmark | 実装済み | 実データでの測定。対局の強さはリーグ接続が必要です |
+| held-out human move benchmark | 実装済み | 実データでの測定。対局の強さは固定条件の対局まで実行でき、Rating はリーグ接続（#323）が必要です |
 | self-evaluationとの学習境界 | 実装済み | なし |
 | #323 visualization | データ出力のみ実装 | #323 の画面 |
-| Pure/Reference登録 | Preset 登録まで実装 | 対局参加（学習済み checkpoint を持つ engine adapter と Participant registry）は #361・#217 の接続 |
+| Pure/Reference登録 | 実装済み | 実データで学習した checkpoint の登録 |
 
 ## 検証
 
-- `ctest -R kadoka_human_policy_pipeline_test` で、偽の取得元と合成棋譜を使い、取得から帯間評価と登録までを確かめます。合成データなので、人間らしさの実測ではありません。
+- `ctest -R kadoka_human_policy_pipeline_test` で、偽の取得元と合成棋譜を使い、取得から帯間評価、登録、先後を入れ替えた固定条件の対局までを確かめます。合成データなので、人間らしさの実測ではありません。
 - `ctest -R kadoka_human_policy_test` で、境界の割り当て（境界値・欠損・不正な境界）、着手者の棋力の使い分け、順位・同点・確率0・不正入力、温度選択の seed 再現性と低温での argmax、プレイヤー単位の漏洩検出を確かめます。
 - 完了時は `python3 tools/check_json_comments.py origin/main HEAD` と `python3 tools/check_shortcuts.py --base origin/main --head HEAD` を通します。

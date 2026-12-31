@@ -431,17 +431,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_human_policy_test COMMAND kadoka_human_policy_test)
 endif()
 
-# { 責務: [kadoka_shogi_human_policy_pipeline: 低負荷取得・人間棋譜の抽出・Lv別データセット・方策の学習と評価・表示データ・Pure登録を提供する（Issue #361）], 依存: [kadoka_shogi_human_policy kadoka_shogi_core kadoka_shogi_preset_catalog] }
+# { 責務: [kadoka_shogi_human_policy_pipeline: 低負荷取得・人間棋譜の抽出・Lv別データセット・方策の学習と評価・表示データ・Pure登録・対局用Engineを提供する（Issue #361）], 依存: [kadoka_shogi_human_policy kadoka_shogi_core kadoka_shogi_preset_catalog kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_human_policy_pipeline tools/human_policy/src/fetcher.cpp tools/human_policy/src/games.cpp
-                                               tools/human_policy/src/policy.cpp)
+                                               tools/human_policy/src/policy.cpp tools/human_policy/src/engine.cpp)
 
 target_link_libraries(kadoka_shogi_human_policy_pipeline PUBLIC kadoka_shogi_human_policy kadoka_shogi_core
-                                                                kadoka_shogi_preset_catalog)
+                                                                kadoka_shogi_preset_catalog kadoka_shogi_best_manifest)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_human_policy_pipeline_test: 取得器・抽出・データセット・学習・評価・登録を偽の取得元と合成棋譜で検証する], 依存: [kadoka_shogi_human_policy_pipeline] }
   add_executable(kadoka_human_policy_pipeline_test tests/human_policy_pipeline_test.cpp)
-  target_link_libraries(kadoka_human_policy_pipeline_test PRIVATE kadoka_shogi_human_policy_pipeline)
+  target_link_libraries(kadoka_human_policy_pipeline_test PRIVATE kadoka_shogi_human_policy_pipeline
+                                                                  kadoka_shogi_runtime)
   add_test(NAME kadoka_human_policy_pipeline_test COMMAND kadoka_human_policy_pipeline_test)
 endif()
 

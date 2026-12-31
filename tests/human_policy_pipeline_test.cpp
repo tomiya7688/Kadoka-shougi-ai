@@ -1,6 +1,9 @@
+#include "kadoka/human_policy/engine.hpp"
 #include "kadoka/human_policy/fetcher.hpp"
 #include "kadoka/human_policy/policy.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/runtime/headless_match.hpp"
+#include "kadoka/usi.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -133,6 +136,62 @@ HumanGame make_game(const std::size_t id, const double rating, const std::string
     return game;
 }
 
+// {
+//   "責務": "対局用 Engine の着手・投了・再現性・競技個体の登録・先後を入れ替えた固定条件の対局を検証する",
+//   "引数": { "low": "Lv1 の方策", "high": "Lv4 の方策" }
+// }
+void test_engine(const HumanPolicy& low, const HumanPolicy& high) {
+    namespace shogi = kadoka::shogi;
+    const auto start = shogi::Position::startpos();
+    const auto usi = [](const shogi::Move& move) { return shogi::move_to_usi(move); };
+
+    const auto moves = shogi::generate_legal_moves(start);
+    const auto probabilities = low.probabilities(start);
+    const auto best =
+        static_cast<std::size_t>(std::max_element(probabilities.begin(), probabilities.end()) - probabilities.begin());
+    HumanPolicyEngine argmax(low, {MoveChoice::argmax});
+    require(argmax.name() == "shougi_man_lv1", "engine name");
+    require(usi(argmax.search(start, {}).best_move) == usi(moves[best]), "argmax plays the most likely move");
+    HumanPolicyEngine top_one(low, {MoveChoice::top_k, 1.0, 1, 9});
+    require(usi(top_one.search(start, {}).best_move) == usi(moves[best]), "top-1 equals argmax");
+
+    HumanPolicyEngine first(low, {MoveChoice::temperature, 1.0, 5, 7});
+    HumanPolicyEngine second(low, {MoveChoice::temperature, 1.0, 5, 7});
+    for (int i = 0; i < 20; ++i)
+        require(usi(first.search(start, {}).best_move) == usi(second.search(start, {}).best_move), "seeded sampling");
+
+    // 後手番で詰んでいる局面は投了を返す。
+    const auto mated = shogi::Position::from_sfen("4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1");
+    require(argmax.search(mated, {}).action == shogi::EngineAction::Resign, "no legal move resigns");
+
+    expect_throw<std::invalid_argument>([&low] { HumanPolicyEngine engine(low, {MoveChoice::temperature, 0.0}); },
+                                        "zero temperature");
+    expect_throw<std::invalid_argument>([&low] { HumanPolicyEngine engine(low, {MoveChoice::top_k, 1.0, 0}); },
+                                        "zero k");
+
+    kadoka::best::ParticipantRegistry registry;
+    const auto participant = make_human_policy_participant(low, {});
+    registry.register_participant(participant);
+    registry.register_participant(make_human_policy_participant(high, {}));
+    registry.register_participant(make_human_policy_participant(low, {MoveChoice::argmax}));
+    require(registry.participants().size() == 3, "participants");
+    require(make_human_policy_participant(low, {}).id == participant.id, "reproducible id");
+    require(make_human_policy_participant(low, {MoveChoice::argmax, 2.0, 3, 4}).id ==
+                make_human_policy_participant(low, {MoveChoice::argmax}).id,
+            "unused settings do not change the id");
+
+    shogi::runtime::MatchLimits limits;
+    limits.max_plies = 16;
+    for (const bool swapped : {false, true}) {
+        HumanPolicyEngine black(swapped ? high : low, {});
+        HumanPolicyEngine white(swapped ? low : high, {});
+        const auto played = shogi::runtime::run_headless_match(black, white, start, limits);
+        require(played.black_illegal_outputs == 0 && played.white_illegal_outputs == 0 &&
+                    !played.accepted_moves.empty(),
+                "legal game on both colors");
+    }
+}
+
 // { "責務": "抽出・分布・境界案・分割・学習・評価・表示・登録を通しで検証する（合成データ）" }
 void test_pipeline() {
     const std::vector<std::string> openings{"7g7f", "2g2f", "5g5f", "9g9f"};
@@ -196,6 +255,8 @@ void test_pipeline() {
     log.add({0, policies[0].dataset_version(), {"7g7f"}, 0.0});
     require(log.mean_score(0, policies[0].dataset_version()) == 0.5, "self evaluation");
     require(policies[0].probabilities(start) == probabilities, "self evaluation never changes the policy");
+
+    test_engine(policies[0], policies[3]);
 
     kadoka::shogi::preset_catalog::PresetCatalog catalog;
     register_human_policy_presets(catalog);
