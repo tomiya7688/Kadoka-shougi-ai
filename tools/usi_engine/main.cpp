@@ -16,6 +16,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -33,13 +34,15 @@ constexpr std::int64_t kDefaultNodeLimit = 1000000;
   "フィールド": {
     "position": "現在の局面。既定は平手の開始局面",
     "max_depth": "探索の最大の深さ（1以上）。既定は 3。setoption name Depth で変わる",
-    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる"
+    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる",
+    "history": "対局の局面履歴（canonical history）。開始局面から現在の局面までの時系列。末尾は position と一致する（#217）"
   },
   "副作用": { "max_depth": "setoption name Depth を受けた時だけ変わる", "evaluator": "setoption name EvalTerms が有効な時だけ変わる" }
 }
 */
 struct EngineState {
     kadoka::shogi::Position position = kadoka::shogi::Position::startpos();
+    std::vector<kadoka::shogi::Position> history{kadoka::shogi::Position::startpos()};
     int max_depth = kDefaultDepth;
     std::shared_ptr<const kadoka::alpha_beta::Evaluator> evaluator{
         kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)};
@@ -82,14 +85,15 @@ std::optional<std::int64_t> parse_positive_integer(const std::string& text) {
   "処理": [
     "startpos か sfen の初期局面を作る",
     "moves の各手を move_from_usi で合法手に変換して適用する",
-    "途中で不正な手があれば失敗を返し、呼び出し側の局面は変えない"
+    "途中で不正な手があれば失敗を返し、呼び出し側の局面は変えない",
+    "成功時は history_from_usi_moves で対局の局面履歴も作り直す（#217）"
   ],
   "引数": {
     "state": "局面の作成結果を書き込む対象",
     "tokens": "position コマンドの語の列（先頭は position）"
   },
   "戻り値": { "ok": "局面を作れたら true。失敗時は false" },
-  "副作用": { "state": "成功時だけ局面を置き換える" },
+  "副作用": { "state": "成功時だけ局面と履歴を置き換える" },
   "エラー": {
     "不正な形式": "startpos・sfen の指定が無い、または sfen が読めない",
     "不正な手": "moves の中に合法手でない手がある"
@@ -131,6 +135,7 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
 
     // moves の列を順に適用する。途中で失敗したら局面は更新しない。
     Position current = base;
+    std::vector<std::string_view> move_texts;
     if (index < tokens.size()) {
         if (tokens[index] != "moves") {
             std::cerr << "position の形式が不正です\n";
@@ -143,10 +148,21 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
                 return false;
             }
             current = current.after_move(*move);
+            move_texts.emplace_back(tokens[i]);
         }
     }
 
+    // 検証済みの指し手列から対局の履歴を作る。失敗時は局面も履歴も変えない。
+    std::vector<Position> history;
+    try {
+        history = kadoka::shogi::history_from_usi_moves(base, move_texts);
+    } catch (const std::exception& error) {
+        std::cerr << "局面履歴を作れません: " << error.what() << '\n';
+        return false;
+    }
+
     state.position = current;
+    state.history = std::move(history);
     return true;
 }
 

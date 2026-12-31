@@ -2,7 +2,7 @@
 
 - 目的: 対局の局面履歴を Runtime から Engine へ読み取り専用で渡す共有 I/F を確定し、千日手・連続王手の裁定を Core に一本化する前提を定めます。
 - 状態: 設計案（第1段階の I/F と第4段階の前段の千日手の純粋関数は実装済み、後続の接続は未実装）
-- 最終確認日: 2026-12-28
+- 最終確認日: 2026-12-31
 - 承認: 未承認（主担当の判断待ち）
 - 関連: [探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)、[千日手の裁定](../specifications/REPETITION_ADJUDICATION.md)、[Engine Runtime Contract](../specifications/ENGINE_RUNTIME.md)、[AI 実装の接続レビュー](../development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md)
 
@@ -91,7 +91,7 @@ class Engine {
 - Runtime は、対局の進行に合わせて accepted legal move 後の局面列を保持し、探索要求ごとに `SearchHistoryView` を作って渡します。
 - USI の `position ... moves ...` は履歴を復元できます。USI の adapter は、現在局面だけに潰さず、canonical history を構築して `SearchRequest` へ渡します。
 - 履歴の構築は `history_from_usi_moves(initial, moves)`（`engine/include/kadoka/usi.hpp`）が行います。開始局面に指し手列を順に適用し、開始局面から最後の局面までの列を返します。合法手に無い指し手は `std::invalid_argument` で拒否します。
-- USI のコマンド処理（`kadoka_usi_engine` など）の接続は、この関数を呼ぶ形で後続に行います（未実装）。
+- `kadoka_usi_engine`（`tools/usi_engine/main.cpp`）は、`position` コマンドの成功時に `history_from_usi_moves` で履歴を作り、`EngineState::history` に保持します（#217）。この履歴を探索へ渡す接続は、探索が履歴を受け取る #16（AlphaBeta v2）の後に行います（未実装）。
 - 供給の経路（Runtime の型名と配置）は、後続の段階で確定します。本文書では契約だけを定めます。
 
 ## API の利用例
@@ -111,7 +111,7 @@ SearchResult result = engine.search(request);
 | --- | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | 1   | `SearchHistoryView`、`SearchRequest`、`history_aware()`、既定の互換アダプタ、末尾の一致検査 | 実装済み（[SEARCH_REQUEST_V1](../specifications/SEARCH_REQUEST_V1.md)） |
 | 2   | Runtime から Engine への canonical history の受け渡し                            | 未実装（#217）                                                         |
-| 3   | USI の moves 列から履歴を構築する adapter                                          | 履歴の構築関数 `history_from_usi_moves` は実装済み（#217）。USI のコマンド処理への接続は未実装（#217） |
+| 3   | USI の moves 列から履歴を構築する adapter                                          | 履歴の構築関数 `history_from_usi_moves` は実装済み（#217）。`kadoka_usi_engine` の `EngineState::history` で保持する（#217）。探索への受け渡しは #16 待ち |
 | 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 千日手の純粋関数 `adjudicate_repetition_prefix_path` は実装済み（#217）。探索への組み込みは未実装（依存先: #16 AlphaBeta v2、#205 StrategyEngine） |
 | 5   | history-aware な TT の扱い、incremental 化の計測                                 | 未実装（#217）                                                         |
 
