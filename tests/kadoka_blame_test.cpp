@@ -100,6 +100,29 @@ void test_horizon_limits_window() {
 }
 
 // {
+//   責務: [test_configurable_horizon_widens_window: horizon を変えると同じ入力でも責任を受ける手の数が変わることを検証する],
+//   処理: [1: horizon 2 では直前の2手だけに配られることを確認する] [2: horizon 3 では3手すべてに配られ合計が変わらないことを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_configurable_horizon_widens_window() {
+    const std::vector<MoveRecord> moves = {{0, "far"}, {1, "mid"}, {2, "last"}};
+    const std::vector<CollapseEvent> events = {{3, 1.0}};
+
+    const BlameResult narrow = assign_blame(moves, events, BlameConfig{2, 0.5});
+    expect(narrow.shares.size() == 2, "horizon 2 must reach only the two moves before the collapse");
+    expect(narrow.shares[0].move_id == "mid" && narrow.shares[1].move_id == "last",
+           "horizon 2 must not attribute the move outside the window");
+
+    const BlameResult wide = assign_blame(moves, events, BlameConfig{3, 0.5});
+    expect(wide.shares.size() == 3, "horizon 3 must reach all three moves");
+    double total = 0.0;
+    for (const auto& share : wide.shares)
+        total += share.blame;
+    expect(near(total, 1.0), "total blame must equal severity for any horizon");
+}
+
+// {
 //   責務: [test_far_candidates_do_not_underflow: 遠い候補の重みが0に潰れても有限な責任になることを検証する],
 //   処理: [1: 直前の手がない崩壊で、遠い手だけが候補の場合を作る] [2: 責任が有限で合計が深刻度と一致することを確認する],
 //   引数: [],
@@ -311,6 +334,7 @@ void test_no_candidate_label_gives_no_blame() {
 int main() {
     test_single_event_total_equals_severity();
     test_horizon_limits_window();
+    test_configurable_horizon_widens_window();
     test_far_candidates_do_not_underflow();
     test_unattributed_event_is_counted();
     test_blame_accumulates_across_events();
