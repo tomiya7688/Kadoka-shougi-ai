@@ -23,14 +23,14 @@
 
 ## 構成
 
-| ファイル                                              | 役割                                      | 依存                      |
-| ----------------------------------------------------- | ----------------------------------------- | ------------------------- |
-| `tools/fate_graph/include/kadoka/fate/fate_graph.hpp` | 型・公開関数の宣言                        | 標準ライブラリ            |
-| `tools/fate_graph/src/fate_graph.cpp`                 | 検査・共有依存・臨界度・得点・選択の実装  | 標準ライブラリ            |
+| ファイル                                                  | 役割                            | 依存                        |
+| ----------------------------------------------------- | ----------------------------- | ------------------------- |
+| `tools/fate_graph/include/kadoka/fate/fate_graph.hpp` | 型・公開関数の宣言                     | 標準ライブラリ                   |
+| `tools/fate_graph/src/fate_graph.cpp`                 | 検査・共有依存・臨界度・得点・選択の実装          | 標準ライブラリ                   |
 | `tests/fate_graph_test.cpp`                           | 固定グラフによる検査（`fate_graph_test`） | `kadoka_shogi_fate_graph` |
-| `tools/fate_graph/{include,src}/…/core_adapter.*`     | 事象検出・筋の収集・前提抽出・介入        | Core、alpha_beta          |
-| `tools/fate_graph/{include,src}/…/fate_decision.*`    | 着手決定・共有・Objective・変種・再分析   | 上記、specialty           |
-| `tests/fate_core_test.cpp`                            | 固定局面の検査（`fate_core_test`）        | `kadoka_shogi_fate_core`  |
+| `tools/fate_graph/{include,src}/…/core_adapter.*`     | 事象検出・筋の収集・前提抽出・介入             | Core、alpha_beta           |
+| `tools/fate_graph/{include,src}/…/fate_decision.*`    | 着手決定・共有・Objective・変種・再分析      | 上記、specialty              |
+| `tests/fate_core_test.cpp`                            | 固定局面の検査（`fate_core_test`）     | `kadoka_shogi_fate_core`  |
 
 CMake の登録は `kadoka_shogi_fate_graph`・`kadoka_shogi_fate_core`（ライブラリ）と `fate_graph_test`・`fate_core_test`（テスト）です。
 
@@ -80,16 +80,16 @@ FateBreakScore(a) = Σ_P ( Criticality_before(P) − Criticality_after_a(P) )
 
 危険の大きさは歩を1とする固定表で、実測まで仮の値です（#387）。
 
-| 事象             | 判定                                                    | 危険の大きさ   |
-| ---------------- | ------------------------------------------------------- | -------------- |
-| 詰み             | 指した後が詰み（詰将棋の読みはしない）                  | 20             |
-| 玉周辺への侵入   | 着地が自玉の隣接8マス                                   | 4              |
-| 大きな駒得       | 銀以上の価値の駒を取る                                  | 取った駒の価値 |
-| 成り             | 成る手                                                  | 3              |
-| 筋の開通         | 動かしていない飛角（成駒を含む）の届くマスが2以上増える | 2              |
-| 突破             | 盤上の駒が自陣3段へ外から入る                           | 2              |
-| 要所の占有       | 5五か自玉の頭へ着地                                     | 1              |
-| 玉の逃げ道の除去 | 自玉の逃げられる隣接マスが減る                          | 2              |
+| 事象       | 判定                           | 危険の大きさ  |
+| -------- | ---------------------------- | ------- |
+| 詰み       | 指した後が詰み（詰将棋の読みはしない）          | 20      |
+| 玉周辺への侵入  | 着地が自玉の隣接8マス                  | 4       |
+| 大きな駒得    | 銀以上の価値の駒を取る                  | 取った駒の価値 |
+| 成り       | 成る手                          | 3       |
+| 筋の開通     | 動かしていない飛角（成駒を含む）の届くマスが2以上増える | 2       |
+| 突破       | 盤上の駒が自陣3段へ外から入る              | 2       |
+| 要所の占有    | 5五か自玉の頭へ着地                   | 1       |
+| 玉の逃げ道の除去 | 自玉の逃げられる隣接マスが減る              | 2       |
 
 ### 前提、必要度、辺
 
@@ -114,14 +114,14 @@ FateBreakScore(a) = Σ_P ( Criticality_before(P) − Criticality_after_a(P) )
 
 `FateVariant` で切り替えます。Pure は強さの下限を外します。
 
-| 識別名                              | 得点                         |
-| ----------------------------------- | ---------------------------- |
+| 識別名                                 | 得点             |
+| ----------------------------------- | -------------- |
 | `pure_future_event_detector_v1`     | 消えた未来の危険の大きさの和 |
-| `pure_prerequisite_extractor_v1`    | 壊した前提の必要度の和       |
-| `pure_fate_graph_v1`                | 必要度 × 共有依存            |
-| `pure_critical_prerequisite_v1`     | 臨界度が最大の前提だけ       |
-| `pure_fate_break_objective_v1`      | 全式                         |
-| `pure_shared_dependency_breaker_v1` | 共有依存が2以上の前提だけ    |
+| `pure_prerequisite_extractor_v1`    | 壊した前提の必要度の和    |
+| `pure_fate_graph_v1`                | 必要度 × 共有依存     |
+| `pure_critical_prerequisite_v1`     | 臨界度が最大の前提だけ    |
+| `pure_fate_break_objective_v1`      | 全式             |
+| `pure_shared_dependency_breaker_v1` | 共有依存が2以上の前提だけ  |
 
 ## GUI 設計（実装は #323）
 
@@ -145,34 +145,34 @@ FateBreakScore(a) = Σ_P ( Criticality_before(P) − Criticality_after_a(P) )
 
 仕様が固まっていない数値は、Issue #387 の提案値と鳴（[鳴 v1](MEI_PROMOTION_V1.md)）の許容差の桁に合わせました。
 
-| 値                 | 既定値 | 理由                                                                           | 確定に必要な測定               | Issue |
-| ------------------ | ------ | ------------------------------------------------------------------------------ | ------------------------------ | ----- |
-| `top_n`            | 8      | Issue #387 の提案値（N ≤ 8）                                                   | 対局評価での得点と時間の比較   | #387  |
-| `max_fate_nodes`   | 32     | Issue #387 の提案値（max_fate_nodes ≤ 32）                                     | 探索時間と前提抽出の件数の計測 | #387  |
-| `epsilon_cp`       | 0.05   | 鳴の標準プリセットの `epsilon_promotion`（0.05）と同じ桁。評価値の単位を揃える | 同一条件の対局での強さの比較   | #387  |
-| 臨界度の分母の下限 | 1e-9   | 既存の比率の許容誤差（`dataset_split` の `kRatioTolerance`）と同じ桁           | 不要（数値誤差の防止のみ）     | #387  |
+| 値                | 既定値  | 理由                                                  | 確定に必要な測定        | Issue |
+| ---------------- | ---- | --------------------------------------------------- | --------------- | ----- |
+| `top_n`          | 8    | Issue #387 の提案値（N ≤ 8）                              | 対局評価での得点と時間の比較  | #387  |
+| `max_fate_nodes` | 32   | Issue #387 の提案値（max_fate_nodes ≤ 32）                | 探索時間と前提抽出の件数の計測 | #387  |
+| `epsilon_cp`     | 0.05 | 鳴の標準プリセットの `epsilon_promotion`（0.05）と同じ桁。評価値の単位を揃える | 同一条件の対局での強さの比較  | #387  |
+| 臨界度の分母の下限        | 1e-9 | 既存の比率の許容誤差（`dataset_split` の `kRatioTolerance`）と同じ桁 | 不要（数値誤差の防止のみ）   | #387  |
 
 `top_k`・`max_routes` は上の「介入、DestroyCost、基礎評価」に記します。
 
 ## 完了条件の達成状況
 
-| 完了条件（Issue #387）           | 状況                                                            |
-| -------------------------------- | --------------------------------------------------------------- |
-| FutureEvent contract             | 実装済み（`FutureEvent`・`FutureGoal`）                         |
-| fixed v0 event detectors         | 実装済み（`detect_future_events`、8種）                         |
-| FateNode/FateEdge                | 実装済み                                                        |
-| prerequisite extractor           | 実装済み（`analyze_fate`）                                      |
-| shared dependency aggregation    | 実装済み                                                        |
-| Criticality                      | 実装済み                                                        |
-| DestroyCost                      | 実装済み（1手の露出による簡略版）                               |
-| FateBreakObjective               | 実装済み（`FateBreakObjective`、`decide_fate_move`）            |
-| top-N/K budget                   | 実装済み                                                        |
+| 完了条件（Issue #387）                 | 状況                                                 |
+| -------------------------------- | -------------------------------------------------- |
+| FutureEvent contract             | 実装済み（`FutureEvent`・`FutureGoal`）                   |
+| fixed v0 event detectors         | 実装済み（`detect_future_events`、8種）                    |
+| FateNode/FateEdge                | 実装済み                                               |
+| prerequisite extractor           | 実装済み（`analyze_fate`）                               |
+| shared dependency aggregation    | 実装済み                                               |
+| Criticality                      | 実装済み                                               |
+| DestroyCost                      | 実装済み（1手の露出による簡略版）                                  |
+| FateBreakObjective               | 実装済み（`FateBreakObjective`、`decide_fate_move`）      |
+| top-N/K budget                   | 実装済み                                               |
 | TurnContext shared graph         | 共有は `FateTurnContext` で実装。#378 の TurnContext へは未接続 |
-| deterministic fixtures           | 実装済み（`fate_core_test`）                                    |
-| telemetry                        | 実装済み（`trace_json`）                                        |
-| Pure/Reference                   | 6種を実装。Registry 登録と対局評価は未接続（#205、#317）        |
-| GUI design                       | 設計済み（描画は #323）                                         |
-| offline causal reanalysis recipe | 手順とラベル生成を実装                                          |
+| deterministic fixtures           | 実装済み（`fate_core_test`）                             |
+| telemetry                        | 実装済み（`trace_json`）                                 |
+| Pure/Reference                   | 6種を実装。Registry 登録と対局評価は未接続（#205、#317）              |
+| GUI design                       | 設計済み（描画は #323）                                     |
+| offline causal reanalysis recipe | 手順とラベル生成を実装                                        |
 
 ## 検証
 
