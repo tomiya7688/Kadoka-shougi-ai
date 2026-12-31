@@ -1,6 +1,9 @@
 #include "kadoka/merry_slime/merry_slime_engine.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/runtime/headless_match.hpp"
 
+#include <chrono>
+#include <cmath>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -241,6 +244,130 @@ void test_invalid() {
     require(engine->search(shogi::Position::startpos(), limits).depth == 1, "depth_limit should cap depth");
 }
 
+// {
+//   責務: [near: 2つの浮動小数が許容差内で等しいかを判定する],
+//   引数: [a: 比較する値] [b: 比較する値],
+//   戻り値: [equal: 差が1e-9以下ならtrue]
+// }
+bool near(const double a, const double b) {
+    return std::abs(a - b) < 1e-9;
+}
+
+// {
+//   責務: [test_confidence: 確信度が最低深さ・2位の無さ・安定深さ・gapの各条件で0..1に収まることを確かめる]
+// }
+void test_confidence() {
+    const auto moves = shogi::generate_legal_moves(shogi::Position::startpos());
+    merry_slime::ConfidenceEstimator estimator(merry_slime::ConfidenceConfig{});
+    require(estimator.version() == "decision_conf_v1", "confidence version must be fixed");
+    require(near(estimator.estimate({}), 0.0), "empty history gives 0");
+    const merry_slime::DepthSnapshot d1{1, moves[0], 1.0, 0.0};
+    require(near(estimator.estimate({d1}), 0.0), "below min depth gives 0");
+    const merry_slime::DepthSnapshot d2{2, moves[0], 1.5, 0.0};
+    require(near(estimator.estimate({d1, d2}), 1.0), "two stable depths with large gap gives 1");
+    const merry_slime::DepthSnapshot other{2, moves[1], 1.5, 0.0};
+    require(near(estimator.estimate({d1, other, d2}), 0.5), "one stable depth out of two gives 0.5");
+    const merry_slime::DepthSnapshot d3{3, moves[0], 1.5, 0.0};
+    require(near(estimator.estimate({d1, d2, d3}), 1.0), "two stable depths with large gap gives 1");
+    const merry_slime::DepthSnapshot changed{3, moves[1], 1.5, 0.0};
+    require(near(estimator.estimate({d1, d2, changed}), 0.5), "a changed best move resets stability");
+    const merry_slime::DepthSnapshot narrow{3, moves[0], 1.0, 0.8};
+    require(near(estimator.estimate({d1, d2, narrow}), 0.2), "small gap limits the confidence");
+    const merry_slime::DepthSnapshot alone{3, moves[0], 1.0, std::nullopt};
+    require(near(estimator.estimate({d1, d2, alone}), 0.0), "without a second candidate gap term is 0");
+    bool thrown = false;
+    try {
+        merry_slime::ConfidenceEstimator bad(merry_slime::ConfidenceConfig{0, 1.0, 2});
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "min_depth below 1 must throw");
+}
+
+// {
+//   責務: [test_stop_adapter: SearchLimitsの時間上限がInferenceStopPolicyの時間停止へ写り、inf相当は時間停止を持たないことを確かめる]
+// }
+void test_stop_adapter() {
+    require(!merry_slime::to_stop_policy_config({}).has_value(), "no time limit must give no time stop");
+    shogi::SearchLimits negative;
+    negative.time_limit = std::chrono::milliseconds{-5};
+    const auto clamped = merry_slime::to_stop_policy_config(negative);
+    require(clamped.has_value() && clamped->time.has_value() && clamped->time->budget.has_value(),
+            "time limit must become a time stop");
+    require(clamped->time->budget->count() == 0, "negative time limit is clamped to 0");
+    require(!clamped->inference.has_value() && !clamped->confidence.has_value(), "only time stop is enabled");
+    shogi::SearchLimits generous;
+    generous.time_limit = std::chrono::milliseconds{600000};
+    auto engine = make_engine({}, "t", [](std::size_t) { return 1.0; });
+    (void)engine->search(shogi::Position::startpos(), generous);
+    require(engine->telemetry().stop_reason == "complete", "a generous time limit must not stop the search");
+}
+
+// {
+//   責務: [test_versions_and_strict: 各版と確信度設定が設定hashへ独立に入ること、Strictが別hashで同じ手を返すことを確かめる]
+// }
+void test_versions_and_strict() {
+    const auto pos = shogi::Position::startpos();
+    const auto fn = [](std::size_t i) { return static_cast<double>(i % 5); };
+    const MerrySlimeConfig base;
+    const auto base_hash = make_engine(base, "h", fn)->config_hash();
+    MerrySlimeConfig changed = base;
+    changed.policy_version = "policy-2";
+    require(make_engine(changed, "h", fn)->config_hash() != base_hash, "policy version must change the hash");
+    changed = base;
+    changed.value_version = "value-2";
+    require(make_engine(changed, "h", fn)->config_hash() != base_hash, "value version must change the hash");
+    changed = base;
+    changed.opening_version = "opening-2";
+    require(make_engine(changed, "h", fn)->config_hash() != base_hash, "opening version must change the hash");
+    changed = base;
+    changed.search_params_version = "search-2";
+    require(make_engine(changed, "h", fn)->config_hash() != base_hash, "search params version must change the hash");
+    changed = base;
+    changed.confidence.min_depth = 3;
+    require(make_engine(changed, "h", fn)->config_hash() != base_hash, "confidence config must change the hash");
+    MerrySlimeConfig strict = base;
+    strict.determinism = DeterminismLevel::Strict;
+    auto strict_engine = make_engine(strict, "h", fn);
+    require(strict_engine->config_hash() != base_hash, "strict mode must change the hash");
+    const auto first = strict_engine->search(pos, {}).best_move;
+    const auto second = strict_engine->search(pos, {}).best_move;
+    require(same_move(first, second), "strict mode must repeat the same move");
+}
+
+// {
+//   責務: [test_provenance: 探索由来データの出自が生成元と設定hashを持ち、Dataset Registryの検査を通ることを確かめる]
+// }
+void test_provenance() {
+    auto engine = make_engine({}, "p", [](std::size_t) { return 0.0; });
+    const auto metadata =
+        merry_slime::make_dataset_provenance(*engine, "merry-slime-dataset-1", "opponent-model", "1.0");
+    require(metadata.search_config_hash == engine->config_hash(), "search config hash must be recorded");
+    require(metadata.generator_model_id == "merry_slime", "generator model must be recorded");
+    require(metadata.opponent_model_id == "opponent-model", "opponent must be recorded");
+    auto complete = metadata;
+    complete.source_type = "external";
+    complete.created_at = "2026-12-31T00:00:00Z";
+    complete.license = "internal-test";
+    dataset::validate_metadata(complete);
+    require(metadata.source_type == "external", "an opponent makes the data external");
+}
+
+// {
+//   責務: [test_runtime_match: MerrySlimeEngineを既存のHeadless Match（Runtime経路）で2つ対局させ、違法手が出ないことを確かめる]
+// }
+void test_runtime_match() {
+    MerrySlimeConfig config;
+    config.depth = 1;
+    auto black = make_engine(config, "b", [](std::size_t i) { return static_cast<double>(i % 3); });
+    auto white = make_engine(config, "w", [](std::size_t i) { return static_cast<double>((i + 1) % 4); });
+    shogi::runtime::MatchLimits limits;
+    limits.max_plies = 6;
+    const auto result = shogi::runtime::run_headless_match(*black, *white, shogi::Position::startpos(), limits);
+    require(result.black_illegal_outputs == 0 && result.white_illegal_outputs == 0, "engines must output legal moves");
+    require(!result.accepted_moves.empty(), "the match must accept at least one move");
+}
+
 } // namespace
 
 // {
@@ -256,6 +383,11 @@ int main() {
         test_clear_gap();
         test_cancel_and_strict();
         test_invalid();
+        test_confidence();
+        test_stop_adapter();
+        test_versions_and_strict();
+        test_provenance();
+        test_runtime_match();
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
         return 1;

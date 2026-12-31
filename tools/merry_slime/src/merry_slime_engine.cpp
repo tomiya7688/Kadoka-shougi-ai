@@ -1,5 +1,6 @@
 #include "kadoka/merry_slime/merry_slime_engine.hpp"
 
+#include "kadoka/dataset/dataset_transformer.hpp"
 #include "kadoka/move_selector/move_selector.hpp"
 #include "kadoka/movegen.hpp"
 
@@ -21,20 +22,6 @@ namespace {
 // }
 bool same_move(const shogi::Move& a, const shogi::Move& b) {
     return a.from == b.from && a.to == b.to && a.drop_piece == b.drop_piece && a.promote == b.promote;
-}
-
-// {
-//   責務: [fnv1a: 文字列のFNV-1a 64bit hashを求める],
-//   引数: [text: 対象文字列],
-//   戻り値: [hash: 64bit hash（処理系によらず同じ）]
-// }
-std::uint64_t fnv1a(const std::string& text) {
-    std::uint64_t hash = 1469598103934665603ULL;
-    for (const unsigned char c : text) {
-        hash ^= c;
-        hash *= 1099511628211ULL;
-    }
-    return hash;
 }
 
 // {
@@ -83,9 +70,27 @@ score_fusion::FusionInput AlphaBetaScorer::score(const shogi::Position& position
     return input;
 }
 
+// {
+//   責務: [to_stop_policy_config: SearchLimitsの時間上限をInferenceStopPolicyの時間停止設定へ写す],
+//   処理: [1: 時間上限が無ければ nullopt を返す（外部cancelだけで止まる inf 相当）] [2: 負の上限は0として扱う] [3: 時間停止だけを有効にした設定を返す],
+//   引数: [limits: 探索の上限],
+//   戻り値: [config: 時間停止だけを有効にした設定。時間上限が無ければ nullopt],
+//   副作用: [なし]
+// }
+std::optional<shogi::ai_package::StopPolicyConfig> to_stop_policy_config(const shogi::SearchLimits& limits) {
+    if (!limits.time_limit.has_value())
+        return std::nullopt;
+    shogi::ai_package::TimeStopConfig time;
+    time.budget = std::max(std::chrono::milliseconds{0}, *limits.time_limit);
+    shogi::ai_package::StopPolicyConfig config;
+    config.time = time;
+    return config;
+}
+
 MerrySlimeEngine::MerrySlimeEngine(MerrySlimeConfig config, std::vector<std::shared_ptr<const RootScorer>> scorers,
                                    std::vector<std::shared_ptr<const PriorProvider>> priors)
-    : config_(std::move(config)), scorers_(std::move(scorers)), priors_(std::move(priors)) {
+    : config_(std::move(config)), confidence_(config_.confidence), scorers_(std::move(scorers)),
+      priors_(std::move(priors)) {
     if (config_.depth < 1 || config_.node_limit_per_candidate < 1)
         throw std::invalid_argument("depth and node limit must be at least 1");
     if (!std::isfinite(config_.randomizer) || config_.randomizer < 0.0 || config_.randomizer > 1.0)
@@ -116,12 +121,18 @@ std::string MerrySlimeEngine::config_hash() const {
     text += ";seed=" + std::to_string(config_.seed);
     text += config_.determinism == DeterminismLevel::Strict ? ";det=strict" : ";det=logical";
     text += ";calib=" + config_.calibration_version + ";fusion=" + fusion_.name();
+    // 各版は独立に入れ、重み・定跡・探索パラメータの変更を区別できるようにする。
+    text += ";policy=" + config_.policy_version + ";value=" + config_.value_version +
+            ";opening=" + config_.opening_version + ";search=" + config_.search_params_version;
+    const ConfidenceConfig& conf = confidence_.config();
+    std::snprintf(number, sizeof(number), "/%d/%.17g/%d", conf.min_depth, conf.full_gap, conf.required_stable_depths);
+    text += ";conf=" + std::string(confidence_.version()) + number;
     for (const auto& s : scorers_)
         text += ";scorer=" + s->name();
     for (const auto& p : priors_)
         text += ";prior=" + p->name();
-    std::snprintf(number, sizeof(number), "%016llx", static_cast<unsigned long long>(fnv1a(text)));
-    return number;
+    // 設定hashは Dataset Registry と同じ SHA-256（小文字64桁）で作る。
+    return dataset::sha256_hex(text);
 }
 
 MerrySlimeTelemetry MerrySlimeEngine::telemetry() const {
@@ -154,21 +165,27 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
     std::int64_t node_limit = config_.node_limit_per_candidate;
     if (limits.node_limit && *limits.node_limit >= 1)
         node_limit = std::min<std::int64_t>(node_limit, static_cast<std::int64_t>(*limits.node_limit));
-    // Strict は時間に依存しないため、時間上限を無視する。
-    const bool use_time = limits.time_limit.has_value() && config_.determinism == DeterminismLevel::Logical;
-    const auto deadline = std::chrono::steady_clock::now() + limits.time_limit.value_or(std::chrono::milliseconds{0});
+    // 時間上限は既存の InferenceStopPolicy（時間停止）へ委ねる。Strict は時間に依存しないため無視する。
+    // 時間上限が無い（inf相当）場合は cancel だけで止まる。
+    std::optional<shogi::ai_package::InferenceStopPolicy> stop_policy;
+    if (config_.determinism == DeterminismLevel::Logical)
+        if (const auto stop_config = to_stop_policy_config(limits))
+            stop_policy.emplace(*stop_config, shogi::ai_package::steady_millisecond_clock());
 
     std::vector<move_selector::ScoredMove> scored;
-    std::vector<double> fused_values;
     telemetry_.stop_reason = "complete";
     for (const shogi::Move& move : moves) {
         if (cancel_.load()) {
             telemetry_.stop_reason = "cancel";
             break;
         }
-        if (use_time && std::chrono::steady_clock::now() >= deadline) {
-            telemetry_.stop_reason = "time_limit";
-            break;
+        if (stop_policy) {
+            shogi::ai_package::StopObservation observation;
+            observation.inference_count = static_cast<std::uint64_t>(scored.size());
+            if (stop_policy->evaluate(observation).stop) {
+                telemetry_.stop_reason = "time_limit";
+                break;
+            }
         }
         std::vector<score_fusion::FusionInput> inputs;
         for (const auto& scorer : scorers_)
@@ -214,6 +231,28 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
     result.info = "stop=" + telemetry_.stop_reason + ";randomized=" + (telemetry_.randomized ? "1" : "0") +
                   ";hash=" + telemetry_.config_hash;
     return result;
+}
+
+// {
+//   責務: [make_dataset_provenance: 探索由来データの出自（生成元・設定hash）をDatasetMetadataの項目へ写す],
+//   処理: [1: 生成元のモデル名に merry_slime を入れる] [2: 生成元の版と search_config_hash に engine の config_hash を入れる] [3: 対戦相手の項目を引数から入れる],
+//   引数: [engine: 生成元のEngine] [dataset_id: データの識別子] [opponent_model_id: 対戦相手（無ければ空）] [opponent_model_version: 対戦相手の版],
+//   戻り値: [metadata: 出自の項目だけ埋めた写し。role・created_at・licenseは呼び出し側が決める],
+//   副作用: [なし]
+// }
+dataset::DatasetMetadata make_dataset_provenance(const MerrySlimeEngine& engine, const std::string& dataset_id,
+                                                 const std::string& opponent_model_id,
+                                                 const std::string& opponent_model_version) {
+    dataset::DatasetMetadata metadata;
+    metadata.dataset_id = dataset_id;
+    metadata.generator_model_id = engine.name();
+    metadata.generator_model_version = engine.config_hash();
+    metadata.opponent_model_id = opponent_model_id;
+    metadata.opponent_model_version = opponent_model_version;
+    metadata.search_config_hash = engine.config_hash();
+    // 対戦相手がいなければ自己対局、いれば外部のAIとの対局由来として記録する。
+    metadata.source_type = opponent_model_id.empty() ? "self_play" : "external";
+    return metadata;
 }
 
 } // namespace kadoka::merry_slime

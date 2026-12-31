@@ -435,18 +435,21 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
-# { 責務: [kadoka_shogi_merry_slime: 賢者メリースライムの部品統合I/F・候補統合・randomizer・決定論モードを持つEngine骨格を提供する（Issue #16）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector] }
-add_library(kadoka_shogi_merry_slime tools/merry_slime/src/merry_slime_engine.cpp)
+# { 責務: [kadoka_shogi_merry_slime: 賢者メリースライムの部品統合I/F・候補統合・randomizer・決定論モード・確信度・停止方針adapterを持つEngine（Issue #16）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector] [kadoka_shogi_runtime（停止方針）] [kadoka_shogi_dataset_registry（出自の項目）] [kadoka_shogi_dataset_transformer（SHA-256設定hash）] }
+add_library(kadoka_shogi_merry_slime tools/merry_slime/src/merry_slime_engine.cpp
+                                     tools/merry_slime/src/confidence_estimator.cpp)
 
 target_include_directories(kadoka_shogi_merry_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/merry_slime/include)
 
 target_link_libraries(kadoka_shogi_merry_slime PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_score_fusion
-                                                      kadoka_shogi_move_selector kadoka_shogi_core)
+                                                      kadoka_shogi_move_selector kadoka_shogi_core
+                                                      kadoka_shogi_ai_package kadoka_shogi_runtime kadoka_shogi_dataset_registry
+                                                      kadoka_shogi_dataset_transformer)
 
 if(BUILD_TESTING)
-  # { 責務: [kadoka_merry_slime_engine_test: 部品差替え・randomizer=0再現性・固定seed再現性・明確差での不発・cancel・Strictを検証する], 依存: [kadoka_shogi_merry_slime] }
+  # { 責務: [kadoka_merry_slime_engine_test: 部品差替え・randomizer=0再現性・固定seed再現性・明確差での不発・cancel・Strict・確信度・停止方針adapter・出自・Runtime経由の対局を検証する], 依存: [kadoka_shogi_merry_slime] [kadoka_shogi_runtime] }
   add_executable(kadoka_merry_slime_engine_test tests/merry_slime_engine_test.cpp)
-  target_link_libraries(kadoka_merry_slime_engine_test PRIVATE kadoka_shogi_merry_slime)
+  target_link_libraries(kadoka_merry_slime_engine_test PRIVATE kadoka_shogi_merry_slime kadoka_shogi_runtime)
   add_test(NAME kadoka_merry_slime_engine_test COMMAND kadoka_merry_slime_engine_test)
 endif()
 

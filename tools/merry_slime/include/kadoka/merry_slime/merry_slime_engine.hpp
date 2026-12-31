@@ -5,13 +5,17 @@
 //   依存: [kadoka_shogi_core（Engine/Position）] [kadoka_shogi_alpha_beta（Evaluator）] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector]
 // }
 
+#include "kadoka/ai_package/inference_stop_policy.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/dataset/dataset_registry.hpp"
 #include "kadoka/engine.hpp"
+#include "kadoka/merry_slime/confidence_estimator.hpp"
 #include "kadoka/score_fusion/score_fusion.hpp"
 
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,6 +32,10 @@ enum class DeterminismLevel : std::uint8_t { Logical, Strict };
 //   フィールド: [depth: 候補ごとの探索深さ（1以上）] [node_limit_per_candidate: 候補ごとのノード上限（1以上）]
 //   [randomizer: 同等候補内で散らす確率（0以上1以下。0は完全決定論）] [near_best_threshold: 同等とみなす統合スコア差（0以上の有限値）]
 //   [seed: randomizerの乱数seed（対局/Participant設定から注入）] [determinism: 決定論レベル] [calibration_version: 統合方式の版（設定hashに含める）]
+//   [policy_version: ML policyの版（none は未接続）] [value_version: ML/NNUE valueの版（none は未接続）]
+//   [opening_version: 定跡データの版（none は未接続）] [search_params_version: 探索パラメータの版]
+//   [confidence: 決定の確信度の閾値（版は ConfidenceEstimator が持つ）]
+//   各版は独立に設定hashへ入り、重み更新と探索パラメータ変更を同じ版として混ぜない
 // }
 struct MerrySlimeConfig {
     int depth = 2;
@@ -37,7 +45,22 @@ struct MerrySlimeConfig {
     std::uint64_t seed = 1;
     DeterminismLevel determinism = DeterminismLevel::Logical;
     std::string calibration_version = "v1";
+    std::string policy_version = "none";
+    std::string value_version = "none";
+    std::string opening_version = "none";
+    std::string search_params_version = "v1";
+    ConfidenceConfig confidence{};
 };
+
+// {
+//   責務: [to_stop_policy_config: SearchLimitsの時間上限をInferenceStopPolicyの時間停止設定へ写す],
+//   処理: [1: 時間上限が無ければ nullopt を返す（外部cancelだけで止まる inf 相当）] [2: 負の上限は0として扱う] [3: 時間停止だけを有効にした設定を返す],
+//   引数: [limits: 探索の上限],
+//   戻り値: [config: 時間停止だけを有効にした設定。時間上限が無ければ nullopt],
+//   副作用: [なし]
+// }
+[[nodiscard]] std::optional<shogi::ai_package::StopPolicyConfig>
+to_stop_policy_config(const shogi::SearchLimits& limits);
 
 // {
 //   責務: [RootScorer: 根の候補手1つを評価して統合入力（値・scale・weight・confidence）にする交換可能な部品のI/F],
@@ -135,7 +158,7 @@ class AlphaBetaScorer final : public RootScorer {
 
 // {
 //   責務: [MerrySlimeTelemetry: 直近の探索の記録（停止理由・設定hash・randomizer発動の有無）を保持する],
-//   フィールド: [stop_reason: 停止理由（complete・time_limit・cancel・no_legal_moves）] [config_hash: 設定と部品名から作る16進hash]
+//   フィールド: [stop_reason: 停止理由（complete・time_limit・cancel・no_legal_moves）] [config_hash: 設定と部品名から作るSHA-256（64桁）]
 //   [candidates: 評価した候補数] [randomized: randomizerが最高点以外を選んだか] [selected_probability_pool: 同等候補集合の大きさ]
 // }
 struct MerrySlimeTelemetry {
@@ -192,7 +215,7 @@ class MerrySlimeEngine final : public shogi::Engine {
     void clear_cancel() noexcept;
 
     // {
-    //   責務: [config_hash: 設定と部品名・版から決まる16進hashを返す],
+    //   責務: [config_hash: 設定と部品名・版から決まるSHA-256（小文字64桁）を返す],
     //   戻り値: [hash: 同じ設定・部品なら同じ文字列]
     // }
     [[nodiscard]] std::string config_hash() const;
@@ -205,11 +228,24 @@ class MerrySlimeEngine final : public shogi::Engine {
 
   private:
     MerrySlimeConfig config_;
+    ConfidenceEstimator confidence_;
     std::vector<std::shared_ptr<const RootScorer>> scorers_;
     std::vector<std::shared_ptr<const PriorProvider>> priors_;
     score_fusion::WeightedFusion fusion_;
     std::atomic<bool> cancel_{false};
     MerrySlimeTelemetry telemetry_;
 };
+
+// {
+//   責務: [make_dataset_provenance: 探索由来データの出自（生成元・設定hash）をDatasetMetadataの項目へ写す],
+//   処理: [1: 生成元のモデル名に merry_slime を入れる] [2: 生成元の版と search_config_hash に engine の config_hash を入れる] [3: 対戦相手の項目を引数から入れる],
+//   引数: [engine: 生成元のEngine] [dataset_id: データの識別子] [opponent_model_id: 対戦相手（無ければ空）] [opponent_model_version: 対戦相手の版],
+//   戻り値: [metadata: 出自の項目だけ埋めた写し。role・created_at・licenseは呼び出し側が決める],
+//   副作用: [なし]
+// }
+[[nodiscard]] dataset::DatasetMetadata make_dataset_provenance(const MerrySlimeEngine& engine,
+                                                               const std::string& dataset_id,
+                                                               const std::string& opponent_model_id,
+                                                               const std::string& opponent_model_version);
 
 } // namespace kadoka::merry_slime
