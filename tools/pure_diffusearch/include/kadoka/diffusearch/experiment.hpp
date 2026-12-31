@@ -122,7 +122,7 @@ struct ChampionRunResult {
 {
   "責務": { "PolicyFeatures": "他の AI（賢者メリースライム #443）へ任意提供する、現在手の方策と未来予測の特徴を保持する" },
   "フィールド": {
-    "model_fingerprint": "出典のモデル指紋", "moves": "合法手", "probabilities": "合法手ごとの確率", "predicted_future": "予想した未来の着手（仮説）",
+    "model_fingerprint": "出典のモデル指紋", "moves": "合法手", "probabilities": "合法手ごとの確率", "predicted_future": "予想した未来の着手（仮説、#444）",
     "replay_legal_prefix": "予想のうち合法だった手数", "root_entropy": "方策のエントロピー（nat）"
   },
   "補足": ["受け取る側の接続と還元の検証は #443"]

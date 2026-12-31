@@ -155,12 +155,12 @@ std::vector<Token> recover_history(std::span<const Position> history, std::size_
 
 /*
 {
-  "責務": { "constrain_future": "現在手を仮定して、未来の着手を手順の順に Core の合法手だけから確定する（制約付き denoise）" },
+  "責務": { "constrain_future": "現在手を仮定して、未来の着手を手順の順に Core の合法手だけから確定する（制約付き denoise、#444）" },
   "処理": [
     "現在手の後の局面から、各手で 3 スロットの確率の積が最大（sample が 1 以上なら確率に比例して抽選）の合法手を選ぶ",
     "盤面スロットには Core の再生結果を書き、終局・千日手なら TERM・PAD にする"
   ],
-  "引数": { "model": "モデル", "cache": "直近の順伝播", "history": "根までの履歴", "root_move": "仮定する現在手", "plies": "確定する未来の手数", "sample": "sample 番号", "rng": "乱数状態", "tokens": "未来系列（現在手スロットは変えない）" },
+  "引数": { "model": "モデル", "cache": "直近の順伝播", "history": "根までの履歴", "root_move": "仮定する現在手（#444）", "plies": "確定する未来の手数", "sample": "sample 番号", "rng": "乱数状態", "tokens": "未来系列（現在手スロットは変えない）" },
   "戻り値": { "committed": "確定したスロット数" },
   "副作用": { "tokens": "現在手以外のスロットを作り直す" }
 }
@@ -361,7 +361,7 @@ DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position
 
             // 最後の順伝播以外では、確信度の高い未来トークンを段階的に確定する（現在手スロットは確定しない）
             if (pass + 1 < config.passes && config.consistency == ConsistencyMode::ConstrainedDenoise) {
-                // 現在の最有力手を仮定して、未来を手順の順に合法手だけで作り直す
+                // 現在の最有力手を仮定して、未来を手順の順に合法手だけで作り直す（#444）
                 const std::size_t plies =
                     ((layout.horizon - 1U) * (pass + 1U) + (config.passes - 2U)) / (config.passes - 1U);
                 committed_count = constrain_future(model, cache, history, outcome.legal_moves[argmax_first(current)],
@@ -437,7 +437,7 @@ DenoiseOutcome run_denoise(const DiffusionModel& model, const Position& position
             }
             FutureReplay replay = replay_future(position, history, tokens, layout);
             if (config.consistency == ConsistencyMode::ReplayRepair && replay.failure != ReplayFailure::None) {
-                // 不整合以降を TERM・PAD へ置き換える（対局終了の主張ではなく、仮説の打ち切り）
+                // 不整合以降を TERM・PAD へ置き換える（対局終了の主張ではなく、仮説の打ち切り、#444）
                 const std::size_t cut = layout.action_offset(replay.failure_ply);
                 std::fill(tokens.begin() + static_cast<std::ptrdiff_t>(cut), tokens.end(), kPadToken);
                 std::fill_n(tokens.begin() + static_cast<std::ptrdiff_t>(cut), kMoveTokens, kTermToken);

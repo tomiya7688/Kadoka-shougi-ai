@@ -15,9 +15,9 @@
 `kadoka_shogi_diffusearch`（`tools/pure_diffusearch`）を使う C++ 開発者向けです。流れは次のとおりです。
 
 1. `generate_teacher_dataset`（教師 PV）または `build_record_from_moves`（観測棋譜など）で `SequenceRecord` を作ります。
-1. `split_by_game` で対局単位に学習・検証・保留へ分けます。
-1. `DiffusionModel` を作り、`train_model` で学習します。計算装置は `TrainConfig::compute`（既定 Auto）で選ばれ、GPU が無ければ CPU で動きます。
-1. `DiffuSearchEngine` に共有モデルと `InferenceConfig` を渡して対局に使います。Registry 登録は `register_diffusearch_participant`、対局は `run_diffusearch_league` です。
+2. `split_by_game` で対局単位に学習・検証・保留へ分けます。
+3. `DiffusionModel` を作り、`train_model` で学習します。計算装置は `TrainConfig::compute`（既定 Auto）で選ばれ、GPU が無ければ CPU で動きます。
+4. `DiffuSearchEngine` に共有モデルと `InferenceConfig` を渡して対局に使います。Registry 登録は `register_diffusearch_participant`、対局は `run_diffusearch_league` です。
 
 ## 構成
 
@@ -36,18 +36,18 @@
 
 純粋版の既定値（`consistency=None`、`history_moves=0`、`consistency_weight=0`）は原手法の骨格のままで、次はすべて明示して使う拡張です。
 
-| 部品 | 場所 | 内容 |
-| --- | --- | --- |
-| 履歴 token | `history_moves` | 直近 K 手を 1 手 3 トークンで条件に加えます。無い手は PAD です。K=0 は保存形式と指紋が変わりません。 |
-| 制約付き denoise | `ConsistencyMode::ConstrainedDenoise` | 現在の最有力手を仮定し、未来を手順の順に Core の合法手だけで作り直します。 |
-| replay 修正 | `ConsistencyMode::ReplayRepair` | 不合法な手以降を MASK に戻して復元し直し、最後に残る不整合は打ち切ります。打ち切りは終局の主張ではありません。 |
-| 再順位付け | `ConsistencyMode::Rerank` | 複数 sample の現在手の分布を、合法接頭辞の長さで重み付けします。 |
-| 整合性 loss | `TrainConfig::consistency_weight` | 着手スロットで、合法手に現れるトークンの確率の和を大きくします。 |
-| 自己対局と昇格 | `experiment.hpp` | 自己対局の系列で Champion の複製を学習し、先後を入れ替えた対局を `champion_gate` で判定します。Champion は書き換えません。 |
-| #443 への口 | `export_policy_features` | 方策・予想した未来・合法接頭辞・entropy を渡します。受け取り側の接続は #443 です。 |
-| USI | `kadoka_usi_diffusearch` | `ModelFile`・`Passes`・`Samples`・`Seed`、時間停止、`nodes`（順伝播回数）、`stop` に対応します。`ModelFile` が無い時は未学習モデルです。 |
-| AI Package | `tools/pure_diffusearch/package/preset_manifest.json` | `kadoka.preset_manifest` v1 の定義です。 |
-| 実験 | `kadoka_diffusearch_experiment` | `sweep`（horizon・passes・条件の比較）、`train`（モデル保存）、`champion`（1 世代）です。 |
+| 部品           | 場所                                                    | 内容                                                                                                 |
+| ------------ | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 履歴 token     | `history_moves`                                       | 直近 K 手を 1 手 3 トークンで条件に加えます。無い手は PAD です。K=0 は保存形式と指紋が変わりません。                                        |
+| 制約付き denoise | `ConsistencyMode::ConstrainedDenoise`                 | 現在の最有力手を仮定し、未来を手順の順に Core の合法手だけで作り直します。                                                           |
+| replay 修正    | `ConsistencyMode::ReplayRepair`                       | 不合法な手以降を MASK に戻して復元し直し、最後に残る不整合は打ち切ります。打ち切りは終局の主張ではありません。                                         |
+| 再順位付け        | `ConsistencyMode::Rerank`                             | 複数 sample の現在手の分布を、合法接頭辞の長さで重み付けします。                                                               |
+| 整合性 loss     | `TrainConfig::consistency_weight`                     | 着手スロットで、合法手に現れるトークンの確率の和を大きくします。                                                                   |
+| 自己対局と昇格      | `experiment.hpp`                                      | 自己対局の系列で Champion の複製を学習し、先後を入れ替えた対局を `champion_gate` で判定します。Champion は書き換えません。                    |
+| #443 への口     | `export_policy_features`                              | 方策・予想した未来・合法接頭辞・entropy を渡します。受け取り側の接続は #443 です。                                                   |
+| USI          | `kadoka_usi_diffusearch`                              | `ModelFile`・`Passes`・`Samples`・`Seed`、時間停止、`nodes`（順伝播回数）、`stop` に対応します。`ModelFile` が無い時は未学習モデルです。 |
+| AI Package   | `tools/pure_diffusearch/package/preset_manifest.json` | `kadoka.preset_manifest` v1 の定義です。                                                                 |
+| 実験           | `kadoka_diffusearch_experiment`                       | `sweep`（horizon・passes・条件の比較）、`train`（モデル保存）、`champion`（1 世代）です。                                   |
 
 ### 仕様が割れた点と理由
 
@@ -73,10 +73,10 @@
 `kadoka_diffusearch_experiment sweep 40`（教師は駒価値の浅い探索、幅 16、1 コア）の保留系列の結果です。passes は 1・2・4、条件は純粋版、未来遮断、シャッフル、制約付き、replay 修正、3 sample 平均、再順位付けです。
 
 | horizon | 現在手の一致率（全条件の範囲） | 合法接頭辞の割合（制約付き以外） | 制約付きの合法接頭辞の割合 |
-| --- | --- | --- | --- |
-| 2 | 0.708 から 0.736 | 0.50 から 0.57 | 1.00 |
-| 4 | 0.639 から 0.653 | 0.25 から 0.28 | 1.00 |
-| 8 | 0.611 | 0.125 から 0.130 | 1.00 |
+| ------- | --------------- | ---------------- | ------------- |
+| 2       | 0.708 から 0.736  | 0.50 から 0.57     | 1.00          |
+| 4       | 0.639 から 0.653  | 0.25 から 0.28     | 1.00          |
+| 8       | 0.611           | 0.125 から 0.130   | 1.00          |
 
 - 現在手の一致率は、条件や passes を変えてもほとんど変わらず、この規模では未来情報の寄与を確認できません。
 - 未来の着手はほぼ学習できておらず、合法なのは実質的に現在手だけです。制約付きの 1.00 は合法手だけから選ぶことによる値で、予測の精度ではありません。
@@ -88,14 +88,14 @@
 
 Issue #444 の項目ごとの状況です。未達は同じ行に Issue 番号を書きます。
 
-| Issue の完了条件 | 状況 |
-| --- | --- |
-| 原論文・公開コード詳細照合、ライセンス記録 | 未達。ライセンス記録は上のとおりで、照合は #444 |
-| 将棋 tokenizer・合法 replay・系列 dataset | 達成。誰かのメモ帳の希少局面の実データは #441 の接続待ち |
-| one-step baseline と離散拡散 s-asa | 達成 |
-| 推論 step・horizon・整合性 ablation | 達成（手段と小規模実験）。十分な規模の比較は #444 |
-| USI・AI Package、時間停止、リーグ登録 | 達成 |
-| 自己対局拡張、Champion 管理、#443 への還元検証 | 自己対局と Champion 判定は達成。還元検証は #443 の接続待ち |
+| Issue の完了条件                       | 状況                                    |
+| --------------------------------- | ------------------------------------- |
+| 原論文・公開コード詳細照合、ライセンス記録             | 未達。ライセンス記録は上のとおりで、照合は #444            |
+| 将棋 tokenizer・合法 replay・系列 dataset | 達成。誰かのメモ帳の希少局面の実データは #441 の接続待ち       |
+| one-step baseline と離散拡散 s-asa     | 達成                                    |
+| 推論 step・horizon・整合性 ablation      | 達成（手段と小規模実験）。十分な規模の比較は #444           |
+| USI・AI Package、時間停止、リーグ登録         | 達成                                    |
+| 自己対局拡張、Champion 管理、#443 への還元検証    | 自己対局と Champion 判定は達成。還元検証は #443 の接続待ち |
 
 完了条件の外で残る設計本文の項目は次のとおりです。self-attention（一様重みの平均混合で代替、#444）、GPU 計算核（#444）、autoregressive future・MCTS 付き policy との比較（#444）、詰み・戦術問題と Elo の評価（#444）、反撃・悲観的応酬の条件付き生成（#444）、Hybrid preset（#444）です。
 
