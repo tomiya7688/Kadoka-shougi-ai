@@ -1,6 +1,9 @@
 #include "kadoka/movegen.hpp"
+#include "kadoka/repetition.hpp"
 #include "kadoka/tabu/pure_tabu_engine.hpp"
+#include "kadoka/tabu/strategy_engine.hpp"
 #include "kadoka/tabu/tabu_search.hpp"
+#include "kadoka/usi.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -357,13 +360,120 @@ void test_time_check_and_depth() {
     expect(mismatch_rejected, "history not ending at the position must be rejected");
 }
 
+/* {
+  "責務": "cycle_history: 開始局面から4手の循環を繰り返し、次の1手で4回目の同一局面になる履歴を作る",
+  "引数": { "sfen": "開始局面", "cycle": "4手の循環（USI）" },
+  "戻り値": "末尾が探索対象の局面列（最後の1手は含めない）"
+} */
+std::vector<kadoka::shogi::Position> cycle_history(const char* sfen, const std::vector<std::string>& cycle) {
+    using namespace kadoka::shogi;
+    std::vector<Position> history{Position::from_sfen(sfen)};
+    for (std::size_t ply = 0; ply < 11; ++ply) {
+        bool found = false;
+        for (const Move& move : generate_legal_moves(history.back())) {
+            if (kadoka::shogi::move_to_usi(move) == cycle[ply % cycle.size()]) {
+                history.push_back(history.back().after_move(move));
+                found = true;
+                break;
+            }
+        }
+        expect(found, "cycle move must be legal");
+    }
+    return history;
+}
+
+/* {
+  "責務": "test_repetition: 千日手と連続王手の終局値を、現行版と戦略版の両方で確かめる（#542）",
+  "処理": [
+    "1: 駒損の手番側は、千日手にする手を値0で選ぶ",
+    "2: 王手を続けた相手が反則になる手を、勝ちの値で選ぶ"
+  ]
+} */
+void test_repetition() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    // { 責務: [check: 履歴の末尾を両探索にかけ、最善手と値を確かめる], 引数: [history] [usi] [low] [high] }
+    const auto check = [](const std::vector<Position>& history, const std::string& usi, int low, int high) {
+        SearchLimits limits;
+        limits.node_limit = 200000;
+        PureTabuSearchEngine engine;
+        const SearchResult plain =
+            engine.search(SearchRequest{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}});
+        expect(move_to_usi(plain.best_move) == usi && plain.score_cp >= low && plain.score_cp <= high,
+               "current engine must score the repetition");
+        StrategyConfig config;
+        config.max_leaf_evaluations = 200000;
+        const auto strategy = search_strategy(history, config, true);
+        const int best = *std::max_element(strategy.exact_values.begin(), strategy.exact_values.end());
+        expect(best >= low && best <= high, "strategy leaves must score the repetition");
+    };
+
+    // 手番の後手は飛車損。玉の往復で千日手（引き分け0）にできる
+    const auto draw = cycle_history("4k4/9/9/9/9/9/9/9/R3K4 b - 1", {"5i4i", "5a4a", "4i5i", "4a5a"});
+    check(draw, "4a5a", 0, 0);
+    // 先手の飛車が王手を続けている。後手玉が戻る手で先手の反則負けになる
+    const auto checking = cycle_history("4k4/9/9/9/5R3/9/9/9/K8 b - 1", {"4e5e", "5a4a", "5e4e", "4a5a"});
+    check(checking, "4a5a", 900000, 1000000);
+}
+
+/* {
+  "責務": "test_strategy_search: 戦略探索の下限性・決定性・予算・局所最適の脱出を固定の問題で確かめる",
+  "処理": [
+    "1: 値は全応手の最小で、正解の最大minimaxを超えないことを確かめる",
+    "2: 十分な予算で各modeが決定的に動き、評価回数が上限内なのを確かめる",
+    "3: 予算が足りない戦略は評価済みにしないことを確かめる"
+  ]
+} */
+void test_strategy_search() {
+    using namespace kadoka::tabu;
+
+    StrategyProblem problem;
+    problem.root_count = 3;
+    problem.reply_count = [](std::size_t) { return std::size_t{3}; };
+    problem.answer_count = [](std::size_t, std::size_t) { return std::size_t{4}; };
+    // 正解: 根手 r の値は r*10（返し手3が各応手の最善）
+    problem.leaf = [](std::size_t root, std::size_t, std::size_t answer) {
+        return std::optional<int>(static_cast<int>(root * 10) - static_cast<int>(3 - answer) * 100);
+    };
+    problem.related_roots = [](std::size_t root) { return std::vector<std::size_t>{(root + 1) % 3}; };
+
+    for (const auto mode : {StrategyMode::RandomSampling, StrategyMode::LocalSearch, StrategyMode::Tabu}) {
+        StrategyConfig config;
+        config.mode = mode;
+        config.seed = 5;
+        const StrategyResult first = run_strategy_search(problem, config);
+        const StrategyResult again = run_strategy_search(problem, config);
+        expect(first.best_root == again.best_root && first.leaf_evaluations == again.leaf_evaluations,
+               "strategy search must be deterministic");
+        expect(first.best_root && first.best_value <= 20, "strategy value must be a lower bound");
+        expect(first.leaf_evaluations <= 36, "leaf evaluations must be distinct");
+        if (mode != StrategyMode::RandomSampling) {
+            expect(first.best_root == 2U && first.best_value == 20, "neighborhood search must find the optimum");
+        }
+        config.max_leaf_evaluations = 2;
+        const StrategyResult limited = run_strategy_search(problem, config);
+        expect(!limited.best_root && limited.budget_exhausted && limited.leaf_evaluations == 2,
+               "an incomplete strategy must not count as evaluated");
+    }
+
+    StrategyTabuEngine engine;
+    kadoka::shogi::SearchLimits tiny;
+    tiny.node_limit = 1;
+    const auto start = kadoka::shogi::Position::startpos();
+    const auto fallback = engine.search(start, tiny);
+    expect(is_legal_move(kadoka::shogi::generate_legal_moves(start), fallback.best_move) &&
+               fallback.info.find("stop=fallback") != std::string::npos,
+           "tiny budget must use the legal fallback");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Tabu Searchの純粋アルゴリズムとCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
 //   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する]
-//   [4: 合法手ゼロの局面を検証する] [5: 時間確認・深さ制限・履歴つき要求を検証する],
+//   [4: 合法手ゼロの局面を検証する] [5: 時間確認・深さ制限・履歴つき要求を検証する] [6: 千日手と戦略探索を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -373,6 +483,8 @@ int main() {
         test_engine_adapter();
         test_no_legal_moves();
         test_time_check_and_depth();
+        test_repetition();
+        test_strategy_search();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

@@ -588,7 +588,9 @@ target_link_libraries(kadoka_population_match PRIVATE kadoka_shogi_population)
 
 # { 責務: [kadoka_shogi_pure_tabu_search: 根手を状態とするTabu Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search.cpp
-                                          tools/pure_tabu_search/src/pure_tabu_engine.cpp)
+                                          tools/pure_tabu_search/src/pure_tabu_engine.cpp
+                                          tools/pure_tabu_search/src/strategy_search.cpp
+                                          tools/pure_tabu_search/src/strategy_engine.cpp)
 target_include_directories(kadoka_shogi_pure_tabu_search
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tabu_search/include)
 target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
@@ -596,6 +598,10 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 # { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
+
+# { 責務: [kadoka_pure_tabu_compare: 戦略表現でランダム非復元・tabuなし・tabuを同条件で比べる（#542）], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_tabu_compare tools/pure_tabu_search/compare/main.cpp)
+target_link_libraries(kadoka_pure_tabu_compare PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
 
 # { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp
