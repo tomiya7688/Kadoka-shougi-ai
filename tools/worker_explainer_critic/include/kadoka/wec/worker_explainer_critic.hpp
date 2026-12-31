@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -130,13 +131,14 @@ std::string_view to_string(DecisionKind value);
 
 /* {
   "責務": "Claim: 説明を検証可能な主張へ分解した1件",
-  "フィールド": { "id": "説明内で一意な識別子", "text": "主張の文（表示用。真偽判定には使わない）", "kind": "主張の種類", "load_bearing": "着手の採用に必須かどうか" }
+  "フィールド": { "id": "説明内で一意な識別子", "text": "主張の文（表示用。真偽判定には使わない）", "kind": "主張の種類", "load_bearing": "着手の採用に必須かどうか", "predicate": "道具が機械的に確かめる述語（空なら道具は判定できない）" }
 } */
 struct Claim {
     std::string id;
     std::string text;
     ClaimKind kind = ClaimKind::Other;
     bool load_bearing = true;
+    std::string predicate = {};
 };
 
 /* {
@@ -461,6 +463,21 @@ struct DebateResult {
 };
 
 /* {
+  "責務": "RoundRecord: 討論1回分の失敗データ（提案・説明・検証・反証）。学習と蒸留の入力になる",
+  "フィールド": {
+    "position_key": "局面", "proposal": "提案", "explanation": "この回の説明", "checks": "claimの検証結果",
+    "report": "必須claimの強制を反映した最終の反証。explanation.cannot_justify が真の回は審理が無く既定値"
+  }
+} */
+struct RoundRecord {
+    std::string position_key;
+    Proposal proposal;
+    Explanation explanation;
+    std::vector<ClaimCheck> checks;
+    CriticReport report;
+};
+
+/* {
   "責務": "DebateController: Propose→Justify→Attack→Revise の討論を、上限と予算の中で進めて1手を決める",
   "処理": "Worker提案ごとに説明と反証を行い、採用・突き返し・期限fallbackのどれかで必ず終える",
   "フィールド": { "config_": "討論の上限", "worker_": "Worker", "explainer_": "Explainer", "critic_": "Critic", "verifier_": "検証道具", "memory_": "反例記憶（任意）" }
@@ -488,6 +505,15 @@ class DebateController {
     [[nodiscard]] DebateResult decide(const std::string& position_key, const std::vector<std::string>& legal_moves,
                                       const std::vector<std::string>& checkpoint_ids);
 
+    /* {
+      "責務": "set_round_observer: 討論の各回を受け取る関数を登録する",
+      "引数": { "observer": "各回の記録を受け取る関数（空なら通知しない）" },
+      "戻り値": "なし",
+      "副作用": "以後の decide が observer を呼ぶ",
+      "エラー": "なし"
+    } */
+    void set_round_observer(std::function<void(const RoundRecord&)> observer);
+
   private:
     DebateConfig config_;
     std::unique_ptr<WorkerPolicy> worker_;
@@ -495,6 +521,7 @@ class DebateController {
     std::unique_ptr<CriticPolicy> critic_;
     std::unique_ptr<ClaimVerifier> verifier_;
     CounterexampleMemory* memory_;
+    std::function<void(const RoundRecord&)> observer_;
 };
 
 /* {

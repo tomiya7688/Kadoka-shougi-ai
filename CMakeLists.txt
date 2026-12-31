@@ -973,7 +973,10 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_wec: Worker・Explainer・Critic の着手の立証と反証（Issue #332）の契約・討論制御・反例記憶・Critic選択・#323向け記録を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_wec tools/worker_explainer_critic/src/worker_explainer_critic.cpp)
+add_library(
+  kadoka_wec
+  tools/worker_explainer_critic/src/grounding.cpp tools/worker_explainer_critic/src/training.cpp
+  tools/worker_explainer_critic/src/worker_explainer_critic.cpp)
 
 target_include_directories(kadoka_wec PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/worker_explainer_critic/include)
 
@@ -982,4 +985,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_wec_test tests/worker_explainer_critic_test.cpp)
   target_link_libraries(kadoka_wec_test PRIVATE kadoka_wec)
   add_test(NAME kadoka_wec_test COMMAND kadoka_wec_test)
+endif()
+
+# { 責務: [kadoka_wec_reference: Core を使う Pure/Reference の3役割と検証道具を提供する], 依存: [kadoka_wec, kadoka_shogi_core] }
+add_library(kadoka_wec_reference tools/worker_explainer_critic/src/reference.cpp)
+
+target_link_libraries(kadoka_wec_reference PUBLIC kadoka_wec kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_wec_training_test: 道具の接続・学習ループ・蒸留・集計・Pure/Reference を検証する], 依存: [kadoka_wec_reference] }
+  add_executable(kadoka_wec_training_test tests/worker_explainer_critic_training_test.cpp)
+  target_link_libraries(kadoka_wec_training_test PRIVATE kadoka_wec_reference)
+  add_test(NAME kadoka_wec_training_test COMMAND kadoka_wec_training_test)
 endif()

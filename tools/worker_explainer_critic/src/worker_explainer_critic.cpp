@@ -748,6 +748,8 @@ DebateResult DebateController::decide(const std::string& position_key, const std
 
         while (true) {
             if (explanation.cannot_justify) {
+                if (observer_)
+                    observer_({position_key, proposal, explanation, {}, {}});
                 // 根拠を作れない手は、説明の欠陥ではなく手の選び方の問題として Worker へ戻す。
                 ++trace.worker_rejects;
                 trace.failures.push_back(FailureKind::WorkerUnjustifiable);
@@ -785,6 +787,9 @@ DebateResult DebateController::decide(const std::string& position_key, const std
                 if (report.refutation_line.empty())
                     report.refutation_line = "非言語の検証で支持されない claim があります";
             }
+
+            if (observer_)
+                observer_({position_key, proposal, explanation, checks, report});
 
             if (report.verdict == CriticVerdict::Accept) {
                 if (explanation_rejects > 0 || trace.worker_rejects > 0 || trace.move_rejects > 0)
@@ -883,6 +888,17 @@ DebateResult DebateController::decide(const std::string& position_key, const std
     trace.first_pass_accepted = result.decision == DecisionKind::Accepted && trace.worker_rejects == 0 &&
                                 trace.explanation_rejects == 0 && trace.move_rejects == 0;
     return result;
+}
+
+/* {
+  "責務": "set_round_observer: 討論の各回の通知先を差し替える",
+  "引数": { "observer": "通知先（空可）" },
+  "戻り値": "なし",
+  "副作用": "observer_ を置き換える",
+  "エラー": "なし"
+} */
+void DebateController::set_round_observer(std::function<void(const RoundRecord&)> observer) {
+    observer_ = std::move(observer);
 }
 
 // ---- Critic の選択 ----
