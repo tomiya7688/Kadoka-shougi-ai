@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -105,6 +106,8 @@ enum class TrustStoreErrorCode : std::uint8_t {
     invalid_type,
     duplicate_record,
     too_large,
+    file_read_failed,
+    file_write_failed,
 };
 
 /*
@@ -272,7 +275,7 @@ class TrustStoreError : public std::runtime_error {
     "serialize と deserialize で決定的なJSONとして往復させる"
   ],
   "補足": [
-    "ファイルには触れない。永続化は呼び出し側が文字列を読み書きして行う"
+    "ストア自体はファイルに触れない。ファイルへの保存・読み込みは save_model_hub_trust_store_file と load_model_hub_trust_store_file が行う"
   ]
 }
 */
@@ -473,5 +476,63 @@ class ModelHubTrustStore {
     */
     std::map<Key, TrustRecord> records_{};
 };
+
+/*
+{
+  "責務": {
+    "save_model_hub_trust_store_file": "信頼状態ストアを決定的なJSONとしてファイルへ保存する"
+  },
+  "処理": [
+    "1: serialize で JSON 文字列を作る",
+    "2: path に .tmp を付けた一時ファイルへ書き、閉じて書き込みの成否を確認する",
+    "3: 一時ファイルを path へ rename で置き換える",
+    "4: 書き込み後の失敗では一時ファイルを消す"
+  ],
+  "引数": {
+    "store": "保存する信頼状態ストア",
+    "path": "保存先のファイルパス"
+  },
+  "副作用": {
+    "ファイル": "path を置き換える。途中で一時ファイル path.tmp を作る",
+    "内部状態": "store は変えない"
+  },
+  "エラー": {
+    "file_write_failed": "一時ファイルの作成・書き込み・閉じる・置換のいずれかに失敗した。path の既存ファイルは残る"
+  },
+  "補足": [
+    "path.tmp が既に存在するとそれを上書きする。path.tmp を作れない（ディレクトリ等）場合は既存の path に触れずに失敗する",
+    "fsync は行わない。電源断時の耐久性は保証しない"
+  ]
+}
+*/
+void save_model_hub_trust_store_file(const ModelHubTrustStore& store, const std::filesystem::path& path);
+
+/*
+{
+  "責務": {
+    "load_model_hub_trust_store_file": "ファイルから信頼状態ストアを厳格に復元する"
+  },
+  "処理": [
+    "1: 通常のファイルとして開けることを確認する",
+    "2: 上限（kMaxModelHubTrustStoreJsonBytes）より1バイト多く読み、超えていれば too_large で拒否する",
+    "3: deserialize で厳格に復元する"
+  ],
+  "引数": {
+    "path": "読み込むファイルのパス"
+  },
+  "戻り値": {
+    "store": "復元した信頼状態ストア。失敗時は例外を投げ、呼び出し側の状態は変わらない"
+  },
+  "副作用": {
+    "ファイル": "読み取りのみ"
+  },
+  "エラー": {
+    "file_read_failed": "通常のファイルでない、開けない、読み取りに失敗した",
+    "too_large": "ファイルが上限を超える",
+    "deserialize のエラー": "中身が不正（invalid_json 等）"
+  }
+}
+*/
+[[nodiscard]] ModelHubTrustStore load_model_hub_trust_store_file(const std::filesystem::path& path);
 
 } // namespace kadoka::model_registry

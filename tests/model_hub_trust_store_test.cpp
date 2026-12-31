@@ -1,6 +1,10 @@
 #include "kadoka/model_registry/model_hub_trust_store.hpp"
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -582,6 +586,169 @@ void test_input_size_limit() {
     EXPECT(full.serialize() == before_revoke);
 }
 
+/*
+{
+  "責務": {
+    "write_text": "テスト用のファイルへ文字列をそのまま書く"
+  },
+  "引数": {
+    "path": "書き込むファイルのパス",
+    "text": "書き込む内容"
+  },
+  "副作用": {
+    "ファイル": "path を上書きする"
+  }
+}
+*/
+void write_text(const std::filesystem::path& path, const std::string& text) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out << text;
+}
+
+/*
+{
+  "責務": {
+    "read_text": "テスト用のファイルを文字列として読む"
+  },
+  "引数": {
+    "path": "読むファイルのパス"
+  },
+  "戻り値": {
+    "text": "ファイルの内容"
+  }
+}
+*/
+std::string read_text(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+/*
+{
+  "責務": {
+    "make_test_directory": "テスト専用の一時ディレクトリを作る"
+  },
+  "戻り値": {
+    "directory": "作成したディレクトリのパス"
+  },
+  "副作用": {
+    "ファイル": "一時ディレクトリを作成する（各テストが終了時に削除する）"
+  }
+}
+*/
+std::filesystem::path make_test_directory() {
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    std::filesystem::path directory =
+        std::filesystem::temp_directory_path() / ("kadoka_trust_store_test_" + std::to_string(stamp));
+    std::filesystem::create_directories(directory);
+    return directory;
+}
+
+/*
+{
+  "責務": {
+    "test_file_round_trip": "ファイルへの保存と読み込みが往復し、途中で壊れたファイルを拒否することを確認する"
+  },
+  "処理": [
+    "1: 保存したファイルを読み直し、serialize の結果が一致することを確認する",
+    "2: 途中で切れたファイル・余分な文字・未知の信頼状態・上限超過を拒否し、呼び出し側の状態を変えないことを確認する",
+    "3: 存在しないファイルと通常のファイルでないパスを file_read_failed で拒否する"
+  ],
+  "副作用": {
+    "ファイル": "一時ディレクトリを作り、終了時に削除する"
+  }
+}
+*/
+void test_file_round_trip() {
+    const std::filesystem::path directory = make_test_directory();
+    const std::filesystem::path file = directory / "trust_store.json";
+
+    ModelHubTrustStore store;
+    TrustRecord quoted = make_record("candidate-b", "1.0.0", 'b', TrustLevel::unverified);
+    quoted.reason = "監査: \"確認\"済み\\記録 ✓";
+    store.set(make_record("official-a", "1.0.0", 'a', TrustLevel::official));
+    store.set(quoted);
+    store.revoke("official-a", "1.0.0", "期限切れのため遮断", "2026-12-06T10:00:00Z");
+    const std::string expected = store.serialize();
+
+    save_model_hub_trust_store_file(store, file);
+    EXPECT(read_text(file) == expected);
+    EXPECT(!std::filesystem::exists(file.string() + ".tmp"));
+
+    const ModelHubTrustStore restored = load_model_hub_trust_store_file(file);
+    EXPECT(restored.serialize() == expected);
+    EXPECT(restored.get("candidate-b", "1.0.0") && *restored.get("candidate-b", "1.0.0") == quoted);
+
+    // 途中で切れたファイルは invalid_json で拒否し、読み込み先の状態を変えない
+    ModelHubTrustStore current = store;
+    const std::string before_bad_load = current.serialize();
+    write_text(file, expected.substr(0, expected.size() / 2));
+    EXPECT(throws_code([&] { current = load_model_hub_trust_store_file(file); }, TrustStoreErrorCode::invalid_json));
+    EXPECT(current.serialize() == before_bad_load);
+
+    // 末尾の余分な文字と未知の信頼状態も拒否する
+    write_text(file, expected + "x");
+    EXPECT(throws_code([&] { static_cast<void>(load_model_hub_trust_store_file(file)); },
+                       TrustStoreErrorCode::invalid_json));
+    write_text(file, replace_once(expected, "\"blocked\"", "\"revoked\""));
+    EXPECT(throws_code([&] { static_cast<void>(load_model_hub_trust_store_file(file)); },
+                       TrustStoreErrorCode::unknown_trust_level));
+
+    // 上限（64KiB）を1バイト超えるファイルは too_large で拒否する
+    write_text(file, std::string(kMaxModelHubTrustStoreJsonBytes + 1, ' '));
+    EXPECT(
+        throws_code([&] { static_cast<void>(load_model_hub_trust_store_file(file)); }, TrustStoreErrorCode::too_large));
+
+    // 存在しないファイルと、通常のファイルでないパス（ディレクトリ）は file_read_failed で拒否する
+    EXPECT(throws_code([&] { static_cast<void>(load_model_hub_trust_store_file(directory / "missing.json")); },
+                       TrustStoreErrorCode::file_read_failed));
+    EXPECT(throws_code([&] { static_cast<void>(load_model_hub_trust_store_file(directory)); },
+                       TrustStoreErrorCode::file_read_failed));
+
+    std::filesystem::remove_all(directory);
+}
+
+/*
+{
+  "責務": {
+    "test_file_replace_and_failures": "既存ファイルの置換と、書き込み失敗時に既存ファイルが残ることを確認する"
+  },
+  "処理": [
+    "1: 別の内容で同じパスへ保存し、置き換わって読めることを確認する",
+    "2: path.tmp がディレクトリで作れない場合は file_write_failed になり、既存ファイルが変わらないことを確認する"
+  ],
+  "副作用": {
+    "ファイル": "一時ディレクトリを作り、終了時に削除する"
+  }
+}
+*/
+void test_file_replace_and_failures() {
+    const std::filesystem::path directory = make_test_directory();
+    const std::filesystem::path file = directory / "trust_store.json";
+
+    ModelHubTrustStore first;
+    first.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified));
+    save_model_hub_trust_store_file(first, file);
+
+    ModelHubTrustStore second;
+    second.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified));
+    second.set(make_record("candidate-b", "2.0.0", 'b', TrustLevel::verified));
+    save_model_hub_trust_store_file(second, file);
+    EXPECT(read_text(file) == second.serialize());
+    EXPECT(load_model_hub_trust_store_file(file).size() == 2);
+    EXPECT(!std::filesystem::exists(file.string() + ".tmp"));
+
+    // path.tmp をディレクトリとして用意すると一時ファイルを作れず、既存ファイルは変わらない
+    const std::filesystem::path blocker = directory / "trust_store.json.tmp";
+    std::filesystem::create_directory(blocker);
+    const std::string before_failed_save = read_text(file);
+    EXPECT(throws_code([&] { save_model_hub_trust_store_file(first, file); }, TrustStoreErrorCode::file_write_failed));
+    EXPECT(read_text(file) == before_failed_save);
+    EXPECT(load_model_hub_trust_store_file(file).serialize() == second.serialize());
+
+    std::filesystem::remove_all(directory);
+}
+
 } // namespace
 
 int main() {
@@ -595,6 +762,8 @@ int main() {
     test_leading_zero_integer();
     test_reason_text_rules();
     test_input_size_limit();
+    test_file_round_trip();
+    test_file_replace_and_failures();
 
     if (g_failures != 0) {
         std::cerr << g_failures << " of " << g_assertions << " assertions failed\n";

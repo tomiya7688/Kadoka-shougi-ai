@@ -7,6 +7,8 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 #include <string_view>
@@ -955,6 +957,10 @@ std::string_view trust_store_error_code_name(TrustStoreErrorCode code) noexcept 
         return "duplicate_record";
     case TrustStoreErrorCode::too_large:
         return "too_large";
+    case TrustStoreErrorCode::file_read_failed:
+        return "file_read_failed";
+    case TrustStoreErrorCode::file_write_failed:
+        return "file_write_failed";
     }
     return "unknown";
 }
@@ -1203,6 +1209,108 @@ ModelHubTrustStore ModelHubTrustStore::deserialize(std::string_view json) {
             throw TrustStoreError(TrustStoreErrorCode::duplicate_record, path, "同じ版のレコードが2回書かれています");
     }
     return store;
+}
+
+/*
+{
+  "責務": {
+    "save_model_hub_trust_store_file": "信頼状態ストアを決定的なJSONとしてファイルへ保存する"
+  },
+  "処理": [
+    "1: serialize で JSON 文字列を作る",
+    "2: path.tmp へ書き、閉じて書き込みの成否を確認する",
+    "3: path.tmp を path へ rename で置き換える",
+    "4: 書き込み後の失敗では path.tmp を消す"
+  ],
+  "引数": {
+    "store": "保存する信頼状態ストア",
+    "path": "保存先のファイルパス"
+  },
+  "副作用": {
+    "ファイル": "path を置き換える。途中で path.tmp を作る"
+  },
+  "エラー": {
+    "file_write_failed": "一時ファイルの作成・書き込み・閉じる・置換のいずれかに失敗した"
+  }
+}
+*/
+void save_model_hub_trust_store_file(const ModelHubTrustStore& store, const std::filesystem::path& path) {
+    const std::string json = store.serialize();
+    std::filesystem::path temp_path = path;
+    temp_path += ".tmp";
+
+    // 一時ファイルを作れなければ、既存の path には触れずに失敗する。消すのは自分が作ったファイルだけ。
+    {
+        std::ofstream out(temp_path, std::ios::binary | std::ios::trunc);
+        if (!out)
+            throw TrustStoreError(TrustStoreErrorCode::file_write_failed, path.string(),
+                                  "一時ファイルを作成できません");
+        out.write(json.data(), static_cast<std::streamsize>(json.size()));
+        out.close();
+        if (!out) {
+            std::error_code remove_ec;
+            std::filesystem::remove(temp_path, remove_ec);
+            throw TrustStoreError(TrustStoreErrorCode::file_write_failed, path.string(),
+                                  "一時ファイルへ書き込めません");
+        }
+    }
+
+    std::error_code rename_ec;
+    std::filesystem::rename(temp_path, path, rename_ec);
+    if (rename_ec) {
+        std::error_code remove_ec;
+        std::filesystem::remove(temp_path, remove_ec);
+        throw TrustStoreError(TrustStoreErrorCode::file_write_failed, path.string(),
+                              "一時ファイルを保存先へ置き換えできません");
+    }
+}
+
+/*
+{
+  "責務": {
+    "load_model_hub_trust_store_file": "ファイルから信頼状態ストアを厳格に復元する"
+  },
+  "処理": [
+    "1: 通常のファイルとして開けることを確認する",
+    "2: 上限より1バイト多く読み、超えていれば too_large で拒否する",
+    "3: deserialize で厳格に復元する"
+  ],
+  "引数": {
+    "path": "読み込むファイルのパス"
+  },
+  "戻り値": {
+    "store": "復元した信頼状態ストア"
+  },
+  "副作用": {
+    "ファイル": "読み取りのみ"
+  },
+  "エラー": {
+    "file_read_failed": "通常のファイルでない、開けない、読み取りに失敗した",
+    "too_large": "ファイルが上限を超える"
+  }
+}
+*/
+ModelHubTrustStore load_model_hub_trust_store_file(const std::filesystem::path& path) {
+    std::error_code type_ec;
+    if (!std::filesystem::is_regular_file(path, type_ec) || type_ec)
+        throw TrustStoreError(TrustStoreErrorCode::file_read_failed, path.string(),
+                              "信頼状態ファイルを通常のファイルとして開けません");
+
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw TrustStoreError(TrustStoreErrorCode::file_read_failed, path.string(), "信頼状態ファイルを開けません");
+
+    // 上限より1バイト多く読み、超過を確実に検出する。
+    std::string buffer(kMaxModelHubTrustStoreJsonBytes + 1, '\0');
+    in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+    if (in.bad())
+        throw TrustStoreError(TrustStoreErrorCode::file_read_failed, path.string(),
+                              "信頼状態ファイルの読み取りに失敗しました");
+    buffer.resize(static_cast<std::size_t>(in.gcount()));
+    if (buffer.size() > kMaxModelHubTrustStoreJsonBytes)
+        throw TrustStoreError(TrustStoreErrorCode::too_large, path.string(), "信頼状態ファイルが上限を超えています");
+
+    return ModelHubTrustStore::deserialize(buffer);
 }
 
 } // namespace kadoka::model_registry
