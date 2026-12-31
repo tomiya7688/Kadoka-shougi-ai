@@ -74,4 +74,5 @@ CTest の `reference_trainer_test` で実行します。
 
 ## 関連
 
-- 関連Issue: [#43](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/43)（共通I/Fと reference trainer）、[#100](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/100)（CI の煙試験）
+- 関連Issue: [#43](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/43)（共通I/Fと reference trainer）、[#100](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/100)（CI の煙試験）、[#211](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/211)（学習ファミリの共通 Trainer 契約）
+- 学習ファミリの契約: [学習ファミリの共通 Trainer 契約（v1）](TRAINER_CONTRACT_V1.md)。`trainer_contract.hpp` の `TrainingRecord`・`TrainerContractSpec` が、この文書の `LinearSgdTrainer` を共通設定から作ります（テスト: `trainer_contract_test`）。
