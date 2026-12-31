@@ -1268,6 +1268,19 @@ if(BUILD_TESTING)
   add_test(NAME fate_graph_test COMMAND fate_graph_test)
 endif()
 
+# { 責務: [kadoka_shogi_fate_core: Core の盤面から未来事象と前提を抽出し、着手決定・SpecialtyObjective・再分析を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_alpha_beta, kadoka_shogi_specialty, kadoka_shogi_fate_graph] }
+add_library(kadoka_shogi_fate_core tools/fate_graph/src/core_adapter.cpp tools/fate_graph/src/fate_decision.cpp)
+
+target_include_directories(kadoka_shogi_fate_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fate_graph/include)
+target_link_libraries(kadoka_shogi_fate_core PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_specialty kadoka_shogi_fate_graph)
+
+if(BUILD_TESTING)
+  # { 責務: [fate_core_test: 固定局面で事象検出・前提抽出・選択・予算・取消・先後反転・Objective・再分析を検査する], 依存: [kadoka_shogi_fate_core] }
+  add_executable(fate_core_test tests/fate_core_test.cpp)
+  target_link_libraries(fate_core_test PRIVATE kadoka_shogi_fate_core)
+  add_test(NAME fate_core_test COMMAND fate_core_test)
+endif()
+
 # { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
 add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp
                                          tools/dynamic_machine/src/dynamic_machine.cpp)
