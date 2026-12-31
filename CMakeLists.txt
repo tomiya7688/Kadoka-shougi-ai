@@ -117,6 +117,13 @@ add_dependencies(kadoka_shogi_pure_tree kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tree/include)
 
+# { 責務: [kadoka_shogi_night_ghost: 夜おばけななの昼夜規則・駒追跡・Engine派生・Registry登録を提供する（Issue #467）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_night_ghost tools/night_ghost/src/night_ghost.cpp)
+
+target_include_directories(kadoka_shogi_night_ghost PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/night_ghost/include)
+
+target_link_libraries(kadoka_shogi_night_ghost PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
+
 # { 責務: [kadoka_shogi_pure_best_first: Core局面に載せた名前なしBest-First探索のEngine派生と参加者情報を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_best_first tools/pure_best_first_search/src/core_engine.cpp)
 
@@ -740,6 +747,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_yuki_participant_test tests/kadoka_yuki_participant_test.cpp)
   target_link_libraries(kadoka_yuki_participant_test PRIVATE kadoka_shogi_best_manifest)
   add_test(NAME kadoka_yuki_participant_test COMMAND kadoka_yuki_participant_test)
+  # { 責務: [kadoka_night_ghost_test: 昼夜の切替・駒追跡・住処への帰宅・捕獲と打ち・詰みの拒否・Registry登録を検証する（Issue #467）], 依存: [kadoka_shogi_night_ghost] }
+  add_executable(kadoka_night_ghost_test tests/night_ghost_test.cpp)
+  target_link_libraries(kadoka_night_ghost_test PRIVATE kadoka_shogi_night_ghost)
+  add_test(NAME kadoka_night_ghost_test COMMAND kadoka_night_ghost_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
