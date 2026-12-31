@@ -82,6 +82,17 @@ SkillCheckReasonerConfig make_reasoner_config(std::string_view reference, std::u
 
 /*
 {
+  "責務": { "derive_dice_seed": "設定の seed と局面から、その 1 手で使うダイスの seed を作る" },
+  "処理": ["局面の SFEN を FNV-1a で 64bit 値にする", "seed と混ぜて splitmix64 の仕上げ関数で拡散する"],
+  "引数": { "seed": "設定の seed", "position": "探索対象の局面" },
+  "戻り値": { "dice_seed": "同じ seed と局面なら同じ値" },
+  "補足": ["seed をそのまま使うと 1 局の全手で同じ出目列になるため、局面ごとに変える（Issue #335）"]
+}
+*/
+std::uint64_t derive_dice_seed(std::uint64_t seed, const Position& position);
+
+/*
+{
   "責務": { "SkillCheckReasoner": "技能判定に従って手を選ぶ探索器。Engine を派生し、履歴なしの探索として動く" },
   "処理": [
     "合法手を列挙し、時間管理の判定（時間制限がある時）を行う",
@@ -120,7 +131,7 @@ class SkillCheckReasoner final : public Engine {
       "責務": { "search": "局面と制限から、技能判定を経て 1 手を選ぶ" },
       "処理": [
         "node_limit があれば、予算を min(node_budget, node_limit) にする",
-        "判定の出目は config の seed から振る",
+        "判定の出目は derive_dice_seed(config の seed, 局面) から振る",
         "結果の info に思考経路を入れる"
       ],
       "引数": { "position": "探索対象の局面", "limits": "探索の上限。time_limit があれば時間管理の判定を行う" },

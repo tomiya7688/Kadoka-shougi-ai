@@ -3,15 +3,15 @@
 ## 要約
 
 - 目的: 将棋の合法手生成を使いながら、「何を考えるか」「どの探索機能を使うか」「最終的に指すか」を d100 の技能判定で決める探索器 `pure_skill_check_reasoner_v1` を提供する。
-- 状態: 一部実装。完了条件の大半は純粋ロジックとテストで満たす。League Registry 登録と対局ハーネスは実装済み（#335）。#323 の詳細表示と学習への接続は未実装（下の「未達」を参照）。
-- 最終確認日: 2026-12-20
+- 状態: 一部実装。完了条件の大半は純粋ロジックとテストで満たす。League Registry 登録と対局ハーネスは実装済み（#335）。技能成長の世代記録と #323 向けの JSON 出力も実装済み。画面表示と Rating 分布は依存先（#323、#302）待ち（下の「未達」を参照）。
+- 最終確認日: 2026-12-28
 - 関連: Issue #335（本体）、#16（Merry Slime との関係）、#302・#317・#323（リーグと可視化）、[Engine 契約](../../engine/include/kadoka/engine.hpp)（コード）。
-- 適用範囲: `tools/pure_skill_check/` 配下の純粋ロジックと探索器、League 登録と対局ハーネス、`tests/pure_skill_check_test.cpp`、`tests/pure_skill_check_league_test.cpp`。対象外: 学習、可視化、盤外の UI。
+- 適用範囲: `tools/pure_skill_check/` 配下の純粋ロジックと探索器、League 登録と対局ハーネス、`tests/pure_skill_check_test.cpp`、`tests/pure_skill_check_league_test.cpp`、`tests/pure_skill_check_analysis_test.cpp`。対象外: 画面の描画、Rating の算出。
 
 ## 目的と非目標
 
 - 目的: 同じ局面でも、ダイスの出目（seed）によって思考経路と指す手が変わる探索器を作る。成功した認知結果だけが今回の判断に入る。
-- 非目標: 通常探索の置き換え。違法手の生成（合法性は Core が保証する）。学習による技能成長の自動実行（成長規則の関数だけを提供する）。
+- 非目標: 通常探索の置き換え。違法手の生成（合法性は Core が保証する）。対局の勝敗だけで技能を上げること。
 
 ## 構成
 
@@ -19,6 +19,7 @@
 | --- | --- | --- |
 | 純粋ロジック | `tools/pure_skill_check/include/kadoka/skill_check/skill_check.hpp` と `src/skill_check.cpp` | DiceRoller、技能表、難易度、判定区分、計算量、知識状態、思考経路、成長、技能の対応付け |
 | 探索器 | `tools/pure_skill_check/include/kadoka/skill_check/skill_check_engine.hpp` と `src/skill_check_engine.cpp` | `Engine` を派生した `SkillCheckReasoner`。判定の順序と手の選択 |
+| 分析 | `skill_check_analysis.hpp` と `src/skill_check_analysis.cpp` | 技能成長の世代記録、同一局面の多 seed 調査、#323 向け JSON |
 | League 登録と対局 | `tools/pure_skill_check/include/kadoka/skill_check/skill_check_league.hpp` と `src/skill_check_league.cpp` | 個体の作成と `ParticipantRegistry` への登録、`ai_league` 計画どおりの headless 対局（`kadoka_shogi_pure_skill_check_league`） |
 | テスト | `tests/pure_skill_check_test.cpp`、`tests/pure_skill_check_league_test.cpp` | `pure_skill_check_test`、`pure_skill_check_league_test` として ctest に登録 |
 
@@ -63,12 +64,29 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 
 - `DiceRoller` は `std::mt19937_64` と棄却法を使い、処理系に依存しない。`log()` に振り番号、面数、出目を残す。
 - 同じ局面・seed・設定なら、同じ手、同じ `info`、同じ出目履歴になる（テストで検証）。
+- 出目の seed は `derive_dice_seed(seed, 局面の SFEN)` で作る。
+  - 理由: 設定の seed をそのまま使うと、1 局の全手で同じ出目列になり、ある技能が毎手同じ結果になる。
+  - 退けた案: 探索器内で乱数列を持ち続ける案。呼び出し順に依存し、1 手だけの再現ができない。
+  - 制限: 同じ局面が 1 局に再び現れた場合は、同じ出目になる。
 
 ## 技能成長と credit assignment
 
-- `SkillCredit` は技能の寄与を持つ。寄与は leave-one-tool-out（ツールを使った評価 − 使わない評価）で求める。
+- `SkillCredit` は技能の寄与を持つ。寄与は leave-one-tool-out（ツールを使った評価 − 使わない評価）で求める。局面評価の「使わない」は列挙順の先頭手とする（0 との差では素材が互角の局面で寄与が常に 0 になるため）。
 - `apply_growth` は、成功した使用で寄与が正のときだけ技能を上げる（増分は 1 以上 `max_step` 以下）。有害な使用（ファンブル）は `harm_penalty` だけ下げる。勝敗だけでは上げない。
-- 探索器は寄与の記録（`SkillCheckReport::credits`）を出すだけで、技能表は更新しない。更新は学習の手順が行う。
+- 探索器は寄与の記録（`SkillCheckReport::credits`）を出すだけで、技能表は更新しない。
+- 学習の手順は `run_skill_growth` が行う。局面の列を探索して `apply_growth` を適用し、世代ごとの技能表と XP（寄与が正の成功使用の回数）を残す。
+  - 理由: 勝敗を使わず寄与だけで更新でき、決定的に再現できる。
+  - 退けた案: 対局の勝敗で一律に上げる案（Issue の「勝てば全部上げない」に反する）。
+- checkpoint は `serialize_skill_sheet` / `parse_skill_sheet` の「id=値」の行で保存する。
+- 教師や批評器の評価を使う場合は、`SkillCredit` を作って `apply_growth` へ渡す。
+
+## #323 へ渡すデータ
+
+| 関数 | 内容（schema） |
+| --- | --- |
+| `skill_report_json` | 技能表、思考経路、判定、要求・付与されたツール、計算量、寄与、出目（`kadoka.skill_check.report.v1`） |
+| `survey_seeds` と `seed_survey_json` | 指し手の分布とエントロピー、技能ごとの成功・失敗・致命・ファンブル回数、計算量の合計と分散（`kadoka.skill_check.seed_survey.v1`）。個体の比較は複数件を並べる |
+| `growth_timeline_json` | 世代ごとの技能表、増分、XP（`kadoka.skill_check.growth.v1`） |
 
 ## 技能表と cross-game
 
@@ -110,22 +128,22 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 | difficulty system | 実装済み | `Difficulty`、`DifficultyTable`、`effective_target` |
 | critical/fumble | 実装済み | `CheckOutcome`、`CheckRules` |
 | Knowledge State / Thought Path | 実装済み | `KnowledgeState`、`ThoughtStep`、`format_thought_path` |
-| skill growth/credit assignment | 実装済み（関数と記録。学習への接続は未実装） | `SkillCredit`、`leave_one_tool_out`、`apply_growth` |
+| skill growth/credit assignment | 実装済み | `SkillCredit`、`leave_one_tool_out`、`apply_growth`、`run_skill_growth` |
 | compute/time integration | 実装済み | `ComputeLedger`、`time_limit` と `node_limit` の扱い |
 | deterministic seed replay | 実装済み | `DiceRoller::log`、テストで同 seed の一致を確認 |
 | cross-game skill mapping | 実装済み（対応表。ゲームは 3 種） | `SkillAdapter` と 3 つの対応表 |
 | Pure/Reference | 実装済み（名前と設定の対応） | `make_reasoner_config` |
 | League Registry 登録と対局ハーネス | 実装済み | `make_skill_check_participant`、`register_skill_check_participant`、`run_skill_check_league` |
-| #323 integration（詳細表示） | 未達 | 下記（#323） |
+| #323 integration（詳細表示） | 出力データは実装済み。画面への接続は未接続（#323） | `skill_report_json` ほか |
 
 ## 未達（理由つき）
 
-- #323 の詳細表示（技能シート、判定の分布、思考経路のタイムライン、同一局面の seed 探索）: 表示の実装は #323 の担当（依存先 #323、未実装）。対局ハーネスは結果と手数だけを残す。本探索器は `SkillCheckReport`（思考経路、判定、計算量、出目履歴）を出力するだけである。
-- 技能成長の学習への接続: 成長規則は関数として提供したが、対局結果から技能表を更新する処理はない（依存先 #335 の学習接続。専用 Issue 番号は未確定）。
+- #323 の画面表示: 上の JSON を読む画面は #323 の担当（依存先 #323、未実装）。
+- seed 間の Rating 分布: Rating の算出はリーグ側の担当（依存先 #302・#323）。
 - 2 手読みの計算量: 深読みの計算量は合法手数で近似している（実際の応手数の合計ではない）。
 
 ## 検証
 
-- ビルド: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`cmake --build <build> --target pure_skill_check_test pure_skill_check_league_test`。
-- テスト: `ctest -R pure_skill_check`（`pure_skill_check_test`、`pure_skill_check_league_test`）。
+- ビルド: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`cmake --build <build> --target pure_skill_check_test pure_skill_check_league_test pure_skill_check_analysis_test`。
+- テスト: `ctest -R pure_skill_check`（`pure_skill_check_test`、`pure_skill_check_league_test`、`pure_skill_check_analysis_test`）。
 - JSON 風コメント: `python3 tools/check_json_comments.py --files <変更ファイル>`。

@@ -2,7 +2,7 @@
 
 // 技能判定つき探索器の League Registry 登録と対局ハーネス（Issue #335）。
 // 要約: pure_skill_check_reasoner_v1 などの参照個体を共通 ParticipantRegistry へ登録し、
-// ai_league の対局計画どおりに headless 対局を回す。学習への接続と #323 の詳細表示は含めない。
+// ai_league の対局計画どおりに headless 対局を回す。技能成長と #323 向けの出力は skill_check_analysis.hpp が担当する。
 
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
@@ -28,7 +28,7 @@ namespace kadoka::shogi::skill_check {
   "引数": { "reference": "参照個体の名前（pure_skill_check_reasoner_v1 など）", "config": "探索器の設定" },
   "戻り値": { "participant": "config hash と ID を設定した個体" },
   "エラー": { "std::invalid_argument": "未知の参照個体名の場合（make_reasoner_config が拒否する）" },
-  "補足": ["技能表の既定値（50、暫定値 #335）と判定規則は hash に入る。学習で技能表が変われば ID も変わる（学習への接続は未実装、依存先 #335）"]
+  "補足": ["技能表の既定値（50、暫定値 #335）と判定規則は hash に入る。学習で技能表が変われば ID も変わる（成長は run_skill_growth が行う。#335）"]
 }
 */
 [[nodiscard]] best::Participant make_skill_check_participant(std::string_view reference,
@@ -73,7 +73,7 @@ struct SkillCheckLeagueEntrant {
     "black_illegal": "先手の不正出力の回数",
     "white_illegal": "後手の不正出力の回数"
   },
-  "補足": ["思考経路と判定の詳細表示は #323 の担当（未実装）。ここでは結果と手数だけを残す"]
+  "補足": ["思考経路と判定の詳細表示は #323 の担当（画面は未接続）。ここでは結果と手数だけを残す"]
 }
 */
 struct SkillCheckLeagueGameLog {

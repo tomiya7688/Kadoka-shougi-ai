@@ -221,6 +221,17 @@ ToolGrant use_tool(DiceRoller& roller, const SkillCheckReasonerConfig& config, S
 
 } // namespace
 
+std::uint64_t derive_dice_seed(std::uint64_t seed, const Position& position) {
+    std::uint64_t hash = 0xcbf29ce484222325ULL;
+    for (const char ch : position.to_sfen()) {
+        hash = (hash ^ static_cast<unsigned char>(ch)) * 0x100000001b3ULL;
+    }
+    std::uint64_t mixed = hash ^ (seed + 0x9e3779b97f4a7c15ULL);
+    mixed = (mixed ^ (mixed >> 30U)) * 0xbf58476d1ce4e5b9ULL;
+    mixed = (mixed ^ (mixed >> 27U)) * 0x94d049bb133111ebULL;
+    return mixed ^ (mixed >> 31U);
+}
+
 SkillCheckReasonerConfig make_reasoner_config(std::string_view reference, std::uint64_t seed) {
     SkillCheckReasonerConfig config{};
     config.seed = seed;
@@ -272,7 +283,7 @@ SearchResult SkillCheckReasoner::search(const Position& position, const SearchLi
         return limits.time_limit && std::chrono::steady_clock::now() - started >= *limits.time_limit;
     };
 
-    DiceRoller roller(config_.seed);
+    DiceRoller roller(derive_dice_seed(config_.seed, position));
     const alpha_beta::MaterialEvaluator evaluator;
     const Color root = position.side_to_move();
     const std::size_t legal = moves.size();
@@ -379,9 +390,12 @@ SearchResult SkillCheckReasoner::search(const Position& position, const SearchLi
 
     // 寄与の推定（leave-one-tool-out）
     if (eval_grant.granted || deep_attempted) {
-        const double eval_with = eval_grant.granted ? static_cast<double>(one_ply[chosen]) : 0.0;
-        report_.credits.push_back(SkillCredit{"evaluation", leave_one_tool_out(eval_with, 0.0),
-                                              eval_grant.check.succeeded(), eval_grant.misleading});
+        // 評価ツールなしの代替は列挙順の先頭手。その手との静的評価の差を寄与とする
+        const double eval_contribution = eval_grant.granted ? leave_one_tool_out(static_cast<double>(one_ply[chosen]),
+                                                                                 static_cast<double>(one_ply.front()))
+                                                            : 0.0;
+        report_.credits.push_back(
+            SkillCredit{"evaluation", eval_contribution, eval_grant.check.succeeded(), eval_grant.misleading});
     }
     if (deep_attempted) {
         const double deep_with = deep_granted ? static_cast<double>(deep_values[chosen]) : 0.0;
