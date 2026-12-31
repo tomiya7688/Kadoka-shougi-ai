@@ -656,7 +656,8 @@ endif()
 # { 責務: [kadoka_shogi_hypernet_adapter: 条件（相手・局面・定跡系統・リスク・計算予算）から小型adapterを線形hypernetworkで生成し、結果から正規化LMSで更新する。完全モデル routing との比較を含む], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_hypernet_adapter tools/hypernet_adapter/src/hypernet_adapter.cpp)
 
-target_include_directories(kadoka_shogi_hypernet_adapter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hypernet_adapter/include)
+target_include_directories(kadoka_shogi_hypernet_adapter
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hypernet_adapter/include)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_hypernet_adapter_test: 特徴量の並び・初期値0・不正入力の拒否・誤差の縮み・条件ごとの収束・メモリ量・routing の選択を検証する], 依存: [kadoka_shogi_hypernet_adapter] }

@@ -1,11 +1,10 @@
 #include "kadoka/hypernet_adapter/hypernet_adapter.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
-#include <cstdlib>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -18,9 +17,10 @@ namespace {
 
 /*
 {
-  "責務": { "require_finite": "値が有限の数であることを確かめる" },
-  "引数": { "value": "確かめる値", "message": "失敗時の理由" },
-  "エラー": { "invalid_argument": "値が NaN または無限大の時" }
+  "責務": { "checked_feature_dim": "次元の加算と積が size_t に収まることを確かめる" },
+  "引数": { "config": "検査する次元" },
+  "戻り値": { "features": "条件特徴量の次元" },
+  "エラー": { "invalid_argument": "次元が0または桁あふれする時" }
 }
 */
 std::size_t checked_feature_dim(const AdapterConfig& config) {
@@ -34,6 +34,15 @@ std::size_t checked_feature_dim(const AdapterConfig& config) {
     return features;
 }
 
+/*
+{
+  "責務": { "require_finite": "値が有限の数であることを確かめる" },
+  "処理": ["有限でない値を例外で拒否する"],
+  "引数": { "value": "確かめる値", "message": "失敗時の理由" },
+  "戻り値": "なし",
+  "エラー": { "invalid_argument": "値が NaN または無限大の時" }
+}
+*/
 void require_finite(const double value, const char* message) {
     if (!std::isfinite(value))
         throw std::invalid_argument(message);
@@ -210,16 +219,19 @@ std::size_t parse_size_field(std::string_view line, std::string_view key) {
 }
 */
 double parse_hex_double(std::string_view token) {
-    /* %a の出力は 0x か -0x で始まる。空白や inf・nan は受け付けない */
-    if (token.empty() || (token.front() != '-' && (token.front() < '0' || token.front() > '9')))
+    const bool negative = token.starts_with('-');
+    if (negative)
+        token.remove_prefix(1);
+    if (!token.starts_with("0x"))
+        throw std::invalid_argument("hypernet adapter text must use hexadecimal values");
+    token.remove_prefix(2);
+    if (token.empty() || token.find('p') == std::string_view::npos)
         throw std::invalid_argument("hypernet adapter text has an invalid value");
-    const std::string buffer(token);
-    char* end = nullptr;
-    const double value = std::strtod(buffer.c_str(), &end);
-    if (end != buffer.c_str() + buffer.size())
+    double value = 0.0;
+    const auto result = std::from_chars(token.data(), token.data() + token.size(), value, std::chars_format::hex);
+    if (result.ec != std::errc{} || result.ptr != token.data() + token.size() || !std::isfinite(value) || value < 0.0)
         throw std::invalid_argument("hypernet adapter text has an invalid value");
-    require_finite(value, "hypernet adapter text has a non-finite value");
-    return value;
+    return negative ? -value : value;
 }
 
 } /* namespace */
@@ -237,10 +249,14 @@ std::string serialize_adapter(const HypernetAdapter& adapter) {
     /* 16進表記にすると、読込後も値が1ビットも変わらない */
     char buffer[64];
     for (const double value : adapter.parameters()) {
-        const int written = std::snprintf(buffer, sizeof buffer, "%a", value);
-        if (written < 0 || static_cast<std::size_t>(written) >= sizeof buffer)
+        const auto result = std::to_chars(buffer, buffer + sizeof buffer, value, std::chars_format::hex);
+        if (result.ec != std::errc{})
             throw std::runtime_error("failed to format a hypernet adapter parameter");
-        text.append(buffer, static_cast<std::size_t>(written));
+        const bool negative = buffer[0] == '-';
+        if (negative)
+            text += '-';
+        text += "0x";
+        text.append(buffer + (negative ? 1 : 0), result.ptr);
         text += '\n';
     }
     return text;
@@ -316,16 +332,37 @@ double HypernetAdapter::update(const ConditionVector& condition, std::span<const
     const double error = score(condition, base_weights, move_features) - target;
 
     /* 正規化LMS: 特徴量のノルムの積で割るため、入力の大きさに関係なく1歩の大きさが揃う。 */
-    const double norm_product = dot(features, features) * dot(move_features, move_features);
-    if (norm_product == 0.0)
+    require_finite(error, "score error must be finite");
+    double feature_scale = 0.0;
+    double move_scale = 0.0;
+    for (double value : features)
+        feature_scale = std::max(feature_scale, std::abs(value));
+    for (double value : move_features)
+        move_scale = std::max(move_scale, std::abs(value));
+    if (move_scale == 0.0 || learning_rate == 0.0 || error == 0.0)
         return error;
 
-    const double factor = learning_rate * error / norm_product;
-    for (std::size_t row = 0; row < config_.target_dim; ++row) {
-        const double row_step = factor * move_features[row];
-        for (std::size_t column = 0; column < feature_dim_; ++column)
-            parameters_[row * feature_dim_ + column] -= row_step * features[column];
+    double feature_norm = 0.0;
+    double move_norm = 0.0;
+    for (double value : features) {
+        const double scaled = value / feature_scale;
+        feature_norm += scaled * scaled;
     }
+    for (double value : move_features) {
+        const double scaled = value / move_scale;
+        move_norm += scaled * scaled;
+    }
+    const double step = ((learning_rate * error / feature_norm / move_norm) / feature_scale) / move_scale;
+    require_finite(step, "update exceeds finite range");
+    auto updated = parameters_;
+    for (std::size_t row = 0; row < config_.target_dim; ++row) {
+        for (std::size_t column = 0; column < feature_dim_; ++column) {
+            const auto index = row * feature_dim_ + column;
+            updated[index] -= step * (move_features[row] / move_scale) * (features[column] / feature_scale);
+            require_finite(updated[index], "updated parameters must be finite");
+        }
+    }
+    parameters_.swap(updated);
     return error;
 }
 
@@ -351,12 +388,18 @@ FullModelRouter::FullModelRouter(AdapterConfig config, std::vector<ConditionVect
 std::size_t FullModelRouter::route(const ConditionVector& condition) const {
     const std::vector<double> features = encode_condition(config_, condition);
     std::size_t best = 0;
+    double scale = 1.0;
+    for (double value : features)
+        scale = std::max(scale, std::abs(value));
+    for (const auto& prototype : prototype_features_)
+        for (double value : prototype)
+            scale = std::max(scale, std::abs(value));
     double best_distance = std::numeric_limits<double>::infinity();
     for (std::size_t index = 0; index < prototype_features_.size(); ++index) {
         double distance = 0.0;
         for (std::size_t column = 0; column < features.size(); ++column) {
-            const double diff = features[column] - prototype_features_[index][column];
-            distance += diff * diff;
+            const double diff = features[column] / scale - prototype_features_[index][column] / scale;
+            distance = std::hypot(distance, diff);
         }
         /* 距離が同じなら登録順で先のモデルを残す（厳密に小さい時だけ入れ替える）。 */
         if (distance < best_distance) {
@@ -423,6 +466,9 @@ namespace {
 }
 */
 std::size_t games_of(const StrengthTally& tally) {
+    constexpr auto max = std::numeric_limits<std::size_t>::max();
+    if (tally.draws > max - tally.wins || tally.losses > max - tally.wins - tally.draws)
+        throw std::invalid_argument("game count overflows");
     return tally.wins + tally.draws + tally.losses;
 }
 

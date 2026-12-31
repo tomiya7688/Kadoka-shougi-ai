@@ -347,7 +347,8 @@ void test_strength_comparison() {
 
     bool rejected = false;
     try {
-        (void)compare_strength(StrengthTally{}, StrengthTally{1, 0, 0});
+        (void)kadoka::hypernet_adapter::compare_strength(kadoka::hypernet_adapter::StrengthTally{},
+                                                         kadoka::hypernet_adapter::StrengthTally{1, 0, 0});
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
@@ -465,6 +466,46 @@ void test_serialization_round_trip() {
                     "a zero dimension must be rejected");
 }
 
+/*
+{
+  "責務": { "test_numeric_boundaries": "極端な有限値と不正な保存形式を検査する" },
+  "処理": ["更新・経路選択・対局数の境界を検査する"],
+  "引数": "なし",
+  "戻り値": "なし"
+}
+*/
+void test_numeric_boundaries() {
+    const AdapterConfig config{1, 1, 1};
+    const ConditionVector condition = make_condition({0.0}, 0.0, 0, 0.0, 0.0);
+    const std::vector<double> base{0.0};
+    for (const double magnitude : {1e-155, 1e155}) {
+        HypernetAdapter adapter(config);
+        const std::vector<double> move{magnitude};
+        (void)adapter.update(condition, base, move, 1.0, 0.5);
+        require(std::abs(adapter.score(condition, base, move) - 0.5) < 1e-12,
+                "scaled updates must remain finite and effective");
+    }
+    const auto far = make_condition({2e155}, 0.0, 0, 0.0, 0.0);
+    const auto near = make_condition({1e155}, 0.0, 0, 0.0, 0.0);
+    FullModelRouter router(config, {far, near}, {{1.0}, {2.0}});
+    require(router.route(condition) == 1, "routing must compare large distances");
+    bool rejected = false;
+    try {
+        (void)kadoka::hypernet_adapter::compare_strength(
+            kadoka::hypernet_adapter::StrengthTally{std::numeric_limits<std::size_t>::max(), 0, 2},
+            kadoka::hypernet_adapter::StrengthTally{1, 0, 0});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "overflowing game counts must be rejected");
+    HypernetAdapter adapter(config);
+    const auto text = kadoka::hypernet_adapter::serialize_adapter(adapter);
+    const auto start = text.find('\n', text.find("parameter_count=")) + 1;
+    const auto end = text.find('\n', start) + 1;
+    expect_rejected(std::string(text).replace(start, end - start, "1.5\n"), "decimal values must be rejected");
+    expect_rejected(std::string(text).replace(start, end - start, "0x1p-99999\n"), "underflow must be rejected");
+}
+
 } /* namespace */
 
 int main() {
@@ -479,6 +520,7 @@ int main() {
         test_comparison_report();
         test_strength_comparison();
         test_serialization_round_trip();
+        test_numeric_boundaries();
     } catch (const std::exception& error) {
         std::cerr << "hypernet_adapter_test failed: " << error.what() << '\n';
         return 1;
