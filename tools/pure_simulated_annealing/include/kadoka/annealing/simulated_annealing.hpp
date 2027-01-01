@@ -19,19 +19,19 @@ namespace kadoka::annealing {
   "フィールド": {
     "seed": "候補の並べ替えと近傍選択・受理判定に使う乱数seed。同じseedと同じ評価なら結果は同じになる",
     "initial_temperature": "初期温度。空なら校正（最初に評価した候補との評価差の中央値）で決める。0以上",
-    "cooling_rate": "反復ごとに温度へ掛ける係数。0以上1以下（T ← cooling_rate * T）",
-    "max_iterations": "反復の上限。0なら反復しない",
-    "calibration_samples": "初期温度を校正する時に評価差を取る候補数。初期温度を指定しない時は1以上が必要"
+    "cooling_rate": "反復ごとに温度へ掛ける係数。0以上1以下（T ← cooling_rate * T）。既定0.95は暫定値 #484（20反復で温度が約3分の1になる緩やかな冷却。対局試験で調整する）",
+    "max_iterations": "反復の上限。0なら反復しない。既定64は暫定値 #484（評価の上限は候補数が事実上の上限のため、反復数は計算量の目安として置く）",
+    "calibration_samples": "初期温度を校正する時に評価差を取る候補数。初期温度を指定しない時は1以上が必要。既定8は暫定値 #484（評価差の中央値を安定させる最小限の標本数）"
   },
-  "補足": ["既定値は暫定の設定。Issue #484 で確定する値ではない"]
+  "補足": ["既定値はすべて暫定の設定で、Issue #484 で確定する値ではない。各既定値の理由は上の各フィールドに書く"]
 }
 */
 struct AnnealingConfig {
     std::uint64_t seed = 0;
     std::optional<double> initial_temperature{};
-    double cooling_rate = 0.95;
-    std::size_t max_iterations = 64;
-    std::size_t calibration_samples = 8; // 暫定値 #484
+    double cooling_rate = 0.95; // 暫定値 #484: 緩やかな冷却として置く。対局試験で調整する
+    std::size_t max_iterations = 64; // 暫定値 #484: 計算量の目安として置く。対局試験で調整する
+    std::size_t calibration_samples = 8; // 暫定値 #484: 評価差の中央値を安定させる最小限の標本数
 };
 
 /*
