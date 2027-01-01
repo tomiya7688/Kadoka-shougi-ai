@@ -2,7 +2,7 @@
 
 - 目的: Issue #10 のローカル登録APIの manifest、保存、互換性判定の契約を定めます。
 - 状態: 現行の契約です。
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-23
 
 Issue #10 のローカル登録APIは `kadoka/model_registry/model_registry.hpp` にあります。
 bundled、downloaded、user_trained、externalのmanifestを同じ形式で保存します。
@@ -48,7 +48,7 @@ source referenceとlicenseは各4096 byte以下で、NUL文字を許可しませ
 registry保存先はアプリケーション専用ディレクトリとし、同時writerは1つに限定してください。
 一時ファイルは未確定として列挙時に無視します。前回の異常終了で同じ版の一時ファイルが残った場合は破棄して登録を再開します。OS・ストレージの電源断耐久性を保証するfsyncはありません。
 このAPIは`artifact_sha256`の形式を検証します。モデル配布物の内容hash照合は
-[Issue #40](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/40)のdownload・install側で行います。
+[Model Download v1](MODEL_DOWNLOAD_V1.md)の取得・配置側で行います（Issue #40）。
 
 ## 互換性判定
 
