@@ -646,6 +646,7 @@ void check_misc() {
     EXPECT(to_string(StopKind::Time) == "time");
     EXPECT(to_string(StopKind::InferenceCount) == "inference_count");
     EXPECT(to_string(StopKind::Confidence) == "confidence");
+    EXPECT(to_string(StopKind::Cancelled) == "cancelled");
     EXPECT(to_string(InferenceStopPolicyErrorCode::NaNConfidence) == "NaNConfidence");
     EXPECT(to_string(InferenceStopPolicyErrorCode::UnsupportedVersion) == "UnsupportedVersion");
     {
@@ -663,6 +664,193 @@ void check_misc() {
         const auto second = clock();
         EXPECT(second >= first);
     }
+}
+
+/*
+{
+  "責務": {
+    "check_cancellation": "取消要求が最優先で停止させ、連続回数の更新を止めず、旗が一度立つと戻らないことを確認する"
+  },
+  "処理": [
+    "1: 旗の初期値と立て方を確かめる",
+    "2: 他の条件が全部成立しても取消が優先されることを確かめる",
+    "3: 取消が無ければ停止しないことを確かめる",
+    "4: 取消でも確信度の連続回数が進むことを確かめる"
+  ]
+}
+*/
+void check_cancellation() {
+    {
+        CancellationFlag flag;
+        EXPECT(!flag.requested());
+        flag.request();
+        EXPECT(flag.requested());
+        flag.request();
+        EXPECT(flag.requested());
+    }
+    {
+        // 時間・推論回数・確信度が全部成立していても、取消が優先される。
+        auto [now, clock] = make_clock();
+        StopPolicyConfig config = budget_config(10);
+        config.inference = InferenceCountStopConfig{1};
+        config.confidence = ConfidenceStopConfig{0.5, 1};
+        InferenceStopPolicy policy(config, clock);
+        *now = 10;
+        StopObservation observation;
+        observation.inference_count = 1;
+        observation.confidence = 0.9;
+        observation.cancelled = true;
+        const StopDecision decision = policy.evaluate(observation);
+        EXPECT(decision.stop);
+        EXPECT(decision.kind == StopKind::Cancelled);
+        EXPECT(!decision.reason.empty());
+    }
+    {
+        // 取消が無ければ、取消の経路は停止を起こさない。
+        auto [now, clock] = make_clock();
+        InferenceStopPolicy policy(budget_config(100), clock);
+        StopObservation observation;
+        observation.cancelled = false;
+        EXPECT(!policy.evaluate(observation).stop);
+    }
+    {
+        // 取消のあった判定でも、確信度の連続回数は更新される。
+        auto [now, clock] = make_clock();
+        StopPolicyConfig config = budget_config(100);
+        config.confidence = ConfidenceStopConfig{0.5, 5};
+        InferenceStopPolicy policy(config, clock);
+        StopObservation observation;
+        observation.confidence = 0.9;
+        observation.cancelled = true;
+        EXPECT(policy.evaluate(observation).kind == StopKind::Cancelled);
+        EXPECT(policy.confidence_streak() == 1);
+    }
+}
+
+/*
+{
+  "責務": {
+    "check_three_modes": "時間・収束（確信度）・推論回数の上限の3モードを、それぞれ単独で設定しても動くことを確認する"
+  },
+  "処理": [
+    "1: 時間だけ有効なら時間で止まり、推論回数と確信度では止まらない",
+    "2: 確信度だけ有効なら連続成立で止まり、時計と推論回数では止まらない",
+    "3: 推論回数だけ有効なら上限で止まり、時計と確信度では止まらない"
+  ]
+}
+*/
+void check_three_modes() {
+    {
+        auto [now, clock] = make_clock();
+        InferenceStopPolicy policy(budget_config(100), clock);
+        StopObservation observation;
+        observation.inference_count = 1000000;
+        observation.confidence = 1.0;
+        *now = 99;
+        EXPECT(!policy.evaluate(observation).stop);
+        *now = 100;
+        EXPECT(policy.evaluate(observation).kind == StopKind::Time);
+    }
+    {
+        auto [now, clock] = make_clock();
+        StopPolicyConfig config;
+        config.confidence = ConfidenceStopConfig{0.8, 2};
+        InferenceStopPolicy policy(config, clock);
+        *now = 1000000000;
+        StopObservation observation;
+        observation.inference_count = 1000000;
+        observation.confidence = 0.9;
+        EXPECT(!policy.evaluate(observation).stop);
+        EXPECT(policy.evaluate(observation).kind == StopKind::Confidence);
+    }
+    {
+        auto [now, clock] = make_clock();
+        StopPolicyConfig config;
+        config.inference = InferenceCountStopConfig{3};
+        InferenceStopPolicy policy(config, clock);
+        *now = 1000000000;
+        StopObservation observation;
+        observation.inference_count = 2;
+        observation.confidence = 1.0;
+        EXPECT(!policy.evaluate(observation).stop);
+        observation.inference_count = 3;
+        EXPECT(policy.evaluate(observation).kind == StopKind::InferenceCount);
+    }
+}
+
+/*
+{
+  "責務": {
+    "check_inf_mode": "inf モードは収束では止まらず、実装上の上限と取消でだけ止まり、JSONへ往復できることを確認する #56"
+  },
+  "処理": [
+    "1: 設定は時間と確信度を持たず、推論回数の上限が実装上の上限になることを確かめる",
+    "2: 確信度1.0が何度続いても、上限に達するまで止まらないことを確かめる",
+    "3: 上限の1つ手前では止まらず、上限到達で推論回数停止になることを確かめる",
+    "4: 取消要求は最優先で止めることを確かめる",
+    "5: JSONへ書いて読み直しても同じ設定になることを確かめる"
+  ]
+}
+*/
+void check_inf_mode() {
+    const StopPolicyConfig config = make_inf_mode_config();
+    EXPECT(!config.time.has_value());
+    EXPECT(!config.confidence.has_value());
+    EXPECT(config.inference.has_value());
+    EXPECT(config.inference->max_inferences == kImplementationInferenceLimit);
+    {
+        auto [now, clock] = make_clock();
+        *now = 1000000000;
+        InferenceStopPolicy policy(config, clock);
+        StopObservation observation;
+        observation.confidence = 1.0;
+        for (std::uint64_t i = 0; i < 100; ++i) {
+            observation.inference_count = i;
+            EXPECT(!policy.evaluate(observation).stop);
+        }
+        observation.inference_count = kImplementationInferenceLimit - 1;
+        EXPECT(!policy.evaluate(observation).stop);
+        observation.inference_count = kImplementationInferenceLimit;
+        EXPECT(policy.evaluate(observation).kind == StopKind::InferenceCount);
+    }
+    {
+        auto [now, clock] = make_clock();
+        InferenceStopPolicy policy(config, clock);
+        StopObservation observation;
+        observation.cancelled = true;
+        EXPECT(policy.evaluate(observation).kind == StopKind::Cancelled);
+    }
+    {
+        const std::string json = serialize_inference_stop_policy(config);
+        const StopPolicyConfig parsed = parse_inference_stop_policy(json);
+        EXPECT(!parsed.time.has_value());
+        EXPECT(!parsed.confidence.has_value());
+        EXPECT(parsed.inference.has_value());
+        EXPECT(parsed.inference->max_inferences == kImplementationInferenceLimit);
+        EXPECT(serialize_inference_stop_policy(parsed) == json);
+    }
+}
+
+/*
+{
+  "責務": {
+    "check_policy_interface":"共通インターフェース経由でも判定と取消が同じように動くことを確認する"
+  },
+  "処理": [
+    "1: StopPolicy の参照から評価し、結果を確かめる",
+    "2: 取消要求は共通インターフェース経由でも最優先になることを確かめる"
+  ]
+}
+*/
+void check_policy_interface() {
+    auto [now, clock] = make_clock();
+    InferenceStopPolicy concrete(budget_config(10), clock);
+    StopPolicy& policy = concrete;
+    StopObservation observation;
+    *now = 5;
+    EXPECT(!policy.evaluate(observation).stop);
+    observation.cancelled = true;
+    EXPECT(policy.evaluate(observation).kind == StopKind::Cancelled);
 }
 
 } // namespace
@@ -696,6 +884,10 @@ int main() {
     check_parse_rejections();
     check_parse_limits();
     check_misc();
+    check_cancellation();
+    check_three_modes();
+    check_inf_mode();
+    check_policy_interface();
 
     if (g_failures != 0) {
         std::cerr << "FAILED: " << g_failures << " of " << g_assertions << " checks\n";
