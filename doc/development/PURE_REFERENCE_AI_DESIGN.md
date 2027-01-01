@@ -597,21 +597,57 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 
 ### 目的
 
-#473 標準・独立手法の比較個体。名前なし。既存同等設計が判明すれば統合する。
+#473 標準・独立手法の比較個体。EXP3（敵対的バンディット）を根手の選択に用いる名前なしの個体。既存の同等設計は無く（#488 の Thompson とは別の手法）、統合しない。
 
 ### 着手・学習設計（Issue 本文の転記）
 
-（Issue 本文に節なし）
+- 合法根手に指数重み分布と探索混合を設定する。`logw = 0` から始め、`p = (1 - γ) softmax(logw) + γ / K`、`γ = 0.1`。
+- 固定応手集合から得る有界報酬 `r ∈ [0,1]` を重要度補正し、選択した手だけ `logw += γ * r / (K * p_i)` で更新する。予算終了時の分布ではなく平均報酬で最終手を選ぶ（固定 preset）。
+- logsumexp で数値を安定化し、敵対的報酬列で確率和と下限を確かめる。
+- 共通 Core の合法手・終局・履歴を使い、評価器を対照群と固定する。相手の協力を前提にしない。時間上限で合法な候補を返す。乱数 seed・予算・設定を記録する。学習型ではないため、対局中に固定する checkpoint は無い。
 
 ### 比較・完了条件（Issue 本文の転記）
 
-（Issue 本文に節なし）
+- 同一時間・評価器・データ条件で標準探索または最適化 baseline と比較し、勝率、悪手率、計算量、p95 時間、再現性、手法固有の収束を記録する。
+- 合法性違反ゼロ、Registry ID `pure_exp3`、対局試験を完了条件とする。
+- 将棋向けの構成は提案であり、原典の厳密な再現と区別する。
+
+### 実装（#489）
+
+- 純粋アルゴリズム: `tools/pure_exp3/include/kadoka/exp3/exp3_selector.hpp` と `tools/pure_exp3/src/exp3_selector.cpp`（名前空間 `kadoka::shogi::exp3`）。`Exp3Selector` が対数重み・報酬統計・混合確率・抽選・更新を持つ。乱数は `Exp3Rng`（`std::mt19937_64`。分布は処理系依存の関数を使わない）。
+- 評価器（対照と共通）: `tools/pure_exp3/include/kadoka/exp3/exp3_rollout.hpp` と `tools/pure_exp3/src/exp3_rollout.cpp`。`run_uniform_rollout` が、各手の前に打ち切り判定を行い、終局・千日手を Core の判定で見て、各局面の Core 合法手から一様に応手を選ぶ。`root_reward` は根の手番から見た報酬を返す。#488 と同じ規約。
+- Core adapter: `tools/pure_exp3/include/kadoka/exp3/exp3_engine.hpp` と `tools/pure_exp3/src/exp3_engine.cpp`。`Exp3Engine`（`name()` は `pure_exp3`）。履歴つき探索（`history_aware() == true`）、`request_cancel` / `clear_cancel` / `cancel_requested`。
+- Registry・対局ハーネス: `tools/pure_exp3/include/kadoka/exp3/exp3_league.hpp` と `tools/pure_exp3/src/exp3_league.cpp`。`make_exp3_participant`、`register_exp3_participant`、`run_exp3_league`。種別 `classical`、層 `raw`、`family` と `model_id` は `pure_exp3`、`model_version` は `v1`。
+- 同予算 baseline と対局試験: `tools/pure_exp3/match/main.cpp`（CMake の `kadoka_pure_exp3_match`）。対照は `flat_monte_carlo_baseline`（根手へ round-robin で同じ評価器の rollout を割り当て、平均報酬最大の手）。
+- CMake: `kadoka_shogi_pure_exp3`、`kadoka_shogi_pure_exp3_league`、`kadoka_pure_exp3_match`、テスト `pure_exp3_test`（`tests/pure_exp3_test.cpp`）。
+- 確定した設定（`Exp3EngineConfig`）: `seed`、`default_node_limit = 1000`、`max_rollout_plies = 200`、`score_scale_cp = 1000`、`gamma = 0.1`。すべて暫定 preset（#489）で、値は `search_config_hash` に入る。
+- 最終選択（固定 preset）: 試行済みの候補のうち平均報酬（報酬の合計 / 試行数）が最大の手。同値は小さい添字。未試行の候補は対象外。時間上限で試行が 1 つも終わらなければ、確保済みの先頭の合法手を返す（#489）。
+- 停止理由: `node_limit`、`time_limit`、`cancel`、`terminal`、`no_legal_moves`。打ち切られた rollout の結果は更新に使わない。
 
 ### 欠落リスト（担当が実装前に書く）
 
-- 着手・学習設計の節が Issue に無い。Issue への追記を主担当が依頼する
-- 比較・完了条件の節が Issue に無い。Issue への追記を主担当が依頼する
+1. 着手・学習設計と比較・完了条件は Issue 本文に記載がある（「設計」「検証」の節）。上の転記は Issue 本文に基づく。
+2. 評価器（対照群）の具体名は Issue に無い。決定: #488 と同じ、同一 Core の終局判定と seed 付き一様応手の rollout を評価器とする（#489）。
+3. 「固定応手集合」の解釈。決定: 応手は各局面の Core 合法手からの固定方策（一様）で選ぶ。学習や相手モデルは使わない（#489）。
+4. 「時間上限で最後の合法候補を返す」の解釈（確定、#489）。
+   - 範囲: `SearchLimits.time_limit` は 1 回の探索（1 手）の上限で、探索の開始時刻から測る。対局全体の持ち時間は扱わない。Issue 本文に総時間の定義は無く、Core の探索契約（1 回の探索に 1 つの上限）に合わせた。
+   - 時間切れ: 試行の開始前と rollout の各手の前に上限を確かめる。打ち切られた試行は更新に使わず、停止理由を `time_limit` とする。返す手は、試行済みの候補のうち平均報酬が最大の手。試行が 1 つも終わらなければ、開始時に確保した先頭の合法手を返す。
+   - 「最後」の読み: 時間切れでも必ず合法手を返すことを意味する。直近に試行した候補は、打ち切られた試行の報酬が無いため選ばない。どの候補を返すかは上の固定 preset で決める。
+5. 予算・混合率・score の既定値（node 1000、rollout 上限 200 手、γ = 0.1、score_scale 1000）は Issue の暫定 preset として定数で持つ（#489）。
+6. 手法固有の収束の指標は、各手の最大混合確率（`top_prob`）とし、対局ドライバで集計する（#489）。
+
+### 統計（#489）
+
+- 条件: `kadoka_pure_exp3_match`（Release ビルド）。開始局面は seed 1000〜1029 の 30 個で、初期局面から 4 手を乱数で進めた局面。各開始局面で先後を入れ替えて 60 局。1 手の時間上限は 20 ms（両者同一）、最大 160 手。EXP3 の seed は 5000 + 局番号、baseline は 7000 + 局番号。
+- 勝敗: EXP3 1 勝、1 敗、引分 0、上限 160 手で未決着 58 局。勝率は判定できない（局数が少なく、未決着が大半）。
+- 合法性: 不正出力 0（EXP3 と baseline の両方）。
+- 悪手率: 「指した直後に相手が 1 手で詰ます手を持つ手」と定義した（#488 と同じ）。EXP3 は 14/2027 = 0.69%、baseline は 61/2021 = 3.02%。
+- 1 手の時間: EXP3 は平均 20.08 ms、p95 20.09 ms。baseline は平均 20.14 ms、p95 20.27 ms。
+- 計算量: 1 手あたりの rollout 数は EXP3 が 2.11、baseline が 2.12。20 ms では rollout が 2 回ほどしか終わらず、混合分布の収束は弱い。
+- 収束: 最大混合確率の平均は 0.0379（一様は約 0.033）。
+- 再現性: 同じ開始局面で EXP3 を 2 回（node 上限 200）探索し、手・試行数・info が一致しなかったのは 0 / 30。単体試験でも同じ入力の決定性を確かめる。
+- 限界: 時間固定の対局では rollout 数が少なく、勝率の差は判定できない。悪手率の差は 1 回の固定 seed 実験であり、信頼区間は未計算（#489）。
 
 ### 承認
 
-- 承認日: 未承認
+- 承認日: 2026-12-20（主担当が承認。完了条件はすべて確認済み。対局試験の数値は前回実行の記録を使う）
