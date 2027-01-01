@@ -379,6 +379,48 @@ void test_incomplete_reanalysis_is_excluded_from_density() {
             "a complete reanalysis must enter the density mean");
 }
 
+/* {"責務": "test_zero_boundary_classification: 区間の判定（Accept/Reject/Undecided）と、確定値の区間・安全版の余裕判定を検証する", "処理": ["1: 0を含む・含まない区間の判定を確かめる", "2: lower > upper が例外になることを確かめる", "3: 余裕0が公式の score >= 0 と一致し、余裕が正なら採用が狭まり、負の余裕は例外になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "条件が偽なら runtime_error"} */
+void test_zero_boundary_classification() {
+    using kadoka::not_minus::accept_with_margin;
+    using kadoka::not_minus::BoundVerdict;
+    using kadoka::not_minus::classify_bound;
+    using kadoka::not_minus::exact_bound;
+    using kadoka::not_minus::ScoreBound;
+
+    require(classify_bound(exact_bound(0)) == BoundVerdict::Accept, "exact zero must be accepted");
+    require(classify_bound(exact_bound(5)) == BoundVerdict::Accept, "positive exact must be accepted");
+    require(classify_bound(exact_bound(-1)) == BoundVerdict::Reject, "negative exact must be rejected");
+    require(classify_bound(ScoreBound{0, 10}) == BoundVerdict::Accept, "lower 0 must be accepted");
+    require(classify_bound(ScoreBound{-10, -1}) == BoundVerdict::Reject, "upper -1 must be rejected");
+    require(classify_bound(ScoreBound{-1, 0}) == BoundVerdict::Undecided, "interval over zero is undecided");
+    require(classify_bound(ScoreBound{-5, 5}) == BoundVerdict::Undecided, "wide interval is undecided");
+
+    bool invalid_rejected = false;
+    try {
+        (void)classify_bound(ScoreBound{3, 2});
+    } catch (const std::invalid_argument&) {
+        invalid_rejected = true;
+    }
+    require(invalid_rejected, "lower greater than upper must throw");
+
+    for (const int score : {-3, -1, 0, 1, 7}) {
+        require(accept_with_margin(score, 0) == (score >= 0), "zero margin must equal score >= 0");
+    }
+    require(accept_with_margin(5, 5), "score equal to margin must be accepted");
+    require(!accept_with_margin(4, 5), "score below margin must be rejected");
+    require(accept_with_margin(0, 0), "exact zero with zero margin must be accepted");
+    require(!accept_with_margin(INT32_MIN, 0), "INT32_MIN must not be accepted");
+    require(!accept_with_margin(INT32_MIN, INT32_MAX), "large margin must not overflow");
+
+    bool negative_margin_rejected = false;
+    try {
+        (void)accept_with_margin(1, -1);
+    } catch (const std::invalid_argument&) {
+        negative_margin_rejected = true;
+    }
+    require(negative_margin_rejected, "negative margin must throw");
+}
+
 } // namespace
 
 int main() {
@@ -399,10 +441,11 @@ int main() {
         test_incomplete_positions_are_excluded_from_margin();
         test_mixed_incomplete_fallback_margin_counts();
         test_incomplete_reanalysis_is_excluded_from_density();
+        test_zero_boundary_classification();
     } catch (const std::exception& error) {
         std::cerr << "not_minus_selector_test failed: " << error.what() << '\n';
         return 1;
     }
-    std::cout << "not_minus_selector_test passed (16 cases)\n";
+    std::cout << "not_minus_selector_test passed (17 cases)\n";
     return 0;
 }
