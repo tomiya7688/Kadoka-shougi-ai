@@ -1171,6 +1171,11 @@ if(BUILD_TESTING)
   add_test(NAME yuki_same_compute_test
            COMMAND ${Python3_EXECUTABLE} -I
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki_same_compute/yuki_same_compute_test.py)
+  # { 責務: [human_policy_filter_test: 人間同士の対局だけを残す絞り込みと HumanGame 変換をCTestに登録する（Issue #361）], 依存: [python3] [tools/human_policy/human_game_filter.py] }
+  add_test(NAME human_policy_filter_test
+           COMMAND ${Python3_EXECUTABLE} -m unittest
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/human_policy_filter_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }
