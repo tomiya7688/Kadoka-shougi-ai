@@ -42,6 +42,14 @@ jobs:
       - name: Installed training smoke
         run: build\stage\bin\kadoka_training_smoke.exe build\stage\share\kadoka\training_smoke build\training-smoke
 
+      - name: Upload Windows training smoke output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-training-smoke-output
+          path: build/training-smoke
+          if-no-files-found: ignore
+
       - name: Installed user model e2e
         run: build\stage\bin\kadoka_user_model_e2e.exe build\stage\share\kadoka\user_model_e2e build\user-model-e2e
 
