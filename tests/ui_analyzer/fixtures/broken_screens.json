@@ -1,0 +1,30 @@
+{
+  "sizes": [
+    { "name": "desktop", "width": 1280, "height": 800 },
+    { "name": "mobile", "width": 375, "height": 667 }
+  ],
+  "screens": [
+    {
+      "id": "broken_page",
+      "path": "/broken/index.html",
+      "tab_max": 20,
+      "testids_visible": ["reset-button", "copy-button", "overlay-a", "overlay-b"],
+      "testids_present": ["error-box"],
+      "labelled": ["reset-button", "copy-button", "overlay-a"],
+      "controls": ["reset-button", "copy-button", "overlay-a", "overlay-b"],
+      "error_region": "error-box",
+      "must_reach": ["reset-button", "copy-button"],
+      "operations": [
+        {
+          "id": "term_weight_change",
+          "kind": "operation",
+          "steps": [
+            { "action": "click", "testid": "terms-summary" },
+            { "action": "expect_text", "testid": "spec-summary", "contains": "mobility" }
+          ]
+        }
+      ]
+    }
+  ],
+  "planned_screens": []
+}

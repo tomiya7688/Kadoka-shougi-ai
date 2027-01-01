@@ -381,6 +381,12 @@ install(DIRECTORY tests/fixtures/user_model_e2e/ DESTINATION share/kadoka/user_m
 
 install(DIRECTORY tests/fixtures/wire_v1/ DESTINATION share/kadoka/wire_v1)
 
+# { "責務": "静的な画面を配布物に含める（#103）", "処理": ["ui/ を share/kadoka/ui へ配置する", "コンポーネント kadoka_ui で画面だけを配置できるようにする"] }
+install(
+  DIRECTORY ui/
+  DESTINATION share/kadoka/ui
+  COMPONENT kadoka_ui)
+
 enable_testing()
 
 if(BUILD_TESTING)
@@ -1176,6 +1182,12 @@ if(BUILD_TESTING)
   add_test(NAME yuki_same_compute_test
            COMMAND ${Python3_EXECUTABLE} -I
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki_same_compute/yuki_same_compute_test.py)
+  # UI Analyzer の判定ロジック（ブラウザ不要）。
+  add_test(NAME ui_analyzer_rules_test COMMAND ${Python3_EXECUTABLE}
+                                               ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_analyzer_rules_test.py)
+  # UI Analyzer の通し検査（Node の Playwright と Chromium が必要。場所は UI_ANALYZER_PLAYWRIGHT と UI_ANALYZER_CHROMIUM）。
+  add_test(NAME ui_analyzer_e2e_test COMMAND ${Python3_EXECUTABLE}
+                                             ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_analyzer_e2e_test.py)
 endif()
 
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }

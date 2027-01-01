@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <title>UI Analyzer 回帰フィクスチャ（意図的に不具合を入れた画面）</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!-- 名前の無いボタン（label.accessible_name で不合格になる） -->
+    <button type="button" data-testid="reset-button"></button>
+    <!-- 無効化されたボタン（control.enabled で不合格になる） -->
+    <button type="button" data-testid="copy-button" disabled>コピー</button>
+    <!-- 同じ位置に重なった 2 つのボタン（layout.control_overlap で不合格になる） -->
+    <div style="position: absolute; left: 10px; top: 200px"><button type="button" data-testid="overlay-a">A</button></div>
+    <div style="position: absolute; left: 12px; top: 200px"><button type="button" data-testid="overlay-b">B</button></div>
+    <!-- 背景とほぼ同じ色の本文（contrast.body_text で不合格になる） -->
+    <p style="color: #ccc; background: #fff">薄い文字</p>
+    <!-- 画面幅を超える要素（layout.overflow_x で不合格になる） -->
+    <div style="width: 2000px; height: 20px; background: #eee">はみ出す表示</div>
+    <!-- エラー表示領域が無い（display.controls_present と error.region で不合格になる） -->
+    <!-- コンソールエラー（error.console で不合格になる） -->
+    <script>console.error("fixture error");</script>
+  </body>
+</html>
