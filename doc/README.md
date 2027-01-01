@@ -86,6 +86,7 @@
 | 文書                                                                        | 何が分かるか                                               |
 | ------------------------------------------------------------------------- | ---------------------------------------------------- |
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                             | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
+| [公式モデル 1世代の自動更新 Runner](specifications/OFFICIAL_GENERATION_RUNNER.md) | selfplay・train・evaluate・promote を1世代分つなぎ、失敗後に再開する仕組み |
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)                 | データセットプールの偏りを測る指標                                    |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                         | リーグに参加する個体の登録                                        |
 | [ユキムラ AI Pool / League 登録 v1](ai/YUKI_PARTICIPANT_REGISTRATION_V1.md)     | 公式ユキムラの登録記録から競技個体を作り Registry へ登録する                  |

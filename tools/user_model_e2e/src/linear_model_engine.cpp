@@ -2,6 +2,7 @@
 
 #include "kadoka/movegen.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -101,6 +102,42 @@ SearchResult LinearModelEngine::search(const Position& position, const SearchLim
     result.depth = 1;
     result.info = "user-linear-model";
     return result;
+}
+
+// {
+//   責務: [search_root_candidates: 合法手を採点の高い順に並べ、上位 top_n 件を候補として返す],
+//   処理: [1: search で最善手と点数を得る] [2: 全合法手を search と同じ式で採点する] [3: 採点の高い順に安定ソートし上位 top_n 件を候補にする],
+//   引数: [position: 現在の局面] [limits: 探索上限（使わない）] [top_n: 候補の上限],
+//   戻り値: [root: 最善手と採点順の候補],
+//   副作用: [なし]
+// }
+RootSearchResult LinearModelEngine::search_root_candidates(const Position& position, const SearchLimits& limits,
+                                                           std::size_t top_n) {
+    RootSearchResult root;
+    root.result = search(position, limits);
+    const std::vector<Move> moves = generate_legal_moves(position);
+    if (top_n == 0 || moves.empty()) {
+        return root;
+    }
+
+    // 合法手を採点し、同点は列挙順を保ったまま高い順に並べる（search と同じ double で比べる）。
+    std::vector<std::pair<double, Move>> scored;
+    scored.reserve(moves.size());
+    for (const Move& move : moves) {
+        scored.emplace_back(score(position, move), move);
+    }
+    std::stable_sort(scored.begin(), scored.end(),
+                     [](const auto& lhs, const auto& rhs) { return lhs.first > rhs.first; });
+    if (scored.size() > top_n) {
+        scored.resize(top_n);
+    }
+    std::vector<RootCandidate> candidates;
+    candidates.reserve(scored.size());
+    for (const auto& [value, move] : scored) {
+        candidates.push_back(RootCandidate{move, static_cast<std::int32_t>(value * 100.0)});
+    }
+    root.candidates = std::move(candidates);
+    return root;
 }
 
 // {

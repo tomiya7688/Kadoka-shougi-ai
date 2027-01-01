@@ -21,7 +21,7 @@ namespace {
 // 状態JSONの形式名です。他の文書と取り違えないために固定します。
 constexpr std::string_view kStateFormat = "kadoka.official_generation_state";
 // 状態JSONの版です。項目を変える時は版を上げます。
-constexpr std::uint64_t kStateVersion = 1;
+constexpr std::uint64_t kStateVersion = 2;
 // 状態ファイルの読み込み上限（バイト）です。壊れた巨大ファイルを読まないために使います。
 constexpr std::size_t kMaxStateBytes = 1U << 20U;
 // JSONの入れ子の上限です。状態JSONは浅い構造のため小さく保ちます。
@@ -616,6 +616,8 @@ std::string serialize_generation_state(const GenerationState& state) {
     out += ",\"outcome\":" + json_escape(outcome_name(state.outcome));
     out += ",\"champion\":";
     append_ref(out, state.champion);
+    out += ",\"previous_champion\":";
+    append_ref(out, state.previous_champion);
     out += ",\"dataset_ref\":" + json_escape(state.dataset_ref);
     out += ",\"checkpoint_id\":" + json_escape(state.checkpoint_id);
     out += ",\"candidate\":";
@@ -669,6 +671,7 @@ GenerationState deserialize_generation_state(std::string_view json) {
     state.next_stage = parse_stage(field(root, "next_stage", Kind::String).text);
     state.outcome = parse_outcome(field(root, "outcome", Kind::String).text);
     state.champion = parse_ref(field(root, "champion", Kind::Object));
+    state.previous_champion = parse_ref(field(root, "previous_champion", Kind::Object));
     state.dataset_ref = field(root, "dataset_ref", Kind::String).text;
     state.checkpoint_id = field(root, "checkpoint_id", Kind::String).text;
 
@@ -771,7 +774,7 @@ GenerationState OneGenerationRunner::run() {
 }
 
 void OneGenerationRunner::execute_stage(GenerationState& state) {
-    const GenerationContext context{state.generation, state.champion};
+    const GenerationContext context{state.generation, state.champion, state.previous_champion};
     switch (state.next_stage) {
     case GenerationStage::selfplay: {
         state.dataset_ref = hooks_.selfplay(context);
@@ -831,6 +834,7 @@ void OneGenerationRunner::execute_stage(GenerationState& state) {
             if (!state.candidate) {
                 throw std::runtime_error("candidate is missing at promote stage");
             }
+            state.previous_champion = state.champion;
             state.champion = *state.candidate;
         }
         return;

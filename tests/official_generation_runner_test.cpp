@@ -176,6 +176,9 @@ void test_promote(const std::filesystem::path& root) {
     check(state.outcome == GenerationOutcome::promoted, "promote: outcome promoted");
     check(state.champion.id == "official-gen-1", "promote: champion replaced by candidate");
     check(state.champion.version == "checkpoint-1", "promote: champion version is checkpoint id");
+    check(state.previous_champion.id == config.initial_champion.id &&
+              state.previous_champion.version == config.initial_champion.version,
+          "promote: previous champion keeps the replaced champion");
     check(counters.selfplay_calls == 1 && counters.train_calls == 1 && counters.evaluate_calls == 1,
           "promote: each stage runs once");
     check(std::filesystem::exists(config.decision_path), "promote: decision file is saved");
@@ -339,7 +342,7 @@ void test_invalid_setup(const std::filesystem::path& root) {
     const RunnerConfig config = make_config(root);
     {
         std::ofstream output(config.state_path, std::ios::binary | std::ios::trunc);
-        output << "{\"format\":\"kadoka.official_generation_state\",\"version\":1";
+        output << "{\"format\":\"kadoka.official_generation_state\",\"version\":2";
     }
     rejected = false;
     try {
@@ -407,9 +410,10 @@ void test_state_round_trip() {
     bool rejected = false;
     try {
         (void)kadoka::official::deserialize_generation_state(
-            "{\"format\":\"kadoka.official_generation_state\",\"version\":1,\"generation\":1,"
+            "{\"format\":\"kadoka.official_generation_state\",\"version\":2,\"generation\":1,"
             "\"status\":\"completed\",\"next_stage\":\"gate\",\"outcome\":\"none\","
-            "\"champion\":{\"id\":\"c\",\"version\":\"v\"},\"dataset_ref\":\"\",\"checkpoint_id\":\"\","
+            "\"champion\":{\"id\":\"c\",\"version\":\"v\"},"
+            "\"previous_champion\":{\"id\":\"\",\"version\":\"\"},\"dataset_ref\":\"\",\"checkpoint_id\":\"\","
             "\"candidate\":null,\"champion_evaluation\":null,\"candidate_evaluation\":null,"
             "\"failure_count\":0,\"error_stage\":\"\",\"error_message\":\"\"}");
     } catch (const std::runtime_error&) {
@@ -420,8 +424,9 @@ void test_state_round_trip() {
     rejected = false;
     try {
         std::string text = kadoka::official::serialize_generation_state(state);
-        const std::string from = "\"version\":1";
-        text.replace(text.find(from), from.size(), "\"version\":2");
+        // 現在の版（2）を旧版（1）へ書き換えた文書は、未知の版として拒否すること。
+        const std::string from = "\"version\":2";
+        text.replace(text.find(from), from.size(), "\"version\":1");
         (void)kadoka::official::deserialize_generation_state(text);
     } catch (const std::runtime_error&) {
         rejected = true;
