@@ -150,6 +150,11 @@ void validate_player_fixtures(const std::filesystem::path& root) {
     require(illegal.status == ActionResultStatus::Illegal && illegal.reason == "illegal_move",
             "illegal result fixture changed");
     require(serialize_action_result(illegal) == one_line(illegal_text), "illegal result canonical round-trip changed");
+
+    // 目的: ActionResult のバージョン検証が未対応版を拒否することを確認する（Issue #102）
+    const std::string unsupported_result = read_text(root / "action_result_unsupported_version.json");
+    require_rejected([&] { (void)deserialize_action_result(unsupported_result); },
+                     "ActionResult unsupported version was accepted");
 }
 
 /*

@@ -38,6 +38,7 @@ CIはsource treeのfixtureパスをverifierへ直接渡さない。
 - `player_action_unsupported_version.json`
 - `action_result_accepted.json`
 - `action_result_illegal.json`
+- `action_result_unsupported_version.json`（Issue #102: 未対応版の拒否）
 - `board_state.jsonl`
 - `board_state_full_clock.jsonl`（増分・秒読み・1手制限を含む全持ち時間）
 - `board_state_unsupported_version.json`
@@ -82,6 +83,7 @@ kadoka_wire_compat <fixture-directory>
 - accepted
 - illegal + reason
 - canonical round-trip
+- unsupported version rejection（Issue #102）
 
 ### BoardState / GameAux JSONL
 
