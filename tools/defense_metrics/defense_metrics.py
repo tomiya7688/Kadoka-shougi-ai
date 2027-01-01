@@ -2,7 +2,8 @@
 """防御性能 Metrics v1（標準ライブラリのみ）。
 
 対局記録の list から、評価対象 AI の防御性能を 4 指標（major_blunder_rate / catastrophic_rate /
-survival_length / draw_rate）と n_games にまとめる。Markdown 表の集計レポートも返す。
+survival_length / draw_rate）と補助指標（loss_rate / safe_win_rate）と n_games にまとめる。
+Markdown 表の集計レポートも返す。
 
 使い方:
   from defense_metrics import defense_metrics, aggregate_report
@@ -14,7 +15,7 @@ survival_length / draw_rate）と n_games にまとめる。Markdown 表の集�
 """
 
 # {
-#   "責務": "対局記録から防御性能の 4 指標と Markdown 集計レポートを作る（モジュール全体）",
+#   "責務": "対局記録から防御性能の 4 指標・補助指標と Markdown 集計レポートを作る（モジュール全体）",
 #   "処理": ["対局記録を検査して正規化する", "指標を計算する", "表形式のレポートを組み立てる"],
 #   "引数": "なし（公開関数 defense_metrics と aggregate_report に引数を渡す）",
 #   "戻り値": "なし（モジュールとして import して使う）",
@@ -25,8 +26,8 @@ from __future__ import annotations
 
 from typing import Any
 
-DEFAULT_MAJOR_CP = 300
-DEFAULT_CATASTROPHIC_CP = 1000
+DEFAULT_MAJOR_CP = 300  # 仮の値、実測後に定義（#72）
+DEFAULT_CATASTROPHIC_CP = 1000  # 仮の値、実測後に定義（#72）
 VALID_RESULTS = ("win", "loss", "draw")
 
 
@@ -65,32 +66,37 @@ def _normalize_game(game: Any, index: int) -> tuple[str, int, list[int]]:
 
 
 # {
-#   "責務": "しきい値引数が整数であることを確認する",
-#   "処理": ["bool を除く int であることを確認する"],
+#   "責務": "しきい値引数が 0 以上の整数であることを確認する",
+#   "処理": ["bool を除く int であることを確認する", "0 未満の値を弾く"],
 #   "引数": {"name": "引数名（エラー文に使う）", "value": "しきい値"},
 #   "戻り値": "なし（不正な場合は例外を送出する）",
-#   "エラー": "整数でない場合 ValueError",
-#   "補足": ["cp は整数の評価値単位"]
+#   "エラー": "整数でない場合または 0 未満の場合 ValueError",
+#   "補足": ["cp は整数の評価値単位", "負のしきい値は全手を悪手と数えてしまうため拒否する"]
 # }
 def _check_threshold(name: str, value: Any) -> None:
     # bool を含めて整数でない値を弾く
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{name} は整数である必要があります: {value!r}")
+    # 負のしきい値は意味を持たないので弾く
+    if value < 0:
+        raise ValueError(f"{name} は 0 以上である必要があります: {value!r}")
 
 
 # {
-#   "責務": "対局記録の list から防御性能の 4 指標と n_games を計算する",
+#   "責務": "対局記録の list から防御性能の 4 指標・補助指標と n_games を計算する",
 #   "処理": ["games が list であることと各対局の形式を検査する", "全手の悪化量から major_blunder_rate を求める",
 #           "catastrophic を含む対局の割合を catastrophic_rate として求める",
-#           "負けた対局の平均手数を survival_length として求める", "引き分けの割合を draw_rate として求める"],
+#           "負けた対局の平均手数を survival_length として求める", "引き分けの割合を draw_rate として求める",
+#           "負けの割合を loss_rate として求める", "勝ちの対局のうち major を含まない割合を safe_win_rate として求める"],
 #   "引数": {
 #     "games": "対局記録の list",
-#     "major_cp": "major blunder とみなす悪化量の下限（既定 300）",
-#     "catastrophic_cp": "catastrophic とみなす悪化量の下限（既定 1000）"
+#     "major_cp": "major blunder とみなす悪化量の下限（既定 300）。仮の値、実測後に定義（#72）",
+#     "catastrophic_cp": "catastrophic とみなす悪化量の下限（既定 1000）。仮の値、実測後に定義（#72）"
 #   },
-#   "戻り値": "n_games, major_blunder_rate, catastrophic_rate, survival_length, draw_rate を含む dict（割合は小数）",
+#   "戻り値": "n_games, major_blunder_rate, catastrophic_rate, survival_length, draw_rate, loss_rate, safe_win_rate を含む dict（割合は小数）",
 #   "エラー": "入力や引数が不正な場合 ValueError",
-#   "補足": ["手数 0 や対局 0 件の割合は 0.0", "負けが 0 件の survival_length は None"]
+#   "補足": ["手数 0 や対局 0 件の割合は 0.0", "負けが 0 件の survival_length は None",
+#           "勝ちが 0 件の safe_win_rate は None（仮の扱い、実測後に定義。#72）"]
 # }
 def defense_metrics(
     games: list[dict[str, Any]],
@@ -111,6 +117,8 @@ def defense_metrics(
     catastrophic_games = 0
     loss_plies: list[int] = []
     draw_games = 0
+    win_games = 0
+    safe_win_games = 0
     for result, plies, drops in normalized:
         total_moves += len(drops)
         major_moves += sum(1 for d in drops if d >= major_cp)
@@ -121,6 +129,11 @@ def defense_metrics(
             loss_plies.append(plies)
         if result == "draw":
             draw_games += 1
+        if result == "win":
+            win_games += 1
+            # 勝ちの対局で major を含まないものを安全な勝ちとして数える
+            if not any(d >= major_cp for d in drops):
+                safe_win_games += 1
 
     n_games = len(normalized)
     # 手が 0 件または対局が 0 件のときは割合を 0.0 とする
@@ -128,6 +141,9 @@ def defense_metrics(
     catastrophic_rate = catastrophic_games / n_games if n_games else 0.0
     survival = sum(loss_plies) / len(loss_plies) if loss_plies else None
     draw_rate = draw_games / n_games if n_games else 0.0
+    loss_rate = len(loss_plies) / n_games if n_games else 0.0
+    # 勝ちが 0 件のときは安全な勝ち切り率を求められないので None とする
+    safe_win_rate = safe_win_games / win_games if win_games else None
 
     return {
         "n_games": n_games,
@@ -135,16 +151,18 @@ def defense_metrics(
         "catastrophic_rate": catastrophic_rate,
         "survival_length": survival,
         "draw_rate": draw_rate,
+        "loss_rate": loss_rate,
+        "safe_win_rate": safe_win_rate,
     }
 
 
 # {
 #   "責務": "防御性能の指標を見出し付きの Markdown 表にして返す",
-#   "処理": ["defense_metrics で指標を求める", "survival_length が None なら「-」と書く", "割合を小数 4 桁で整形する"],
+#   "処理": ["defense_metrics で指標を求める", "survival_length と safe_win_rate が None なら「-」と書く", "割合を小数 4 桁で整形する"],
 #   "引数": {
 #     "games": "対局記録の list",
-#     "major_cp": "major blunder とみなす悪化量の下限（既定 300）",
-#     "catastrophic_cp": "catastrophic とみなす悪化量の下限（既定 1000）"
+#     "major_cp": "major blunder とみなす悪化量の下限（既定 300）。仮の値、実測後に定義（#72）",
+#     "catastrophic_cp": "catastrophic とみなす悪化量の下限（既定 1000）。仮の値、実測後に定義（#72）"
 #   },
 #   "戻り値": "見出しと Markdown 表を含む str",
 #   "エラー": "入力や引数が不正な場合 ValueError（defense_metrics から伝播する）",
@@ -158,6 +176,8 @@ def aggregate_report(
     metrics = defense_metrics(games, major_cp=major_cp, catastrophic_cp=catastrophic_cp)
     survival = metrics["survival_length"]
     survival_text = "-" if survival is None else f"{survival:.1f}"
+    safe_win = metrics["safe_win_rate"]
+    safe_win_text = "-" if safe_win is None else f"{safe_win:.4f}"
     lines = [
         "## 防御性能 Metrics v1",
         "",
@@ -170,6 +190,8 @@ def aggregate_report(
         f"| catastrophic_rate | {metrics['catastrophic_rate']:.4f} |",
         f"| survival_length | {survival_text} |",
         f"| draw_rate | {metrics['draw_rate']:.4f} |",
+        f"| loss_rate | {metrics['loss_rate']:.4f} |",
+        f"| safe_win_rate | {safe_win_text} |",
         "",
     ]
     return "\n".join(lines)
