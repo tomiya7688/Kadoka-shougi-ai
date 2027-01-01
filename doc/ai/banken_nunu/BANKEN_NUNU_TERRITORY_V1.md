@@ -2,7 +2,7 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（一部は仮の値で、実測後に定義します）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-25
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
@@ -42,6 +42,27 @@ score      = 距離の分 × coverage の分（小数 6 桁）
 ```
 
 段階は `score >= high_threshold` で HIGH、`score >= low_threshold` で MEDIUM、それ未満で LOW です。既定値（high 0.8、low 0.4、max_distance 4、min_coverage 10）は仮の値で、#202 の実測後に定義します。
+
+learned OOD detector は v1 の対象外です（#513）。理由は、v1 の信頼度を決定的な距離と visit だけで説明でき、学習済みの検出器には学習データと評価の別の基盤が要るためです。必要になった時に別 Issue で扱います（#513）。
+
+実測は `tools/banken_nunu/familiarity_survey.py` で行います（#513）。観測ごとの（距離、visit、専門の優位）の JSON Lines を与えると、段階ごとの件数と平均を出し、HIGH ≥ MEDIUM ≥ LOW の単調性を確かめます。閾値は、この集計を見て決めます。実測データはまだ無いため、閾値は仮の値のままです（#513）。
+
+入力の JSON Lines は #512 の出力を想定します（#512 は main に無いため、接続は未実施です）。想定は次のとおりです。`distance` は anchor からの手数、`coverage_visits` は `specialist.coverage_from_samples` と同じ visit の数、`outcome` は専門を続けた時の勝率から fallback の勝率を引いた値（-1 から 1）です。接続の仮定が #512 の出力と違う時は、この部品を直す前に #512 側の定義に合わせます（#513）。
+
+小さな合成データ（600 件、距離 0 から 6、visit 0 から 20、乱数の seed 513、専門の優位は score に比例して雑音を足したもの）で、`familiarity_survey.py` の集計と単調性の確認を行いました（#513）。既定値（high 0.8、low 0.4）では HIGH 44 件（平均 0.381828）、MEDIUM 135 件（平均 0.150996）、LOW 421 件（平均 -0.1578）になり、ordered は True です。high 0.6・0.8 と low 0.2・0.4 の 4 通りでも ordered は True でした。ただし、この合成データは単調になるように作った入力なので、閾値の根拠にはなりません。実際の対局の観測は #512 の出力が無いため、まだ得られていません。よって閾値は決めず、既定値（high 0.8、low 0.4、max_distance 4、min_coverage 10）は仮の値（#202・#513）のままです。`familiarity_survey.py` は `python3 -I` で直接起動できるよう、同じ場所の部品を読む設定にしました（#513）。
+
+閾値の決め方は、次の規則を実測の後に機械的に適用します（#513）。実測の結果を見てから規則を変えないことを前提にします。
+
+1. 候補の組（high、low）は、実測の設計で決めた範囲から呼び出し側が与えます（候補の範囲は #513 の実測設計で決めます）。low が high を超える組は採用しません（`FamiliarityPolicy` の検査）。
+2. 各組で単調性（`ordered`）と段階の件数を確かめます。適格は、3 段階すべての件数が `min_level_count` 以上で、かつ `ordered` の組です。`min_level_count` の既定値は 30 件です。段階の平均の揺れを抑える下限の目安で、実測の分散を見て見直します（#513）。
+3. 適格の中で、分離（HIGH の平均 - LOW の平均）が最大の組を選びます。同点は high が大きい組、次に low が大きい組を選びます（より厳しい HIGH を優先する安全側の規則）（#513）。
+4. 適格が無い時は採用なしとし、既定値（#202 の仮の値）は変えません。理由を候補ごとに残します（#513）。
+
+規則の理由は、単調性の判定だけでは組を一つに決められず、段階の平均の差（分離）で順位を付けられるためです（#513）。分離の最大化は端の閾値を選びやすいため、件数の下限で小さい段階の平均を除きます。退けた案は、単調性だけで選ぶ案（同点が多く一つに決まらないため退けた）です（#513）。
+
+結果は `familiarity_survey.py` の JSON です。`policy`（現在の閾値）、`levels`（段階ごとの件数と平均）、`comparable`、`ordered`、`decision`（`rule` の文言、`min_level_count`、`adopted`（採用した high・low・分離、無ければ null）、`rejected`（候補ごとの理由））を出します。閾値は、この JSON を添えて決定を記録します。
+
+決定の入力は #512 の出力と、対局の観測（実測の runner）です。どちらも main に無いため、実測は未実施です。実測の前に、この部品の既定値（high 0.8、low 0.4）を採用しません。依存先の接続（#512 の出力の形式、runner の対局と outcome の作り方）は、実測の Issue で行います（#513）。
 
 ## 状態遷移
 
@@ -158,7 +179,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 3   | anchor-start / deviation self-play 生成計画       | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは runner に無く未接続）                                      |
 | 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                   |
 | 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
-| 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                               |
+| 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`familiarity_survey.py`（#513 の実測集計と単調性の確認）、`specialist.coverage_from_samples`（#512 の部品で main に無い。未接続: #512・#513）                                                                                                                                                               |
 | 7   | Full Engine / fallback 統合                     | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録）                                                                                                                                                                                              |
 | 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み                                                            |
 | 9   | 専用 benchmark / Champion gate                  | `benchmark.py`（領域別勝率・完走率・collapse・SpecialistEloDelta の gate）                                                                                                                                                                                 |
