@@ -38,6 +38,27 @@ std::string aux_jsonl() {
         "\n"};
 }
 
+/*
+{
+  "責務": {
+    "replace_once": "テキスト中の最初の一致を置換し、一致しない場合は試験の前提違反として止める"
+  },
+  "引数": {
+    "text": "置換元の文字列",
+    "from": "探す部分文字列",
+    "to": "置換後の部分文字列"
+  },
+  "戻り値": "置換後の文字列",
+  "エラー": "from が見つからない場合は assert で止まる"
+}
+*/
+std::string replace_once(std::string text, const std::string& from, const std::string& to) {
+    const std::size_t offset = text.find(from);
+    assert(offset != std::string::npos);
+    text.replace(offset, from.size(), to);
+    return text;
+}
+
 template <class Function> void assert_invalid(Function&& function) {
     bool rejected = false;
     try {
@@ -254,6 +275,116 @@ int main() {
 
         assert_invalid([&] { registry.add(std::make_shared<CoreHistoryParser>()); });
         assert_invalid([&] { registry.add(nullptr); });
+    }
+    {
+        // 同名のsourceは2つのstreamの役割を区別できないため拒否する。
+        std::istringstream board{board_jsonl()};
+        std::istringstream aux{aux_jsonl()};
+        const std::vector<ParserSource> sources{
+            ParserSource{"same.jsonl", &board},
+            ParserSource{"same.jsonl", &aux},
+        };
+        CoreHistoryParser parser;
+        CollectingParsedRecordSink sink;
+        const ParseSummary summary = parser.parse(sources, sink);
+        assert(!summary.completed);
+        assert(summary.records_emitted == 0);
+        assert(sink.errors().size() == 1);
+        assert(sink.errors()[0].code == ParseErrorCode::DuplicateSourceName);
+    }
+    {
+        // 空のBoardState streamは成功扱いにせず、入力不足として報告する。
+        std::istringstream board{""};
+        std::istringstream aux{aux_jsonl()};
+        const std::vector<ParserSource> sources{
+            ParserSource{"board.jsonl", &board},
+            ParserSource{"aux.jsonl", &aux},
+        };
+        CoreHistoryParser parser;
+        CollectingParsedRecordSink sink;
+        const ParseSummary summary = parser.parse(sources, sink);
+        assert(!summary.completed);
+        assert(summary.records_emitted == 0);
+        assert(sink.errors().size() == 1);
+        assert(sink.errors()[0].code == ParseErrorCode::UnsupportedInput);
+    }
+    {
+        // BoardState の ply が 1 ではなく 2 に飛ぶ場合は順序違反として止める。
+        std::istringstream board{replace_once(board_jsonl(), "\"ply\":1", "\"ply\":2")};
+        std::istringstream aux{aux_jsonl()};
+        const std::vector<ParserSource> sources{
+            ParserSource{"board.jsonl", &board},
+            ParserSource{"aux.jsonl", &aux},
+        };
+        CoreHistoryParser parser;
+        CollectingParsedRecordSink sink;
+        const ParseSummary summary = parser.parse(sources, sink);
+        assert(!summary.completed);
+        assert(sink.errors().size() == 1);
+        assert(sink.errors()[0].code == ParseErrorCode::OrderingViolation);
+        assert(sink.errors()[0].source_name == "board.jsonl");
+        assert(sink.errors()[0].line == 2);
+    }
+    {
+        // terminal の後に BoardState（3行目）が来る場合は順序違反として止める。
+        const std::string board_text = board_jsonl();
+        const std::string first_line = board_text.substr(0, board_text.find('\n'));
+        std::istringstream board{board_text + replace_once(first_line, "\"ply\":0", "\"ply\":2") + "\n"};
+        std::istringstream aux{aux_jsonl()};
+        const std::vector<ParserSource> sources{
+            ParserSource{"board.jsonl", &board},
+            ParserSource{"aux.jsonl", &aux},
+        };
+        CoreHistoryParser parser;
+        CollectingParsedRecordSink sink;
+        const ParseSummary summary = parser.parse(sources, sink);
+        assert(!summary.completed);
+        assert(summary.records_emitted == 2);
+        assert(sink.errors().size() == 1);
+        assert(sink.errors()[0].code == ParseErrorCode::OrderingViolation);
+        assert(sink.errors()[0].source_name == "board.jsonl");
+        assert(sink.errors()[0].line == 3);
+    }
+    {
+        // terminal の後に GameAux event が続く場合は順序違反として止める。
+        const std::string extra_event =
+            R"({"schema":"kadoka.game_aux","version":1,"game_id":"00000000000000000000000000","ply":1,"event_index":4,"event_type":"action","actor":"white","action":{"type":"resign"},"result":{"status":"accepted","reason":null},"terminal":null})"
+            "\n";
+        std::istringstream board{board_jsonl()};
+        std::istringstream aux{aux_jsonl() + extra_event};
+        const std::vector<ParserSource> sources{
+            ParserSource{"board.jsonl", &board},
+            ParserSource{"aux.jsonl", &aux},
+        };
+        CoreHistoryParser parser;
+        CollectingParsedRecordSink sink;
+        const ParseSummary summary = parser.parse(sources, sink);
+        assert(!summary.completed);
+        assert(sink.errors().size() == 1);
+        assert(sink.errors()[0].code == ParseErrorCode::OrderingViolation);
+        assert(sink.errors()[0].source_name == "aux.jsonl");
+        assert(sink.errors()[0].line == 5);
+    }
+    {
+        // 対応するBoardStateのないplyのGameAux eventは、取り残しとして報告する。
+        // ply 0 の record は先に出力されるため、records_emitted は 1 になる。
+        const std::string board_text = board_jsonl();
+        std::istringstream board{board_text.substr(0, board_text.find('\n') + 1)};
+        std::istringstream aux{aux_jsonl()};
+        const std::vector<ParserSource> sources{
+            ParserSource{"board.jsonl", &board},
+            ParserSource{"aux.jsonl", &aux},
+        };
+        CoreHistoryParser parser;
+        CollectingParsedRecordSink sink;
+        const ParseSummary summary = parser.parse(sources, sink);
+        assert(!summary.completed);
+        assert(summary.records_emitted == 1);
+        assert(sink.records().size() == 1);
+        assert(sink.errors().size() == 1);
+        assert(sink.errors()[0].code == ParseErrorCode::JoinMismatch);
+        assert(sink.errors()[0].source_name == "aux.jsonl");
+        assert(sink.errors()[0].line == 3);
     }
 
     return 0;
