@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>AI作成: データ選択からモデル生成まで</title>
+    <link rel="stylesheet" href="../alpha_beta_preset/style.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page" data-testid="ai-create-page">
+      <header class="page-header">
+        <h1>AI作成</h1>
+        <p class="lead">学習データの親フォルダを選び、推奨の設定で学習済みモデルを作ります。内部の設定は触らなくて構いません。</p>
+      </header>
+
+      <section class="card" aria-labelledby="step1-title" data-testid="step-data">
+        <h2 id="step1-title">1. 学習データのフォルダ</h2>
+        <p class="muted">対局ごとのサブフォルダをまとめて読みます。Kadoka Core標準形式（BoardState と GameAux）を自動で認識します。</p>
+        <div class="output-row">
+          <input type="text" id="folder-input" class="output" aria-label="学習データの親フォルダ" placeholder="/path/to/training-data" data-testid="folder-input" />
+          <button type="button" id="browse-button" class="button" data-testid="browse-button">フォルダを探す</button>
+          <button type="button" id="scan-button" class="button button-accent" data-testid="scan-button">読み込み確認</button>
+        </div>
+        <div id="browse-panel" class="browse-panel" hidden data-testid="browse-panel">
+          <p class="muted">場所: <code id="browse-path"></code></p>
+          <ul id="browse-list" class="browse-list"></ul>
+          <button type="button" id="browse-use" class="button" data-testid="browse-use">この場所を選ぶ</button>
+        </div>
+        <p id="scan-summary" class="status" role="status" data-testid="scan-summary"></p>
+        <ul id="scan-warnings" class="warn-list" data-testid="scan-warnings"></ul>
+        <p id="scan-error" class="error" role="alert" data-testid="scan-error"></p>
+      </section>
+
+      <section class="card" aria-labelledby="step2-title" data-testid="step-settings">
+        <h2 id="step2-title">2. 作り方</h2>
+        <fieldset class="presets">
+          <legend>プリセット</legend>
+          <div id="preset-list" data-testid="preset-list"></div>
+        </fieldset>
+        <label for="template-select">学習テンプレート</label>
+        <select id="template-select" data-testid="template-select"></select>
+        <p id="template-note" class="muted" data-testid="template-note"></p>
+        <p id="recommended-settings" class="muted" data-testid="recommended-settings">推奨の前処理: Parser は Kadoka Core 標準形式（BoardState JSONL と GameAux JSONL）を自動で選ぶので設定は不要です。局面の負例は、選んだプリセットの上限で等間隔に抜き出します（Issue #98）。</p>
+        <details class="details">
+          <summary>詳細: モデルIDを変える</summary>
+          <label for="model-id-input">モデルID（省略すると自動）</label>
+          <input type="text" id="model-id-input" data-testid="model-id-input" placeholder="kadoka.user.model" />
+        </details>
+      </section>
+
+      <section class="card" aria-labelledby="step3-title" data-testid="step-run">
+        <h2 id="step3-title">3. 学習</h2>
+        <button type="button" id="start-button" class="button button-accent" data-testid="start-button">学習を開始</button>
+        <progress id="progress-bar" max="100" value="0" aria-label="学習の進み具合" data-testid="progress-bar"></progress>
+        <p id="progress-stage" class="status" role="status" data-testid="progress-stage"></p>
+        <pre id="log-box" class="log" aria-label="ログ" data-testid="log-box"></pre>
+        <p id="run-error" class="error" role="alert" data-testid="run-error"></p>
+      </section>
+
+      <section class="card" aria-labelledby="step4-title" data-testid="step-done">
+        <h2 id="step4-title">4. 完成したモデル</h2>
+        <p id="done-summary" class="status" role="status" data-testid="done-summary">まだ作成していません。</p>
+        <a id="match-link" class="button button-accent" href="#" hidden data-testid="match-link">このモデルで対局へ進む</a>
+        <h3>登録済みモデル</h3>
+        <ul id="model-list" data-testid="model-list"></ul>
+      </section>
+    </main>
+    <script src="app.js" defer></script>
+  </body>
+</html>
