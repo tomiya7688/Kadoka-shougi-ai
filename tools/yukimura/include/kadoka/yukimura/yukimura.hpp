@@ -98,8 +98,38 @@ void apply_move(const Network& network, const shogi::Position& before, const sho
                 Accumulator& accumulator);
 
 // {
+//   責務: [avx2_available: 実行中の CPU が AVX2 を使えるかを判定する],
+//   処理: [1: GCC / Clang の x86 では CPU の機能を調べる] [2: それ以外のビルドは false を返す],
+//   引数: [],
+//   戻り値: [available: AVX2 の推論が使えるなら true],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] bool avx2_available();
+
+// {
+//   責務: [output_raw_scalar: 出力層の内積（kOutputDivisor で割る前）をスカラーの整数で求める],
+//   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
+//   戻り値: [raw: 内積の値（64ビット整数）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] std::int64_t output_raw_scalar(const Network& network, const Accumulator& accumulator,
+                                             shogi::Color side_to_move);
+
+// {
+//   責務: [output_raw_avx2: 出力層の内積を AVX2 で求める。output_raw_scalar と完全に一致する],
+//   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
+//   戻り値: [raw: 内積の値（64ビット整数）],
+//   副作用: [なし],
+//   エラー: [avx2_available が false なら std::runtime_error]
+// }
+[[nodiscard]] std::int64_t output_raw_avx2(const Network& network, const Accumulator& accumulator,
+                                           shogi::Color side_to_move);
+
+// {
 //   責務: [evaluate: 隠れ層の値から、手番側の視点のスコアを整数で求める],
-//   処理: [1: 手番側と相手側の隠れ層を 0〜kActivationMax に丸める] [2: 出力重みとの内積にバイアスを足す] [3: kOutputDivisor で割る],
+//   処理: [1: 手番側と相手側の隠れ層を 0〜kActivationMax に丸める] [2: AVX2 が使えれば output_raw_avx2、使えなければ output_raw_scalar で内積にバイアスを足す] [3: kOutputDivisor で割る],
 //   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
 //   戻り値: [score: 手番側の視点のスコア（大きいほど手番側に有利）],
 //   副作用: [なし],

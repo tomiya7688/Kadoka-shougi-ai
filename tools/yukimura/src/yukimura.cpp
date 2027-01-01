@@ -4,6 +4,7 @@
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <istream>
 #include <ostream>
@@ -12,6 +13,12 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+// AVX2 の内積は GCC / Clang の x86 で使う。それ以外の環境はスカラーだけを使う。
+#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__))
+#define KADOKA_YUKIMURA_HAS_AVX2 1
+#include <immintrin.h>
+#endif
 
 namespace kadoka::yukimura {
 
@@ -248,6 +255,55 @@ std::int64_t output_raw(const Network& network, const Accumulator& accumulator, 
     return raw;
 }
 
+#ifdef KADOKA_YUKIMURA_HAS_AVX2
+// {
+//   責務: [dot_avx2: 32ビット整数列の内積を AVX2 で 64 ビットの和として求める],
+//   処理: [1: 8 要素ずつ偶数レーンと奇数レーンを 64 ビットの積にして足す] [2: 要素数は 8 の倍数であることを前提とする（kHidden = 32）],
+//   引数: [weights: 重みの先頭] [activations: 活性化値の先頭] [count: 要素数（8 の倍数）],
+//   戻り値: [sum: 内積（丸めなし）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+__attribute__((target("avx2"))) std::int64_t dot_avx2(const std::int32_t* weights, const std::int32_t* activations,
+                                                      std::size_t count) {
+    static_assert(kHidden % 8 == 0, "kHidden must be a multiple of 8 for the AVX2 inner product");
+    __m256i acc = _mm256_setzero_si256();
+    for (std::size_t i = 0; i < count; i += 8) {
+        const __m256i w = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(weights + i));
+        const __m256i a = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(activations + i));
+        // _mm256_mul_epi32 は各 64 ビットレーンの下位 32 ビットを符号付きで掛ける。奇数要素は右へ 32 ビットずらして同じ形にする。
+        acc = _mm256_add_epi64(acc, _mm256_mul_epi32(w, a));
+        acc = _mm256_add_epi64(acc, _mm256_mul_epi32(_mm256_srli_epi64(w, 32), _mm256_srli_epi64(a, 32)));
+    }
+    alignas(32) std::int64_t lanes[4];
+    _mm256_store_si256(reinterpret_cast<__m256i*>(lanes), acc);
+    return lanes[0] + lanes[1] + lanes[2] + lanes[3];
+}
+
+// {
+//   責務: [output_raw_avx2_impl: output_raw と同じ式を AVX2 の内積で求める],
+//   処理: [1: 両視点の隠れ層を 0〜kActivationMax に丸める] [2: 視点ごとに dot_avx2 で内積を求め、バイアスを足す],
+//   引数: [network: 重み] [accumulator: 隠れ層の値] [side_to_move: 手番],
+//   戻り値: [raw: kOutputDivisor で割る前の値（output_raw と完全に一致する）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::int64_t output_raw_avx2_impl(const Network& network, const Accumulator& accumulator, Color side_to_move) {
+    const int own = color_index(side_to_move);
+    const int other = 1 - own;
+    std::array<std::int32_t, kHidden> own_act{};
+    std::array<std::int32_t, kHidden> other_act{};
+    for (int h = 0; h < kHidden; ++h) {
+        own_act[h] = std::clamp(accumulator.values[own][h], 0, kActivationMax);
+        other_act[h] = std::clamp(accumulator.values[other][h], 0, kActivationMax);
+    }
+    std::int64_t raw = network.output_bias;
+    raw += dot_avx2(network.output_weights.data(), own_act.data(), kHidden);
+    raw += dot_avx2(network.output_weights.data() + kHidden, other_act.data(), kHidden);
+    return raw;
+}
+#endif
+
 // {
 //   責務: [write_u32: 4バイトの little-endian で書く],
 //   引数: [out: 書き込み先] [value: 値],
@@ -379,8 +435,40 @@ void apply_move(const Network& network, const Position& before, const Move& move
     }
 }
 
+bool avx2_available() {
+#ifdef KADOKA_YUKIMURA_HAS_AVX2
+    // 判定は1回だけ行い、結果を保持する。
+    static const bool available = [] {
+        __builtin_cpu_init();
+        return __builtin_cpu_supports("avx2") != 0;
+    }();
+    return available;
+#else
+    return false;
+#endif
+}
+
+std::int64_t output_raw_scalar(const Network& network, const Accumulator& accumulator, Color side_to_move) {
+    return output_raw(network, accumulator, side_to_move);
+}
+
+std::int64_t output_raw_avx2(const Network& network, const Accumulator& accumulator, Color side_to_move) {
+#ifdef KADOKA_YUKIMURA_HAS_AVX2
+    if (!avx2_available())
+        throw std::runtime_error("AVX2 is not available on this CPU");
+    return output_raw_avx2_impl(network, accumulator, side_to_move);
+#else
+    (void)network;
+    (void)accumulator;
+    (void)side_to_move;
+    throw std::runtime_error("AVX2 is not compiled into this build");
+#endif
+}
+
 int evaluate(const Network& network, const Accumulator& accumulator, Color side_to_move) {
-    return static_cast<int>(output_raw(network, accumulator, side_to_move) / kOutputDivisor);
+    const std::int64_t raw = avx2_available() ? output_raw_avx2(network, accumulator, side_to_move)
+                                              : output_raw_scalar(network, accumulator, side_to_move);
+    return static_cast<int>(raw / kOutputDivisor);
 }
 
 int evaluate_position(const Network& network, const Position& position) {

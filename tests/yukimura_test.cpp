@@ -320,6 +320,45 @@ void test_network_boundaries() {
 }
 
 // {
+//   責務: [test_simd_matches_scalar: AVX2 の内積がスカラーと完全に一致し、評価値も一致することを確かめる],
+//   処理: [1: 乱数の出力重み（範囲の上限付近を含む）と隠れ層（丸め範囲の外も含む）を作る] [2: 両手番でスカラーと AVX2 の内積を比べる] [3: AVX2 が使えない環境では内積の比較を省き、スカラーの評価値だけ確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致なら runtime_error]
+// }
+void test_simd_matches_scalar() {
+    std::mt19937 rng(20270101u);
+    std::uniform_int_distribution<std::int32_t> weight(-(1 << 20), 1 << 20);
+    std::uniform_int_distribution<std::int32_t> hidden(-(1 << 22), 1 << 22);
+    const bool simd = kadoka::yukimura::avx2_available();
+    bool saw_large_raw = false;
+    for (int trial = 0; trial < 200; ++trial) {
+        Network network = kadoka::yukimura::make_random_network(static_cast<std::uint32_t>(trial + 1));
+        for (auto& value : network.output_weights)
+            value = weight(rng);
+        network.output_bias = weight(rng);
+        Accumulator accumulator;
+        for (auto& perspective : accumulator.values)
+            for (auto& value : perspective)
+                value = hidden(rng);
+        for (const auto side : {kadoka::shogi::Color::Black, kadoka::shogi::Color::White}) {
+            const std::int64_t scalar = kadoka::yukimura::output_raw_scalar(network, accumulator, side);
+            if (scalar > std::int64_t{INT32_MAX} || scalar < std::int64_t{INT32_MIN})
+                saw_large_raw = true;
+            if (simd) {
+                const std::int64_t vector = kadoka::yukimura::output_raw_avx2(network, accumulator, side);
+                require(vector == scalar, "AVX2 inner product must equal the scalar result");
+            }
+            require(kadoka::yukimura::evaluate(network, accumulator, side) ==
+                        static_cast<int>(scalar / kadoka::yukimura::kOutputDivisor),
+                    "evaluate must divide the scalar inner product");
+        }
+    }
+    require(saw_large_raw, "test must exercise sums beyond the 32-bit range");
+}
+
+// {
 //   責務: [test_manifest: 公式 manifest の識別子・学習の有無・版を検証する],
 //   エラー: [期待と違えば runtime_error]
 // }
@@ -343,6 +382,7 @@ int main() {
         test_training_reduces_loss();
         test_training_rejects_invalid_options();
         test_network_boundaries();
+        test_simd_matches_scalar();
         test_manifest();
     } catch (const std::exception& error) {
         std::cerr << "yukimura_test failed: " << error.what() << '\n';
