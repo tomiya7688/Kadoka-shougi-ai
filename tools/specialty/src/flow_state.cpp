@@ -1,5 +1,9 @@
 #include "kadoka/specialty/flow_state.hpp"
 
+#include "kadoka/specialty/specialty_config.hpp"
+
+#include <string>
+
 namespace kadoka::specialty {
 namespace {
 
@@ -53,6 +57,21 @@ void FlowStateV0::on_transition(const shogi::Position& before, shogi::Move move,
         capture_streak = 0;
     }
     ++ply;
+}
+
+// {
+//   責務: [digest: 状態の内容を表す64bitのダイジェストを返す（同じ履歴からは必ず同じ値になる）],
+//   処理: [1: capture_streak・turning_ply・ply を固定の順序と区切りの文字列にする] [2: fnv1a64 でハッシュする],
+//   引数: [なし],
+//   戻り値: [digest: EpisodeStateDigest],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::uint64_t FlowStateV0::digest() const {
+    // 固定の順序と区切りにより、同じ状態は必ず同じ文字列になる
+    const std::string text = "flow_v0;capture_streak=" + std::to_string(capture_streak) +
+                             ";turning_ply=" + std::to_string(turning_ply) + ";ply=" + std::to_string(ply);
+    return fnv1a64(text);
 }
 
 } // namespace kadoka::specialty

@@ -1,6 +1,7 @@
 #include "kadoka/json/json_document.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/risk_search/risk_search_strategy.hpp"
+#include "kadoka/specialty/decision_key.hpp"
 #include "kadoka/specialty/fear_components.hpp"
 #include "kadoka/specialty/fear_horizon.hpp"
 #include "kadoka/specialty/fear_ordering.hpp"
@@ -9,6 +10,7 @@
 #include "kadoka/specialty/flow_objective.hpp"
 #include "kadoka/specialty/flow_state.hpp"
 #include "kadoka/specialty/objective.hpp"
+#include "kadoka/specialty/objective_runner.hpp"
 #include "kadoka/specialty/panic_controller.hpp"
 #include "kadoka/specialty/piece_symmetry_objective.hpp"
 #include "kadoka/specialty/scariest_response.hpp"
@@ -18,6 +20,7 @@
 #include "kadoka/types.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -33,9 +36,14 @@ using kadoka::shogi::Move;
 using kadoka::shogi::Position;
 using kadoka::shogi::Square;
 using kadoka::specialty::CandidateContext;
+using kadoka::specialty::CandidateEvaluation;
+using kadoka::specialty::canonical_decision_key;
 using kadoka::specialty::catastrophe_penalty;
+using kadoka::specialty::DecisionKey;
 using kadoka::specialty::EpisodeState;
 using kadoka::specialty::escape_value;
+using kadoka::specialty::evaluate_candidates;
+using kadoka::specialty::EvaluationStatus;
 using kadoka::specialty::fear_adjusted_score;
 using kadoka::specialty::fear_from_risk;
 using kadoka::specialty::fear_horizon_extensions;
@@ -46,7 +54,9 @@ using kadoka::specialty::FearStateParams;
 using kadoka::specialty::FlowObjective;
 using kadoka::specialty::FlowStateV0;
 using kadoka::specialty::kFearHorizonExtensionPlies;
+using kadoka::specialty::make_decision_key;
 using kadoka::specialty::Metric;
+using kadoka::specialty::neutral_objective_result;
 using kadoka::specialty::ObjectiveResult;
 using kadoka::specialty::OpponentReplyFeatures;
 using kadoka::specialty::panic_controller_v0;
@@ -55,6 +65,7 @@ using kadoka::specialty::PieceSymmetryObjective;
 using kadoka::specialty::scariest_response;
 using kadoka::specialty::ScariestResponse;
 using kadoka::specialty::SpecialtyConfig;
+using kadoka::specialty::SpecialtyObjective;
 using kadoka::specialty::SpecialtyPreset;
 using kadoka::specialty::TelemetryRecord;
 using kadoka::specialty::unknown_fear;
@@ -478,6 +489,16 @@ void test_flow_state_and_objective() {
     // 駒取りでない候補は score 0（confidence は状態の連続で決まる）
     const ObjectiveResult quiet_result = objective.evaluate(candidate_after(black_capture, black_quiet), with_streak);
     expect_near(quiet_result.score, 0.0, "non-capture candidate must score 0");
+
+    // 同じ履歴を再生した状態は同じダイジェストになり、履歴が違えば別のダイジェストになる
+    FlowStateV0 history_a;
+    history_a.on_game_start(black_capture);
+    history_a.on_transition(black_capture, black_take, black_after);
+    FlowStateV0 history_b;
+    history_b.on_game_start(black_capture);
+    history_b.on_transition(black_capture, black_take, black_after);
+    require(history_a.digest() == history_b.digest(), "same replayed history must give the same digest");
+    require(history_a.digest() != fresh.digest(), "different history must give a different digest");
 }
 
 // {
@@ -900,6 +921,135 @@ void test_fear_horizon() {
     expect_throws([&] { (void)fear_horizon_extensions(fears, 0.5, -1); }, "negative extension plies must throw");
 }
 
+/* {
+  "責務": "ScriptedObjective: 候補の手の到着順で決まった結果を返す検査用 Objective（呼び出し回数を数える）",
+  "フィールド": {
+    "calls": "evaluate の呼び出し回数",
+    "fail_on_call": "この呼び出し番号（1始まり）で例外を投げる（0 なら投げない）",
+    "bad_on_call": "この呼び出し番号で範囲外の結果を返す（0 なら返さない）",
+    "cancel_on_call": "この呼び出し番号の後に立てるキャンセルフラグ（nullptr なら何もしない）"
+  },
+  "処理": ["呼び出し回数を増やす", "指定された番号なら例外・範囲外・キャンセルを発生させる", "それ以外は score 0.5 を返す"],
+  "副作用": "cancel_on_call に指定したフラグを立てる",
+  "エラー": "fail_on_call の番号では std::runtime_error を投げる",
+  "補足": "検査のために evaluate の内部状態を変更する（const 関数だが、検査用に mutable で数える）"
+} */
+class ScriptedObjective final : public SpecialtyObjective {
+  public:
+    mutable int calls{0};
+    int fail_on_call{0};
+    int bad_on_call{0};
+    int cancel_on_call{0};
+    std::atomic<bool>* cancel_flag{nullptr};
+
+    ObjectiveResult evaluate(const CandidateContext&, const EpisodeState&) const override {
+        ++calls;
+        if (calls == fail_on_call)
+            throw std::runtime_error("scripted failure");
+        if (calls == bad_on_call)
+            return ObjectiveResult{2.0, 0.5, {}};
+        if (calls == cancel_on_call && cancel_flag != nullptr)
+            cancel_flag->store(true, std::memory_order_release);
+        return ObjectiveResult{0.5, 1.0, {}};
+    }
+};
+
+/* {
+  "責務": "test_decision_key: 評価キャッシュの鍵が局面・対局状態digest・設定の3つで区別されることを検査する",
+  "処理": ["同じ入力から同じ鍵を作る", "digest が違えば別の鍵になる", "設定が違えば別の鍵になる", "文字列化が一意で固定長の形になる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": "期待条件が偽なら runtime_error"
+} */
+void test_decision_key() {
+    const Position start = Position::from_sfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1");
+    const Position other = Position::from_sfen("k8/9/9/9/4R4/9/9/4r4/K8 w - 1");
+    kadoka::specialty::SpecialtyConfig config;
+    config.objective_id = "piece_symmetry";
+    config.objective_version = 1;
+    config.weight = 1.0;
+    kadoka::specialty::SpecialtyConfig heavier = config;
+    heavier.weight = 0.5;
+
+    const DecisionKey base = make_decision_key(start, 7, config);
+    require(base == make_decision_key(start, 7, config), "same inputs must give the same decision key");
+    require(!(base == make_decision_key(start, 8, config)), "different episode digest must change the key");
+    require(!(base == make_decision_key(other, 7, config)), "different position must change the key");
+    require(!(base == make_decision_key(start, 7, heavier)), "different config must change the key");
+
+    const std::string text = canonical_decision_key(base);
+    // SFEN・区切り・digest 16桁・hash 16桁の順で、固定の長さになる
+    require(text == start.to_sfen() + "|0000000000000007|" + text.substr(text.size() - 16),
+            "canonical decision key must place sfen, digest and hash in order");
+    require(text.size() == start.to_sfen().size() + 1 + 16 + 1 + 16,
+            "canonical decision key must have a fixed suffix length");
+    require(canonical_decision_key(base) != canonical_decision_key(make_decision_key(start, 8, config)),
+            "canonical keys must differ when the digest differs");
+    const DecisionKey manual{"sfen", 1, 2};
+    require(canonical_decision_key(manual) == "sfen|0000000000000001|0000000000000002",
+            "canonical key must render digest and hash as 16 lowercase hex digits");
+}
+
+/* {
+  "責務": "test_evaluate_candidates: 候補の評価が Evaluated・Fallback・Cancelled に正しく分かれ、中立結果に落ちることを検査する",
+  "処理": ["通常の評価が全件 Evaluated になる", "例外と範囲外の結果が Fallback になり中立結果を使う", "開始前のキャンセルで全件 Cancelled になる", "途中のキャンセルは以降の候補だけに効く"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": "期待条件が偽なら runtime_error"
+} */
+void test_evaluate_candidates() {
+    const Position start = Position::from_sfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1");
+    const std::vector<CandidateContext> candidates{
+        candidate_after(start, move_of(7, 7, 7, 6)),
+        candidate_after(start, move_of(2, 7, 2, 6)),
+        candidate_after(start, move_of(5, 7, 5, 6)),
+    };
+    const NoopEpisode episode;
+
+    ScriptedObjective normal;
+    const std::vector<CandidateEvaluation> all = evaluate_candidates(normal, candidates, episode, nullptr);
+    require(all.size() == candidates.size(), "evaluation must return one entry per candidate");
+    for (const CandidateEvaluation& entry : all) {
+        require(entry.status == EvaluationStatus::Evaluated, "normal evaluation must be Evaluated");
+        expect_near(entry.result.score, 0.5, "normal evaluation must keep the objective score");
+    }
+
+    ScriptedObjective faulty;
+    faulty.fail_on_call = 1;
+    faulty.bad_on_call = 2;
+    const std::vector<CandidateEvaluation> mixed = evaluate_candidates(faulty, candidates, episode, nullptr);
+    require(mixed[0].status == EvaluationStatus::Fallback, "a throwing objective must fall back");
+    require(!mixed[0].error_message.empty(), "fallback must keep the failure reason");
+    expect_near(mixed[0].result.confidence, 0.0, "fallback must use zero confidence");
+    expect_near(mixed[0].result.score, 0.0, "fallback must use zero score");
+    require(mixed[1].status == EvaluationStatus::Fallback, "an out-of-range result must fall back");
+    require(mixed[2].status == EvaluationStatus::Evaluated, "a healthy candidate after failures must be Evaluated");
+
+    const ObjectiveResult neutral = neutral_objective_result();
+    expect_near(neutral.score, 0.0, "neutral score must be zero");
+    expect_near(neutral.confidence, 0.0, "neutral confidence must be zero");
+    require(neutral.metrics.empty(), "neutral result must have no metrics");
+
+    std::atomic<bool> stop{true};
+    ScriptedObjective cancelled;
+    const std::vector<CandidateEvaluation> none = evaluate_candidates(cancelled, candidates, episode, &stop);
+    require(cancelled.calls == 0, "an already-set cancel flag must prevent every evaluation");
+    for (const CandidateEvaluation& entry : none)
+        require(entry.status == EvaluationStatus::Cancelled, "cancelled candidates must be Cancelled");
+
+    std::atomic<bool> midway{false};
+    ScriptedObjective trigger;
+    trigger.cancel_on_call = 2;
+    trigger.cancel_flag = &midway;
+    const std::vector<CandidateEvaluation> partial = evaluate_candidates(trigger, candidates, episode, &midway);
+    require(partial[0].status == EvaluationStatus::Evaluated, "candidates before the cancel must be evaluated");
+    require(partial[1].status == EvaluationStatus::Evaluated, "the candidate that set the flag was already evaluated");
+    require(partial[2].status == EvaluationStatus::Cancelled, "candidates after the cancel must be Cancelled");
+    require(trigger.calls == 2, "evaluation must stop calling the objective after the cancel");
+}
+
 } // namespace
 
 int main() {
@@ -917,6 +1067,8 @@ int main() {
         test_panic_controller();
         test_fear_ordering();
         test_fear_horizon();
+        test_decision_key();
+        test_evaluate_candidates();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
