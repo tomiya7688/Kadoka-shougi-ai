@@ -91,6 +91,7 @@
 | [ユキムラ AI Pool / League 登録 v1](ai/YUKI_PARTICIPANT_REGISTRATION_V1.md)     | 公式ユキムラの登録記録から競技個体を作り Registry へ登録する                  |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                   | リーグの対局の組み方と実行順                                       |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                     | Rating と不確実性の更新方式                                    |
+| [図書委員のリンネ Library v1](ai/RINNE_LIBRARY_V1.md)                          | 探索知識の版付き収蔵、品質審査、revision、自己確認防止（部分実装 #406） |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                                          |
 | [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)               | Kadoka Best の構成の記録形式                                 |
 | [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                                     | 再評価の queue、予算付き実行、再開 cursor                          |
