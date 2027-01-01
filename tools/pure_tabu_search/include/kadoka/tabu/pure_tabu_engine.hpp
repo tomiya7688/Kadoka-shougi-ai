@@ -30,7 +30,11 @@ inline constexpr const char* kPureTabuSearchId = "pure_tabu_search";
     "minimax_depth": "根手の評価に使う固定深さのminimax（既定の深さ。search の depth_limit があればそれを使う）",
     "default_node_limit": "search の node_limit が無い時の探索ノード数の上限（暫定値。#485 で調整）"
   },
-  "補足": ["既定値は暫定の設定。対局試験の結果で変わり得るため、変えた時は設定の hash も変える"]
+  "補足": [
+    "既定値は暫定の設定（#485）。対局試験の結果で変わり得るため、変えた時は設定の hash も変える（#485）",
+    "minimax_depth 2 は根手の評価の深さの暫定値。理由: 設計書の既定の深さで、評価の計算量を抑える（#485）",
+    "時間上限（time_limit）は256ノードごとに確認する。理由: 時計の読み取りを減らすため（#485）"
+  ]
 }
 */
 struct PureTabuOptions {

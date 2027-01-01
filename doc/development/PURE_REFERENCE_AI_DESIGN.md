@@ -413,7 +413,9 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 
 ### 比較・完了条件（確定と結果）
 
-- 完了条件: 合法性、終局、予算中断、決定性、tenure と aspiration の効果、合法fallbackの自動テスト（kadoka_pure_tabu_search_test）と、固定 seed の対局ログ、Registry ID pure_tabu_search の登録。
+- 時間上限の試験（#485）: 時間上限が0msの時、256ノードの確認で止まり、合法手を返す（kadoka_pure_tabu_search_test）。
+- 依存先（#485）: 乱数seed・近傍・tabu・aspirationの既定値は、対局試験の結果で見直す暫定値。この版は時間上限（hard deadline）だけを実装する。cancel は未実装で、Core 側の cancel 契約をこの版では確認していない。
+- 完了条件: 合法性、終局、予算中断、時間上限、決定性、tenure と aspiration の効果、合法fallbackの自動テスト（kadoka_pure_tabu_search_test）と、固定 seed の対局ログ、Registry ID pure_tabu_search の登録。
 - 対局試験（kadoka_pure_tabu_match）の結果: 固定 seed 1、10局、同じノード上限 5000、手数上限160、開始局面は seed から決まる4手の合法手。pure_tabu_search の勝ち 2、alpha_beta_baseline の勝ち 2、引き分け 6、非合法出力 0。着手時間の95パーセンタイルは pure_tabu_search 67.8 ms、対照 141.8 ms。
 - 比較は同じノード数で行い、同じ時間では行っていない。結果の統計的な差は無い（10局では判定できない）。
 - 拡張対局試験（kadoka_pure_tabu_match 40 100 \<ノード上限> 100 [時間ms]）: 固定 seed 100 から40局（seed を1ずつ増やし、先後を交互に入れ替え）、手数上限100、開始局面は4手の合法手。悪手は「参照探索（固定深さ3の駒得αβ）で最善手より200cp超悪い手」（200cpは暫定値 #485）。勝率は引き分けを0.5勝とした tabu 側の得点率。
