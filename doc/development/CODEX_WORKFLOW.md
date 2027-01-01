@@ -2,7 +2,7 @@
 
 - 状態: 現行
 - 目的: Codex に実装を任せる場面、タスクの形、リポジトリの境界、レビューの観点、性能の規則をまとめます。
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 > **日本語正本**: 本ページは日本語の正本（canonical document）です。
 
@@ -12,7 +12,7 @@ Codexに実装を任せる場面、タスクの形、リポジトリの境界、
 
 ## Codexを使う場面
 
-rules-coreのインターフェースと文書構成が安定すると、リポジトリはCodexによる実装を受け入れられる状態になります。その基準線はPR #2で確立されました。新しい作業は、通常は狭いタスクとして、明示的な受け入れ条件とともにCodexへ渡します。
+Codexには、受け入れ条件が明確で、対象のサブシステムと仕様が決まっている狭いタスクを渡します。新しい作業は、通常は狭いタスクとして、明示的な受け入れ条件とともにCodexへ渡します。広い設計判断や、複数の層をまたぐ変更は、先に設計書とIssueで境界を決めてから渡します。
 
 ## タスクの形
 
@@ -29,12 +29,20 @@ rules-coreのインターフェースと文書構成が安定すると、リポ�
 
 > 合法手レイヤーに打ち歩詰めの拒否を実装してください。`doc/specifications/MOVE_GENERATION.md` と `doc/specifications/LEGAL_MOVE_GENERATION.md` を読んでください。必要な場合を除き、疑似合法手の生成は変えないでください。SFENを使った焦点を絞った回帰テストを追加してください。繰り返し判定と探索の変更は実装しないでください。
 
+## 責務の境界
+
+Issueで確定した次の境界を、Codexへの依頼とレビューの前提にします。詳細な正本は各設計書で、この文書は要点だけを示します。
+
+- **Core**（`engine/`）: 盤面・持ち駒・合法手・終局の canonical state と裁定を所有します。AIの提案はCoreの裁定を経るまで状態ではありません（[Runtime / Core / Adapter依存境界](../architecture/RUNTIME_CORE_ADAPTER_BOUNDARY.md)）。
+- **Player API**: 通常のプレイヤーが見たり知ったりできる情報だけをJSONで扱います。AI内部の情報（合法手一覧など）は含めません。不正な手は適用前に拒否します（[Player JSON と対局履歴 v1](../specifications/PLAYER_JSON_AND_GAME_HISTORY.md)）。
+- **AI Package**: 権限と計算資源をmanifestで宣言し、既定で拒否する隔離方針の下で別プロセスとして実行します（[manifestの権限・資源](../specifications/AI_PACKAGE_MANIFEST_PERMISSIONS.md)、[サンドボックス実行 runner](../specifications/AI_PACKAGE_SANDBOXED_RUNNER.md)）。
+
 ## リポジトリの境界
 
 - `engine/` は、権威ある将棋の状態とルールを所有します。
-- `engines/` は、AI実装を所有します。
-- `protocol/` は、CLI/USIアダプタを所有します。
-- `tools/` は、学習、自己対局、ベンチマーク、変換ユーティリティを所有します。
+- `runtime/` は、backend呼び出し、Actionの検証、対局進行を調整します。Core規則を再実装しません。
+- `ai_package/` と `tools/` の AI 実装・学習・自己対局・ベンチマーク・変換ユーティリティは、Coreと Runtime の公開契約だけを使います。
+- `protocol/` と `ui/` は、CLI/USIアダプタと画面を所有します。第二の規則実装を持ちません。
 - `tests/` は、機能の挙動と回帰ケースを対応させます。
 - `doc/` は、詳細な文書を所有します。プロジェクト全体の `README.md` だけを、リポジトリのルートに置きます。
 

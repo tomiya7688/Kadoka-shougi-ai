@@ -2,7 +2,7 @@
 
 - 目的: Kadoka Shougi AI の既定の実装規約の英語版（補助翻訳）を定めます。
 - 状態: 補助翻訳（日本語正本は coding-guidelines.ja.md。全節を日本語へ移行済み）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 - 行数の理由: 既定の実装規約を全項目1文書にまとめているため。分割は別作業とします。
 
 The Japanese document [コーディング規約](coding-guidelines.ja.md) is the canonical text for all sections. This English document is a supplemental translation; if the two differ, the Japanese document governs.
@@ -272,7 +272,7 @@ If performance is part of the feature contract:
 3. document non-obvious optimizations,
 4. keep the external API stable where possible.
 
-## 14. Quick rules for implementation agents
+## 15. Quick rules for implementation agents
 
 Use this checklist before submitting code:
 
@@ -287,6 +287,10 @@ Use this checklist before submitting code:
 09. New rule behavior has a compact regression test.
 10. Touched C/C++ files are formatted and major clang-tidy findings are addressed or justified.
 11. README stays concise; detailed specifications belong under `doc/`.
+
+## Markdown formatting
+
+The Markdown formatting rules (mdformat) are currently defined only in the Japanese canonical document. English translation is pending (tracked in [#91](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/91)); see [Markdown文書の整形](coding-guidelines.ja.md) for the rules.
 
 ## Inheritance conventions (required review criteria)
 
