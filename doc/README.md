@@ -87,6 +87,7 @@
 | ------------------------------------------------------------------------- | ---------------------------------------------------- |
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                             | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)                 | データセットプールの偏りを測る指標                                    |
+| [3D Physics Decision Backend の契約（#384）](specifications/PHYSICS_DECISION_BACKEND.md) | 共有物理 backend の型・入力検査・決定論的ハッシュ・床と球の参照実装（Jolt adapter は未実装） |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                         | リーグに参加する個体の登録                                        |
 | [ユキムラ AI Pool / League 登録 v1](ai/YUKI_PARTICIPANT_REGISTRATION_V1.md)     | 公式ユキムラの登録記録から競技個体を作り Registry へ登録する                  |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                   | リーグの対局の組み方と実行順                                       |
