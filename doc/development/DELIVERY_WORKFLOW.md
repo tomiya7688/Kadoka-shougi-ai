@@ -117,3 +117,19 @@ python3 tools/delivery_gate.py --base origin/main --head HEAD --build-dir build
 - [AI 構築キューと並列担当の手順](AI_BUILD_QUEUE.md)（キューの AI を作る場合の追加手順）
 - [PR テンプレート](../../.github/pull_request_template.md)
 - [コーディング規約（日本語）](coding-guidelines.ja.md)
+
+## 手元検査（PR の前に必ず行う）
+
+- 理由: CI の大半は手元で再現できる。クラウドの実行待ち（queued）で担当を止めない。クラウドの結果は最終確認にだけ使う。
+- 手順: `.github/workflows/ci.yml` の `run:` と同じ検査を、作業場の HEAD で手元で実行する。`BASE_SHA=$(git rev-parse origin/main)`、`GITHUB_SHA=$(git rev-parse HEAD)` を設定する。
+- 検査の内容:
+  - `python3 tools/check_markdown_format.py`（BASE_SHA と GITHUB_SHA が必要）
+  - 変更した C++ への `clang-format --dry-run --Werror`
+  - `cmake-format --check CMakeLists.txt`
+  - `python3 tools/family_metadata/script/validate_metadata.py --game shogi models/examples/family_metadata.json`
+  - `python3 tools/check_docs.py doc`、`python3 tools/check_links.py doc/README.md`、`python3 tools/check_shortcuts.py --base origin/main --head HEAD`
+  - 並列の検査（`python3 -I -m unittest discover -s tools -p 'test_parallel*.py'`）
+  - cmake の構成、ビルド、ctest は `taskset -c 0` と `-j1` で 1 コアずつ実行する。
+- 通ったら push して PR を作る。クラウドの CI は、手元と同じ head での最終確認として見る。結果待ちで担当や手番を止めない。
+- 手元で通ってクラウドだけ落ちた時は、ログから原因を調べて手元で再現し、直してから push する。
+- 検査の終了コードを PR の証跡表に書く。実行していない検査を成功扱いにしない。
