@@ -98,6 +98,21 @@ void validate_player_fixtures(const std::filesystem::path& root) {
     require(reference.clock().black.main_ms == observation.clock.black.main_ms,
             "AI package parser lost visible clock data");
 
+    // 目的: 加算時間・秒読み・1手上限の非0値が配布物で往復することを確認する
+    const std::string full_clock_text = read_text(root / "player_observation_full_clock.json");
+    const PlayerObservation full_clock = deserialize_player_observation(full_clock_text);
+    require(serialize_player_observation(full_clock) == one_line(full_clock_text),
+            "PlayerObservation full clock canonical round-trip changed");
+    require(full_clock.side_to_move == Color::White, "full clock fixture side_to_move changed");
+    require(full_clock.clock.black.main_ms == 1200000 && full_clock.clock.black.byoyomi_ms == 10000 &&
+                full_clock.clock.black.increment_ms == 2000,
+            "black full clock fixture changed");
+    require(full_clock.clock.white.main_ms == 1100000 && full_clock.clock.white.byoyomi_ms == 0 &&
+                full_clock.clock.white.increment_ms == 3000,
+            "white full clock fixture changed");
+    require(full_clock.clock.per_move_limit_ms.has_value() && *full_clock.clock.per_move_limit_ms == 5000,
+            "per_move_limit full clock fixture changed");
+
     const std::string unknown_text = read_text(root / "player_observation_unknown_optional.json");
     const PlayerObservation unknown = deserialize_player_observation(unknown_text);
     require(serialize_player_observation(unknown) == one_line(observation_text),

@@ -69,6 +69,27 @@ int main() {
     }
 
     {
+        HistoryClock full;
+        full.black_main_ms = 1200000;
+        full.white_main_ms = 1100000;
+        full.black_byoyomi_ms = 10000;
+        full.white_byoyomi_ms = 0;
+        full.black_increment_ms = 2000;
+        full.white_increment_ms = 3000;
+        full.per_move_limit_ms = 5000;
+
+        const BoardStateRecord full_record = make_board_state_record(zero_ulid, 0, Position::startpos(), full);
+        const BoardStateRecord full_decoded = deserialize_board_state_record(serialize_board_state_record(full_record));
+        assert(full_decoded.clock.black_main_ms == full.black_main_ms);
+        assert(full_decoded.clock.white_main_ms == full.white_main_ms);
+        assert(full_decoded.clock.black_byoyomi_ms == full.black_byoyomi_ms);
+        assert(full_decoded.clock.white_byoyomi_ms == full.white_byoyomi_ms);
+        assert(full_decoded.clock.black_increment_ms == full.black_increment_ms);
+        assert(full_decoded.clock.white_increment_ms == full.white_increment_ms);
+        assert(full_decoded.clock.per_move_limit_ms == full.per_move_limit_ms);
+    }
+
+    {
         BoardStateRecord record = make_board_state_record(zero_ulid, 0, Position::startpos());
         std::string json = serialize_board_state_record(record);
         assert(json.back() == '}');
