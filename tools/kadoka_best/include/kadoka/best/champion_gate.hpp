@@ -4,6 +4,7 @@
 #include "kadoka/league/rating_store.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <string>
@@ -168,13 +169,14 @@ struct SafetyMetricRule {
     "GateThresholds": "昇格ゲートの数値的な下限・上限を保持する"
   },
   "フィールド": {
-    "min_games_champion・min_games_candidate": "判定に必要な最少対局数 / min_score_rate: 候補の得点率の下限（0以上1以下） / min_rating_margin: 候補と公式の rating 差の下限 / safety_rules: 悪化を禁止する安全指標の一覧"
+    "min_games_champion・min_games_candidate": "判定に必要な最少対局数（既定値は各100局。1以上でなければ検証で拒否） / min_score_rate: 候補の得点率の下限（0以上1以下、既定値は0.5） / min_rating_margin: 候補と公式の rating 差の下限（既定値は0） / safety_rules: 悪化を禁止する安全指標の一覧（既定値は空）",
+    "既定値の根拠": "対局数100局は、得点率0.5の標本比率の標準誤差が約0.05となる規模です。得点率0.5は候補が公式と同等以上であることを求めます。rating 差0は公式を下回る候補を昇格させないことを意味します。"
   }
 }
 */
 struct GateThresholds {
-    std::uint64_t min_games_champion = 0;
-    std::uint64_t min_games_candidate = 0;
+    std::uint64_t min_games_champion = 100;
+    std::uint64_t min_games_candidate = 100;
     double min_score_rate = 0.5;
     double min_rating_margin = 0.0;
     std::vector<SafetyMetricRule> safety_rules;
@@ -564,5 +566,55 @@ class ChampionGateHistory {
 }
 */
 [[nodiscard]] ChampionGateHistory deserialize_champion_gate_history(std::string_view json);
+
+/*
+{
+  "責務": {
+    "save_champion_gate_history": "決定履歴をkadoka.champion_gate_history v1のファイルとして保存する（Issue #50）"
+  },
+  "引数": {
+    "history": "保存する履歴",
+    "path": "保存先のファイルパス。同じフォルダに一時ファイルを作り、完成後に置き換える"
+  },
+  "処理": [
+    "1: serialize_champion_gate_history で文書を作る（失敗時はファイルに触れない）",
+    "2: 一時ファイルへ書き込み、閉じて内容を確定する",
+    "3: 一時ファイルを保存先へ置き換える"
+  ],
+  "副作用": [
+    "保存先のファイルを新しい内容で置き換える",
+    "失敗時は一時ファイルを削除し、既存の保存先は変更しない"
+  ],
+  "エラー": {
+    "std": ":invalid_argument: 履歴内の決定が保存できない場合（serialize_champion_gate_history と同じ）",
+    "std::runtime_error": "一時ファイルの作成・書き込み・置き換えに失敗した場合",
+    "補足": "fsync による電源断への耐性は未対応です（Issue #50 の後続で扱います）"
+  }
+}
+*/
+void save_champion_gate_history(const ChampionGateHistory& history, const std::filesystem::path& path);
+
+/*
+{
+  "責務": {
+    "load_champion_gate_history": "保存済みの履歴ファイルを読み込み、deserialize_champion_gate_history で検証して復元する（Issue #50）"
+  },
+  "引数": {
+    "path": "読み込むファイルのパス"
+  },
+  "戻り値": [
+    "復元した履歴"
+  ],
+  "処理": [
+    "1: ファイルをバイト列として読み込む",
+    "2: deserialize_champion_gate_history で形式・版・各決定を検証する"
+  ],
+  "エラー": {
+    "std::runtime_error": "ファイルを開けない、読み込みに失敗した、または文書の検証に失敗した場合",
+    "補足": "ファイルが無い時は例外になります。空の履歴から始めるかは呼び出し側が std::filesystem::exists で決めます"
+  }
+}
+*/
+[[nodiscard]] ChampionGateHistory load_champion_gate_history(const std::filesystem::path& path);
 
 } // namespace kadoka::best

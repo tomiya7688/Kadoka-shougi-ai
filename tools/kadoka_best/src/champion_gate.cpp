@@ -7,7 +7,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <initializer_list>
+#include <iterator>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -1254,6 +1257,43 @@ ChampionGateHistory deserialize_champion_gate_history(std::string_view json) {
         }
     }
     return history;
+}
+
+void save_champion_gate_history(const ChampionGateHistory& history, const std::filesystem::path& path) {
+    // 文書の生成が失敗した時は、ファイルに触れずに例外を伝える
+    const std::string json = serialize_champion_gate_history(history);
+    std::filesystem::path temporary = path;
+    temporary += ".tmp";
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        if (!out)
+            throw std::runtime_error("履歴の一時ファイルを作成できません: " + temporary.string());
+        out.write(json.data(), static_cast<std::streamsize>(json.size()));
+        out.close();
+        if (!out) {
+            std::error_code remove_error;
+            std::filesystem::remove(temporary, remove_error);
+            throw std::runtime_error("履歴の一時ファイルへの書き込みに失敗しました: " + temporary.string());
+        }
+    }
+    // 同じフォルダ内の rename で置き換え、途中で壊れた文書を残さない
+    std::error_code rename_error;
+    std::filesystem::rename(temporary, path, rename_error);
+    if (rename_error) {
+        std::error_code remove_error;
+        std::filesystem::remove(temporary, remove_error);
+        throw std::runtime_error("履歴ファイルを置き換えできません: " + path.string());
+    }
+}
+
+ChampionGateHistory load_champion_gate_history(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw std::runtime_error("履歴ファイルを開けません: " + path.string());
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad())
+        throw std::runtime_error("履歴ファイルの読み込みに失敗しました: " + path.string());
+    return deserialize_champion_gate_history(text);
 }
 
 } // namespace kadoka::best
