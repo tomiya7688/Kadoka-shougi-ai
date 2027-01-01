@@ -6,6 +6,7 @@
 #include <array>
 #include <charconv>
 #include <cstddef>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -1031,6 +1032,58 @@ void validate_provenance(const DatasetProvenance& provenance) {
             throw std::invalid_argument("パラメータ名が不正です");
         }
     }
+}
+
+/*
+{
+  "責務": {
+    "to_registry_metadata": "1段の派生プロヴェナンスを、DatasetRegistryへ登録するDatasetMetadataに変換する（親IDと世代を登録簿の規則に合わせる）"
+  },
+  "処理": [
+    "validate_provenance で検証する",
+    "親が1件であることを確認する（登録簿の parent_dataset_id は1件のみ）",
+    "親の世代が上限なら拒否する",
+    "派生Dataset IDを dataset_id に、親IDを parent_dataset_id に写し、source_type を derived にする",
+    "世代を親世代+1として設定し、validate_metadata で最終検証する"
+  ],
+  "引数": {
+    "provenance": "変換で作成した1段分のプロヴェナンス",
+    "role": "派生Datasetの用途（パイプラインの出力用途）",
+    "parent_generation": "親Datasetの登録済み世代（DatasetRegistry::get で取得した値）",
+    "created_at": "UTC作成日時（YYYY-MM-DDTHH:MM:SSZ）",
+    "license": "利用条件（空不可）"
+  },
+  "戻り値": {
+    "metadata": "DatasetRegistry::add に渡せる派生Datasetのメタデータ"
+  },
+  "副作用": {
+    "なし": "純粋関数であり、登録簿へ書き込まない（親の存在確認は DatasetRegistry::add が行う）"
+  },
+  "エラー": {
+    "std::invalid_argument": "プロヴェナンスが不正、親が2件以上、世代が上限、またはメタデータが不正な場合"
+  }
+}
+*/
+DatasetMetadata to_registry_metadata(const DatasetProvenance& provenance, DatasetRole role,
+                                     std::uint32_t parent_generation, const std::string& created_at,
+                                     const std::string& license) {
+    validate_provenance(provenance);
+    if (provenance.input_dataset_ids.size() != 1) {
+        throw std::invalid_argument("登録簿の parent_dataset_id は親1件だけを対応します");
+    }
+    if (parent_generation == std::numeric_limits<std::uint32_t>::max()) {
+        throw std::invalid_argument("親Datasetの世代が上限に達しています");
+    }
+    DatasetMetadata metadata;
+    metadata.dataset_id = provenance.derived_dataset_id;
+    metadata.source_type = "derived";
+    metadata.parent_dataset_id = provenance.input_dataset_ids.front();
+    metadata.generation = parent_generation + 1;
+    metadata.created_at = created_at;
+    metadata.license = license;
+    metadata.role = role;
+    validate_metadata(metadata);
+    return metadata;
 }
 
 /*

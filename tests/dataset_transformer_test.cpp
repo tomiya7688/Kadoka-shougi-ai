@@ -1,6 +1,9 @@
 #include "kadoka/dataset/dataset_transformer.hpp"
 
+#include <cstdint>
+#include <filesystem>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -700,6 +703,70 @@ int run_checks() {
     bad_digest.derived_digest = "ABC";
     check(throws_invalid([&bad_digest] { (void)kadoka::dataset::serialize_provenance(bad_digest); }),
           "invalid digest rejected on serialize");
+
+    // 登録簿への接続: 親を登録簿に置き、派生プロヴェナンスの親IDと世代を登録簿で照合する
+    const auto registry_dir = std::filesystem::temp_directory_path() / "kadoka_dataset_transformer_test_registry";
+    std::filesystem::remove_all(registry_dir);
+    {
+        kadoka::dataset::DatasetRegistry registry(registry_dir);
+        kadoka::dataset::DatasetMetadata raw_metadata;
+        raw_metadata.dataset_id = "raw_v1";
+        raw_metadata.source_type = "self_play";
+        raw_metadata.created_at = "2026-01-01T00:00:00Z";
+        raw_metadata.license = "internal-test";
+        raw_metadata.role = DatasetRole::training;
+        check(registry.add(raw_metadata), "raw parent registered");
+
+        const DatasetProvenance registry_sample = sample_provenance();
+        const auto derived = kadoka::dataset::to_registry_metadata(registry_sample, DatasetRole::training, 0,
+                                                                   "2026-01-02T00:00:00Z", "internal-test");
+        check(derived.dataset_id == "tactical_v1" && derived.source_type == "derived" &&
+                  derived.parent_dataset_id == "raw_v1" && derived.generation == 1 &&
+                  derived.role == DatasetRole::training,
+              "registry metadata links parent and generation");
+        check(registry.add(derived), "derived dataset registered with parent");
+        const auto stored = registry.get("tactical_v1");
+        check(stored.has_value() && stored->parent_dataset_id == "raw_v1" && stored->generation == 1,
+              "registry keeps parent and generation");
+
+        const auto grand = kadoka::dataset::to_registry_metadata(registry_sample, DatasetRole::league_eval, 1,
+                                                                 "2026-01-03T00:00:00Z", "internal-test");
+        check(grand.generation == 2 && grand.role == DatasetRole::league_eval, "generation follows parent");
+
+        DatasetProvenance orphan = sample_provenance();
+        orphan.derived_dataset_id = "orphan_v1";
+        orphan.input_dataset_ids = {"missing_v1"};
+        const auto orphan_metadata = kadoka::dataset::to_registry_metadata(orphan, DatasetRole::training, 0,
+                                                                           "2026-01-02T00:00:00Z", "internal-test");
+        check(throws_invalid([&registry, &orphan_metadata] { (void)registry.add(orphan_metadata); }),
+              "unknown parent refused by registry");
+
+        DatasetProvenance two_parents = sample_provenance();
+        two_parents.input_dataset_ids = {"raw_v1", "tactical_v1"};
+        two_parents.input_digests = {std::string(64, 'b'), std::string(64, 'c')};
+        check(throws_invalid([&two_parents] {
+                  (void)kadoka::dataset::to_registry_metadata(two_parents, DatasetRole::training, 0,
+                                                              "2026-01-02T00:00:00Z", "internal-test");
+              }),
+              "two parents rejected");
+        check(throws_invalid([&registry_sample] {
+                  (void)kadoka::dataset::to_registry_metadata(registry_sample, DatasetRole::training,
+                                                              std::numeric_limits<std::uint32_t>::max(),
+                                                              "2026-01-02T00:00:00Z", "internal-test");
+              }),
+              "generation overflow rejected");
+        check(throws_invalid([&registry_sample] {
+                  (void)kadoka::dataset::to_registry_metadata(registry_sample, DatasetRole::training, 0,
+                                                              "2026-01-02T00:00:00Z", "");
+              }),
+              "empty license rejected");
+        check(throws_invalid([&registry_sample] {
+                  (void)kadoka::dataset::to_registry_metadata(registry_sample, DatasetRole::training, 0,
+                                                              "2026-01-02 00:00:00", "internal-test");
+              }),
+              "invalid created_at rejected");
+    }
+    std::filesystem::remove_all(registry_dir);
 
     std::cout << "dataset_transformer_test checks=" << g_checks << " failures=" << g_failures << '\n';
     return g_failures;
