@@ -242,6 +242,26 @@ void test_choice_flips_with_courage() {
 }
 
 /* {
+  "責務": "[test_courage_tie_keeps_first: 同点の候補は先に出た候補を選ぶことを検証する]",
+  "処理": "[1: 同じ board・応手・実現値の候補を2件並べる] [2: FEAR_OFF と COWARD の両方で先頭の index 0 が選ばれることを確かめる]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[期待と違えば runtime_error]"
+} */
+void test_courage_tie_keeps_first() {
+    const WorstCaseStrategy strategy;
+    CourageCase tie;
+    tie.candidates = {candidate(0.3, {0.2, 0.2}, false, 0.3), candidate(0.3, {0.2, 0.2}, false, 0.3)};
+    const CourageChoice fear_off =
+        choose_courage_move(tie, courage_settings(CourageVariant::FearOff), strategy, base_params());
+    require(fear_off.index == 0, "FEAR_OFF tie must keep the first candidate");
+    const CourageChoice coward =
+        choose_courage_move(tie, courage_settings(CourageVariant::Coward), strategy, base_params());
+    require(coward.index == 0, "COWARD tie must keep the first candidate");
+}
+
+/* {
   "責務": "[test_courage_input_errors: 候補が空・評価が範囲外・設定が不正な入力が invalid_argument になることを検証する]",
   "処理": "[1: 候補が空を拒否する] [2: board_value が範囲外・NaN を拒否する] [3: 応手に NaN があれば拒否する] [4: 負の paranoia・NaN の重みを拒否する]",
   "引数": "[なし]",
@@ -504,6 +524,7 @@ int main() {
     try {
         test_courage_settings();
         test_choice_flips_with_courage();
+        test_courage_tie_keeps_first();
         test_courage_input_errors();
         test_pure_reference_values();
         test_pure_reference_matches_integrated();

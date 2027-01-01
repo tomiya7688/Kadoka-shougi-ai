@@ -49,12 +49,12 @@ struct CourageSettings {
 };
 
 /* {
-  "責務": "[kCourageFearWeight: 恐れを使う設定の共通の重み（既定値。仮の値・設計確認が必要。#376）]",
+  "責務": "[kCourageFearWeight: 恐れを使う設定の共通の重み（既定値。初期値・設計確認が必要。#376）]",
   "補足": "[FEAR_OFF だけは 0.0 にして恐れを完全に外す。他の3設定は強さ（paranoia）だけを変えて比較する]"
 } */
 inline constexpr double kCourageFearWeight = 0.5;
 /* {
-  "責務": "[kNormalRiskParanoia: NORMAL_RISK の恐れの強さ（既定値。仮の値・設計確認が必要。#376）]",
+  "責務": "[kNormalRiskParanoia: NORMAL_RISK の恐れの強さ（既定値。初期値・設計確認が必要。#376）]",
   "補足": "[1.0 未満で「平常の慎重さ」を表す]"
 } */
 inline constexpr double kNormalRiskParanoia = 0.5;
@@ -64,7 +64,7 @@ inline constexpr double kNormalRiskParanoia = 0.5;
 } */
 inline constexpr double kCowardParanoia = 1.0;
 /* {
-  "責務": "[kExtremeParanoiaValue: EXTREME_PARANOIA の恐れの強さ（既定値。仮の値・設計確認が必要。#376）]",
+  "責務": "[kExtremeParanoiaValue: EXTREME_PARANOIA の恐れの強さ（既定値。初期値・設計確認が必要。#376）]",
   "補足": "[設計書の「極端」に対応し、COWARD より十分大きい 3.0 とする]"
 } */
 inline constexpr double kExtremeParanoiaValue = 3.0;
