@@ -114,6 +114,14 @@ class DefenseMetricsTest(unittest.TestCase):
                     dm.defense_metrics(games)
         with self.assertRaises(ValueError):
             dm.defense_metrics([], major_cp="300")
+        # 負のしきい値は全手を悪手と数えてしまうため拒否する
+        with self.assertRaises(ValueError):
+            dm.defense_metrics([], major_cp=-1)
+        with self.assertRaises(ValueError):
+            dm.defense_metrics([], catastrophic_cp=-300)
+        # 0 のしきい値は許可する（悪化量は 0 以上なので全 9 手が数えられる）
+        m = dm.defense_metrics(self._known_games(), major_cp=0)
+        self.assertEqual(m["major_blunder_rate"], 1.0)
 
     # {
     #   "責務": {"test_report_contains_metric_names": "集計レポートに 4 指標の名前が含まれることを確かめる"},
