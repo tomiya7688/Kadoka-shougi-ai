@@ -1,4 +1,4 @@
-# AI Package PlayerObservation Parser
+# AI Package PlayerObservation Parser（PlayerObservation 解析器）
 
 - 状態: v1 仕様
 - 最終確認日: 2026-12-05
@@ -103,7 +103,7 @@ AI Packageはこのinterfaceを実装し、SFEN等から任意の内部表現へ
 
 JSONを探索ループまで持ち込む必要はない。
 
-## reference internal board
+## 参照用の内部盤面（reference internal board）
 
 ```cpp
 ReferenceInternalBoard board =
@@ -134,7 +134,7 @@ parser.parse_into(json, converter);
 
 という処理を行う。
 
-## error
+## エラー（error）
 
 JSON、schema/version、SFEN、必須field、内部変換に失敗した場合、
 public parser APIは `PlayerObservationParseError` を返す。

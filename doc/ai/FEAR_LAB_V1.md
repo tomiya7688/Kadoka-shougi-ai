@@ -30,7 +30,7 @@
 
 既存の `tools/specialty`（FearState・ScariestResponse・PanicController・FearOrdering・FearHorizon・FearTransform）は変更せず、その API を呼び出します。
 
-## Courage ablation
+## 勇気の除去実験（Courage ablation）
 
 同じ base（候補手の評価・相手の応手評価・破滅閾値・安全閾値）で、恐れの強さ（paranoia）と重み（fear_weight）だけを変えます。候補手の選択は `fear_adjusted_score(board_value, perceived_fear, fear_weight)` の最大で決めます。
 
@@ -45,7 +45,7 @@
 - 同点は先に出た候補を選びます。
 - FEAR_OFF の選択は、fear_weight に関係なく board_value の最大になります。
 
-## Pure / Reference
+## 純粋版と参照版（Pure / Reference）
 
 #317 の命名規約に従い、機械名は `pure_*_v1` にします。表示名や公式名は付けません。統合版の `fear_state_v0` などを呼ばず、各式を単独で書きます。
 
@@ -60,7 +60,7 @@
 
 manifest は、技法の識別子・機械名・実装の版（1）・補助部品（なし）・禁止する統合版の部品・決定性（true）を持ちます。統合版と値が一致する項目（scariest・unknown_fear・escape_value・catastrophe_penalty）は、テストで乱数の応手列により一致を確かめます。
 
-## Benchmark
+## ベンチマーク（Benchmark）
 
 判定閾値は `BenchmarkParams` で指定します。局面は候補手ごとに「実現値」（実際に得られた結果の評価）を持つ必要があり、これが正解になります。
 
