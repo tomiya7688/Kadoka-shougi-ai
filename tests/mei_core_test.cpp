@@ -487,6 +487,64 @@ void test_decision() {
 /*
 {
   "責務": {
+    "test_wave": "成りの波（PromotionWave）の入力を手で数えた値と比べる"
+  },
+  "処理": [
+    "1: 銀2枚が敵陣の同じ2マスへ届くことを重なりとして見る",
+    "2: 敵の歩が1マスの利きを持つと、その重なりが守備駒の過負荷になることを見る",
+    "3: 1駒・候補なし・地平線 0 の場合を見る"
+  ]
+}
+*/
+void test_wave() {
+    /* 期待値は1手の侵入路で数える（Standard の地平線は既定で4手のため、ここでは1手に固定する） */
+    PromotionPreference preference = make_preset(Preset::Standard);
+    preference.potential_horizon = 1;
+
+    /* 銀 (5,4) と (6,4) は、ともに敵陣の (5,3) と (6,3) へ届く。敵の利きは無い */
+    const shogi::Position pair = shogi::Position::from_sfen("4k4/9/9/3SS4/9/9/9/9/4K4 b - 1");
+    const WaveFeatures two = promotion_wave_features(pair, promotion_candidates(pair), preference);
+    CHECK(two.viable_candidates == 2);
+    CHECK(two.corridor_overlap == 2);
+    CHECK(two.defender_overload == 0);
+    CHECK(two.chain_synergy == 1.0);
+
+    /* 敵の歩 (5,2) は (5,3) を利きに入れる。重なり2のうち1マスが守備駒の過負荷になる */
+    const shogi::Position guarded = shogi::Position::from_sfen("4k4/4p4/9/3SS4/9/9/9/9/4K4 b - 1");
+    const WaveFeatures pressed = promotion_wave_features(guarded, promotion_candidates(guarded), preference);
+    CHECK(pressed.viable_candidates == 2);
+    CHECK(pressed.corridor_overlap == 2);
+    CHECK(pressed.defender_overload == 1);
+    CHECK(pressed.chain_synergy == 1.0);
+
+    /* 銀1枚では重なりが無く、比も 0 になる */
+    const shogi::Position single = shogi::Position::from_sfen(kSilverPosition);
+    const WaveFeatures one = promotion_wave_features(single, promotion_candidates(single), preference);
+    CHECK(one.viable_candidates == 1);
+    CHECK(one.corridor_overlap == 0);
+    CHECK(one.chain_synergy == 0.0);
+
+    /* 候補が無ければ全て 0 */
+    const WaveFeatures none = promotion_wave_features(shogi::Position::startpos(), {}, preference);
+    CHECK(none.viable_candidates == 0);
+    CHECK(none.corridor_overlap == 0);
+    CHECK(none.chain_synergy == 0.0);
+
+    /* 地平線が 0 の場合は侵入路の検査で invalid_argument になる */
+    PromotionPreference bad = preference;
+    bad.potential_horizon = 0;
+    bool rejected = false;
+    try {
+        (void)promotion_wave_features(single, promotion_candidates(single), bad);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    CHECK(rejected);
+}
+
+/*
+{
+  "責務": {
     "test_registry": "3プリセットの Registry 登録と重複の拒否を検査する"
   },
   "処理": [
@@ -523,6 +581,7 @@ int main() {
     test_pressure();
     test_utility_terms();
     test_decision();
+    test_wave();
     test_registry();
     if (failures != 0) {
         std::cerr << failures << " mei_core checks failed\n";

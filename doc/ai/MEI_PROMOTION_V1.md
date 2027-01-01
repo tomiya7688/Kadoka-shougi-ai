@@ -155,6 +155,19 @@ LIGHT・STANDARD・OBSESSED の3つを `ParticipantRegistry` に登録します�
 
 ID は `participant_id` で決まります。同じ version の再登録は、Registry の重複検査で拒否されます。
 
+### PromotionWave（`promotion_wave_features`）
+
+成りの波の入力を、Core の盤面から作ります。候補駒は移動元で数えるため、同じ駒の成り先が複数あっても1駒です。成りの区分（任意・強制）は問いません。
+
+| 入力                 | 作り方                                                                 |
+| ------------------ | ------------------------------------------------------------------- |
+| viable_candidates  | 移動元の重複を除き、侵入路（`promotion_corridor_features`）に安全な侵入点がある駒の数    |
+| corridor_overlap   | 2駒以上が `potential_horizon` 手以内に届く敵陣のマスの数（`corridor_reach` の到達を集計） |
+| defender_overload  | 重なるマスのうち、敵の利きがあるマスの数                                                |
+| chain_synergy      | corridor_overlap を viable_candidates で割った比（候補が無ければ 0）              |
+
+この関数は入力だけを作ります。`promotion_wave` の重みと効用への組み込みは、今回の変更には含みません（仕様不足（#357）を参照）。
+
 ## 完了条件と後続単位
 
 Issue #357 の完了条件ごとの状態です。「後続単位」は、理由と残件を同じ行に書きます。
@@ -169,7 +182,7 @@ Issue #357 の完了条件ごとの状態です。「後続単位」は、理由
 | PromotionSurvival                    | 達成（指標） | 生存を 1 か 0 の指標で入れる。確率化は後続（#357）                                         |
 | PromotedActivity                     | 達成     | 移動先の機動力・利き・玉への圧力・捕獲・連結から作る                                             |
 | PromotionChain                       | 達成（近似） | 他の候補の移動先への支えの数。連鎖の厳密な期待値は後続（#357）                                      |
-| PromotionWave                        | 後続単位   | 純粋関数（`promotion_wave`）は既存。盤面から侵入路の重なりと守備駒の過負荷を作る作業と、効用への組み込みが残る（#357）  |
+| PromotionWave                        | 一部達成   | 入力は `promotion_wave_features` で盤面から作る。効用への組み込みと重みの決定が残る（#357）  |
 | promote/nonpromote comparison        | 達成     | `choose_promotion` を `decide_fixed` で使う                                |
 | mandatory/optional rules integration | 達成     | Core の成り規則から区分を取る。強制成りは任意の母数に入れない                                      |
 | Anti-Promotion exploiter             | 後続単位   | 純粋関数（`select_anti_promotion_reply`）は既存。相手の応手を盤面から作る作業と学習相手の追加が残る（#357） |
@@ -197,3 +210,12 @@ Issue #357 の完了条件ごとの状態です。「後続単位」は、理由
 - 確率（Potential・Survival）の学習による推定は、後続単位（#357）です。現在は決定的な指標を使っています。
 - リーグの対局ループへの接続と、既存の WinValue 評価器との接続は、後続単位（#357）です。
 - GUI（#323）は、この文書の範囲外です。
+
+## 仕様不足（#357）
+
+次の項目は、Issue 本文だけでは定まらないため、暫定の定義で実装しています。推測で確定せず、決定が必要な項目として残します。
+
+- chain_synergy の定義（重なり数 ÷ 候補駒数）は暫定です。PromotionChain の定義との関係が未決定で、別の比（例: 重なるマスの割合）との比較が必要です。
+- PromotionWave の各項の係数（重み）が未定義です。`promotion_wave` の既存の係数を使うか、新しく定めるかを決める必要があります。
+- 成りの波を効用（PromotionUtility）へ加える式と、identity metrics の母数への扱いは未決定です。今回の変更では効用へ組み込んでいません。
+- 波の地平線は `potential_horizon` を使います。波専用の地平線を別に持つかは未決定です。
