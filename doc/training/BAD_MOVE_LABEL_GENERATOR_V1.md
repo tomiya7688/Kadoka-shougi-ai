@@ -2,7 +2,7 @@
 
 - 目的: 評価の急落・駒損・玉の安全度低下から、悪手の教師候補を生成する仕様を定めます。
 - 状態: 現行（v1、draft-1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-25
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
 
@@ -20,8 +20,9 @@
 
 ## 入力と出力
 
-- 入力: `BadMoveCandidateInput`（game_id、ply、eval_before_cp、eval_after_cp、material_loss、king_safety_drop_cp、confidence、provenance）
-- 出力: `BadMoveLabel`（入力の識別子、どの条件で候補になったかの理由の集合、深刻度、信頼度、由来）
+- 入力: `BadMoveCandidateInput`（game_id、ply、eval_before_cp、eval_after_cp、material_loss、king_safety_drop_cp、confidence、provenance、judge_id、judge_version）
+- 出力: `BadMoveLabel`（入力の識別子、どの条件で候補になったかの理由の集合、深刻度、信頼度、由来、判定元の識別子と版）
+- 判定元（judge_id と judge_version）は出力の必須項目です（利用者ごとの採用方針の節を参照）。空の判定元は invalid_argument で拒否します（#52）。
 - 深刻度（`severity`）は、0以上1未満の有限な値です。候補になった局面ごとに、まず比率 `r` を求めます。
   - `r` は、次の3つの比率の最大です（打ち切りはしません）。
     - 評価の急落量（`eval_before_cp - eval_after_cp`、0未満は0）÷ `eval_drop_threshold_cp`
@@ -42,6 +43,28 @@
 | material_loss_threshold       | 駒損の閾値      | 1（仮の値: #52）   |
 | king_safety_drop_threshold_cp | 玉の安全度低下の閾値 | 200（仮の値: #52） |
 
+既定値の理由（#52）: 実測データがまだ無いため、初期値として置きます。駒損は1枚を単位にし、評価の急落は 300cp、玉の安全度低下は 200cp を、評価の大きな変化の目安として選びました。これは根拠のある測定値ではありません。実測は学習基盤（runner）が main に入ってから行います（runner 未着: #52）。
+
+### 設定ファイル
+
+閾値は JSON の設定ファイル（または JSON 文字列）から読み込みます。API は `load_bad_move_thresholds_from_file` と `load_bad_move_thresholds_from_json` です。
+
+```json
+{
+  "eval_drop_threshold_cp": 300,
+  "material_loss_threshold": 1,
+  "king_safety_drop_threshold_cp": 200
+}
+```
+
+- 3つのキーはすべて必須です。欠落したキーを既定値で補うと、仮の値が黙って適用されるため、拒否します。
+- 余分なキー（綴り違いを含む）と重複したキーは拒否します。
+- 値は JSON の数値だけを受け付けます。負・非有限（桁あふれで無限大になる値を含む）は拒否します（`validate_thresholds` と同じ検査）。
+- 入力は 4096 バイト以内とします。閾値は3つの数値だけなので、十分な上限です。
+- 不正な内容は `std::invalid_argument`、ファイルを開けない・読めない場合は `std::runtime_error` を投げます。
+- 形式を JSON にした理由: リポジトリに JSON の設定（`tools/usi_match/configs/*.json`、`tests/data/preset_config_sample.json`）が既にあり、共通の JSON 解析器（`common/json`）を再利用できるため。YAML や TOML は新しい解析器の導入が要るため退けました。
+- 既定値（`BadMoveThresholds` の初期値）は仮の値で、実測後に決めます（仮の値: #52）。設定ファイルの値そのものは、実測の結果を反映して #52 の作業で決めます。
+
 ## 利用者ごとの採用方針（消費側）
 
 - 生成器は、事実（駒損・評価の変化・玉の安全度の変化）と候補だけを出します。「悪手」とは断定しません。
@@ -61,6 +84,9 @@
 ## 退けた案
 
 - 閾値と別尺度で割る案: 理由は設計の重さです（深刻度専用の基準値の新設と #52 での二重調整が要るため）。比率 `r / (1 + r)` で足りるので退けました。
+- 設定ファイルの欠落キーを既定値で補う案: 仮の値が設定の書き忘れを隠すため退けました。3キーを必須にします。
+- YAML・TOML・`key=value` 形式の案: 新しい解析器の導入が要るか、型と上限の検査が弱くなるため退けました。JSON は既存の共通解析器で足ります。
+- 既定値の設定ファイルを同梱する案: JSON はコメントを書けず、仮の値の Issue 番号（#52）を同じ行に残せないため退けました。既定値はコードの宣言（`BadMoveThresholds`）に #52 付きで置きます。
 
 ## 非対象
 
@@ -71,14 +97,18 @@
 
 - 評価の急落、駒損、玉の安全度低下のそれぞれから候補が出ること。
 - 閾値を変えると候補の有無が変わること。
+- 信頼度だけが違う同一条件の入力で深刻度が一致すること（`test_confidence_does_not_change_severity`）。
 - 条件を満たさない局面は候補にならないこと。
 - 不正な閾値（負、非有限）は拒否されること。
+- 判定元（judge_id と judge_version）が出力に引き継がれること。空の判定元は拒否されること（#52）。
 - 深刻度が有限かつ0以上1未満であること。閾値ちょうどの候補は深刻度0.5になり、閾値の数倍でも1未満で大きくなり続けること（飽和しないこと）。
 - 閾値が0の時の深刻度（急落量0は0、正は比率1で0.5）。信頼度は深刻度に影響しないこと。
 - 候補にならない局面はラベルを作らず、既定のラベルの深刻度は0であること。
+- 設定JSONの読込: 正しい設定の読込、キーの欠落・余分・重複、型違い、負・非有限（1e999 を含む）、構文違反、上限超過、存在しないファイルの拒否。読み込んだ閾値で候補の有無が変わること。
 
 ## 実装場所
 
 - 宣言・実装: `tools/bad_move_label/`（ヘッダとソース）
+- 設定の読込: 同じ宣言（`load_bad_move_thresholds_from_json` / `_from_file`）。JSON 解析は `common/json`（`kadoka_shogi_json`）
 - テスト: `tests/bad_move_label_test.cpp`（CMake の `bad_move_label_test`）
 - 深刻度を崩壊イベントへ渡す変換: `tools/blame/`（`to_collapse_event`。詳細は [BLAME_ASSIGNMENT_V1](BLAME_ASSIGNMENT_V1.md)）
