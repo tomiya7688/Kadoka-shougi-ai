@@ -235,6 +235,34 @@ void ThompsonSelector::update(std::size_t arm, double reward) {
 
 /*
 {
+  "責務": { "update_bernoulli": "報酬 r を成功確率とする勝敗を 1 回引き、その結果で事後分布を更新する（厳密 Bernoulli 版）" },
+  "引数": {
+    "arm": "報酬を与える候補の添字",
+    "reward": "勝ちの確率。[0,1] の有限値"
+  },
+  "戻り値": { "outcome": "引いた勝敗。勝ちなら true" },
+  "エラー": {
+    "std::out_of_range": "arm が候補数以上のとき",
+    "std::invalid_argument": "reward が [0,1] の外、または非有限のとき"
+  }
+}
+*/
+bool ThompsonSelector::update_bernoulli(std::size_t arm, double reward) {
+    // 乱数を引く前に拒否する。拒否された呼び出しで乱数列を進めないため
+    if (arm >= arms_.size()) {
+        throw std::out_of_range("arm index is out of range");
+    }
+    if (!std::isfinite(reward) || reward < 0.0 || reward > 1.0) {
+        throw std::invalid_argument("reward must be finite and within [0,1]");
+    }
+    // (0,1] の一様乱数は 0 を返さないため、reward が 0 のときは必ず負けになる
+    const bool win = rng_.next_unit_open() <= reward;
+    update(arm, win ? 1.0 : 0.0);
+    return win;
+}
+
+/*
+{
   "責務": { "best_mean_arm": "試行済みの候補のうち事後平均が最大の添字を返す" },
   "戻り値": { "arm": "試行済み候補の添字。試行が無ければ空" }
 }

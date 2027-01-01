@@ -200,6 +200,31 @@ class ThompsonSelector {
 
     /*
     {
+      "責務": { "update_bernoulli": "報酬 r を成功確率とする勝敗を 1 回引き、その結果で事後分布を更新する（厳密 Bernoulli 版）" },
+      "処理": [
+        "一様乱数 u ∈ (0,1] を引き、u <= reward なら勝ち（y=1）、それ以外は負け（y=0）とする",
+        "α += y、β += 1 - y、試行数を 1 増やす"
+      ],
+      "引数": {
+        "arm": "報酬を与える候補の添字",
+        "reward": "勝ちの確率。[0,1] の有限値（引分は 0.5）"
+      },
+      "戻り値": { "outcome": "引いた勝敗。勝ちなら true" },
+      "副作用": { "状態": "対象候補の α・β・trials を変え、乱数列を 1 つ進める" },
+      "エラー": {
+        "std::out_of_range": "arm が候補数以上のとき",
+        "std::invalid_argument": "reward が [0,1] の外、または非有限のとき"
+      },
+      "補足": [
+        "既定の engine は分数更新（update）を使う。本関数は Issue #488 の厳密 Bernoulli 版で、engine からの選択は未接続（#488 の後続）",
+        "reward が 0 なら必ず負け、1 なら必ず勝ちになる"
+      ]
+    }
+    */
+    bool update_bernoulli(std::size_t arm, double reward);
+
+    /*
+    {
       "責務": { "best_mean_arm": "試行済みの候補のうち事後平均が最大の添字を返す" },
       "処理": [
         "trials が 1 以上の候補だけを対象にする",
