@@ -27,12 +27,12 @@ struct CollapseEvent {
 
 // {
 //   責務: [BlameConfig: 遡る手数の範囲と、遠い手ほど弱める割合を設定する],
-//   フィールド: [horizon: 崩壊の直前何手まで責任を配るか（1以上）]
-//              [discount: 1手遡るごとに掛ける重みの割合（0より大きく1以下）]
+//   フィールド: [horizon: 崩壊の直前何手まで責任を配るか（1以上）。既定 4 は仮の値（実測後に定める）: #53]
+//              [discount: 1手遡るごとに掛ける重みの割合（0より大きく1以下）。既定 0.5 は仮の値（実測後に定める）: #53]
 // }
 struct BlameConfig {
-    std::size_t horizon = 4;
-    double discount = 0.5;
+    std::size_t horizon = 4; // 仮の値: #53
+    double discount = 0.5;   // 仮の値: #53
 };
 
 // {
