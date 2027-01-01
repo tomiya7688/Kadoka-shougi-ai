@@ -142,6 +142,37 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_last_maiden: 割当棋譜の頻度から希少度・品質の床・被覆状態を推定し、強い手の中で珍しい手を選ぶ最後の生娘の Engine を提供する（Issue #350）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_last_maiden tools/last_maiden/src/rarity_model.cpp
+                                     tools/last_maiden/src/selection.cpp
+                                     tools/last_maiden/src/last_maiden_engine.cpp)
+set_target_properties(kadoka_shogi_last_maiden PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_last_maiden kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_last_maiden PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/last_maiden/include)
+
+target_link_libraries(kadoka_shogi_last_maiden PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_last_maiden_league: 最後の生娘の Registry 登録と ai_league 対局ハーネスを提供する（Issue #350）], 依存: [kadoka_shogi_last_maiden] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_last_maiden_league tools/last_maiden/src/last_maiden_league.cpp)
+set_target_properties(kadoka_shogi_last_maiden_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_last_maiden_league PUBLIC kadoka_shogi_last_maiden kadoka_shogi_runtime
+                                                              kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
+if(BUILD_TESTING)
+  # { 責務: [last_maiden_test: 希少度・被覆状態・品質の床・候補集合・分類・比較規則・Engine の合法性と予算・登録を検証する], 依存: [kadoka_shogi_last_maiden] [kadoka_shogi_last_maiden_league] }
+  add_executable(last_maiden_test tests/last_maiden_test.cpp)
+  target_link_libraries(last_maiden_test PRIVATE kadoka_shogi_last_maiden kadoka_shogi_last_maiden_league)
+  add_test(NAME last_maiden_test COMMAND last_maiden_test)
+  if(MSVC)
+    target_compile_options(last_maiden_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(last_maiden_test PRIVATE -UNDEBUG)
+  endif()
+endif()
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
