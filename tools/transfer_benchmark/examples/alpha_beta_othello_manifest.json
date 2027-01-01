@@ -1,0 +1,44 @@
+{
+  "format": "kadoka.transfer_experiment.v1",
+  "experiment_id": "transfer_alpha_beta_othello_example",
+  "game_id": "othello",
+  "technique": {
+    "technique_id": "alpha_beta",
+    "technique_version": "1"
+  },
+  "code_revision": "dba1fba99cbbd558ffb847bb6cb551b4fd2bae75",
+  "metric": {
+    "name": "win_rate",
+    "higher_is_better": true
+  },
+  "compute_budget": {
+    "unit": "nodes",
+    "limit": 100000
+  },
+  "seeds": [1, 2, 3, 4, 5],
+  "arms": {
+    "baseline": {
+      "name": "othello_plain_search",
+      "config": {
+        "search": "minimax",
+        "depth": 4
+      }
+    },
+    "technique": {
+      "name": "othello_alpha_beta",
+      "config": {
+        "search": "alpha_beta",
+        "depth": 4
+      }
+    }
+  },
+  "learning": {
+    "training_required": false,
+    "training_seeds": [],
+    "training_budget": null,
+    "checkpoint_id": null,
+    "data_sources": []
+  },
+  "porting_record": null,
+  "failure_policy": "keep_failed"
+}

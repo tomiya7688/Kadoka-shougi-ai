@@ -21,16 +21,17 @@
 
 ## 全体設計
 
-| 文書                                                                            | 何が分かるか                             |
-| ----------------------------------------------------------------------------- | ---------------------------------- |
-| [ARCHITECTURE](architecture/ARCHITECTURE.md)                                  | 責務境界、依存方向、プレイヤー契約、直近のマイルストーン       |
-| [Runtime / Core / Adapter依存境界](architecture/RUNTIME_CORE_ADAPTER_BOUNDARY.md) | 層ごとの依存許可と、Core・Runtime・Adapter の責務 |
-| [AI Runtime バックエンド境界](ai-runtime-backend.md)                                  | AI実装が対局Runtimeに入る単一の提案境界           |
-| [コンテキストルーティング](architecture/CONTEXT_ROUTING.md)                               | 作業内容ごとに、見るべきソース・テスト・文書             |
-| [兄弟プロジェクトの整合](architecture/SIBLING_PROJECT_ALIGNMENT.md)                      | 兄弟プロジェクトと共有する不変条件と手法               |
-| [手法移植の出典・ライセンス記録](architecture/METHOD_PORTING_PROVENANCE.md)                  | 外部・兄弟プロジェクトからの手法移植の記録形式            |
-| [C++安全性CI](architecture/CPP_SAFETY_CI.md)                                     | プルリクエストごとに実行する C++ の安全性検査          |
-| [図表](diagrams/README.md)                                                      | 設計図の置き場所と図の形式の方針                   |
+| 文書                                                                            | 何が分かるか                                    |
+| ----------------------------------------------------------------------------- | ----------------------------------------- |
+| [ARCHITECTURE](architecture/ARCHITECTURE.md)                                  | 責務境界、依存方向、プレイヤー契約、直近のマイルストーン              |
+| [Runtime / Core / Adapter依存境界](architecture/RUNTIME_CORE_ADAPTER_BOUNDARY.md) | 層ごとの依存許可と、Core・Runtime・Adapter の責務        |
+| [AI Runtime バックエンド境界](ai-runtime-backend.md)                                  | AI実装が対局Runtimeに入る単一の提案境界                  |
+| [コンテキストルーティング](architecture/CONTEXT_ROUTING.md)                               | 作業内容ごとに、見るべきソース・テスト・文書                    |
+| [兄弟プロジェクトの整合](architecture/SIBLING_PROJECT_ALIGNMENT.md)                      | 兄弟プロジェクトと共有する不変条件と手法                      |
+| [手法移植の出典・ライセンス記録](architecture/METHOD_PORTING_PROVENANCE.md)                  | 外部・兄弟プロジェクトからの手法移植の記録形式                   |
+| [ゲーム横断AI移植ベンチマーク](architecture/CROSS_GAME_TRANSFER_BENCHMARK_V1.md)           | 移植実験の manifest・結果 schema・#77 review 記録の流れ |
+| [C++安全性CI](architecture/CPP_SAFETY_CI.md)                                     | プルリクエストごとに実行する C++ の安全性検査                 |
+| [図表](diagrams/README.md)                                                      | 設計図の置き場所と図の形式の方針                          |
 
 ## 対局とルール
 
