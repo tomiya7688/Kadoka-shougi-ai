@@ -1,7 +1,7 @@
 # 名前なし手法単体AI（Reference AI）の個別設計
 
 - 状態: 現行
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -395,7 +395,7 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 - 新しい評価が最良値を更新したら tabu を全て解除する（aspiration_on_best_update、既定on）。
 - seed で候補の並べ順を決める（mt19937_64 の Fisher-Yates）。同じ seed と同じ入力なら同じ結果になる。
 - 予算はノード数の上限（既定20000。暫定値で #485 により調整）と、任意の時間上限。上限に達したら評価中の候補を捨てて止まり、評価済みの最良の根手を返す。評価が1つも終わらない時は合法手の先頭を返す（合法fallback）。
-- 合法手は Core の generate_legal_moves、局面遷移は after_move を使う。独自の合法手生成はしない。終局・千日手・連続王手は対局側の runtime（run_headless_match）が Core の判定で扱う。
+- 合法手は Core の generate_legal_moves、局面遷移は after_move を使う。独自の合法手生成はしない。千日手・連続王手は #542 の改訂で、根手評価の探索中に Core の adjudicate_repetition で履歴判定する（詳細は下の「#542 の改訂」）。
 - 学習は無い。相手の協力を前提にしない。
 
 ### 既存コードへの接続（確定）
@@ -436,6 +436,23 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 ### 承認
 
 - 承認日: 2026-12-19（主担当が承認。理由: ユーザーの指示「設計にあるものは全部作る」「判断待ちで止まらない」）
+
+### #542 の改訂（静的差分監査への対応）
+
+- 対象: tools/pure_tabu_search/src/tabu_search.cpp と pure_tabu_engine.cpp（監査対象の基点は origin/main）。
+- 千日手と連続王手: 根手評価の探索（negamax）が、子ごとに履歴へ局面を積み、Core の adjudicate_repetition で判定する。引き分けは0、反則側の敗けは詰み点の負値、相手の反則勝ちは詰み点の正値にし、いずれも手番側の視点で返す。履歴は SearchRequest の history を使い、Engine::search(position, limits) だけの呼び出しでは局面1つの履歴として扱う。history_aware() は true を返す。履歴の末尾が局面と一致しない、または空の時は std::invalid_argument にする。
+- 時間確認: 評価済みの候補だけで進む反復は評価関数を呼ばないため、反復の先頭で TabuConfig::time_up を呼んで時間上限を確かめる。期限切れなら評価せず合法fallbackを返す。
+- 深さ制限: depth_limit が無い時と0の時は既定の深さ（minimax_depth、既定2）を使う。上限（kMaxTabuDepth = 8、暫定値 #542）を超える値は上限へ丸める。報告する深さ（SearchResult.depth と説明の depth=）は実際に使った深さである。
+- 合法fallback: 評価が1つも終わらない時は合法手の先頭を返す（既存の動作）。未評価の候補は評価済みとして扱わない（評価値のキャッシュは評価が得られた時だけ書く）。
+- 設定の hash: 振る舞いが変わったため、Registry の model_version を v1 から v2 にした。個体 ID は変わる。
+- 既定値の暫定値: kMaxTabuDepth = 8（#542）。ほかの既定値（neighborhood 4、tenure 5、反復上限64、ノード上限20000）は変えていない。
+- 検証: tests/pure_tabu_search_test.cpp の test_time_check_and_depth で、time_up による停止、深さ0と巨大値の変換、期限切れ時の fallback、履歴つき要求の受理と拒否を確かめる。千日手の判定そのものの個別の検証は未実施。
+
+### #542 の未完了（後続）
+
+- 構造的近傍（合法な着手列・条件付き応手を含む解表現）と、ランダム非復元・tabu なしの比較（同じ評価器・時間・評価回数・seed）は未実施。tabu の有効性が示せなければ限界として明記する。
+- 上の改訂後の対局試験は未実施。上の対局試験の表は改訂前の結果である。
+- 承認: 未承認（主担当の判断待ち）
 
 ## pure_cma_es（#486）
 

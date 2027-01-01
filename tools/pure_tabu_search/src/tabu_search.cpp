@@ -70,6 +70,12 @@ TabuResult run_tabu_search(std::size_t candidate_count, const TabuConfig& config
     std::deque<std::size_t> tabu;
 
     for (std::size_t iteration = 0; iteration < config.max_iterations; ++iteration) {
+        // 評価済みの候補だけで進む反復は評価関数を呼ばないので、反復の先頭で停止判定を確かめる（#542）
+        if (config.time_up && config.time_up()) {
+            result.stop = StopReason::BudgetExhausted;
+            return result;
+        }
+
         // tabuでない候補を並べ順で集める。全候補がtabuなら最も古いtabuを解除する
         std::vector<std::size_t> free;
         while (true) {

@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace kadoka::tabu {
 
@@ -27,7 +28,7 @@ inline constexpr const char* kPureTabuSearchId = "pure_tabu_search";
     "tenure": "選んだ候補をtabuにする反復数",
     "max_iterations": "反復の上限",
     "aspiration_on_best_update": "最良値の更新時にtabuを解除するか",
-    "minimax_depth": "根手の評価に使う固定深さのminimax（既定の深さ。search の depth_limit があればそれを使う）",
+    "minimax_depth": "根手の評価に使う固定深さのminimax（既定の深さ。search の depth_limit があればそれを使う。0は既定に置き換え、上限8（#542 暫定）を超えたら上限に丸める）",
     "default_node_limit": "search の node_limit が無い時の探索ノード数の上限（暫定値。#485 で調整）"
   },
   "補足": ["既定値は暫定の設定。対局試験の結果で変わり得るため、変えた時は設定の hash も変える"]
@@ -81,8 +82,8 @@ class PureTabuSearchEngine final : public shogi::Engine {
     [[nodiscard]] std::string name() const override;
 
     // {
-    //   責務: [search: 局面の根手をTabu Searchで選ぶ],
-    //   処理: [1: 合法手を生成する] [2: 根手の評価をrun_tabu_searchに任せる] [3: 最良の根手と評価値を返す],
+    //   責務: [search: 局面の根手をTabu Searchで選ぶ（履歴は局面1つだけとして扱う）],
+    //   処理: [1: 局面だけの履歴で search_with_history を呼ぶ],
     //   引数: [position: 探索する局面（変更しない）] [limits: 探索の制限（node_limit・time_limit・depth_limit）],
     //   戻り値: [result: 合法手（無ければ空）・評価値（手番側の視点）・使ったノード数・深さ・停止理由の説明],
     //   副作用: [なし（局面は変更しない）],
@@ -91,7 +92,36 @@ class PureTabuSearchEngine final : public shogi::Engine {
     [[nodiscard]] shogi::SearchResult search(const shogi::Position& position,
                                              const shogi::SearchLimits& limits) override;
 
+    // {
+    //   責務: [search: 履歴つきの要求を受けて、履歴で千日手と連続王手を判定しながら根手を選ぶ],
+    //   処理: [1: 履歴が空、または末尾が局面と一致しなければ例外にする] [2: search_with_history で探索する],
+    //   引数: [request: 局面・制限・履歴をまとめた要求],
+    //   戻り値: [result: 探索の結果],
+    //   副作用: [なし],
+    //   エラー: [履歴が空、または末尾が局面と一致しない時は std::invalid_argument]
+    // }
+    [[nodiscard]] shogi::SearchResult search(const shogi::SearchRequest& request) override;
+
+    // {
+    //   責務: [history_aware: 履歴を使う探索を実装しているかを返す],
+    //   戻り値: [aware: 千日手と連続王手を履歴で判定するため true],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] bool history_aware() const override;
+
   private:
+    // {
+    //   責務: [search_with_history: 履歴を根から積みながら根手を評価し、Tabu Searchで最良の根手を選ぶ],
+    //   引数: [position: 探索する局面] [limits: 探索の制限] [history: 初期局面から position までの局面列（末尾は position と一致）],
+    //   戻り値: [result: 合法手・評価値・ノード数・実際の深さ・説明],
+    //   副作用: [なし（局面と履歴は変更しない）],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] shogi::SearchResult search_with_history(const shogi::Position& position,
+                                                          const shogi::SearchLimits& limits,
+                                                          const std::vector<shogi::Position>& history) const;
+
     PureTabuOptions options_;
 };
 
