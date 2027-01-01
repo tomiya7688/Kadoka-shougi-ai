@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "kadoka.technique_manifest.v1",
+  "title": "AI Technique Manifest v1",
+  "description": "手法（technique）の性質を記録する manifest の形式。検査の正本は tools/technique_manifest/technique_manifest.py で、この schema は同じ規則の機械可読な写しです（Issue #209）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "technique_id",
+    "version",
+    "applicable_games",
+    "information_type",
+    "role",
+    "layer",
+    "training_required",
+    "inference_cost",
+    "training_cost",
+    "hardware",
+    "stochasticity",
+    "confidence_support",
+    "checkpoint_support",
+    "io_contract",
+    "strengths",
+    "failure_modes",
+    "source",
+    "license",
+    "experiment_evidence",
+    "compatible_adapter_capabilities",
+    "cross_game_review"
+  ],
+  "properties": {
+    "format": {"const": "kadoka.technique_manifest.v1"},
+    "technique_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+    "applicable_games": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"enum": ["othello", "shogi", "tetris"]}
+    },
+    "information_type": {"enum": ["perfect", "imperfect", "stochastic"]},
+    "role": {"enum": ["evaluation", "search", "policy", "training_method", "hybrid"]},
+    "layer": {"enum": ["raw", "integrated", "full", "any"]},
+    "training_required": {"type": "boolean"},
+    "inference_cost": {"enum": ["low", "medium", "high"]},
+    "training_cost": {"enum": ["none", "low", "medium", "high"]},
+    "hardware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu_supported", "gpu_supported", "gpu_required", "variants"],
+      "properties": {
+        "cpu_supported": {"type": "boolean"},
+        "gpu_supported": {"type": "boolean"},
+        "gpu_required": {"type": "boolean"},
+        "variants": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "device", "size_class"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+              "device": {"enum": ["cpu", "gpu"]},
+              "size_class": {"enum": ["light", "heavy"]}
+            }
+          }
+        }
+      }
+    },
+    "stochasticity": {"enum": ["deterministic", "seeded", "stochastic"]},
+    "confidence_support": {"type": "boolean"},
+    "checkpoint_support": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["supported", "format"],
+      "properties": {
+        "supported": {"type": "boolean"},
+        "format": {"type": ["string", "null"]}
+      }
+    },
+    "io_contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "output"],
+      "properties": {
+        "input": {"type": "string", "minLength": 1},
+        "output": {"type": "string", "minLength": 1}
+      }
+    },
+    "strengths": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "failure_modes": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project", "reference"],
+      "properties": {
+        "project": {"type": "string", "minLength": 1},
+        "reference": {"type": "string", "minLength": 1}
+      }
+    },
+    "license": {"type": "string", "minLength": 1},
+    "experiment_evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "summary"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "summary": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "compatible_adapter_capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "cross_game_review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reviewed_games"],
+      "properties": {
+        "status": {"enum": ["not_reviewed", "in_review", "reviewed"]},
+        "reviewed_games": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"enum": ["othello", "shogi", "tetris"]}
+        }
+      }
+    }
+  }
+}
