@@ -1,7 +1,9 @@
 #include "kadoka/score_fusion/score_fusion.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 namespace kadoka::score_fusion {
 namespace {
@@ -47,6 +49,112 @@ std::optional<double> WeightedFusion::fuse(std::span<const FusionInput> inputs) 
     if (total_weight <= 0.0)
         return std::nullopt;
     return weighted_sum / total_weight;
+}
+
+namespace {
+
+/* {
+  "責務": "[is_excluded: 崩壊の兆候（riskまたはcollapse）が閾値以上かを判定する]",
+  "処理": ["1: riskが観測済みで正規化値が閾値以上なら除外する", "2: collapseが観測済みで正規化値が閾値以上なら除外する"],
+  "引数": {"candidate": "[検査する候補]", "gate": "[閾値]"},
+  "戻り値": "[除外するならtrue。欠損は除外の根拠にしない]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+bool is_excluded(const CandidateHeads& candidate, const CatastropheGate& gate) {
+    if (candidate.risk.value.has_value() && *candidate.risk.value / candidate.risk.scale >= gate.risk_limit)
+        return true;
+    if (candidate.collapse.value.has_value() &&
+        *candidate.collapse.value / candidate.collapse.scale >= gate.collapse_limit)
+        return true;
+    return false;
+}
+
+/* {
+  "責務": "[validate_gate: 閾値が有限値かを確かめる]",
+  "処理": ["1: 2つの閾値が有限値か確かめる"],
+  "引数": {"gate": "[検査する閾値]"},
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[非有限ならinvalid_argument]"
+} */
+void validate_gate(const CatastropheGate& gate) {
+    if (!std::isfinite(gate.risk_limit) || !std::isfinite(gate.collapse_limit))
+        throw std::invalid_argument("catastrophe gate limits must be finite");
+}
+
+/* {
+  "責務": "[ranked_before: 順位付けの2件の前後関係を決める（区分順・scoreの小さい順・添字の小さい順）]",
+  "処理": ["1: 区分が違えば区分の順", "2: scoreの有無（ありが先）", "3: scoreが違えば小さい方", "4: 添字の小さい方"],
+  "引数": {"lhs": "[比較する1件目]", "rhs": "[比較する2件目]"},
+  "戻り値": "[lhsを先に置くならtrue]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+bool ranked_before(const RankedCandidate& lhs, const RankedCandidate& rhs) {
+    if (lhs.state != rhs.state)
+        return static_cast<std::uint8_t>(lhs.state) < static_cast<std::uint8_t>(rhs.state);
+    if (lhs.score.has_value() != rhs.score.has_value())
+        return lhs.score.has_value();
+    if (lhs.score.has_value() && *lhs.score != *rhs.score)
+        return *lhs.score < *rhs.score;
+    return lhs.index < rhs.index;
+}
+
+} /* namespace */
+
+/* {
+  "責務": "[CatastropheFirstRanker::CatastropheFirstRanker: 統合方式と閾値を保持し、閾値を検査する]",
+  "処理": ["1: badness_fusionがnullでないか確かめる", "2: 閾値が有限値か確かめる", "3: 両方を保持する"],
+  "引数": {"badness_fusion": "[badnessの統合方式]", "gate": "[崩壊ゲートの閾値]"},
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[nullまたは非有限の閾値はinvalid_argument]"
+} */
+CatastropheFirstRanker::CatastropheFirstRanker(std::shared_ptr<const ScoreFusion> badness_fusion, CatastropheGate gate)
+    : badness_fusion_(std::move(badness_fusion)), gate_(gate) {
+    if (!badness_fusion_)
+        throw std::invalid_argument("catastrophe-first ranker needs a badness fusion");
+    validate_gate(gate_);
+}
+
+/* {
+  "責務": "[CatastropheFirstRanker::rank: 候補手を崩壊ゲートで除外し、残りを統合badnessで区分順に並べる]",
+  "処理": [
+    "1: 全候補の成分を検証する",
+    "2: 崩壊の兆候が閾値以上の候補をExcludedにする",
+    "3: 残りのbadnessを統合する",
+    "4: 欠損がなく統合できたものをRanked、それ以外をUnobservedにする",
+    "5: 区分順・scoreの小さい順・添字順に並べる"
+  ],
+  "引数": {"candidates": "[候補手ごとの危険評価の列]"},
+  "戻り値": "[RankedCandidate の列]",
+  "副作用": "[なし]",
+  "エラー": "[成分が不正ならinvalid_argument]"
+} */
+std::vector<RankedCandidate> CatastropheFirstRanker::rank(std::span<const CandidateHeads> candidates) const {
+    for (const auto& candidate : candidates) {
+        validate_input(candidate.risk);
+        validate_input(candidate.collapse);
+        for (const auto& badness : candidate.badness)
+            validate_input(badness);
+    }
+
+    std::vector<RankedCandidate> ranked;
+    ranked.reserve(candidates.size());
+    for (std::size_t index = 0; index < candidates.size(); ++index) {
+        const auto& candidate = candidates[index];
+        if (is_excluded(candidate, gate_)) {
+            ranked.push_back({index, RankState::Excluded, std::nullopt});
+            continue;
+        }
+        const auto score = badness_fusion_->fuse(candidate.badness);
+        const bool observed =
+            candidate.risk.value.has_value() && candidate.collapse.value.has_value() && score.has_value();
+        ranked.push_back({index, observed ? RankState::Ranked : RankState::Unobserved, score});
+    }
+    std::stable_sort(ranked.begin(), ranked.end(), ranked_before);
+    return ranked;
 }
 
 } // namespace kadoka::score_fusion

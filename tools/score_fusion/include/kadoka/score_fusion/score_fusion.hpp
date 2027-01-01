@@ -5,9 +5,13 @@
 //   依存: [標準ライブラリのみ]
 // }
 
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace kadoka::score_fusion {
 
@@ -71,6 +75,113 @@ class WeightedFusion final : public ScoreFusion {
     //   エラー: [尺度・重み・信頼度・評価値が不正ならinvalid_argument]
     // }
     [[nodiscard]] std::optional<double> fuse(std::span<const FusionInput> inputs) const override;
+};
+
+/* {
+  "責務": "[CandidateHeads: 1候補手分の危険評価（badnessの成分の列・任意のrisk・任意のcollapse）を保持する]",
+  "フィールド": {
+    "badness": "[危険度の成分の列（複数可。空なら未評価として扱う）]",
+    "risk": "[相手に咎められる大きな崩れの危険。valueが欠損なら未観測であり、0として扱わない]",
+    "collapse": "[崩壊予測。valueが欠損なら未観測であり、0として扱わない]"
+  },
+  "補足": "[risk と collapse は値が高いほど危険とする。gate では value / scale だけを使い、weight と confidence は badness の統合でだけ使う]"
+} */
+struct CandidateHeads {
+    std::vector<FusionInput> badness;
+    FusionInput risk;
+    FusionInput collapse;
+};
+
+/* {
+  "責務": "[CatastropheGate: 崩壊の兆候が閾値以上の候補を除外するための閾値を保持する]",
+  "フィールド": {
+    "risk_limit": "[riskの正規化値（value / scale）がこの値以上なら除外する（有限値）]",
+    "collapse_limit": "[collapseの正規化値（value / scale）がこの値以上なら除外する（有限値）]"
+  },
+  "補足": "[閾値は呼び出し側が与える。既定値は持たない（実測後に定める）]"
+} */
+struct CatastropheGate {
+    double risk_limit;
+    double collapse_limit;
+};
+
+/* {
+  "責務": "[RankState: 候補手の順位付けでの扱いの区分を表す（順に上位から並ぶ）]",
+  "値": {
+    "Ranked": "[ゲートを通過し、risk・collapse・badnessが全て観測済み]",
+    "Unobserved": "[除外されず、risk・collapse・badnessのいずれかが欠損している（安全とは扱わない）]",
+    "Excluded": "[崩壊の兆候が閾値以上でゲートにより除外された]"
+  }
+} */
+enum class RankState : std::uint8_t {
+    Ranked,
+    Unobserved,
+    Excluded,
+};
+
+/* {
+  "責務": "[RankedCandidate: 順位付けの1件（元の添字・区分・統合したbadness）を表す]",
+  "フィールド": {
+    "index": "[入力candidatesの添字]",
+    "state": "[RankState の区分]",
+    "score": "[統合したbadness（小さいほど安全）。除外と統合不能の候補は nullopt]"
+  }
+} */
+struct RankedCandidate {
+    std::size_t index;
+    RankState state;
+    std::optional<double> score;
+};
+
+/* {
+  "責務": "[CatastropheFirstRanker: 崩壊の兆候が閾値以上の候補を先に除外し、残りを統合badnessで順位付けする参照実装を提供する]",
+  "処理": [
+    "1: 全候補の成分を検証する",
+    "2: risk または collapse が閾値以上の候補を Excluded にする（平均で復活させない）",
+    "3: 残りの badness を ScoreFusion で統合する",
+    "4: risk・collapse・badness が全て揃うものを Ranked、欠損のあるものを Unobserved にする",
+    "5: Ranked・Unobserved・Excluded の順に並べ、同じ区分ではscoreの小さい順に並べ、同点は添字の小さい順にする"
+  ],
+  "フィールド": {
+    "badness_fusion_": "[badness の統合方式（ScoreFusion。nullでない）]",
+    "gate_": "[崩壊ゲートの閾値]"
+  },
+  "副作用": "[なし（純粋な計算）]",
+  "エラー": "[成分や閾値が不正、または badness_fusion が null なら invalid_argument]"
+} */
+class CatastropheFirstRanker final {
+  public:
+    /* {
+      "責務": "[CatastropheFirstRanker: 統合方式と閾値を受け取り、閾値の妥当性を検査する]",
+      "引数": {
+        "badness_fusion": "[badness の統合方式（nullでないこと）]",
+        "gate": "[崩壊ゲートの閾値（両方とも有限値であること）]"
+      },
+      "副作用": "[なし]",
+      "エラー": "[badness_fusion が null、または閾値が非有限ならinvalid_argument]"
+    } */
+    CatastropheFirstRanker(std::shared_ptr<const ScoreFusion> badness_fusion, CatastropheGate gate);
+
+    /* {
+      "責務": "[rank: 候補手の列を、ゲート・欠損の区分とbadnessの順に並べる]",
+      "処理": [
+        "1: 全候補の成分を検証する",
+        "2: ゲートで除外する",
+        "3: 残りのbadnessを統合する",
+        "4: 区分を決めて並べる（同点は添字順）"
+      ],
+      "引数": {
+        "candidates": "[候補手ごとの危険評価の列]"
+      },
+      "戻り値": "[RankedCandidate の列。Ranked・Unobserved・Excludedの順で、同じ区分内はscoreの小さい順、同点は添字の小さい順]",
+      "副作用": "[なし]",
+      "エラー": "[成分が不正ならinvalid_argument]"
+    } */
+    [[nodiscard]] std::vector<RankedCandidate> rank(std::span<const CandidateHeads> candidates) const;
+
+  private:
+    std::shared_ptr<const ScoreFusion> badness_fusion_;
+    CatastropheGate gate_;
 };
 
 } // namespace kadoka::score_fusion
