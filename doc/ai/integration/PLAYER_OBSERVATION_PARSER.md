@@ -1,7 +1,7 @@
 # AI Package PlayerObservation Parser
 
 - 状態: v1 仕様
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 ## 目的
 
@@ -157,6 +157,19 @@ AI Packageはこの例外を、対局transportやUIとは独立して処理で�
 
 これによりAPI経路だけに最適化されたAIを作らず、
 他の将棋ソフトへも持ち出しやすい構造にする。
+
+## 完了条件と検証 (#88)
+
+| 完了条件 | 実装 | 試験 |
+| --- | --- | --- |
+| reference JSON parser (#88) | `JsonPlayerObservationParser::parse` / `parse_reference` | `ai_package_json_observation_parser_test` の正常系 |
+| version validation (#88) | runtime codec (#84) の schema・version 検証へ委譲 | version 0 / -1 / 1.0 / true / 欠損、schema 不一致、`other` の拒否 |
+| internal board conversion (#88) | `InternalBoardConverter` と `ReferenceInternalBoard` | 持ち駒・手番・時間の復元、`parse_into` の converter 未呼び出し |
+| tests (#88) | 不正 JSON・欠損項目・未知 version・値の不備 | 末尾の余計な文字、途中で切れた JSON、`[]`、`null`、不正な手番・時間 |
+
+依存で未実装の部分はない。画面認識 Adapter (#86) からの入力、AI 固有の高速盤面への変換、
+学習・評価の経路は、本 parser の対象外（#88 の非対象）であり、この仕様は変更しない。
+既定値は持たない。未知の optional field は無視し、既知の必須項目の欠損は拒否する (#88)。
 
 ## Package配置
 
