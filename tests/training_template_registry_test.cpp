@@ -1,6 +1,7 @@
 #include "kadoka/dataset/dataset_recipe_resolver.hpp"
 #include "kadoka/training/training_template_registry.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -559,6 +560,64 @@ void test_deserialize_errors() {
           "エラー種別の名前が安定している");
 }
 
+/*
+{
+  "責務": {
+    "test_reference_templates_match_spec": "参照テンプレートの識別子・学習方式・役割・必須項目・GPU要件が設計書の表と一致することを確認する"
+  },
+  "処理": [
+    "識別子で3件の参照テンプレートを引き、版と学習方式を照合する",
+    "必須の役割・checkpoint項目・既定設定の件数と、GPU要件を照合する"
+  ],
+  "副作用": {
+    "g_checks": "検査件数を増やす",
+    "g_failures": "不一致の時に増やす"
+  }
+}
+*/
+void test_reference_templates_match_spec() {
+    const std::vector<TrainingTemplate> refs = reference_training_templates();
+    const auto find_ref = [&refs](const std::string& id) -> const TrainingTemplate* {
+        for (const TrainingTemplate& ref : refs) {
+            if (ref.template_id == id)
+                return &ref;
+        }
+        return nullptr;
+    };
+
+    const TrainingTemplate* supervised = find_ref("supervised_policy");
+    check(supervised != nullptr, "supervised_policyが参照テンプレートにある");
+    if (supervised != nullptr) {
+        check(supervised->version == 1U, "supervised_policyは版1");
+        check(supervised->trainer_type == TrainerType::Supervised, "supervised_policyは教師あり");
+        check(supervised->required_dataset_roles == std::vector<std::string>({"training", "validation"}),
+              "supervised_policyの役割はtrainingとvalidation");
+        check(supervised->hyperparameters.size() == 4U, "supervised_policyの既定設定は4件");
+        check(!supervised->hardware.gpu_required && supervised->hardware.gpu_preferred,
+              "supervised_policyはGPU優先で必須ではない");
+    }
+
+    const TrainingTemplate* policy_value = find_ref("policy_value_baseline");
+    check(policy_value != nullptr, "policy_value_baselineが参照テンプレートにある");
+    if (policy_value != nullptr) {
+        check(policy_value->trainer_type == TrainerType::PolicyValue, "policy_value_baselineはPolicy-Value");
+        const std::vector<std::string>& fields = policy_value->required_checkpoint_fields;
+        check(std::find(fields.begin(), fields.end(), "replay_cursor") != fields.end(),
+              "policy_value_baselineのcheckpointにreplay_cursorがある");
+        check(policy_value->compatibility.max_checkpoint_schema == 2U,
+              "policy_value_baselineのcheckpoint schemaの最大は2");
+    }
+
+    const TrainingTemplate* td = find_ref("td_value_baseline");
+    check(td != nullptr, "td_value_baselineが参照テンプレートにある");
+    if (td != nullptr) {
+        check(td->trainer_type == TrainerType::TemporalDifference, "td_value_baselineはTD");
+        check(td->required_dataset_roles == std::vector<std::string>({"training", "benchmark"}),
+              "td_value_baselineの役割はtrainingとbenchmark");
+        check(!td->hardware.gpu_required && !td->hardware.gpu_preferred, "td_value_baselineはGPU任意で優先もしない");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -566,6 +625,7 @@ int main() {
     test_registry();
     test_persistence();
     test_deserialize_errors();
+    test_reference_templates_match_spec();
 
     std::cout << "training_template_registry_test: " << (g_checks - g_failures) << "/" << g_checks
               << " checks passed\n";
