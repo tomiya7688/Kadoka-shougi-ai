@@ -1,3 +1,4 @@
+#include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/kani_kani/crab_analysis.hpp"
 #include "kadoka/kani_kani/yuuyake_kani_engine.hpp"
@@ -25,6 +26,8 @@ constexpr const char* kCrabSfen = "4k4/9/9/9/9/3S1S3/9/7R1/3GKG3 b - 1";
 constexpr const char* kKingOnlySfen = "4k4/9/9/9/9/9/9/9/4K4 b - 1";
 // 先手の銀を4b（相手陣）へ進めた局面（突破の判定用）
 constexpr const char* kBreakthroughSfen = "4k4/5S3/9/9/9/3S1S3/9/7R1/3GKG3 b - 1";
+// 仮の値 #341: 後手の飛と金で詰んでいる先手局面（合法手が無い終局の検証用）
+constexpr const char* kMatedSfen = "k7r/9/9/9/9/9/9/6g2/8K b - 1";
 // kCrabSfen を180度回し、駒の色を入れ替えた局面（後手番。先後反転の対称性の検証用）
 constexpr const char* kCrabMirrorSfen = "3gkg3/1r7/9/3s1s3/9/9/9/9/4K4 w - 1";
 
@@ -218,6 +221,23 @@ void test_node_limit_fallback() {
 }
 
 // {
+//   責務: [test_no_legal_move_terminal: 合法手が無い（詰み）局面では合法手を返さず詰み点と説明を返すことを検証する],
+//   処理: [1: 詰みの局面を探索する] [2: 合法手が無く評価値が詰み点（負）であることを確かめる] [3: 説明に no_legal_moves が入ることを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証が外れると std::runtime_error]
+// }
+void test_no_legal_move_terminal() {
+    const auto mated = shogi::Position::from_sfen(kMatedSfen);
+    expect(shogi::generate_legal_moves(mated).empty(), "the mated fixture must have no legal moves");
+    kk::YuuyakeKaniEngine engine;
+    const shogi::SearchResult result = engine.search(mated, shogi::SearchLimits{});
+    expect(result.score_cp == -kadoka::alpha_beta::kMateScore, "a mated side must score the mate value");
+    expect(contains(result.info, "no_legal_moves"), "the terminal result must report no_legal_moves");
+}
+
+// {
 //   責務: [test_cache_and_determinism: 同一局面の2回目はキャッシュから返り、結果が同じになることを検証する],
 //   処理: [1: 同じ局面を2回探索する] [2: 命中数と着手・評価値が一致することを確かめる],
 //   引数: [なし],
@@ -339,6 +359,7 @@ int main() {
         test_engine_routes();
         test_tolerance_and_choice();
         test_node_limit_fallback();
+        test_no_legal_move_terminal();
         test_mirror_symmetry();
         test_cache_and_determinism();
         test_reference_and_gate();
