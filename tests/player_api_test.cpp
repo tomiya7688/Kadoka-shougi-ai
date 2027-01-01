@@ -78,6 +78,28 @@ int main() {
     }
 
     {
+        PlayerClock full_clock;
+        full_clock.black.main_ms = 1200000;
+        full_clock.black.byoyomi_ms = 10000;
+        full_clock.black.increment_ms = 2000;
+        full_clock.white.main_ms = 1100000;
+        full_clock.white.byoyomi_ms = 0;
+        full_clock.white.increment_ms = 3000;
+        full_clock.per_move_limit_ms = 5000;
+
+        const PlayerObservation full_observation = make_player_observation(Position::startpos(), full_clock);
+        const PlayerObservation full_decoded =
+            deserialize_player_observation(serialize_player_observation(full_observation));
+        assert(full_decoded.clock.black.main_ms == full_clock.black.main_ms);
+        assert(full_decoded.clock.black.byoyomi_ms == full_clock.black.byoyomi_ms);
+        assert(full_decoded.clock.black.increment_ms == full_clock.black.increment_ms);
+        assert(full_decoded.clock.white.main_ms == full_clock.white.main_ms);
+        assert(full_decoded.clock.white.byoyomi_ms == full_clock.white.byoyomi_ms);
+        assert(full_decoded.clock.white.increment_ms == full_clock.white.increment_ms);
+        assert(full_decoded.clock.per_move_limit_ms == full_clock.per_move_limit_ms);
+    }
+
+    {
         const Position start = Position::startpos();
         std::string json = serialize_player_observation(make_player_observation(start));
         assert(!json.empty() && json.back() == '}');

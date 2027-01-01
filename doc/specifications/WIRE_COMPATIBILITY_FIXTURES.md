@@ -41,6 +41,8 @@ CIはsource treeのfixtureパスをverifierへ直接渡さない。
 - `board_state_unsupported_version.json`
 - `game_aux.jsonl`
 - `game_aux_unsupported_version.json`
+- `player_observation_full_clock.json`（全ての持ち時間フィールドが非既定値）
+- `board_state_full_clock.jsonl`（全ての持ち時間フィールドが非既定値）
 
 CMake installではこれらを:
 
@@ -88,6 +90,8 @@ kadoka_wire_compat <fixture-directory>
 - `game_id + ply` join
 - `event_index` 単調増加
 - visible clock round-trip
+- 全ての持ち時間フィールド（main / byoyomi / increment / per_move_limit）が
+  非既定値でも往復すること（`*_full_clock` fixture）
 - illegal actionがplyを進めない
 - accepted moveのみ次BoardStateを生成
 - resign action

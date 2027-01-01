@@ -231,6 +231,79 @@ void validate_history_fixtures(const std::filesystem::path& root) {
     require(recorder.events().size() == events.size(), "fixture replay event count changed");
 }
 
+/*
+{
+  "責務": {
+    "validate_full_clock_fixtures": "全ての持ち時間フィールドが非既定値のPlayerObservationを、往復と参照parserとの一致で検査する"
+  },
+  "引数": {
+    "root": "fixtureのあるディレクトリ"
+  },
+  "エラー": {
+    "require 失敗": "検査が1つでも外れた時に例外で終了する"
+  }
+}
+*/
+void validate_full_clock_fixtures(const std::filesystem::path& root) {
+    const std::string observation_text = read_text(root / "player_observation_full_clock.json");
+    const PlayerObservation observation = deserialize_player_observation(observation_text);
+
+    require(serialize_player_observation(observation) == one_line(observation_text),
+            "full clock PlayerObservation canonical round-trip changed");
+    require(observation.clock.black.main_ms == 1200000 && observation.clock.black.byoyomi_ms == 10000 &&
+                observation.clock.black.increment_ms == 2000,
+            "black full clock fixture changed");
+    require(observation.clock.white.main_ms == 1100000 && observation.clock.white.byoyomi_ms == 0 &&
+                observation.clock.white.increment_ms == 3000,
+            "white full clock fixture changed");
+    require(observation.clock.per_move_limit_ms == 5000, "per_move_limit full clock fixture changed");
+
+    const JsonPlayerObservationParser package_parser;
+    const ReferenceInternalBoard reference = package_parser.parse_reference(observation_text);
+    const runtime::PlayerClock& parsed = reference.clock();
+    require(parsed.black.main_ms == observation.clock.black.main_ms &&
+                parsed.black.byoyomi_ms == observation.clock.black.byoyomi_ms &&
+                parsed.black.increment_ms == observation.clock.black.increment_ms,
+            "AI package parser lost black full clock data");
+    require(parsed.white.main_ms == observation.clock.white.main_ms &&
+                parsed.white.byoyomi_ms == observation.clock.white.byoyomi_ms &&
+                parsed.white.increment_ms == observation.clock.white.increment_ms,
+            "AI package parser lost white full clock data");
+    require(parsed.per_move_limit_ms == observation.clock.per_move_limit_ms,
+            "AI package parser lost per_move_limit data");
+}
+
+/*
+{
+  "責務": {
+    "validate_full_clock_history": "全ての持ち時間フィールドが非既定値のBoardStateを、JSONL往復で検査する"
+  },
+  "引数": {
+    "root": "fixtureのあるディレクトリ"
+  },
+  "エラー": {
+    "require 失敗": "検査が1つでも外れた時に例外で終了する"
+  }
+}
+*/
+void validate_full_clock_history(const std::filesystem::path& root) {
+    const std::string board_text = read_text(root / "board_state_full_clock.jsonl");
+    const std::vector<BoardStateRecord> boards = deserialize_board_state_jsonl(board_text);
+
+    require(boards.size() == 1, "full clock BoardState fixture count changed");
+    require(serialize_board_state_jsonl(boards) == board_text,
+            "full clock BoardState JSONL canonical round-trip changed");
+
+    const auto& clock = boards[0].clock;
+    require(clock.black_main_ms == 1200000 && clock.white_main_ms == 1100000,
+            "full clock BoardState main time round-trip changed");
+    require(clock.black_byoyomi_ms == 10000 && clock.white_byoyomi_ms == 0,
+            "full clock BoardState byoyomi round-trip changed");
+    require(clock.black_increment_ms == 2000 && clock.white_increment_ms == 3000,
+            "full clock BoardState increment round-trip changed");
+    require(clock.per_move_limit_ms == 5000, "full clock BoardState per_move_limit round-trip changed");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -245,6 +318,8 @@ int main(int argc, char** argv) {
 
         validate_player_fixtures(root);
         validate_history_fixtures(root);
+        validate_full_clock_fixtures(root);
+        validate_full_clock_history(root);
 
         std::cout << "Kadoka wire compatibility fixtures: OK\n";
         return 0;

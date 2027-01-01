@@ -1,0 +1,1 @@
+{"schema":"kadoka.board_state","version":1,"game_id":"00000000000000000000000000","ply":0,"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","side_to_move":"black","clock":{"black_main_ms":1200000,"white_main_ms":1100000,"black_byoyomi_ms":10000,"white_byoyomi_ms":0,"black_increment_ms":2000,"white_increment_ms":3000,"per_move_limit_ms":5000}}
