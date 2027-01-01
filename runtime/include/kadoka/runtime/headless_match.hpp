@@ -27,7 +27,10 @@ struct MatchLimits {
     // means an illegal output is not retried. A value of 0 stops immediately.
     std::uint32_t max_engine_attempts_per_turn{3};
     // Safety guard for malformed engines/games that do not reach another
-    // adjudicated result. Repetition is checked before this guard is hit.
+    // adjudicated result (#543). Mate, no-legal-moves, repetition and the JSA
+    // 500-move rule are adjudicated on the initial position and after every
+    // accepted move before this guard is applied; a mate on the last allowed
+    // ply is reported as Checkmate.
     std::uint32_t max_plies{512};
     // Default project rules follow current JSA official rules. Tournament or
     // engine-specific environments may disable this and apply their own
