@@ -403,6 +403,53 @@ inline constexpr std::uint32_t kResolvedPlanSchemaVersion = 1;
 [[nodiscard]] std::vector<std::size_t> select_weighted_dataset_stream(const ResolvedDatasetPlan& plan,
                                                                       std::uint64_t seed, std::size_t draw_count);
 
+/*
+{
+  "責務": {
+    "canonical_dataset_recipe_json": "recipeを宣言順に依存しない固定形式のJSON文字列にする"
+  },
+  "処理": [
+    "各sourceを固定キー順のJSON断片にし、断片の文字列順に並べる（同じ内容の重複宣言も順序が決まる）",
+    "重みは17桁有効数字で書き、読み戻しで同じ値になる形にする",
+    "schema名・schema_version・split_policy・並べたsourcesを固定順に連結する"
+  ],
+  "引数": {
+    "recipe": "直列化するDataset混合の宣言"
+  },
+  "戻り値": {
+    "json": "宣言順に依存しない正準形のJSON文字列"
+  },
+  "補足": [
+    "recipeの妥当性は検査しない。不正なrecipeでも同じ入力からは同じ文字列を返す",
+    "catalogには依存しない（catalogを変えても宣言の内容が同じなら同じ文字列になる）"
+  ]
+}
+*/
+[[nodiscard]] std::string canonical_dataset_recipe_json(const DatasetRecipe& recipe);
+
+/*
+{
+  "責務": {
+    "dataset_recipe_hash": "recipeの正準形JSONのSHA-256を小文字16進64桁で返す"
+  },
+  "処理": [
+    "canonical_dataset_recipe_jsonで正準形を作る",
+    "正準形のUTF-8バイト列をsha256_hexで要約する"
+  ],
+  "引数": {
+    "recipe": "ハッシュを求めるDataset混合の宣言"
+  },
+  "戻り値": {
+    "hash": "小文字16進64桁のSHA-256"
+  },
+  "補足": [
+    "学習の再現性の記録に使い、宣言順を変えても同じ値になる",
+    "recipeの内容が1つでも変われば値が変わる（重み・件数範囲・固定digestを含む）"
+  ]
+}
+*/
+[[nodiscard]] std::string dataset_recipe_hash(const DatasetRecipe& recipe);
+
 } // namespace kadoka::dataset
 
 #endif // KADOKA_DATASET_DATASET_RECIPE_RESOLVER_HPP

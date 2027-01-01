@@ -2,7 +2,7 @@
 
 - 目的: 学習・検証などの分割で使う Dataset 混合の宣言（recipe）を、dataset pool の catalog と照合し、具体的な digest・重み・件数を持つ決定的な解決済み計画に変換する仕組みを定めます。
 - 状態: 現行（v1）。実装とテスト（`dataset_recipe_resolver_test`）を備えます。
-- 最終確認日: 2026-12-21
+- 最終確認日: 2026-12-25
 
 > **この文書は日本語正本（canonical document）です。** Dataset Recipe Resolver の仕様については、この日本語版を正として扱います。
 
@@ -24,9 +24,10 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 範囲に含まないもの:
 
 - Dataset の実体の読み書き、ファイルの入出力（呼び出し側が文字列を受け渡す）
-- recipe の hash 計算と、複数 seed の管理。重み付き選択は単一 seed の列を返す関数だけを範囲に含む（後述）
+- 複数 seed の管理。重み付き選択は単一 seed の列を返す関数だけを範囲に含む（後述）
 - catalog の作成と digest の計算
 - CMake への組み込み（登録済み）
+- 学習への接続（Issue #48）: 解決済み計画を学習入力ストリームとして実行する部分は範囲外です。依存先は学習 runner（`tools/heavy_job/run_heavy_slot.sh`）で、この作業の時点では main に入っていないため学習は実行していません（runner 未着）。runner が main に入った後の別作業で接続します。
 
 ## 入力
 
@@ -52,13 +53,13 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 解決（`resolve_dataset_recipe`）は次の順に行います。
 
 1. recipe の source が空なら `empty_recipe` を報告します。
-2. catalog を dataset_id で索引化します。空の dataset_id や digest は `invalid_identifier`、同じ dataset_id の複数登録は `duplicate_catalog_entry` として報告し、その ID は解決対象から外します。
-3. source を dataset_id で並べ替え、同じ ID の宣言を検出します。空の ID は `invalid_identifier`、重複は `duplicate_source` として報告します。
-4. 重複のない source の重みを検査します。有限かつ正でない重みは `invalid_weight` です。1件でも不正なら合計の検査は行いません。
-5. 重みが全て正しい場合、その合計を検査します。合計が有限かつ正でなければ `invalid_weight_sum` です。
-6. source ごとに、用途（分割方針と catalog の両方）、固定 digest の要否と一致、件数範囲、catalog への存在を順に照合します。重みが不正な source（手順4）は、この照合を行いません。
-7. 合計件数をオーバーフロー検査付きで求めます。溢れた場合は `record_count_overflow` です。
-8. エラーを dataset_id の順に並べ、同じ ID の中では種別の宣言順に並べます。同じ ID で同じ種別が複数並ぶことがあります。エラーが 1 件も無い場合だけ、計画を作ります。
+1. catalog を dataset_id で索引化します。空の dataset_id や digest は `invalid_identifier`、同じ dataset_id の複数登録は `duplicate_catalog_entry` として報告し、その ID は解決対象から外します。
+1. source を dataset_id で並べ替え、同じ ID の宣言を検出します。空の ID は `invalid_identifier`、重複は `duplicate_source` として報告します。
+1. 重複のない source の重みを検査します。有限かつ正でない重みは `invalid_weight` です。1件でも不正なら合計の検査は行いません。
+1. 重みが全て正しい場合、その合計を検査します。合計が有限かつ正でなければ `invalid_weight_sum` です。
+1. source ごとに、用途（分割方針と catalog の両方）、固定 digest の要否と一致、件数範囲、catalog への存在を順に照合します。重みが不正な source（手順4）は、この照合を行いません。
+1. 合計件数をオーバーフロー検査付きで求めます。溢れた場合は `record_count_overflow` です。
+1. エラーを dataset_id の順に並べ、同じ ID の中では種別の宣言順に並べます。同じ ID で同じ種別が複数並ぶことがあります。エラーが 1 件も無い場合だけ、計画を作ります。
 
 計画では、エントリは dataset_id の昇順に並びます。正規化重みは、各重みを全エントリの重みの合計で割った値です。
 
@@ -119,6 +120,15 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 
 検証は `tests/dataset_recipe_resolver_test.cpp` の「重み付き選択」の節で行います。
 
+## recipe hash（Issue #48）
+
+`canonical_dataset_recipe_json` は recipe を正準形の JSON にします。各 source を固定キー順の断片にして断片の文字列順に並べるため、宣言順を変えても同じ文字列になります。重みは 17 桁の有効数字で書きます。`dataset_recipe_hash` は正準形の UTF-8 バイト列を既存の `sha256_hex`（`dataset_transformer.hpp`）で要約し、小文字 16 進 64 桁を返します。recipe の妥当性は検査しません。catalog には依存しません。
+
+固定値は次の入力で確かめます（別実装の Python `hashlib` で求めた値）。
+
+- 正準形: `{"schema":"kadoka.dataset_recipe","schema_version":1,"split_policy":{"role":"training","require_pinned_digest":false},"sources":[{"dataset_id":"a","expected_digest":"","role":"training","weight":1,"filter":{"min_record_count":0,"max_record_count":0}},{"dataset_id":"b","expected_digest":"digest-b","role":"training","weight":3,"filter":{"min_record_count":0,"max_record_count":0}}]}`
+- SHA-256: `899f284aab06adcf9318518200b44bf02dd40ba4210e65ebc364f1e69f994b50`
+
 ## 検証
 
 テストは `tests/dataset_recipe_resolver_test.cpp` にあります。次を確認します。
@@ -131,6 +141,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 - 重複宣言、件数範囲の各条件、catalog の重複と空、件数のオーバーフロー
 - 直列化の固定形式、読み戻し、文字列のエスケープ往復
 - 未対応の版・schema、形式違反、整合性違反の拒否
+- recipe hash: 宣言順に依存しない正準形、固定の SHA-256、重み・固定 digest・件数範囲・用途・分割方針の変更による値の変化
 
 ## 関連
 

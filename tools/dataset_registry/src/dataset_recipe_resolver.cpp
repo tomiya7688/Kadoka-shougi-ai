@@ -1,5 +1,6 @@
 #include "kadoka/dataset/dataset_recipe_resolver.hpp"
 
+#include "kadoka/dataset/dataset_transformer.hpp"
 #include "kadoka/json/json_document.hpp"
 
 #include <algorithm>
@@ -606,6 +607,41 @@ ResolvedDatasetPlan deserialize_dataset_resolved_plan(std::string_view json) {
     // 並び順・合計・値の範囲を確認して返す
     validate_plan(plan);
     return plan;
+}
+
+std::string canonical_dataset_recipe_json(const DatasetRecipe& recipe) {
+    // 各sourceを固定キー順の断片にし、断片の文字列順に並べて宣言順の影響を消す
+    std::vector<std::string> fragments;
+    fragments.reserve(recipe.sources.size());
+    for (const auto& source : recipe.sources) {
+        std::string fragment = "{\"dataset_id\":" + json_quote(source.dataset_id) +
+                               ",\"expected_digest\":" + json_quote(source.expected_digest) +
+                               ",\"role\":" + json_quote(dataset_role_name(source.role)) +
+                               ",\"weight\":" + format_double(source.weight) +
+                               ",\"filter\":{\"min_record_count\":" + std::to_string(source.filter.min_record_count) +
+                               ",\"max_record_count\":" + std::to_string(source.filter.max_record_count) + "}}";
+        fragments.push_back(std::move(fragment));
+    }
+    std::sort(fragments.begin(), fragments.end());
+
+    std::string out =
+        "{\"schema\":\"kadoka.dataset_recipe\",\"schema_version\":" + std::to_string(recipe.schema_version) +
+        ",\"split_policy\":{\"role\":" + json_quote(dataset_role_name(recipe.split_policy.role)) +
+        ",\"require_pinned_digest\":" + (recipe.split_policy.require_pinned_digest ? "true" : "false") +
+        "},\"sources\":[";
+    for (std::size_t i = 0; i < fragments.size(); ++i) {
+        if (i > 0) {
+            out.push_back(',');
+        }
+        out += fragments[i];
+    }
+    out += "]}";
+    return out;
+}
+
+std::string dataset_recipe_hash(const DatasetRecipe& recipe) {
+    // 正準形のバイト列をSHA-256で要約する（既存の sha256_hex を共通基盤として使う）
+    return sha256_hex(canonical_dataset_recipe_json(recipe));
 }
 
 namespace {
