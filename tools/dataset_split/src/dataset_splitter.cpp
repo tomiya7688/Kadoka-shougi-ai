@@ -198,6 +198,38 @@ void validate_split_result(const SplitResult& result) {
         throw std::runtime_error("split counts do not match assignments");
 }
 
+// {
+//   責務: [validate_split_coverage: 分割結果が入力レコードを過不足なく1回ずつ割り当てているか検査する（#42）],
+//   処理: [1: 結果の件数と入力の件数を比べる] [2: 入力のrecord_idの重複を検査する]
+//        [3: 入力の各レコードが結果に1回ずつ現れ、所属ゲームIDが一致するか検査する],
+//   引数: [records: 分割前の入力レコード] [result: 検査する分割結果],
+//   戻り値: [],
+//   エラー: [欠落・余分・重複・ゲームIDの不一致があればruntime_error]
+// }
+void validate_split_coverage(const std::span<const SplitRecord> records, const SplitResult& result) {
+    // 1: 結果の件数が入力の件数と一致するか検査する
+    if (records.size() != result.assignments.size())
+        throw std::runtime_error("split result does not match the input record count");
+
+    // 3の準備: 結果のrecord_idから割り当てを引けるようにする
+    std::map<std::string_view, const SplitAssignment*> assigned;
+    for (const auto& assignment : result.assignments)
+        assigned.emplace(assignment.record_id, &assignment);
+
+    // 2: 入力のrecord_idが重複していないか検査する
+    std::set<std::string_view> input_ids;
+    for (const auto& record : records) {
+        if (!input_ids.insert(record.record_id).second)
+            throw std::runtime_error("duplicate record_id in input: " + record.record_id);
+        // 3: 入力の各レコードが結果に現れ、所属ゲームIDが一致するか検査する
+        const auto it = assigned.find(record.record_id);
+        if (it == assigned.end())
+            throw std::runtime_error("record is missing from split result: " + record.record_id);
+        if (it->second->game_id != record.game_id)
+            throw std::runtime_error("game_id differs from input: " + record.record_id);
+    }
+}
+
 std::string split_name_to_string(const SplitName name) {
     switch (name) {
     case SplitName::training:

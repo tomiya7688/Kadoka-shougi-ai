@@ -243,6 +243,45 @@ void test_validator_detects_leakage() {
 }
 
 // {
+//   責務: [test_coverage_detects_missing_records: 入力と分割結果の過不足・重複・ゲームIDの不一致を検出することを検証する（#42）],
+//   処理: [1: 正しい結果が通ることを確認する] [2: 結果から1件欠けた場合を検出する] [3: 入力に無いレコードが結果にある場合を検出する]
+//        [4: 入力にrecord_idの重複がある場合を検出する] [5: ゲームIDが入力と異なる場合を検出する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_coverage_detects_missing_records() {
+    const std::vector<SplitRecord> records = {{"rec-1", "game-a"}, {"rec-2", "game-a"}, {"rec-3", "game-b"}};
+    const SplitResult result = split_by_game(records, 7, SplitRatios{0.5, 0.25, 0.25});
+    // 正しい結果は例外を出さない（例外が出ればmainが失敗を返す）
+    validate_split_coverage(records, result);
+
+    auto throws = [](const std::vector<SplitRecord>& input, const SplitResult& split_result) {
+        try {
+            validate_split_coverage(input, split_result);
+        } catch (const std::runtime_error&) {
+            return true;
+        }
+        return false;
+    };
+
+    SplitResult missing = result;
+    missing.assignments.pop_back();
+    require(throws(records, missing), "coverage must detect a record missing from the result");
+
+    const std::vector<SplitRecord> extra_input = {{"rec-1", "game-a"}, {"rec-2", "game-a"}, {"rec-3", "game-b"}, {"rec-4", "game-c"}};
+    require(throws(extra_input, result), "coverage must detect an input record absent from the result");
+
+    SplitResult wrong_game = result;
+    wrong_game.assignments[0].game_id = "game-z";
+    require(throws(records, wrong_game), "coverage must detect a game_id that differs from the input");
+
+    const std::vector<SplitRecord> duplicated_input = {{"rec-1", "game-a"}, {"rec-1", "game-a"}};
+    SplitResult two = {};
+    two.assignments = {{"rec-1", "game-a", SplitName::training}, {"rec-2", "game-a", SplitName::training}};
+    require(throws(duplicated_input, two), "coverage must detect a duplicate record_id in the input");
+}
+
+// {
 //   責務: [test_manifest_escapes_strings: マニフェストのゲームIDが安全にエスケープされることを検証する],
 //   処理: [1: 引用符・円記号・制御文字を含むゲームIDで分割する] [2: エスケープ済みの表記と改行なしを確認する],
 //   引数: [],
@@ -281,6 +320,7 @@ int main() {
         test_invalid_inputs_are_rejected();
         test_empty_input_gives_empty_result();
         test_validator_detects_leakage();
+        test_coverage_detects_missing_records();
         test_manifest_escapes_strings();
         test_manifest_contains_settings();
     } catch (const std::exception& error) {

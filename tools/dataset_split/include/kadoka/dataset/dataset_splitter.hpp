@@ -78,6 +78,16 @@ SplitResult split_by_game(std::span<const SplitRecord> records, std::uint64_t se
 void validate_split_result(const SplitResult& result);
 
 // {
+//   責務: [validate_split_coverage: 分割結果が入力レコードを過不足なく1回ずつ割り当てているか検査する（#42）],
+//   処理: [1: 結果の件数と入力の件数を比べる] [2: 入力のrecord_idの重複を検査する]
+//        [3: 入力の各レコードが結果に1回ずつ現れ、所属ゲームIDが一致するか検査する],
+//   引数: [records: 分割前の入力レコード] [result: 検査する分割結果],
+//   戻り値: [],
+//   エラー: [欠落・余分・重複・ゲームIDの不一致があればruntime_error]
+// }
+void validate_split_coverage(std::span<const SplitRecord> records, const SplitResult& result);
+
+// {
 //   責務: [split_name_to_string: 分割名を保存形式の文字列へ変換する],
 //   処理: [1: 列挙値に対応する文字列を返す],
 //   引数: [name: 分割名],
