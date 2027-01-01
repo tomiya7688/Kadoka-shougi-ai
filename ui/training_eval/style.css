@@ -1,0 +1,41 @@
+/* 学習・評価画面の追加スタイル。基本は alpha_beta_preset/style.css を共用する。 */
+.form-grid {
+  display: grid;
+  grid-template-columns: 12em 1fr;
+  gap: 8px 12px;
+  align-items: center;
+}
+
+.form-grid input,
+.form-grid select {
+  font: inherit;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.outputs {
+  margin: var(--space) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.outputs label {
+  display: block;
+}
+
+progress {
+  width: 60%;
+}
+
+a.button {
+  display: inline-block;
+  text-decoration: none;
+}
+
+a.button[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
