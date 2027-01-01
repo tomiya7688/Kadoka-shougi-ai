@@ -319,5 +319,68 @@ int main() {
         assert(aux.event_type == GameAuxEventType::Action);
     }
 
+    {
+        // ULID: generate_ulid は canonical 形式を返し、make_ulid は timestamp を先頭10文字へ符号化する。
+        const std::string generated = generate_ulid();
+        assert(generated.size() == 26);
+        assert(is_valid_ulid(generated));
+
+        assert(make_ulid(1, zero_entropy) == "0000000001" + std::string(16, '0'));
+        assert_invalid([&] { (void)make_ulid(1ULL << 48U, zero_entropy); });
+    }
+
+    {
+        // 合法手・違法手・終局を混在させ、JSONL 往復後も event_index の単調増加と join 規則が保たれることを確認する。
+        GameHistoryRecorder recorder{
+            Position::startpos(),
+            sample_clock(),
+            zero_ulid,
+        };
+
+        (void)recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7e")), sample_clock());
+        (void)recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7f")), sample_clock());
+        (void)recorder.apply_and_record(Color::White, PlayerAction::move_action(move_from_usi("3c3d")), sample_clock());
+        (void)recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("2g2e")), sample_clock());
+        recorder.record_terminal(make_win_outcome(Color::White, GameEndReason::Resignation));
+
+        assert(recorder.ply() == 2);
+        assert(recorder.board_states().size() == 3);
+        assert(recorder.events().size() == 5);
+
+        const auto board_roundtrip =
+            deserialize_board_state_jsonl(serialize_board_state_jsonl(recorder.board_states()));
+        const auto aux_roundtrip = deserialize_game_aux_jsonl(serialize_game_aux_jsonl(recorder.events()));
+        assert(board_roundtrip.size() == 3);
+        assert(aux_roundtrip.size() == 5);
+
+        for (std::size_t index = 0; index < board_roundtrip.size(); ++index) {
+            assert(board_roundtrip[index].ply == index);
+            assert(board_roundtrip[index].game_id == zero_ulid);
+        }
+
+        for (std::size_t index = 0; index < aux_roundtrip.size(); ++index) {
+            assert(aux_roundtrip[index].event_index == index);
+            assert(aux_roundtrip[index].game_id == zero_ulid);
+            // 各 GameAux の ply は、必ず同じ game_id の BoardState として存在する（join 可能）。
+            assert(aux_roundtrip[index].ply < board_roundtrip.size());
+            if (index > 0) {
+                assert(aux_roundtrip[index].ply >= aux_roundtrip[index - 1].ply);
+            }
+        }
+
+        assert(aux_roundtrip[0].result.has_value());
+        assert(aux_roundtrip[0].result->status == ActionResultStatus::Illegal);
+        assert(aux_roundtrip[0].ply == 0);
+        assert(aux_roundtrip[1].result->status == ActionResultStatus::Accepted);
+        assert(aux_roundtrip[1].ply == 0);
+        assert(aux_roundtrip[2].ply == 1);
+        assert(aux_roundtrip[3].result->status == ActionResultStatus::Illegal);
+        assert(aux_roundtrip[3].ply == 2);
+        assert(aux_roundtrip[4].event_type == GameAuxEventType::Terminal);
+        assert(aux_roundtrip[4].ply == 2);
+        assert(aux_roundtrip[4].terminal.has_value());
+        assert(aux_roundtrip[4].terminal->winner == Color::White);
+    }
+
     return 0;
 }
