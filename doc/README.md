@@ -34,29 +34,30 @@
 
 ## 対局とルール
 
-| 文書                                                                           | 何が分かるか                                      |
-| ---------------------------------------------------------------------------- | ------------------------------------------- |
-| [エンジン実行時の契約（Engine Runtime Contract）](specifications/ENGINE_RUNTIME.ja.md)   | player・runtime・Shogi core の間の1手API と契約      |
-| [探索要求 Search Request v1](specifications/SEARCH_REQUEST_V1.md)                | 履歴を読み取り専用で渡す探索要求と互換アダプタ                     |
-| [指し手生成の仕様](specifications/MOVE_GENERATION.md)                                | 擬似合法手生成の責務と打ちの制限                            |
-| [合法手生成](specifications/LEGAL_MOVE_GENERATION.md)                             | 玉の安全性を扱う合法手生成層と打ち歩詰め                        |
-| [千日手の裁定](specifications/REPETITION_ADJUDICATION.md)                          | 同一局面の定義と連続王手による千日手の判定                       |
-| [局面の評価項目コマンド](specifications/POSITION_METRICS_V1.md)                         | SFEN 1行から駒損・玉の安全度を整数で出す外部コマンド               |
-| [持将棋と入玉宣言の裁定](specifications/IMPASSE_ADJUDICATION.md)                        | 入玉宣言、点数による裁定、500手の持将棋                       |
-| [対局結果契約](specifications/GAME_OUTCOME.md)                                     | 結果（result）と理由（reason）を分けた `GameOutcome` の値  |
-| [対局時計と時間切れ負け](specifications/MATCH_CLOCK.md)                                 | 公式の対局時計と時間切れの扱い                             |
-| [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.ja.md)               | GUIなしで2つのエンジンを対戦させる仕様                       |
-| [USI 対局ランナー](specifications/USI_MATCH_RUNNER.md)                             | 外部 USI エンジン同士の勝率と信頼区間を測る仕様                  |
-| [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                     | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件       |
-| [ユーザー登録 AI とユーザーのリーグ](specifications/USER_REGISTERED_LEAGUE_V1.md)           | ユーザーが AI を登録し、リーグを作って対局と Rating を見る流れ       |
-| [賢者メリースライムの構成と部品の評価](specifications/SAGE_COMPOSITION_V1.md)                  | 多様な手法の組み合わせと、役割ごとの評価方法                      |
-| [Kadoka USI エンジン](specifications/KADOKA_USI_ENGINE.md)                       | 合法手を USI で返す `kadoka_usi_engine` の入出力と未対応範囲 |
-| [エンジン取得インストーラ v1](specifications/ENGINE_INSTALLER_V1.md)                     | 評価関数を含むエンジンを利用者の環境へ取得・検証・配置する仕組み            |
-| [外部エンジン総当たり v1](specifications/EXTERNAL_ENGINE_ROUND_ROBIN_V1.md)            | 取得済みの外部 USI エンジン 4 種の同条件総当たりの強さ比較           |
-| [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)       | プレイヤー向けJSONと対局履歴の形式                         |
-| [対局履歴 Record v1](specifications/GAME_HISTORY_RECORD.md)                      | 対局履歴の記録形式                                   |
-| [TrainingRecord schema v1](specifications/TRAINING_RECORD.md)                | 学習・評価用レコード（BoardState/GameAux の参照）          |
-| [Wire Compatibility Fixtures](specifications/WIRE_COMPATIBILITY_FIXTURES.md) | 互換性を確認する固定データ                               |
+| 文書                                                                                | 何が分かるか                                      |
+| --------------------------------------------------------------------------------- | ------------------------------------------- |
+| [エンジン実行時の契約（Engine Runtime Contract）](specifications/ENGINE_RUNTIME.ja.md)        | player・runtime・Shogi core の間の1手API と契約      |
+| [探索要求 Search Request v1](specifications/SEARCH_REQUEST_V1.md)                     | 履歴を読み取り専用で渡す探索要求と互換アダプタ                     |
+| [指し手生成の仕様](specifications/MOVE_GENERATION.md)                                     | 擬似合法手生成の責務と打ちの制限                            |
+| [合法手生成](specifications/LEGAL_MOVE_GENERATION.md)                                  | 玉の安全性を扱う合法手生成層と打ち歩詰め                        |
+| [千日手の裁定](specifications/REPETITION_ADJUDICATION.md)                               | 同一局面の定義と連続王手による千日手の判定                       |
+| [多人数対局の Credit Assignment v1](specifications/MULTI_AGENT_CREDIT_ASSIGNMENT_V1.md) | 4人対局の最終結果を寄与と局所判断への配分へ分ける純粋な規則              |
+| [局面の評価項目コマンド](specifications/POSITION_METRICS_V1.md)                              | SFEN 1行から駒損・玉の安全度を整数で出す外部コマンド               |
+| [持将棋と入玉宣言の裁定](specifications/IMPASSE_ADJUDICATION.md)                             | 入玉宣言、点数による裁定、500手の持将棋                       |
+| [対局結果契約](specifications/GAME_OUTCOME.md)                                          | 結果（result）と理由（reason）を分けた `GameOutcome` の値  |
+| [対局時計と時間切れ負け](specifications/MATCH_CLOCK.md)                                      | 公式の対局時計と時間切れの扱い                             |
+| [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.ja.md)                    | GUIなしで2つのエンジンを対戦させる仕様                       |
+| [USI 対局ランナー](specifications/USI_MATCH_RUNNER.md)                                  | 外部 USI エンジン同士の勝率と信頼区間を測る仕様                  |
+| [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                          | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件       |
+| [ユーザー登録 AI とユーザーのリーグ](specifications/USER_REGISTERED_LEAGUE_V1.md)                | ユーザーが AI を登録し、リーグを作って対局と Rating を見る流れ       |
+| [賢者メリースライムの構成と部品の評価](specifications/SAGE_COMPOSITION_V1.md)                       | 多様な手法の組み合わせと、役割ごとの評価方法                      |
+| [Kadoka USI エンジン](specifications/KADOKA_USI_ENGINE.md)                            | 合法手を USI で返す `kadoka_usi_engine` の入出力と未対応範囲 |
+| [エンジン取得インストーラ v1](specifications/ENGINE_INSTALLER_V1.md)                          | 評価関数を含むエンジンを利用者の環境へ取得・検証・配置する仕組み            |
+| [外部エンジン総当たり v1](specifications/EXTERNAL_ENGINE_ROUND_ROBIN_V1.md)                 | 取得済みの外部 USI エンジン 4 種の同条件総当たりの強さ比較           |
+| [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)            | プレイヤー向けJSONと対局履歴の形式                         |
+| [対局履歴 Record v1](specifications/GAME_HISTORY_RECORD.md)                           | 対局履歴の記録形式                                   |
+| [TrainingRecord schema v1](specifications/TRAINING_RECORD.md)                     | 学習・評価用レコード（BoardState/GameAux の参照）          |
+| [Wire Compatibility Fixtures](specifications/WIRE_COMPATIBILITY_FIXTURES.md)      | 互換性を確認する固定データ                               |
 
 ## AI パッケージとモデル管理
 
