@@ -11,7 +11,7 @@ This is the compact entrypoint for AI-assisted work. Do not preload the whole re
 ## Source of Truth
 
 - Architecture: `doc/architecture/ARCHITECTURE.md`
-- Engine/runtime contract: `doc/specifications/ENGINE_RUNTIME.md`
+- Engine/runtime contract: `doc/specifications/ENGINE_RUNTIME.ja.md`
 - Move generation: `doc/specifications/MOVE_GENERATION.md`
 - Context/validation routing: `doc/architecture/CONTEXT_ROUTING.md`
 - Documentation language and migration: `doc/architecture/DOCUMENTATION_POLICY.md`

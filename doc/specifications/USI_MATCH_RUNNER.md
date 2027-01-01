@@ -4,7 +4,7 @@
 - 状態: 実装済み（外部エンジンでの実測は未実施）
 - 最終確認日: 2026-12-12
 
-> 要約: この文書は、USI に対応する 2 つの外部エンジンを、先後入れ替え・固定の開始局面・固定のノード数で対局させ、勝率と 95% 信頼区間を出すランナーの仕様を定めます。評価関数や実行ファイルはリポジトリに含めず、設定ファイルのパスで指定します。既存の [ヘッドレス対局 Runtime](HEADLESS_MATCH_RUNTIME.md) は Kadoka の `Engine` 専用であり、このランナーは別物です。
+> 要約: この文書は、USI に対応する 2 つの外部エンジンを、先後入れ替え・固定の開始局面・固定のノード数で対局させ、勝率と 95% 信頼区間を出すランナーの仕様を定めます。評価関数や実行ファイルはリポジトリに含めず、設定ファイルのパスで指定します。既存の [ヘッドレス対局 Runtime](HEADLESS_MATCH_RUNTIME.ja.md) は Kadoka の `Engine` 専用であり、このランナーは別物です。
 
 この文書の日本語版が正本です。
 
@@ -100,5 +100,5 @@ python3 tools/usi_match/usi_match.py --config <設定ファイル> --out <出力
 
 ## 関連文書
 
-- [ヘッドレス対局 Runtime](HEADLESS_MATCH_RUNTIME.md)（Kadoka エンジン専用の対局）
+- [ヘッドレス対局 Runtime](HEADLESS_MATCH_RUNTIME.ja.md)（Kadoka エンジン専用の対局）
 - [公式学習レシピ v1](../training/TRAINING_RECIPE_V1.md)

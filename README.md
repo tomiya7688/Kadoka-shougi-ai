@@ -87,7 +87,7 @@ models/       モデルの情報と参照先。大きな学習済みデータは
 - [開発・PR作業手順（日本語）](doc/development/PR_WORKFLOW.md)
 - [Sibling project alignment（姉妹プロジェクトとの整合）](doc/architecture/SIBLING_PROJECT_ALIGNMENT.md)
 - [手法移植の出典・ライセンス記録](doc/architecture/METHOD_PORTING_PROVENANCE.md)
-- [Engine runtime（エンジンの実行環境）](doc/specifications/ENGINE_RUNTIME.md)
+- [Engine runtime（エンジンの実行環境）](doc/specifications/ENGINE_RUNTIME.ja.md)
 - [Model Registry v1（日本語）](doc/model_hub/MODEL_REGISTRY_V1.md)
 - [Move generation specification（手の生成の仕様）](doc/specifications/MOVE_GENERATION.md)
 - [Dataset Registry v1（日本語）](doc/training/DATASET_REGISTRY_V1.md)
