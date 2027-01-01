@@ -1008,10 +1008,10 @@ ______________________________________________________________________
 - 分類: 強さ以外（根拠: 「違法手を表示」「再操作」「表示/発話フック」。UI の挙動が中心です）
 - 目的（本文より）: 「Human/AIが違法な指し手を返した場合、ゲーム画面上でその事実を明示し、盤面を変更せず同じ手番のまま再操作できるようにする。」
 - 完了条件（状態つき）:
-  - [ ] illegal表示（未実装 / テスト: なし。API 側の応答は runtime/src/player_api.cpp:ActionResultStatus::Illegal）
-  - [ ] board/turn不変（未確認のため未実装扱い / テスト: なし）
-  - [ ] retry可能（未実装 / テスト: なし）
-  - [ ] tests（未実装 / テスト: なし）
+  - [ ] illegal表示（runtime の表示状態は実装済み: runtime/src/illegal_move_view.cpp。画面への表示は #97 待ち / テスト: tests/illegal_move_view_test.cpp）
+  - [x] board/turn不変（apply_action_with_illegal_feedback で違法手の局面と手番を変えない / テスト: tests/illegal_move_view_test.cpp）
+  - [ ] retry可能（runtime の再操作の結果は実装済み。画面の再操作導線は #97 待ち / テスト: tests/illegal_move_view_test.cpp）
+  - [x] tests（tests/illegal_move_view_test.cpp）
 - 仕様（要約）:
   - ActionResult が illegal のとき、UI に表示する。
   - 盤面と手番は変えない。terminal result を生成しない。違法手を理由に自動敗北させない。

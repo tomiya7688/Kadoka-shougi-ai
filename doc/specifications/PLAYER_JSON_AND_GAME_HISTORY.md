@@ -2,7 +2,7 @@
 
 - 目的: プレイヤー向け Player API（JSON）と対局履歴（BoardState / GameAux の JSON Lines）の仕様を定めます。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 
 このドキュメントは、プレイヤー向けの公開 Player API（JSON）と、対局終了時に出力する対局履歴（BoardState / GameAux の JSON Lines）の仕様を定義します。
 Player API は、通常のプレイヤーが見たり知ったりできる情報だけを扱います。合法手一覧などの AI 内部の情報は含みません。
@@ -158,6 +158,24 @@ move_from_usi(...)
 - resign: `accepted`。新しい `Position` は作りません。`resigned=true` になります。
 
 入力の `Position` は変更されません。
+
+#### 違法手の表示状態と再操作（#87）
+
+`apply_action_with_illegal_feedback()` は、`apply_player_action()` の結果から、次の局面と違法手の表示状態を 1 つの `ActionStepOutcome` にまとめます。GUI・CLI・API は、この関数の結果だけを使います。
+
+- 違法手: `advanced=false`、`position` は入力と同一、`notice.visible=true`。`notice.reason` は `illegal_move`、`notice.retry_allowed=true`、`notice.terminal=false` です。
+- 投了: `resigned=true`、`position` は入力と同一。違法手の表示は出しません。終局結果は呼び出し側が作ります。
+- 合法手: `advanced=true`、`position` は次の局面。表示は出しません。
+
+再操作は、呼び出し側が `position` を現在の局面として持ち、次の指し手を渡すことで行います。違法手の後も手番は変わらないため、同じ側が指し直します。合法手を受理すると、通常どおり手番が進みます。
+
+`notice.character_event` は `illegal_move` です。キャラクター発話フックはこのイベント名に接続します。発話の本文は持ちません（非対象）。違法手を棋譜の合法着手として記録せず、自動敗北や終局結果も作りません。
+
+##### 未実装の部分（依存）
+
+- 画面への表示と再操作の導線（盤面描画、違法手の文言の表示、駒選択の再開）は、Game UI（#97）に依存します。`ui/` には現在、Preset 選択と alpha-beta の画面しかなく、対局画面がありません。#97 の対局画面が追加されたら、その画面で `ActionStepOutcome` を使います。
+- キャラクター発話の本文（Obake Kadoka 等）は非対象です。
+- 違法手の文言は、画面の仮の表示として `illegal_reason_message` の固定文言を使います。画面ごとの文言の調整は #97 で行います。
 
 ### JSON の互換性
 
