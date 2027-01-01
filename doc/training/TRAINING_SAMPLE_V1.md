@@ -2,7 +2,7 @@
 
 - 目的: 経路履歴（PathHistory）を失わずに、1局面の学習sampleを保存する形式と JSON Lines の書き出しを定義します。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-15
+- 最終確認日: 2026-12-25
 - 関連: [経路履歴 v1](../ai/mine_learning/PATH_HISTORY_V1.md)、[Dataset Registry v1](DATASET_REGISTRY_V1.md)
 
 ## 要約
@@ -92,8 +92,24 @@ JSON の項目は上の順に書きます。未知の項目は拒否します。
 - JSON行で未知の項目・小数の `result`・NaN の字句を拒否すること。
 - 全手履歴の経路情報が sample 経由で保たれ、同じ局面でも経路が違えば識別子と sample が異なること。直近N手の形式名と保持着手列が保たれること。
 - 初期局面のみ（`moves_usi` が空）の sample が往復すること。
-- exporter が複数件を書き出し、読み直して件数と内容が一致すること。既存ファイルを置き換えること。不正なsampleでは一時ファイルを残さず、ファイルも作らないこと。
+- exporter が複数件を書き出し、読み直して件数と内容が一致すること。同じ sample の書き出しがバイト単位で同じになること。既存ファイルを置き換えること。不正なsampleでは一時ファイルを残さず、ファイルも作らないこと。
 - 存在しないディレクトリへの書き出しが `std::runtime_error` になること。
+
+## Issue #58 の完了条件との対応
+
+| 完了条件（#58）      | 実装                                                                 | 試験                                         |
+| --------------- | ------------------------------------------------------------------ | ------------------------------------------ |
+| sample schema   | `training_sample.hpp` の `TrainingSample`（`kSchemaVersion = 1`）       | `tests/training_sample_test.cpp` の検証規則の試験 |
+| exporter        | `training_sample.hpp` の `export_json_lines`（読み直しの一致確認と置き換え）          | `test_exporter`（バイト単位の再現を含む）                |
+| round-trip tests | `to_json_line` / `parse_json_line`、`from_path_history` と `load_json_lines` | `test_round_trip`、`test_path_history_identity`、`test_json_lines_stream` |
+
+#58 の採用条件のうち、経路再現性は、保存した着手列から作り直した履歴が元の `identity()` と一致することと、同じ sample の書き出しがバイト単位で一致することで確かめます。下流効果（学習後の棋力や固有目的の改善）は、学習器の実装（#75）と runner の完成後に、同一条件の未学習評価で測ります。この実測は本Issueでは行っていません。依存先は #75 と runner（`tools/heavy_job/run_heavy_slot.sh`）で、runner は現時点で main に入っていません（runner 未着）。閾値は実測後に定義します。
+
+## Dataset Pool への保存の範囲（#58）
+
+- 本Issueで実装したのは、Dataset Pool へ置く学習sampleの形式（JSON Lines ファイル）と、その書き出しです。Issue #58 本文の「Dataset Poolへ保存できる」は、この形式で満たします。
+- `kadoka::dataset::DatasetRegistry`（[Dataset Registry v1](DATASET_REGISTRY_V1.md)）は、対局や学習データ本体を保存せず、メタデータだけを登録します。sample ファイルの置き場所と Registry へのメタデータ登録（`source_type` や `generator_model_id` の設定を含む）は、本書の対象外です。
+- 登録の処理を本Issueで実装しない理由: Dataset Pool の配置（置き場所の命名と分割の規則）が設計書に定義されていないためです。依存先は Dataset Pool の配置規則（#58 の範囲外。Dataset Registry の利用側）です。この登録は、配置規則が決まった後の別Issueで扱います。
 
 ## 失敗時と互換性
 
