@@ -82,6 +82,15 @@ void validate_training_recipe(const OfficialTrainingRecipe& recipe,
 // }
 [[nodiscard]] std::string serialize_training_recipe(const OfficialTrainingRecipe& recipe);
 
+// {
+//   責務: [compute_config_hash: 有効設定JSONから再現用のconfig_hashを計算する]
+//   処理: [有効設定をcanonical JSONへ正規化し、そのUTF-8バイト列をSHA-256で要約する]
+//   引数: [effective_config_json: 有効設定JSON。JSON objectであること]
+//   戻り値: [sha256:に続けて小文字16進64桁を付けた文字列]
+//   エラー: [JSON構文不正またはobject以外はinvalid_argumentを送出する]
+// }
+[[nodiscard]] std::string compute_config_hash(std::string_view effective_config_json);
+
 // Parsing rejects malformed JSON and unsupported schema versions.
 // {
 //   責務: [deserialize_training_recipe: JSONからrecipeを復元して検証する]

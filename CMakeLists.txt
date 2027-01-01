@@ -174,6 +174,8 @@ target_include_directories(kadoka_shogi_training_recipe
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/training_recipe/include)
 # 必須の役割をDatasetRoleの名前で検査するため、dataset_registryの解析関数へリンクする
 target_link_libraries(kadoka_shogi_training_recipe PUBLIC kadoka_shogi_dataset_recipe_resolver)
+# config_hashの再現計算に、dataset_registryと同じSHA-256実装を使う
+target_link_libraries(kadoka_shogi_training_recipe PRIVATE kadoka_shogi_dataset_transformer)
 
 if(BUILD_TESTING)
   add_executable(training_recipe_test tests/training_recipe_test.cpp)
