@@ -5,8 +5,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
+#include <functional>
 #include <istream>
+#include <optional>
 #include <ostream>
 #include <random>
 #include <stdexcept>
@@ -543,14 +546,259 @@ TimeProfile profile_for_time(std::int64_t time_limit_ms) {
     return TimeProfile{"long", time_limit_ms, 6};
 }
 
+namespace {
+
+// 汎用 αβ と同じ無限大の窓の端（一致させないとノード数が比べられない）。
+constexpr int kIncrementalInfinity = 2000000;
+// 期限を調べる間隔（ノード数）。汎用 αβ と同じ 1024。
+constexpr std::uint64_t kIncrementalTimeCheckInterval = 1024;
+
+// {
+//   責務: [IncrementalState: 差分更新の探索で共有する状態（重み・ノード数・打ち切り）を保持する],
+//   フィールド: [network: 重みの参照] [nodes: 訪問したノード数] [node_limit: ノード上限] [aborted: 打ち切ったか] [deadline: 期限（無ければ無制限）],
+//   補足: [AlphaBetaSearch の SearchState と同じ規則で打ち切る]
+// }
+struct IncrementalState {
+    const Network& network;
+    std::uint64_t nodes = 0;
+    std::uint64_t node_limit = 0;
+    bool aborted = false;
+    std::optional<std::chrono::steady_clock::time_point> deadline{};
+};
+
+// {
+//   責務: [search_piece_value: 手の順序付けに使う駒の価値（汎用 αβ と同じ表）],
+//   引数: [type: 駒の種類],
+//   戻り値: [value: 価値],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+int search_piece_value(const PieceType type) {
+    switch (type) {
+    case PieceType::Pawn:
+        return 100;
+    case PieceType::Lance:
+        return 300;
+    case PieceType::Knight:
+        return 400;
+    case PieceType::Silver:
+        return 500;
+    case PieceType::Gold:
+        return 600;
+    case PieceType::Bishop:
+        return 800;
+    case PieceType::Rook:
+        return 1000;
+    case PieceType::ProPawn:
+    case PieceType::ProLance:
+    case PieceType::ProKnight:
+    case PieceType::ProSilver:
+        return 600;
+    case PieceType::Horse:
+        return 1000;
+    case PieceType::Dragon:
+        return 1200;
+    case PieceType::King:
+    case PieceType::None:
+        return 0;
+    }
+    return 0;
+}
+
+// {
+//   責務: [enter_incremental_node: 1ノードを数え、ノード上限と期限を確かめる],
+//   処理: [1: ノード上限に達していれば打ち切る] [2: ノードを数える] [3: 期限は 1024 ノードごとに確かめる],
+//   引数: [state: 探索の状態],
+//   戻り値: [entered: 続けられるなら true],
+//   副作用: [state.nodes を増やし、打ち切りなら state.aborted を立てる],
+//   エラー: [なし]
+// }
+bool enter_incremental_node(IncrementalState& state) {
+    if (state.nodes >= state.node_limit) {
+        state.aborted = true;
+        return false;
+    }
+    ++state.nodes;
+    if (state.deadline && state.nodes % kIncrementalTimeCheckInterval == 0 &&
+        std::chrono::steady_clock::now() >= *state.deadline) {
+        state.aborted = true;
+        return false;
+    }
+    return true;
+}
+
+// {
+//   責務: [order_incremental_moves: 手を並べる（first を先頭にし、取る駒の価値の大きい順。同点は生成順）],
+//   処理: [1: first と一致する手を先頭にする] [2: 残りは取る駒の価値の大きい順に安定ソートする],
+//   引数: [position: 局面] [moves: 並べる手（変更する）] [first: 先頭にする手（無ければ空）],
+//   戻り値: [],
+//   副作用: [moves を並べ替える],
+//   エラー: [なし]
+// }
+void order_incremental_moves(const Position& position, std::vector<Move>& moves, const std::optional<Move>& first) {
+    const auto is_first = [&](const Move& move) {
+        return first.has_value() && move.from == first->from && move.to == first->to &&
+               move.drop_piece == first->drop_piece && move.promote == first->promote;
+    };
+    const auto captured_value = [&](const Move& move) {
+        const auto& target = position.at(move.to);
+        return target.empty() ? 0 : search_piece_value(target.type);
+    };
+    std::stable_sort(moves.begin(), moves.end(), [&](const Move& a, const Move& b) {
+        const bool fa = is_first(a);
+        const bool fb = is_first(b);
+        if (fa != fb)
+            return fa;
+        return captured_value(a) > captured_value(b);
+    });
+}
+
+// {
+//   責務: [incremental_leaf_score: 隠れ層から手番側の評価値を求め、詰みの値を超えないよう丸める],
+//   引数: [network: 重み] [accumulator: 隠れ層の値] [side: 手番],
+//   戻り値: [score: 手番側の評価値],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+int incremental_leaf_score(const Network& network, const Accumulator& accumulator, const Color side) {
+    constexpr int limit = alpha_beta::kMateScore / 2;
+    return std::clamp(evaluate(network, accumulator, side), -limit, limit);
+}
+
+// {
+//   責務: [incremental_negamax: 差分更新の隠れ層を使う negamax（αβ）で局面の評価値を求める],
+//   処理: [1: ノードを数える] [2: 合法手が無ければ詰み] [3: 深さ0なら隠れ層から評価する] [4: 子ノードは apply_move で隠れ層を更新して再帰する],
+//   引数: [position: 局面] [accumulator: 局面の隠れ層の値] [depth: 残りの深さ] [alpha: 下限] [beta: 上限] [ply: 根からの手数] [state: 探索の状態],
+//   戻り値: [score: 手番側の評価値],
+//   副作用: [state を書き換える],
+//   エラー: [なし]
+// }
+int incremental_negamax(const Position& position, const Accumulator& accumulator, const int depth, const int alpha,
+                        const int beta, const int ply, IncrementalState& state) {
+    if (!enter_incremental_node(state))
+        return alpha;
+
+    auto moves = shogi::generate_legal_moves(position);
+    if (moves.empty())
+        return -alpha_beta::kMateScore + ply;
+    if (depth == 0)
+        return incremental_leaf_score(state.network, accumulator, position.side_to_move());
+
+    order_incremental_moves(position, moves, std::nullopt);
+    int best = alpha;
+    for (const auto& move : moves) {
+        const Position child = position.after_move(move);
+        Accumulator child_accumulator = accumulator;
+        apply_move(state.network, position, move, child_accumulator);
+        const int score = -incremental_negamax(child, child_accumulator, depth - 1, -beta, -best, ply + 1, state);
+        if (state.aborted)
+            return alpha;
+        if (score > best) {
+            best = score;
+            if (best >= beta)
+                return beta;
+        }
+    }
+    return best;
+}
+
+// {
+//   責務: [IncrementalIteration: 反復の1深さの結果（手と評価値）を保持する],
+//   フィールド: [best_move: 最善手] [score: 評価値]
+// }
+struct IncrementalIteration {
+    Move best_move;
+    int score = 0;
+};
+
+// {
+//   責務: [incremental_search_depth: 根で1深さ分を探索し、完了すれば最善手を返す],
+//   処理: [1: 前回の最善手を先頭にして並べる] [2: 手ごとに隠れ層を更新して探索する] [3: 打ち切られたら結果なし],
+//   引数: [position: 根の局面] [root: 根の隠れ層] [root_moves: 根の合法手] [depth: 深さ] [pv: 前回の最善手] [state: 探索の状態] [root_extension: 根の手ごとの延長],
+//   戻り値: [iteration: 完了した結果（打ち切りなら空）],
+//   副作用: [state を書き換える],
+//   エラー: [なし]
+// }
+std::optional<IncrementalIteration> incremental_search_depth(const Position& position, const Accumulator& root,
+                                                             const std::vector<Move>& root_moves, const int depth,
+                                                             const std::optional<Move>& pv, IncrementalState& state,
+                                                             const std::function<int(const Move&)>& root_extension) {
+    auto moves = root_moves;
+    order_incremental_moves(position, moves, pv);
+
+    std::optional<IncrementalIteration> result;
+    int alpha = -kIncrementalInfinity;
+    for (const auto& move : moves) {
+        const Position child = position.after_move(move);
+        Accumulator child_accumulator = root;
+        apply_move(state.network, position, move, child_accumulator);
+        const int extension = root_extension ? std::max(0, root_extension(move)) : 0;
+        const int score = -incremental_negamax(child, child_accumulator, depth - 1 + extension, -kIncrementalInfinity,
+                                               -alpha, 1, state);
+        if (state.aborted)
+            return std::nullopt;
+        if (!result || score > result->score)
+            result = IncrementalIteration{move, score};
+        alpha = result->score;
+    }
+    return result;
+}
+
+} // namespace
+
+alpha_beta::SearchResult search_incremental(const Network& network, const Position& position,
+                                            const alpha_beta::SearchOptions& options) {
+    if (options.max_depth <= 0)
+        throw std::invalid_argument("max_depth must be 1 or more");
+    if (options.node_limit <= 0)
+        throw std::invalid_argument("node_limit must be 1 or more");
+    if (options.time_limit_ms && *options.time_limit_ms <= 0)
+        throw std::invalid_argument("time_limit_ms must be 1 or more");
+
+    IncrementalState state{network, 0, static_cast<std::uint64_t>(options.node_limit), false, std::nullopt};
+    if (options.time_limit_ms)
+        state.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(*options.time_limit_ms);
+    alpha_beta::SearchResult result;
+
+    enter_incremental_node(state);
+    Accumulator root;
+    refresh_accumulator(network, position, root);
+
+    const auto root_moves = shogi::generate_legal_moves(position);
+    if (root_moves.empty()) {
+        result.score = -alpha_beta::kMateScore;
+        result.nodes = state.nodes;
+        return result;
+    }
+
+    std::optional<Move> pv;
+    for (int depth = 1; depth <= options.max_depth; ++depth) {
+        const auto iteration =
+            incremental_search_depth(position, root, root_moves, depth, pv, state, options.root_extension);
+        if (!iteration)
+            break;
+        pv = iteration->best_move;
+        result.best_move = iteration->best_move;
+        result.score = iteration->score;
+        result.depth_reached = depth;
+    }
+
+    // 深さ1が完了しなかった時は、合法手の先頭を返す（汎用 αβ と同じ）。
+    if (!result.best_move) {
+        result.best_move = root_moves.front();
+        result.score = incremental_leaf_score(network, root, position.side_to_move());
+        result.depth_reached = 0;
+    }
+    result.nodes = state.nodes;
+    return result;
+}
+
 ChoiceResult choose_move(const Network& network, const Position& position, std::int64_t time_limit_ms) {
     const TimeProfile profile = profile_for_time(time_limit_ms);
-    const NnueEvaluator evaluator(network);
-    const alpha_beta::AlphaBetaSearch search(evaluator);
     alpha_beta::SearchOptions options;
     options.max_depth = profile.max_depth;
     options.time_limit_ms = profile.time_limit_ms;
-    const alpha_beta::SearchResult result = search.search(position, options);
+    const alpha_beta::SearchResult result = search_incremental(network, position, options);
     return ChoiceResult{result.best_move, result.score, result.depth_reached, result.nodes, profile.name};
 }
 

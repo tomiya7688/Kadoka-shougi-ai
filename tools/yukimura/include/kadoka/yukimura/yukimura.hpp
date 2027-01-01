@@ -169,7 +169,7 @@ void save_network(std::ostream& out, const Network& network);
 // {
 //   責務: [NnueEvaluator: ユキムラの重みで局面を評価する alpha_beta::Evaluator の実装],
 //   フィールド: [network_: 重みの参照（寿命は呼び出し側が保つ）]
-//   補足: [探索の葉ごとに全再計算する。差分更新の探索への接続は残件（#305）]
+//   補足: [汎用の AlphaBetaSearch に渡す評価器。葉ごとに全再計算する。ユキムラ自身の探索は search_incremental を使う]
 // }
 class NnueEvaluator final : public alpha_beta::Evaluator {
   public:
@@ -230,8 +230,19 @@ struct ChoiceResult {
 };
 
 // {
-//   責務: [choose_move: 応答時間の帯に応じたαβ探索で、ユキムラの1手を選ぶ],
-//   処理: [1: 時間から帯を選ぶ] [2: NnueEvaluator で反復深化のαβ探索を行う] [3: 完了した最大深さの結果を返す],
+//   責務: [search_incremental: 隠れ層の差分更新を αβ 探索に接続して探索する。汎用 AlphaBetaSearch と同じ木・同じ評価・同じノード数を返す],
+//   処理: [1: 根の局面を全再計算して隠れ層を作る] [2: 子ノードは apply_move で隠れ層を更新する] [3: 葉は隠れ層から評価し、±kMateScore/2 に丸める] [4: 手の順序・窓・ノード上限・期限は AlphaBetaSearch と同じ規則],
+//   引数: [network: 重み] [position: 局面（変更しない）] [options: 探索の設定（深さ・ノード上限・時間上限・根の延長）],
+//   戻り値: [result: 探索結果（手・評価値・完了した深さ・ノード数）],
+//   副作用: [なし],
+//   エラー: [max_depth・node_limit・time_limit_ms が 1 未満なら std::invalid_argument] [持駒が19枚以上の局面は refresh_accumulator と同じ]
+//   補足: [置換表・静止探索は含まない（#305 の残件）]
+// }
+[[nodiscard]] alpha_beta::SearchResult search_incremental(const Network& network, const shogi::Position& position,
+                                                          const alpha_beta::SearchOptions& options);
+// {
+//   責務: [choose_move: 応答時間の帯に応じた差分更新のαβ探索で、ユキムラの1手を選ぶ],
+//   処理: [1: 時間から帯を選ぶ] [2: search_incremental で反復深化のαβ探索を行う] [3: 完了した最大深さの結果を返す],
 //   引数: [network: 重み] [position: 局面（変更しない）] [time_limit_ms: 応答時間（ミリ秒、1以上）],
 //   戻り値: [result: 選択結果],
 //   副作用: [なし],

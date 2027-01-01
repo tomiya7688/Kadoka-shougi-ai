@@ -359,6 +359,59 @@ void test_simd_matches_scalar() {
 }
 
 // {
+//   責務: [test_incremental_search_matches_generic: 差分更新の探索は、全再計算の評価器を使う汎用αβと同じ手・評価・深さ・ノード数を返す（同一計算量の比較の前提）],
+//   処理: [1: startpos と合法手の乱歩で作った局面を使う] [2: 深さ1〜3とノード上限（途中で打ち切る値を含む）の組で両方の結果を比べる],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_incremental_search_matches_generic() {
+    const Network& network = shared_network();
+    const kadoka::yukimura::NnueEvaluator evaluator(network);
+    const kadoka::alpha_beta::AlphaBetaSearch generic(evaluator);
+
+    std::vector<Position> positions{Position::startpos()};
+    for (std::uint32_t seed = 1; seed <= 3; ++seed) {
+        std::mt19937 rng(seed);
+        Position position = Position::startpos();
+        for (int ply = 0; ply < 10 + 8 * static_cast<int>(seed); ++ply) {
+            const auto legal = kadoka::shogi::generate_legal_moves(position);
+            if (legal.empty())
+                break;
+            position = position.after_move(legal[rng() % legal.size()]);
+        }
+        positions.push_back(position);
+    }
+
+    std::uint64_t compared = 0;
+    bool aborted_case = false;
+    for (std::size_t index = 0; index < positions.size(); ++index) {
+        const Position& position = positions[index];
+        for (int depth = 1; depth <= 3; ++depth) {
+            for (const std::int64_t node_limit : {std::int64_t{300}, std::int64_t{1000000}}) {
+                kadoka::alpha_beta::SearchOptions options;
+                options.max_depth = depth;
+                options.node_limit = node_limit;
+                const auto expected = generic.search(position, options);
+                const auto actual = kadoka::yukimura::search_incremental(network, position, options);
+                const std::string where = "position " + std::to_string(index) + " depth " + std::to_string(depth) +
+                                          " node_limit " + std::to_string(node_limit);
+                require(actual.nodes == expected.nodes, "node count differs at " + where);
+                require(actual.score == expected.score, "score differs at " + where);
+                require(actual.depth_reached == expected.depth_reached, "depth differs at " + where);
+                require(actual.best_move.has_value() == expected.best_move.has_value(),
+                        "best move presence differs at " + where);
+                if (actual.best_move && expected.best_move)
+                    require(same_move(*actual.best_move, *expected.best_move), "best move differs at " + where);
+                if (static_cast<std::int64_t>(expected.nodes) >= node_limit)
+                    aborted_case = true;
+                ++compared;
+            }
+        }
+    }
+    require(compared == positions.size() * 6, "every case must be compared");
+    require(aborted_case, "at least one case must stop at the node limit");
+}
+
+// {
 //   責務: [test_manifest: 公式 manifest の識別子・学習の有無・版を検証する],
 //   エラー: [期待と違えば runtime_error]
 // }
@@ -383,6 +436,7 @@ int main() {
         test_training_rejects_invalid_options();
         test_network_boundaries();
         test_simd_matches_scalar();
+        test_incremental_search_matches_generic();
         test_manifest();
     } catch (const std::exception& error) {
         std::cerr << "yukimura_test failed: " << error.what() << '\n';
