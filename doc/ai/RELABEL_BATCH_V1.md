@@ -2,7 +2,7 @@
 
 - 目的: Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursorを定義します。
 - 状態: v1 仕様
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursorを扱います。
 公開APIは `kadoka/relabel/batch.hpp` と `kadoka/relabel/batch_file_store.hpp`、
@@ -69,6 +69,21 @@ OS・ストレージの電源断耐久性を保証するfsyncは実装してい�
 `kadoka_relabel_batch_test` はファイルを開き直した再開、部分成功recordの復元、
 件数・node・時間予算、sink拒否、欠番・破損・revision違いの拒否を検査します。
 専用のDB adapterや操作用CLIは提供していません。
+
+## Issue #38 完了条件の対応
+
+| 完了条件（#38）       | 実装（#38）                                              | 試験（#38）                                    |
+| ---------------- | ---------------------------------------------------- | ------------------------------------------ |
+| batch queue      | `RelabelBatchQueue` と `evaluate_relabel_batch`（#38）     | `test_queue_validation` と `test_resume_and_budgets`（#38） |
+| budget stop      | `max_samples`・`max_time`・`max_nodes` による停止理由（#38） | `test_resume_and_budgets`（#38）             |
+| partial result persistence | `RelabelBatchSink` と `RelabelBatchFileStore`（#38） | `test_failure_and_corruption`（#38）        |
+| tests            | `tests/kadoka_relabel_batch_test.cpp`（#38）            | `kadoka_relabel_batch_test` を CTest に登録（#38） |
+
+## 依存で未対応の部分
+
+- プロセス単位のCPU時間制限と強制終了は、runner `tools/heavy_job/run_heavy_slot.sh` に依存します（#38）。2026-12-25 時点の main には runner がないため、このリポジトリ内では実装しません（#38）。
+- 学習の実行は runner の main 取り込み後に行います（#38）。runner 未着の間は学習を起動しません（#38）。
+- 再評価の一時停止・再開は、本文書の cursor 契約で扱えます。ジョブ全体の予算の減算は呼び出し元（runner 側）の責務です（#38）。
 
 ## 停止理由
 

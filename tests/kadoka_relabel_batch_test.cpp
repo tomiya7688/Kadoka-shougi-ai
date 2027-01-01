@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -320,6 +321,79 @@ void test_failure_and_corruption() {
     check(corruption_rejected, "malformed record must fail recovery");
 }
 
+// {
+//   責務: [test_queue_validation: backend実行前のqueue・予算・個体の拒否を確認する],
+//   処理: [1: 重複sample・不正局面・不正cursorを拒否する] [2: 個体数と負の時間予算を拒否する]
+//     [3: 拒否時にbackendと保存先が呼ばれないことを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_queue_validation() {
+    using namespace kadoka;
+    int backend_calls = 0;
+    shogi::runtime::FunctionAIBackend backend(shogi::runtime::AIBackendKind::Native, "backend",
+                                              [&backend_calls](const shogi::Position&, const shogi::SearchLimits&) {
+                                                  ++backend_calls;
+                                                  shogi::SearchResult result;
+                                                  result.best_move = shogi::runtime::move_from_usi("7g7f");
+                                                  result.nodes = 1;
+                                                  return result;
+                                              });
+    const std::vector<relabel::RelabelEvaluator> evaluators{
+        {{"sha256:" + std::string(64, '1')}, "v1", "cfg1", &backend},
+        {{"sha256:" + std::string(64, '2')}, "v2", "cfg2", &backend},
+    };
+    const auto no_save = [](const relabel::RelabelRecord&, const relabel::RelabelBatchCursor&) {
+        check(false, "rejected batch must not persist");
+        return false;
+    };
+    const auto expect_rejected = [&](relabel::RelabelBatchQueue queue, std::span<const relabel::RelabelEvaluator> pool,
+                                     const relabel::RelabelBatchRequest& request, const char* message) {
+        bool rejected = false;
+        try {
+            (void)relabel::evaluate_relabel_batch(queue, pool, request, no_save);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        check(rejected, message);
+    };
+    const auto base_queue = make_queue();
+    relabel::RelabelBatchRequest request;
+    request.cursor = {base_queue.revision, 0};
+    request.max_samples = 1;
+
+    auto duplicate = base_queue;
+    duplicate.sources[1].sample_id = duplicate.sources[0].sample_id;
+    expect_rejected(duplicate, evaluators, request, "duplicate sample identifiers must be rejected");
+
+    auto bad_sfen = base_queue;
+    bad_sfen.sources[2].position_sfen = "not-a-sfen";
+    bool sfen_rejected = false;
+    try {
+        (void)relabel::evaluate_relabel_batch(bad_sfen, evaluators, request, no_save);
+    } catch (const std::exception&) {
+        sfen_rejected = true;
+    }
+    check(sfen_rejected, "invalid position must be rejected before any backend call");
+
+    auto beyond = request;
+    beyond.cursor.next_index = base_queue.sources.size() + 1;
+    expect_rejected(base_queue, evaluators, beyond, "cursor beyond the queue must be rejected");
+
+    auto stale = request;
+    stale.cursor.queue_revision = "other-revision";
+    expect_rejected(base_queue, evaluators, stale, "cursor with a different revision must be rejected");
+
+    expect_rejected(base_queue, std::span<const relabel::RelabelEvaluator>(evaluators).first(1), request,
+                    "a batch with one evaluator must be rejected");
+
+    auto negative_time = request;
+    negative_time.max_time = std::chrono::milliseconds{-1};
+    expect_rejected(base_queue, evaluators, negative_time, "negative time budget must be rejected");
+
+    check(backend_calls == 0, "rejected batches must not call any backend");
+}
+
 } // namespace
 
 // {
@@ -332,6 +406,7 @@ int main() {
     try {
         test_resume_and_budgets();
         test_failure_and_corruption();
+        test_queue_validation();
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
