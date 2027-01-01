@@ -238,6 +238,13 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 
 - なし（主担当の決定: 名前なし純粋手法AIは、その手法だけを純粋に使う。手法以外の着手・学習設計や比較・完了条件を Issue に追記する必要はない。比較は #473 の共通枠に従う）
 
+### 実装状況（#481）
+
+- 完了: 離散化特徴の Naive Bayes 本体（`kadoka_shogi_pure_naive_bayes`）、Core 向け adapter（`kadoka_shogi_pure_naive_bayes_engine`、名前 `pure_naive_bayes`、履歴つき探索、node・時間・中断の予算、根視点の符号反転）、合成 fixture の試験（`pure_naive_bayes_engine_test`）。
+- 仕様不足で未実装: 離散化特徴の定義（閾値と bin）。adapter は特徴関数を注入する形にし、既定の特徴は決めない。
+- 未実装: Registry 登録（ID `pure_naive_bayes`）、リーグ登録、対局試験、学習パイプライン（自己生成・外部棋譜の分離と train/heldout の分割）、標準評価器との比較、固定 seed 再現の対局ログ。
+- 試験の範囲: 終局・千日手の判定は Core の判定関数を通すが、詰みの後継局面を直接確かめる試験は未作成（合成局面が未確定のため）。
+
 ### 承認
 
 - 承認日: 未承認
