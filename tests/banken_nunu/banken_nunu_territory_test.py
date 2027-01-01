@@ -193,6 +193,43 @@ class BankenNunuTerritoryTest(unittest.TestCase):
             tracker.observe(self._obs("Q2", ("a", "b")))
         self.assertEqual(len(tracker.history), 2)
 
+    # {
+    #   "責務": {"test_make_observation_uses_judge_for_transposition": "判定関数が同型と返した anchor だけが集合に入り、TRANSPOSITION で IN になることを確かめる（#508）"},
+    #   "処理": ["同型の組だけ True を返す判定関数を作る", "make_observation で観測を作る", "集合が P3 だけになり、TRANSPOSITION で IN になることを見る"]
+    # }
+    def test_make_observation_uses_judge_for_transposition(self) -> None:
+        pairs = {("Q9", "P3")}
+
+        def judge(position_id: str, anchor: str) -> bool:
+            return (position_id, anchor) in pairs
+
+        obs = bt.make_observation(self._territory(), judge, "Q9", ("a", "b", "d"), 0, 10)
+        self.assertEqual(obs.equivalent_anchor_ids, frozenset({"P3"}))
+        decision = bt.classify(self._territory(), obs, bt.FamiliarityPolicy())
+        self.assertIs(decision.state, bt.TerritoryState.IN_TERRITORY)
+        self.assertIs(decision.match_kind, bt.MatchKind.TRANSPOSITION)
+
+    # {
+    #   "責務": {"test_make_observation_without_equivalence_is_none": "判定関数が False のみを返すなら、同型の集合は空で、一致は NONE のままになることを確かめる（#508）"},
+    #   "処理": ["常に False の判定関数で観測を作る", "集合が空で、逸脱後の判定が NONE になることを見る"]
+    # }
+    def test_make_observation_without_equivalence_is_none(self) -> None:
+        obs = bt.make_observation(self._territory(), lambda _p, _a: False, "Q1", ("z",), 9, 50)
+        self.assertEqual(obs.equivalent_anchor_ids, frozenset())
+        decision = bt.classify(self._territory(), obs, bt.FamiliarityPolicy())
+        self.assertIs(decision.match_kind, bt.MatchKind.NONE)
+        self.assertIs(decision.state, bt.TerritoryState.OUT_OF_TERRITORY)
+
+    # {
+    #   "責務": {"test_make_observation_excludes_exact_anchor": "局面と同じ識別子の anchor は集合に入れず、EXACT_POSITION のままになることを確かめる（#508）"},
+    #   "処理": ["判定関数を常に True にする", "P3 の局面で観測を作る", "集合が空で EXACT_POSITION になることを見る"]
+    # }
+    def test_make_observation_excludes_exact_anchor(self) -> None:
+        obs = bt.make_observation(self._territory(), lambda _p, _a: True, "P3", ("a", "b", "c"), 0, 10)
+        self.assertEqual(obs.equivalent_anchor_ids, frozenset())
+        decision = bt.classify(self._territory(), obs, bt.FamiliarityPolicy())
+        self.assertIs(decision.match_kind, bt.MatchKind.EXACT_POSITION)
+
 
 if __name__ == "__main__":
     unittest.main()

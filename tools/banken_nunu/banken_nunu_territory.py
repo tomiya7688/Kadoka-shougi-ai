@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Sequence
+from typing import Callable, Sequence
 
 # 縄張りの状態。単純な bool の in_book にしないため、4 状態に分ける。
 # {
@@ -142,7 +142,7 @@ class FamiliarityPolicy:
 #     "anchor_distance": "最も近い anchor からの手数の距離",
 #     "coverage_visits": "学習データで同じ局面が visit された回数"
 #   },
-#   "補足": ["同型の判定は caller が行い、ここでは結果だけを受け取る（同型判定との結び付けは未完了: #508）", "familiarity の入力に特徴量距離・分岐の深さを加えるかは未決定（#508）"]
+#   "補足": ["同型の判定は caller が行う。make_observation は判定関数を受け取って結果を作る（将棋の SFEN 判定は分割 2 の範囲のため、本 v1 では未接続: #508）", "familiarity の入力に特徴量距離・分岐の深さは加えない。値を作る側が未実装のため（依存先は設計書の #508 の節: #508）"]
 # }
 @dataclass(frozen=True)
 class Observation:
@@ -151,6 +151,45 @@ class Observation:
     anchor_distance: int
     coverage_visits: int
     equivalent_anchor_ids: frozenset[str] = frozenset()
+
+
+# 2 つの局面識別子が同型かを返す判定関数の型。引数は (局面の識別子, anchor の識別子)。
+# {
+#   "責務": {"EquivalenceJudge": "局面識別子の組が同型かを返す判定関数の型を表す"},
+#   "補足": ["判定の中身（SFEN の同型判定など）は caller が持つ。同型と確かめられない時は False を返す（#508）"]
+# }
+EquivalenceJudge = Callable[[str, str], bool]
+
+
+# 同型判定の結果を使って、局面 1 つ分の観測を作る。
+# {
+#   "責務": {"make_observation": "判定関数で anchor との同型を求め、TRANSPOSITION 用の集合つきの Observation を作る"},
+#   "処理": ["局面と同じ識別子の anchor は集合から除く（完全一致は EXACT_POSITION で扱う）", "判定関数が True を返す anchor を同型の集合に入れる", "Observation を作る"],
+#   "引数": {
+#     "territory": "縄張りの定義（anchor の一覧を使う）",
+#     "judge": "同型判定の関数 (局面, anchor) -> bool",
+#     "position_id": "現在の局面の識別子",
+#     "route": "開始局面からの着手の列",
+#     "anchor_distance": "最も近い anchor からの手数の距離",
+#     "coverage_visits": "学習データで同じ局面が visit された回数"
+#   },
+#   "戻り値": {"observation": "判定に使う観測"},
+#   "エラー": "なし。負の距離や visit の検査は familiarity_score が ValueError で行う",
+#   "補足": ["判定関数が未接続の部分を True とみなさない。判定に使う値は judge の戻り値だけ（#508）"]
+# }
+def make_observation(
+    territory: OpeningTerritory,
+    judge: EquivalenceJudge,
+    position_id: str,
+    route: Sequence[str],
+    anchor_distance: int,
+    coverage_visits: int,
+) -> Observation:
+    # 局面と同じ識別子の anchor は完全一致として別に扱うため、同型の集合には入れない
+    equivalent = frozenset(
+        anchor for anchor in territory.anchor_positions if anchor != position_id and judge(position_id, anchor)
+    )
+    return Observation(position_id, tuple(route), anchor_distance, coverage_visits, equivalent)
 
 
 # 判定の結果。状態と、判定の根拠になった値を持つ。
