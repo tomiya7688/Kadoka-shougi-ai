@@ -232,6 +232,38 @@ void test_fallback_used_when_primary_empty() {
 }
 
 // {
+//   責務: [test_fallback_prefers_primary: 主が手を返すときは代わりを使わないことを確かめる],
+//   処理: [1: 主をargmax・代わりを最低点を返す選択器にする] [2: 有効な候補で呼ぶ] [3: 主の最高点が返るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_fallback_prefers_primary() {
+    // 代わりは最低点を返す選択器にして、主の結果と区別できるようにする。
+    class LowestSelector final : public MoveSelector {
+      public:
+        [[nodiscard]] std::string name() const override {
+            return "lowest";
+        }
+        [[nodiscard]] std::optional<Move> select(std::span<const ScoredMove> candidates) override {
+            const ScoredMove* lowest = nullptr;
+            for (const auto& candidate : candidates) {
+                if (lowest == nullptr || candidate.score < lowest->score)
+                    lowest = &candidate;
+            }
+            if (lowest == nullptr)
+                return std::nullopt;
+            return lowest->move;
+        }
+    };
+    FallbackSelector selector(std::make_unique<ArgmaxSelector>(), std::make_unique<LowestSelector>());
+    const std::vector<ScoredMove> candidates{{make_move(6, 6), 0.3}, {make_move(7, 7), 0.6}};
+    const auto move = selector.select(candidates);
+    require(move.has_value() && same_move(*move, make_move(7, 7)), "primary answer must be used when it has one");
+}
+
+// {
 //   責務: [test_fallback_rejects_null: 空の選択器で組み合わせを作らないことを確かめる],
 //   処理: [1: 片方をnullにして作成を試みる] [2: invalid_argumentが出るか確かめる],
 //   引数: [なし],
@@ -345,6 +377,22 @@ void test_randomizer_rejects_bad_parameters() {
     require(rejects(0.1, 1.5), "rate above 1 must be rejected");
     require(rejects(0.1, -0.2), "negative rate must be rejected");
     require(rejects(std::numeric_limits<double>::infinity(), 0.5), "infinite threshold must be rejected");
+    require(rejects(std::numeric_limits<double>::quiet_NaN(), 0.5), "NaN threshold must be rejected");
+    require(rejects(0.1, std::numeric_limits<double>::quiet_NaN()), "NaN rate must be rejected");
+}
+
+// {
+//   責務: [test_method_names_are_stable: 各方式の表示名が記録用の固定名になっていることを確かめる],
+//   処理: [1: 各選択器の name を取り出す] [2: 固定の名前と一致するか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_method_names_are_stable() {
+    require(ArgmaxSelector{}.name() == "argmax", "argmax name");
+    require(TopKSelector(2, 1).name() == "top_k", "top_k name");
+    require(kadoka::move_selector::NearBestRandomizer(0.1, 0.5, 1).name() == "near_best_randomizer", "randomizer name");
 }
 
 } // namespace
@@ -359,12 +407,14 @@ int main() {
         test_topk_same_seed_is_deterministic();
         test_topk_k_zero_rejected();
         test_fallback_used_when_primary_empty();
+        test_fallback_prefers_primary();
         test_fallback_rejects_null();
         test_randomizer_clear_gap_is_argmax();
         test_randomizer_zero_rate_is_argmax();
         test_randomizer_stays_within_near_set();
         test_randomizer_seed_replay();
         test_randomizer_rejects_bad_parameters();
+        test_method_names_are_stable();
     } catch (const std::exception& error) {
         std::cerr << "move_selector_test failed: " << error.what() << '\n';
         return 1;

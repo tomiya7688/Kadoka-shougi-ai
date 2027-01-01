@@ -2,7 +2,7 @@
 
 - 目的: 学習出力のスコアから実際の着手を選ぶ部分を差し替え可能にする共通インターフェース `MoveSelector` と、その2つの実装（argmax、top-k 抽選）、代わりの選択器による fallback の仕様を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-08
+- 最終確認日: 2026-12-25
 - 親ページ: [学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)
 
 > **この文書は日本語正本（canonical document）です。**
@@ -61,3 +61,18 @@
 - 散らす場合も近似候補の中だけから選び、両方の近似候補が出ること。
 - 同じ seed と同じ呼び出し順なら同じ列になること。
 - 負の閾値、範囲外の確率、非有限の閾値が拒否されること。
+- 非有限の確率（NaN）が拒否されること。
+- 主の選択器が手を返すとき、代わりの選択器を使わないこと（#44）。
+- 各方式の表示名（`argmax`、`top_k`、`near_best_randomizer`）が固定の名前であること（#44）。
+
+## Issue #44 の完了条件との対応
+
+- Selector I/F: `MoveSelector` と `ScoredMove` を実装済みです（#44）。
+- 2 実装: `ArgmaxSelector` と `TopKSelector` を実装済みです（#44）。`NearBestRandomizer` と `FallbackSelector` は追加の実装です（#44）。
+- deterministic tests: `kadoka_move_selector_test` で、seed の再現性と非有限値の除外を検査します（#44）。
+
+## 依存で未実施の部分
+
+- 学習出力（学習器が出すスコア）から、この Selector へ接続する部分は未実施です（#44）。依存先は学習の実行基盤 `tools/heavy_job/run_heavy_slot.sh` で、このブランチの時点では main に入っていません（runner 未着）（#44）。
+- そのため、学習を実行した結果を使う検査は行いません。学習を実行するのは runner が main に入った後です（#44）。
+- 接続は、runner が main に入った後の別の作業で扱います（#44）。
