@@ -53,6 +53,10 @@ bool checked_on_every_move(
 
 } // namespace
 
+bool same_repetition_identity(const Position& lhs, const Position& rhs) {
+    return same_repetition_state(lhs, rhs);
+}
+
 RepetitionResult adjudicate_repetition(std::span<const Position> history) {
     if (history.empty()) {
         return {};
