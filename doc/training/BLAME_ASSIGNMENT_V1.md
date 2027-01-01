@@ -1,7 +1,7 @@
-# Blame Assignment v1
+# 責任割り当て（Blame Assignment）v1
 
 - 状態: v1 仕様
-- 最終確認日: 2026-12-10
+- 最終確認日: 2026-12-25
 
 ## 要約
 

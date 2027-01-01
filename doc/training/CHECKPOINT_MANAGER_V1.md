@@ -1,7 +1,7 @@
-# Training Checkpoint Manager v1
+# 学習チェックポイント管理（Training Checkpoint Manager）v1
 
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 ## 目的
 

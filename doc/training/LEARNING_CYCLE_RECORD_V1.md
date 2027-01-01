@@ -1,8 +1,8 @@
-# Learning Cycle Record v1
+# 学習サイクル記録（Learning Cycle Record）v1
 
 - 目的: 1回の学習サイクルで使ったデータセットとチェックポイントを、学習前後の採用判定の結果と一緒に1つの記録へまとめる CLI の仕様を定義します。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-25
 - 関連: [League Learning Adoption Gate v1](LEAGUE_LEARNING_ADOPTION_V1.md)、[League Dataset Export v1](LEAGUE_DATASET_EXPORT_V1.md)、[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)
 
 ## 要約
