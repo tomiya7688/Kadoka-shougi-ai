@@ -1,6 +1,7 @@
 #include "kadoka/ai_package/sandbox_backend.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,7 +27,119 @@ bool contains_feature(const std::vector<SandboxFeature>& features, SandboxFeatur
     return std::find(features.begin(), features.end(), feature) != features.end();
 }
 
+/*
+{
+  "責務": {
+    "contains_nul": "文字列にNUL文字が含まれるかを判定する"
+  },
+  "引数": {
+    "text": "検査する文字列"
+  },
+  "戻り値": {
+    "found": "NUL文字が含まれていればtrue"
+  }
+}
+*/
+bool contains_nul(const std::string& text) {
+    return text.find('\0') != std::string::npos;
+}
+
+/*
+{
+  "責務": {
+    "add_issue": "起動設定の問題1件を一覧へ追加する"
+  },
+  "引数": {
+    "issues": "問題の一覧（追加先）",
+    "code": "問題の種類",
+    "path": "問題のある場所",
+    "message": "人が読むための理由"
+  },
+  "副作用": {
+    "内部状態": "issues に1件加える"
+  }
+}
+*/
+void add_issue(std::vector<LaunchConfigIssue>& issues, LaunchConfigIssueCode code, std::string path,
+               std::string message) {
+    issues.push_back(LaunchConfigIssue{code, std::move(path), std::move(message)});
+}
+
 } // namespace
+
+/*
+{
+  "責務": {
+    "validate_launch_config": "起動設定の形式を検査し、問題の一覧を返す（起動はしない）"
+  },
+  "処理": [
+    "実行ファイルが空なら問題にする",
+    "実行ファイル・引数・作業ディレクトリ・環境変数の名前と値にNUL文字があれば問題にする",
+    "環境変数名の空・'='の混入・重複を問題にする",
+    "作業ディレクトリが空の場合は既定（runner または backend が決める）として扱い、検査しない"
+  ],
+  "引数": {
+    "launch": "検査する起動設定"
+  },
+  "戻り値": {
+    "issues": "見つかった問題の一覧。空なら形式は正しい"
+  },
+  "副作用": {
+    "内部状態": "なし。プロセスは起動しない"
+  }
+}
+*/
+std::vector<LaunchConfigIssue> validate_launch_config(const SandboxLaunchConfig& launch) {
+    std::vector<LaunchConfigIssue> issues;
+
+    // 実行ファイルが無い起動は、どの隔離方式でも意味がない
+    if (launch.executable.empty()) {
+        add_issue(issues, LaunchConfigIssueCode::empty_executable, "$.executable",
+                  "実行ファイルが空のため、起動できません");
+    }
+    if (contains_nul(launch.executable)) {
+        add_issue(issues, LaunchConfigIssueCode::nul_character, "$.executable",
+                  "実行ファイルの名前にNUL文字が含まれています");
+    }
+
+    // 引数はOSへそのまま渡されるため、NUL文字があると途中で切れてしまう
+    for (std::size_t i = 0; i < launch.arguments.size(); ++i) {
+        if (contains_nul(launch.arguments[i])) {
+            add_issue(issues, LaunchConfigIssueCode::nul_character, "$.arguments[" + std::to_string(i) + "]",
+                      "引数にNUL文字が含まれています");
+        }
+    }
+
+    // 作業ディレクトリが空なら既定に任せる。空でなければNUL文字だけを検査する
+    if (contains_nul(launch.working_directory)) {
+        add_issue(issues, LaunchConfigIssueCode::nul_character, "$.working_directory",
+                  "作業ディレクトリにNUL文字が含まれています");
+    }
+
+    // 環境変数の名前と値を検査する。重複は後から出現したものを報告する
+    std::vector<std::string> seen_names;
+    for (std::size_t i = 0; i < launch.environment.size(); ++i) {
+        const std::string& name = launch.environment[i].first;
+        const std::string path = "$.environment[" + std::to_string(i) + "]";
+        if (name.empty()) {
+            add_issue(issues, LaunchConfigIssueCode::empty_environment_name, path + ".name", "環境変数名が空です");
+        } else if (name.find('=') != std::string::npos) {
+            add_issue(issues, LaunchConfigIssueCode::environment_name_has_equals, path + ".name",
+                      "環境変数名に '=' が含まれています");
+        }
+        if (contains_nul(name) || contains_nul(launch.environment[i].second)) {
+            add_issue(issues, LaunchConfigIssueCode::nul_character, path,
+                      "環境変数の名前または値にNUL文字が含まれています");
+        }
+        if (std::find(seen_names.begin(), seen_names.end(), name) != seen_names.end()) {
+            add_issue(issues, LaunchConfigIssueCode::duplicate_environment_name, path + ".name",
+                      "環境変数名が重複しています");
+        } else {
+            seen_names.push_back(name);
+        }
+    }
+    return issues;
+}
 
 /*
 {
@@ -52,7 +165,7 @@ bool SandboxCapabilityReport::can_enforce(SandboxFeature feature) const noexcept
     "prepare": "ポリシーと起動設定を検査し、起動してよいかを判定する"
   },
   "処理": [
-    "起動設定の実行ファイルが空なら拒否する",
+    "validate_launch_config で起動設定の形式に問題があれば拒否する（実行ファイルが空を含む）",
     "ポリシーの要求項目を required_enforcement で求める",
     "capabilities の報告に無い要求項目を未対応として集める",
     "未対応が無ければ accepted、あれば allows_unenforced_policy の許可に応じて判定する"
@@ -72,10 +185,11 @@ bool SandboxCapabilityReport::can_enforce(SandboxFeature feature) const noexcept
 SandboxPrepareResult SandboxBackend::prepare(const SandboxPolicy& policy, const SandboxLaunchConfig& launch) const {
     SandboxPrepareResult result{};
 
-    // 実行ファイルが無い起動は、どの隔離方式でも意味がないので最初に拒否する
-    if (launch.executable.empty()) {
+    // 起動設定の形式が不正なら、どの隔離方式でも起動の意味がないので最初に拒否する
+    const std::vector<LaunchConfigIssue> issues = validate_launch_config(launch);
+    if (!issues.empty()) {
         result.status = SandboxPrepareStatus::refused;
-        result.message = "実行ファイルが空のため、起動できません";
+        result.message = issues.front().message;
         return result;
     }
 

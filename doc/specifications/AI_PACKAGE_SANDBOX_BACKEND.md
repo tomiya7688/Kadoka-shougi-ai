@@ -2,7 +2,7 @@
 
 - 目的: AI Package の権限要求（manifest）から隔離ポリシーを作り、OS別のサンドボックス実装を同じ境界で差し替えられるようにします。
 - 状態: 一部実装（共通インターフェースと null backend を実装済み。OS固有の backend は未実装）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 > **この文書は日本語正本（canonical document）です。** サンドボックス backend の仕様については、この日本語版を正として扱います。
 
@@ -23,6 +23,7 @@ AI Package は、manifest で要求した権限（network、filesystem、child p
 - backend の共通インターフェース（`SandboxBackend`）と能力報告（`SandboxCapabilityReport`）
 - 起動前の判定（`prepare`）と、未対応項目の報告（`SandboxPrepareResult`）
 - 隔離しない null backend（`NullSandboxBackend`）
+- 起動設定（`SandboxLaunchConfig`）の形式検査（`validate_launch_config`）。詳細は [起動設定の検査](../ai/SANDBOX_LAUNCH_CONFIG_V1.md)
 
 範囲に含まないもの:
 
@@ -104,7 +105,7 @@ flowchart LR
 
 `prepare` の判定は次の順序です。
 
-1. 実行ファイル（`launch.executable`）が空なら `refused`
+1. 起動設定の形式（`validate_launch_config`）に問題があれば `refused`（実行ファイルが空を含む）
 2. `required_enforcement` で要求項目を求める
 3. `capabilities()` が強制できない項目を `unsupported_features` に集める
 4. 未対応が無ければ `accepted`
@@ -132,6 +133,16 @@ Linux の seccomp、Windows の job object などは、次の条件を満たす�
 - 許可一覧（ホスト名、読み取りパス、プログラム名、環境変数名）の強制を、実装できた範囲で報告する
 - 起動の処理は `prepare` の後に行い、`refused` の場合は起動しない
 
+### OS 固有 backend が未実装の理由と依存先
+
+Issue #79 の完了条件のうち、共通インターフェース・null backend・能力の検査（テスト）はこの版で実装済みです。OS 固有の backend は、次の依存が揃うまで実装できないため、この版では含めません。
+
+- Linux の seccomp / namespace / cgroup の backend: 実機の Linux 環境で実際に隔離が効くことを確かめる必要があり、CI 上の検証環境が未整備のため。依存先は、Linux 実行環境の用意と、runner（#63）による起動経路の確定です。
+- Windows の job object の backend: Windows 実機での検証が必要なため。依存先は、Windows 実行環境の用意と、runner（#63）による起動経路の確定です。
+- 許可一覧（`allowlist_contents`）の強制: 実 backend が個別に実装する項目のため、共通の判定では強制を主張しません（能力報告に含めない）。依存先は各 OS backend の実装です。
+
+これらが揃うまで、`NullSandboxBackend` は既定で拒否し、隔離を主張しません（`provides_isolation=false`）。
+
 ## 検証
 
 テストは `tests/ai_package_sandbox_backend_test.cpp` にあります。次を確かめます。
@@ -141,6 +152,7 @@ Linux の seccomp、Windows の job object などは、次の条件を満たす�
 - `required_enforcement` が、拒否と上限の項目を固定の順序で返す
 - null backend は既定で拒否し、明示の許可があるときだけ未隔離で受理する
 - 能力報告に基づき、強制できる項目だけが未対応から外れる
+- 起動設定の形式の問題（空の実行ファイル、NUL文字、環境変数名の空・`=`・重複）が、場所つきで報告され、形式不正は許可があっても拒否される
 
 ## 判断記録
 
@@ -148,8 +160,10 @@ Linux の seccomp、Windows の job object などは、次の条件を満たす�
 - 未知の種類は、検査より先に拒否した（列挙値として扱えないため）。
 - null backend は既定で拒否にした（隔離なしでの起動を、明示の許可に限るため）。
 - `prepare` は起動しないにした（起動の責務は runner に分けるため）。
+- 起動設定の形式が不正なら、許可があっても拒否にした（隔離の有無と無関係に不正な値で起動しないため）。既定値の理由と退けた案は [起動設定の検査 v1](../ai/SANDBOX_LAUNCH_CONFIG_V1.md) を参照。
 
 ## 関連文書
 
 - `AI_PACKAGE_MANIFEST_PERMISSIONS.md`: 権限と資源の manifest の形式（正本）
 - `AI_PACKAGE_INTEGRITY_CHECKER.md`: AI Package の整合性検査
+- [サンドボックス起動設定の検査 v1](../ai/SANDBOX_LAUNCH_CONFIG_V1.md): 起動設定の形式検査と既定値（実装済み）
