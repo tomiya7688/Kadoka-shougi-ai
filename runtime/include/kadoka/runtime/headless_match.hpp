@@ -25,7 +25,8 @@ struct MatchLimits {
     std::optional<PlayerTimeControl> white_time_control{};
     // Total Engine::search calls allowed for one side on one ply. A value of 1
     // means an illegal output is not retried. A value of 0 stops immediately.
-    std::uint32_t max_engine_attempts_per_turn{3};
+    // Default 200 is the user-decided shared retry limit (D-52).
+    std::uint32_t max_engine_attempts_per_turn{200};
     // Safety guard for malformed engines/games that do not reach another
     // adjudicated result. Repetition is checked before this guard is hit.
     std::uint32_t max_plies{512};
