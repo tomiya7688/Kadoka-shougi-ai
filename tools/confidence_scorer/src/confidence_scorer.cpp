@@ -96,7 +96,18 @@ ConfidenceResult DefaultConfidenceScorer::score(const ConfidenceInputs& inputs) 
         throw std::invalid_argument("at least one confidence evidence input is required");
 
     const double confidence = std::clamp(total / static_cast<double>(evidence_count), 0.0, 1.0);
-    return {inputs, confidence, 1.0 - confidence, evidence_count};
+    return {inputs, confidence, 1.0 - confidence, evidence_count, kDefaultConfidenceVersion};
+}
+
+// {
+//   責務: [version: v1式の版を返す],
+//   処理: [1: kDefaultConfidenceVersionを返す],
+//   引数: [],
+//   戻り値: [version: "v1"],
+//   副作用: [なし]
+// }
+std::string_view DefaultConfidenceScorer::version() const noexcept {
+    return kDefaultConfidenceVersion;
 }
 
 } // namespace kadoka::confidence
