@@ -2,7 +2,7 @@
 
 - 目的: AI Package の版ごとの信頼状態（official、verified、unverified、blocked）と、その監査情報を保持し、直列化して往復させる仕組みを定めます。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 > **この文書は日本語正本（canonical document）です。** 信頼状態ストアの仕様については、この日本語版を正として扱います。
 
@@ -114,3 +114,12 @@ JSON の値は小文字の文字列で書きます。それ以外の文字列は
 - 信頼状態は Issue の用語（official、verified、unverified、blocked）に合わせました。遮断は `blocked` で表し、別の「revoked」状態は作りません。
 - 同じ版の内容は、ハッシュで束縛します。版を変えずに内容だけ差し替えることを防ぐためです。
 - 時刻と理由は呼び出し側が与えます。ストアは時計とファイルに依存しないため、テストと再現が容易です。
+
+## Issue #78 の完了条件の確認
+
+- Issue #78 は、main に実装が既にある状態で再確認しました（#78）。既存の枝（`issue-78` を含むもの）は無く、origin/main を基点にしました（#78）。
+- 完了条件「store」: 版ごとの信頼状態、発行元・署名の参照、理由、更新時刻を保持し、`set`・`get`・`list`・`revoke` で登録と検索（lookup）と更新（update）を行います。`tests/model_hub_trust_store_test.cpp` の `test_set_get_list` と `test_audit_and_validation` で確認しました（#78）。
+- 完了条件「persistence」: 直列化と厳格な復元を実装し、`test_round_trip`（往復のバイト一致）と `test_strict_deserialize`（未対応の版、未知の信頼状態、重複キー、未知の項目の拒否）で確認しました（#78）。
+- 完了条件「blocked handling tests」: `test_revoke_and_relock` で、遮断された版を `blocked` 以外へ戻せないこと、理由だけを更新できることを確認しました（#78）。
+- 範囲の注意: ファイルの読み書きは範囲外です（#78）。呼び出し側が JSON の文字列を受け渡します。Issue の「persistence」は、直列化と復元の契約で満たすと判断しました。ファイル保存を求める場合は、呼び出し側の別の作業で扱います（#78）。
+- 確認結果: `taskset -c 0 nice -n 19` の -j1 で `model_hub_trust_store_test` のみをビルドし、`ctest -R model_hub_trust_store` が成功しました（103 件の検証が成功、#78）。
