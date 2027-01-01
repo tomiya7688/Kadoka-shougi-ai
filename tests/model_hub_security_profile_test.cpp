@@ -438,6 +438,116 @@ int run_all_tests() {
     expect_error_from_json(profiles_json(sixty_four), SecurityProfileErrorCode::too_many_profiles,
                            "利用者プロファイルだけ64件でも組み込みと合わせて超えるなら拒否されるべきです");
 
+    SecurityProfileStore overrides;
+    overrides.set_profile(make_uniform("lab", ProfileDecision::ask));
+    check(overrides.effective_profile_name("pkg.a") == "standard", "上書きが無ければ既定が適用されるべきです");
+    overrides.set_package_override("pkg.a", "lab");
+    check(overrides.effective_profile_name("pkg.a") == "lab", "上書きは既定より優先されるべきです");
+    check(overrides.effective_profile("pkg.a").decisions.at(PermissionKind::gpu) == ProfileDecision::ask,
+          "上書き先の内容がパッケージに適用されるべきです");
+    check(overrides.effective_profile_name("pkg.b") == "standard", "他のパッケージには影響しないべきです");
+    check(overrides.package_override("pkg.a").value_or("") == "lab", "割り当てを取得できるべきです");
+    check(!overrides.package_override("pkg.b").has_value(), "上書きが無いパッケージは nullopt であるべきです");
+    overrides.set_default_profile("strict");
+    check(overrides.effective_profile_name("pkg.a") == "lab" && overrides.effective_profile_name("pkg.b") == "strict",
+          "既定を変えても上書きは残り、上書きの無いパッケージは新しい既定に従うべきです");
+    overrides.set_package_override("pkg.a", "permissive");
+    check(overrides.list_package_overrides().size() == 1 &&
+              overrides.package_override("pkg.a").value_or("") == "permissive",
+          "同じパッケージへの再設定は置き換えであるべきです");
+    overrides.clear_package_override("pkg.a");
+    overrides.clear_package_override("pkg.a");
+    check(overrides.list_package_overrides().empty() && overrides.effective_profile_name("pkg.a") == "strict",
+          "上書きの解除は冪等で、既定に戻るべきです");
+    expect_code(
+        SecurityProfileErrorCode::unknown_profile,
+        [&overrides]() { overrides.set_package_override("pkg.c", "missing"); },
+        "未登録のプロファイルはパッケージに割り当てられないべきです");
+    expect_code(
+        SecurityProfileErrorCode::invalid_value, [&overrides]() { overrides.set_package_override("-bad", "lab"); },
+        "先頭が英数字でないパッケージ識別子は拒否されるべきです");
+    expect_code(
+        SecurityProfileErrorCode::invalid_value,
+        [&overrides]() { overrides.set_package_override(std::string(65, 'a'), "standard"); },
+        "65文字のパッケージ識別子は拒否されるべきです");
+    check(overrides.list_package_overrides().empty(), "失敗した割り当ては状態を変えないべきです");
+
+    SecurityProfileStore in_use;
+    in_use.set_profile(make_uniform("lab", ProfileDecision::ask));
+    in_use.set_package_override("pkg.a", "lab");
+    in_use.set_package_override("pkg.b", "standard");
+    expect_code(
+        SecurityProfileErrorCode::profile_in_use, [&in_use]() { in_use.reset_profile("lab"); },
+        "上書きに使われる利用者プロファイルは削除できないべきです");
+    check(in_use.get_profile("lab").name == "lab", "拒否された削除は状態を変えないべきです");
+    in_use.reset_profile("standard");
+    check(in_use.package_override("pkg.b").value_or("") == "standard", "組み込みの reset は上書きを消さないべきです");
+    in_use.clear_package_override("pkg.a");
+    in_use.reset_profile("lab");
+    check(in_use.list_profiles().size() == 3, "上書きを外せば利用者プロファイルを削除できるべきです");
+    in_use.reset_all();
+    check(in_use.list_package_overrides().empty(), "reset_all は上書きも工場出荷時の状態に戻すべきです");
+    check(security_profile_error_name(SecurityProfileErrorCode::profile_in_use) == "profile_in_use" &&
+              security_profile_error_name(SecurityProfileErrorCode::too_many_overrides) == "too_many_overrides",
+          "新しい問題種類の語が一致するべきです");
+
+    SecurityProfileStore full_overrides;
+    for (std::size_t index = 0; index < kadoka::model_registry::kMaxPackageOverrides; ++index)
+        full_overrides.set_package_override("pkg" + std::to_string(index), "standard");
+    check(full_overrides.list_package_overrides().size() == kadoka::model_registry::kMaxPackageOverrides,
+          "件数上限の直前までは割り当てられるべきです");
+    expect_code(
+        SecurityProfileErrorCode::too_many_overrides,
+        [&full_overrides]() { full_overrides.set_package_override("extra", "standard"); },
+        "件数上限を超える新規の割り当ては拒否されるべきです");
+    full_overrides.set_package_override("pkg0", "strict");
+    check(full_overrides.effective_profile_name("pkg0") == "strict",
+          "上限到達後も既存の割り当ては置き換えられるべきです");
+
+    SecurityProfileStore saved;
+    saved.set_profile(make_uniform("lab", ProfileDecision::ask));
+    saved.set_package_override("pkg.a", "lab");
+    saved.set_package_override("pkg.b", "standard");
+    saved.set_default_profile("lab");
+    const std::string saved_json = saved.serialize();
+    check(saved_json.find("\"package_overrides\": {") != std::string::npos,
+          "上書きは package_overrides として保存されるべきです");
+    const auto reloaded = SecurityProfileStore::deserialize(saved_json);
+    check(reloaded.serialize() == saved_json, "上書きを含む状態はバイト単位で同一であるべきです");
+    check(reloaded.list_package_overrides() == saved.list_package_overrides(), "上書きの内容が復元されるべきです");
+    check(reloaded.effective_profile_name("pkg.a") == "lab" && reloaded.effective_profile_name("pkg.c") == "lab",
+          "復元後も上書きと既定が適用されるべきです");
+    check(SecurityProfileStore().serialize().find("package_overrides") == std::string::npos,
+          "上書きが無い保存内容は旧版と同じく省略されるべきです");
+
+    const auto with_overrides = [](const std::string& body) {
+        return R"({"schema":"kadoka.model_hub_security_profile","version":1,"default_profile":"standard",)"
+               R"("profiles":[],"package_overrides":)" +
+               body + "}";
+    };
+    check(SecurityProfileStore::deserialize(with_overrides(R"({"pkg.a":"permissive"})"))
+                  .effective_profile_name("pkg.a") == "permissive",
+          "正しい package_overrides は読み込めるべきです");
+    expect_error_from_json(with_overrides(R"({"pkg.a":"missing"})"), SecurityProfileErrorCode::unknown_profile,
+                           "存在しないプロファイルへの上書きは拒否されるべきです");
+    expect_error_from_json(with_overrides(R"({"-bad":"standard"})"), SecurityProfileErrorCode::invalid_value,
+                           "不正なパッケージ識別子は拒否されるべきです");
+    expect_error_from_json(with_overrides(R"({"pkg.a":1})"), SecurityProfileErrorCode::invalid_type,
+                           "割り当て先が文字列でなければ拒否されるべきです");
+    expect_error_from_json(with_overrides(R"([])"), SecurityProfileErrorCode::invalid_type,
+                           "package_overrides が object でなければ拒否されるべきです");
+    expect_error_from_json(with_overrides(R"({"pkg.a":"standard","pkg.a":"strict"})"),
+                           SecurityProfileErrorCode::duplicate_entry, "重複したパッケージ識別子は拒否されるべきです");
+    std::string many = "{";
+    for (std::size_t index = 0; index <= kadoka::model_registry::kMaxPackageOverrides; ++index) {
+        if (index > 0)
+            many += ",";
+        many += "\"pkg" + std::to_string(index) + "\":\"standard\"";
+    }
+    many += "}";
+    expect_error_from_json(with_overrides(many), SecurityProfileErrorCode::too_many_overrides,
+                           "上書きの件数上限を超える保存内容は拒否されるべきです");
+
     return g_assertions;
 }
 
