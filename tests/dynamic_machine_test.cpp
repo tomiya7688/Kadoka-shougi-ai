@@ -1,8 +1,10 @@
 #include "kadoka/dynamic_machine/board_delta.hpp"
+#include "kadoka/dynamic_machine/dynamic_distance.hpp"
 #include "kadoka/dynamic_machine/dynamic_machine.hpp"
 #include "kadoka/movegen.hpp"
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -45,6 +47,24 @@ using kadoka::shogi::Square;
 void require(const bool condition, const std::string& message) {
     if (!condition)
         throw std::runtime_error(message);
+}
+
+/*
+{
+  "責務": { "throws_invalid_argument": "関数が std::invalid_argument を送出するかを調べる" },
+  "処理": ["関数を実行し、std::invalid_argument を受けたら true を返す", "例外が無い、または別の例外なら false を返す"],
+  "引数": { "fn": "調べる処理" },
+  "戻り値": { "thrown": "std::invalid_argument が送出されたとき true" },
+  "補足": ["他の例外は捕まえず、そのまま外へ伝える"]
+}
+*/
+template <typename Fn> bool throws_invalid_argument(Fn&& fn) {
+    try {
+        fn();
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
 }
 
 /*
@@ -526,6 +546,157 @@ void test_component_helpers() {
 
 /*
 {
+  "責務": { "test_distance_fixtures": "重み付き L1 と L2 の距離を手計算の値と照らし合わせる" },
+  "処理": [
+    "L1: |1-0|*1 + |1-1|*2 + |0-2|*0.5 = 2 を確かめる",
+    "L2: 1*1^2 + 2*0^2 + 0.5*2^2 = 3 の平方根を確かめる",
+    "対称性: 入れ替えても同じ値になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "手計算の値と一致しないとき" }
+}
+*/
+void test_distance_fixtures() {
+    const std::array<double, 3> before{0.0, 1.0, 2.0};
+    const std::array<double, 3> after{1.0, 1.0, 0.0};
+    const std::array<double, 3> weights{1.0, 2.0, 0.5};
+    require(std::abs(kadoka::dynamic_machine::weighted_l1_distance(before, after, weights) - 2.0) < 1e-12,
+            "weighted L1 must match the hand calculation");
+    require(std::abs(kadoka::dynamic_machine::weighted_l2_distance(before, after, weights) - std::sqrt(3.0)) < 1e-12,
+            "weighted L2 must match the hand calculation");
+    require(kadoka::dynamic_machine::weighted_l1_distance(after, before, weights) ==
+                kadoka::dynamic_machine::weighted_l1_distance(before, after, weights),
+            "weighted L1 must be symmetric");
+}
+
+/*
+{
+  "責務": { "test_cosine_change": "コサインの変化量の境界（同一、直交、反対、ゼロベクトル）を確かめる" },
+  "処理": [
+    "同一なら 0、直交なら 1、反対なら 2 を確かめる",
+    "両方ゼロなら 0、片方だけゼロなら 1 を確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "期待する境界値と一致しないとき" }
+}
+*/
+void test_cosine_change() {
+    using kadoka::dynamic_machine::cosine_change_distance;
+    const std::array<double, 2> x{1.0, 0.0};
+    const std::array<double, 2> y{0.0, 1.0};
+    const std::array<double, 2> minus_x{-1.0, 0.0};
+    const std::array<double, 2> zero{0.0, 0.0};
+    require(std::abs(cosine_change_distance(x, x)) < 1e-12, "identical vectors must have zero change");
+    require(std::abs(cosine_change_distance(x, y) - 1.0) < 1e-12, "orthogonal vectors must have change 1");
+    require(std::abs(cosine_change_distance(x, minus_x) - 2.0) < 1e-12, "opposite vectors must have change 2");
+    require(cosine_change_distance(zero, zero) == 0.0, "two zero vectors must have zero change");
+    require(cosine_change_distance(zero, x) == 1.0, "a zero vector against a non-zero vector must have change 1");
+}
+
+/*
+{
+  "責務": { "test_latent_distance": "埋め込みの L2 距離と、次元・空の検査を確かめる" },
+  "処理": [
+    "{3,4} と {0,0} の距離が 5 になることを確かめる",
+    "次元の不一致と空の入力が例外になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "期待する値・例外と一致しないとき" }
+}
+*/
+void test_latent_distance() {
+    using kadoka::dynamic_machine::latent_distance;
+    const std::array<double, 2> a{3.0, 4.0};
+    const std::array<double, 2> origin{0.0, 0.0};
+    const std::array<double, 3> three{0.0, 0.0, 0.0};
+    const std::array<double, 0> empty{};
+    require(std::abs(latent_distance(origin, a) - 5.0) < 1e-12, "latent distance must be the Euclidean norm");
+    require(throws_invalid_argument([&] { (void)latent_distance(origin, three); }), "mismatched dimensions must throw");
+    require(throws_invalid_argument([&] { (void)latent_distance(empty, empty); }), "empty embeddings must throw");
+}
+
+/*
+{
+  "責務": { "test_dynamic_cascade": "割引和の値、gamma = 0 の退化、範囲外の gamma の拒否を確かめる" },
+  "処理": [
+    "1 + 0.5*2 + 0.25*4 = 3 を確かめる",
+    "gamma = 0 なら即時の値だけになることを確かめる",
+    "応手が空なら即時の値と同じになることを確かめる",
+    "gamma が範囲外なら例外になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "期待する値・例外と一致しないとき" }
+}
+*/
+void test_dynamic_cascade() {
+    using kadoka::dynamic_machine::dynamic_cascade;
+    using kadoka::dynamic_machine::kDefaultCascadeGamma;
+    const std::array<double, 2> replies{2.0, 4.0};
+    const std::array<double, 0> none{};
+    require(std::abs(dynamic_cascade(1.0, replies, 0.5) - 3.0) < 1e-12, "cascade must match the hand calculation");
+    require(dynamic_cascade(1.0, replies, 0.0) == 1.0, "gamma 0 must keep only the immediate delta");
+    require(dynamic_cascade(1.0, none, kDefaultCascadeGamma) == 1.0, "no replies must keep only the immediate delta");
+    require(throws_invalid_argument([&] { (void)dynamic_cascade(1.0, replies, -0.1); }), "negative gamma must throw");
+    require(throws_invalid_argument([&] { (void)dynamic_cascade(1.0, replies, 1.5); }), "gamma above 1 must throw");
+}
+
+/*
+{
+  "責務": { "test_dominant_share": "寄与の偏りの割合（一様、一極集中、全て0）を確かめる" },
+  "処理": [
+    "{1,1,2} の最大成分の割合が 0.5 になることを確かめる",
+    "全て0なら 0 になることを確かめる",
+    "負の寄与が例外になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "期待する値・例外と一致しないとき" }
+}
+*/
+void test_dominant_share() {
+    using kadoka::dynamic_machine::dominant_share;
+    const std::array<double, 3> mixed{1.0, 1.0, 2.0};
+    const std::array<double, 2> zeros{0.0, 0.0};
+    const std::array<double, 2> negative{1.0, -1.0};
+    require(std::abs(dominant_share(mixed) - 0.5) < 1e-12, "dominant share must be the largest part of the sum");
+    require(dominant_share(zeros) == 0.0, "all-zero contributions must have share 0");
+    require(throws_invalid_argument([&] { (void)dominant_share(negative); }), "negative contributions must throw");
+}
+
+/*
+{
+  "責務": { "test_distance_invalid_inputs": "重みと値の不正（長さ不一致、負の重み、NaN）を例外で拒否することを確かめる" },
+  "処理": [
+    "重みの長さの不一致を拒否する",
+    "負の重みを拒否する",
+    "NaN の値を拒否する"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "例外が送出されないとき" }
+}
+*/
+void test_distance_invalid_inputs() {
+    using kadoka::dynamic_machine::weighted_l1_distance;
+    const std::array<double, 2> a{0.0, 1.0};
+    const std::array<double, 2> b{1.0, 0.0};
+    const std::array<double, 1> short_weights{1.0};
+    const std::array<double, 2> negative_weights{1.0, -1.0};
+    const std::array<double, 2> nan_values{std::numeric_limits<double>::quiet_NaN(), 0.0};
+    const std::array<double, 2> ones{1.0, 1.0};
+    require(throws_invalid_argument([&] { (void)weighted_l1_distance(a, b, short_weights); }),
+            "weight length mismatch must throw");
+    require(throws_invalid_argument([&] { (void)weighted_l1_distance(a, b, negative_weights); }),
+            "negative weight must throw");
+    require(throws_invalid_argument([&] { (void)weighted_l1_distance(nan_values, b, ones); }), "NaN value must throw");
+}
+
+/*
+{
   "責務": { "run_all": "各テストを実行し、失敗を報告する" },
   "処理": ["テストを順に実行して結果を表示する", "失敗が1件でもあれば非0を返す"],
   "引数": {},
@@ -549,6 +720,12 @@ int run_all() {
         {"invalid_options_throw", test_invalid_options_throw},
         {"dataset_tags", test_dataset_tags},
         {"component_helpers", test_component_helpers},
+        {"distance_fixtures", test_distance_fixtures},
+        {"cosine_change", test_cosine_change},
+        {"latent_distance", test_latent_distance},
+        {"dynamic_cascade", test_dynamic_cascade},
+        {"dominant_share", test_dominant_share},
+        {"distance_invalid_inputs", test_distance_invalid_inputs},
     };
 
     int failures = 0;
