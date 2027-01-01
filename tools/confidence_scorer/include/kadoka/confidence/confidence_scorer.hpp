@@ -3,8 +3,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 
 namespace kadoka::confidence {
+
+// {
+//   責務: [kDefaultConfidenceVersion: 既定の信頼度計算式の版を表す（式・基準値を変えたら版を上げる）],
+//   値: ["v1": 等重み平均のv1式（CONFIDENCE_SCORER_V1.md）]
+// }
+inline constexpr std::string_view kDefaultConfidenceVersion = "v1";
 
 // {
 //   責務: [ConfidenceInputs: 元データ由来の信頼度要素を、未加工値のまま保持する]
@@ -38,7 +45,8 @@ struct ConfidenceInputs {
 //     inputs: 再利用・監査向けに保持する元入力,
 //     confidence: 0から1の信頼度,
 //     uncertainty: confidenceの補数,
-//     evidence_count: 計算に寄与した要素数
+//     evidence_count: 計算に寄与した要素数,
+//     scorer_version: 計算に使った式の版（ConfidenceScorer::versionの値）
 //   ]
 // }
 struct ConfidenceResult {
@@ -46,6 +54,7 @@ struct ConfidenceResult {
     double confidence = 0.0;
     double uncertainty = 1.0;
     std::size_t evidence_count = 0;
+    std::string_view scorer_version{};
 };
 
 // {
@@ -75,6 +84,15 @@ class ConfidenceScorer {
     //   エラー: [無効値または信頼度根拠がない場合はstd::invalid_argument]
     // }
     [[nodiscard]] virtual ConfidenceResult score(const ConfidenceInputs& inputs) const = 0;
+
+    // {
+    //   責務: [version: 計算式の版を返す。版が変わると結果の意味が変わるため、設定hashや保存物に含めて追跡する],
+    //   処理: [1: 実装が固定する版の文字列を返す],
+    //   引数: [],
+    //   戻り値: [version: 版の文字列（例: "v1"）],
+    //   副作用: [なし]
+    // }
+    [[nodiscard]] virtual std::string_view version() const noexcept = 0;
 };
 
 // {
@@ -95,6 +113,15 @@ class DefaultConfidenceScorer final : public ConfidenceScorer {
     //   エラー: [無効値または信頼度根拠がない場合はstd::invalid_argument]
     // }
     [[nodiscard]] ConfidenceResult score(const ConfidenceInputs& inputs) const override;
+
+    // {
+    //   責務: [version: v1式の版を返す],
+    //   処理: [1: kDefaultConfidenceVersionを返す],
+    //   引数: [],
+    //   戻り値: [version: "v1"],
+    //   副作用: [なし]
+    // }
+    [[nodiscard]] std::string_view version() const noexcept override;
 };
 
 } // namespace kadoka::confidence
