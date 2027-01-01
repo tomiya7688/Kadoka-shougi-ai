@@ -441,6 +441,39 @@ int main() {
         EXPECT(format_package_detail(again) == format_package_detail(allowed_view));
     }
 
+    {
+        ai_pkg::ManifestPermissions none;
+        EXPECT(recommend_security_profile(none).name == "strict");
+
+        EXPECT(recommend_security_profile(make_manifest(0, 0, 0)).name == "standard");
+
+        ai_pkg::ManifestPermissions gpu_only;
+        gpu_only.permissions = {ai_pkg::PermissionRequest{ai_pkg::PermissionKind::gpu, "", "推論をGPUで行うため"}};
+        EXPECT(recommend_security_profile(gpu_only).name == "strict");
+
+        ai_pkg::ManifestPermissions child;
+        child.permissions = {
+            ai_pkg::PermissionRequest{ai_pkg::PermissionKind::child_process, "tool", "補助プログラムを起動するため"}};
+        const RecommendedProfile child_rec = recommend_security_profile(child);
+        EXPECT(child_rec.name == "permissive");
+        EXPECT(!child_rec.reason.empty());
+
+        const PackageDetailView view = build_package_detail(make_record(std::nullopt), make_profile(), make_machine());
+        EXPECT(view.recommended.name == "standard");
+        const std::string text = format_package_detail(view);
+        EXPECT(contains_text(text, "■ 推奨プロファイル"));
+        EXPECT(contains_text(text, "- 推奨: standard"));
+
+        ai_pkg::IntegrityReport integrity;
+        integrity.findings = {make_error_finding()};
+        PackageRecord denied_record = make_record(std::nullopt);
+        denied_record.integrity = integrity;
+        const PackageDetailView denied_view = build_package_detail(denied_record, make_profile(), std::nullopt);
+        EXPECT(!denied_view.security.decision.allowed);
+        EXPECT(denied_view.recommended.name == "standard");
+        EXPECT(contains_text(format_package_detail(denied_view), "- 推奨: standard"));
+    }
+
     if (g_failures == 0) {
         std::cout << "PASS model_hub_package_detail_test: " << g_assertions << " checks\n";
         return 0;
