@@ -5,9 +5,13 @@
 //   依存: [標準ライブラリのみ]
 // }
 
+#include <cstddef>
+#include <functional>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace kadoka::score_fusion {
 
@@ -72,5 +76,91 @@ class WeightedFusion final : public ScoreFusion {
     // }
     [[nodiscard]] std::optional<double> fuse(std::span<const FusionInput> inputs) const override;
 };
+
+/*
+{
+  "責務": { "FusionRecord": "1候補の統合結果と、どの成分を使い・欠損で外したかの記録を保持する" },
+  "フィールド": {
+    "score": "統合スコア。使える成分が無ければ nullopt",
+    "used_count": "統合に使った成分数（欠損でない成分の数）",
+    "missing_count": "欠損で外した成分数",
+    "effective_weight_sum": "使った成分の有効重み（重み×信頼度）の合計"
+  },
+  "処理": ["統合結果を持つ", "使った成分と欠損の数を持つ", "有効重みの合計を持つ"]
+}
+*/
+struct FusionRecord {
+    std::optional<double> score;
+    std::size_t used_count = 0;
+    std::size_t missing_count = 0;
+    double effective_weight_sum = 0.0;
+};
+
+/*
+{
+  "責務": { "fuse_recorded": "任意の統合方式で統合し、成分の使用と欠損の記録を同じ結果にまとめる" },
+  "処理": [
+    "統合方式で成分を統合し、不正な成分はここで拒否する",
+    "欠損でない成分を数え、有効重みの合計を求める",
+    "欠損の成分を数える"
+  ],
+  "引数": {
+    "fusion": "統合方式（ScoreFusion の実装）",
+    "inputs": "成分の評価の列（欠損を含んでよい）"
+  },
+  "戻り値": { "record": "統合スコアと使用・欠損の記録" },
+  "副作用": "なし",
+  "エラー": { "invalid_argument": "尺度・重み・信頼度・評価値が不正なとき（統合方式の規則に従う）" }
+}
+*/
+[[nodiscard]] FusionRecord fuse_recorded(const ScoreFusion& fusion, std::span<const FusionInput> inputs);
+
+/*
+{
+  "責務": { "ComponentScorer": "呼び出し側が候補1手から成分1つ分の評価を作るために差し込む関数型。評価器の実体はここに含めない" },
+  "引数": { "candidate": "評価する候補手（Candidate 型）" },
+  "戻り値": { "input": "成分の評価。評価器が無い、または値が無いときは value を nullopt にする" }
+}
+*/
+template <typename Candidate> using ComponentScorer = std::function<FusionInput(const Candidate& candidate)>;
+
+/*
+{
+  "責務": { "fuse_candidates": "候補手ごとに、差し込まれた成分の評価を集めて統合し、候補手ごとの記録を返す" },
+  "処理": [
+    "候補手を順に取り出す",
+    "各 ComponentScorer で成分の評価を作る",
+    "成分の評価を fuse_recorded で統合し、記録に加える"
+  ],
+  "引数": {
+    "fusion": "統合方式（ScoreFusion の実装）",
+    "candidates": "評価する候補手の列",
+    "scorers": "成分ごとの評価関数の列（空の関数を含んではならない）"
+  },
+  "戻り値": { "records": "候補手と同じ順の統合結果と記録の列" },
+  "副作用": "なし",
+  "エラー": { "invalid_argument": "空の ComponentScorer が含まれるとき、または成分が不正なとき" }
+}
+*/
+template <typename Candidate>
+[[nodiscard]] std::vector<FusionRecord> fuse_candidates(const ScoreFusion& fusion,
+                                                        std::span<const Candidate> candidates,
+                                                        std::span<const ComponentScorer<Candidate>> scorers) {
+    for (const auto& scorer : scorers) {
+        if (!scorer)
+            throw std::invalid_argument("component scorer must not be empty");
+    }
+    std::vector<FusionRecord> records;
+    records.reserve(candidates.size());
+    std::vector<FusionInput> inputs;
+    inputs.reserve(scorers.size());
+    for (const auto& candidate : candidates) {
+        inputs.clear();
+        for (const auto& scorer : scorers)
+            inputs.push_back(scorer(candidate));
+        records.push_back(fuse_recorded(fusion, inputs));
+    }
+    return records;
+}
 
 } // namespace kadoka::score_fusion

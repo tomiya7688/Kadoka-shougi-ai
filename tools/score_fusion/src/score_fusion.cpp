@@ -49,4 +49,36 @@ std::optional<double> WeightedFusion::fuse(std::span<const FusionInput> inputs) 
     return weighted_sum / total_weight;
 }
 
+/*
+{
+  "責務": { "fuse_recorded": "任意の統合方式で統合し、成分の使用と欠損の記録を同じ結果にまとめる" },
+  "処理": [
+    "統合方式で成分を統合し、不正な成分はここで拒否する",
+    "欠損でない成分を数え、有効重みの合計を求める",
+    "欠損の成分を数える"
+  ],
+  "引数": {
+    "fusion": "統合方式（ScoreFusion の実装）",
+    "inputs": "成分の評価の列（欠損を含んでよい）"
+  },
+  "戻り値": { "record": "統合スコアと使用・欠損の記録" },
+  "副作用": "なし",
+  "エラー": { "invalid_argument": "尺度・重み・信頼度・評価値が不正なとき（統合方式の規則に従う）" }
+}
+*/
+FusionRecord fuse_recorded(const ScoreFusion& fusion, std::span<const FusionInput> inputs) {
+    // 先に統合して不正な成分を拒否し、そのあとで記録を数える。
+    FusionRecord record;
+    record.score = fusion.fuse(inputs);
+    for (const auto& input : inputs) {
+        if (!input.value.has_value()) {
+            ++record.missing_count;
+            continue;
+        }
+        ++record.used_count;
+        record.effective_weight_sum += input.weight * input.confidence;
+    }
+    return record;
+}
+
 } // namespace kadoka::score_fusion
