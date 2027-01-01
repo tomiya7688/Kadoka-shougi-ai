@@ -357,6 +357,130 @@ void test_rule_based_rejects_bad_scale() {
     }
 }
 
+// {
+//   責務: [mirror_move: 盤を180度回転し先後を入れ替えた局面で、同じ手が写す先の指し手を作る],
+//   処理: [1: 移動元があれば各座標を 10 から引いて写す] [2: 行先も同様に写す] [3: 打ち駒と成りの情報はそのまま残す],
+//   引数: [move: 写す元の指し手],
+//   戻り値: [mirrored: 写した指し手],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+Move mirror_move(const Move& move) {
+    Move mirrored = move;
+    if (move.from.has_value()) {
+        mirrored.from =
+            Square{static_cast<std::uint8_t>(10 - move.from->file), static_cast<std::uint8_t>(10 - move.from->rank)};
+    }
+    mirrored.to = Square{static_cast<std::uint8_t>(10 - move.to.file), static_cast<std::uint8_t>(10 - move.to.rank)};
+    return mirrored;
+}
+
+// {
+//   責務: [test_rule_based_color_flip_symmetry: 先後を入れ替えた同形の局面で、参照評価器の badness が一致することを確かめる],
+//   処理: [1: 原局面と180度回転・先後入替の局面の合法手数が一致するか確かめる] [2: 各合法手を写した手の badness が一致するか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_rule_based_color_flip_symmetry() {
+    // 原局面（黒番）と、盤を180度回転して先後を入れ替えた局面（白番）は、同じ駒損になるはず。
+    const Position original = Position::from_sfen("4k4/9/9/9/9/r3P4/9/9/4K4 b - 1");
+    const Position mirrored = Position::from_sfen("4k4/9/9/4p3R/9/9/9/9/4K4 w - 1");
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(original);
+    const std::vector<Move> legal_mirrored = kadoka::shogi::generate_legal_moves(mirrored);
+    require(!legal.empty() && legal.size() == legal_mirrored.size(),
+            "color-flipped position must have the same number of legal moves");
+
+    RuleBasedBadMoveEvaluator evaluator(10.0);
+    const BadMoveEvaluation evaluation = evaluator.evaluate(original, legal);
+    const BadMoveEvaluation evaluation_mirrored = evaluator.evaluate(mirrored, legal_mirrored);
+    validate_evaluation(legal, evaluation);
+    validate_evaluation(legal_mirrored, evaluation_mirrored);
+
+    for (const BadMoveScore& score : evaluation.moves) {
+        const Move target = mirror_move(score.move);
+        bool found = false;
+        for (const BadMoveScore& mirrored_score : evaluation_mirrored.moves) {
+            if (same_square_move(mirrored_score.move, target)) {
+                require(mirrored_score.badness == score.badness, "color-flipped move must have the same badness");
+                found = true;
+                break;
+            }
+        }
+        require(found, "color-flipped legal move must exist");
+    }
+}
+
+// {
+//   責務: [test_rule_based_sacrifice_fixture: 駒を無償で差し出す犠牲の手が駒損として現れ、安全手選択では選ばれないことを確かめる],
+//   処理: [1: 白飛車5aと黒飛車5iが同じ筋で向かい合う局面を作る] [2: 黒飛車を5筋で動かす手は駒損10（badness 1）になるか確かめる]
+//         [3: 5aの取りと9段目の横移動は駒損0になるか確かめる] [4: 安全手選択が犠牲の手を選ばないか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_rule_based_sacrifice_fixture() {
+    // 白飛車5aと黒飛車5iが同じ筋で向かい合う。黒飛車を5b〜5hへ動かすと白飛車に取られる。
+    const Position position = Position::from_sfen("4r3k/9/9/9/9/9/9/9/K3R4 b - 1");
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
+
+    RuleBasedBadMoveEvaluator evaluator(10.0);
+    const BadMoveEvaluation evaluation = evaluator.evaluate(position, legal);
+    validate_evaluation(legal, evaluation);
+
+    bool found_sacrifice = false;
+    bool found_capture = false;
+    bool found_safe_slide = false;
+    for (const BadMoveScore& score : evaluation.moves) {
+        if (score.move.from != Square{5, 9}) {
+            continue;
+        }
+        if (score.move.to == Square{5, 1}) {
+            // 黒飛車で白飛車を取る手は、取り返されないので駒損は無い。
+            require(score.badness == 0.0, "capturing the enemy rook must not lose material");
+            found_capture = true;
+        } else if (score.move.to.file == 5) {
+            // 5b〜5hへ動かした黒飛車は白飛車に取られる。駒損10を満点10で割って badness は 1.0。
+            require(std::abs(score.badness - 1.0) < 1e-12, "rook moved along file 5 must be captured");
+            found_sacrifice = true;
+        } else if (score.move.to.rank == 9) {
+            // 9段目の横移動は、白飛車の利きから外れるので駒損は無い。
+            require(score.badness == 0.0, "rook slide on rank 9 must not lose material");
+            found_safe_slide = true;
+        }
+    }
+    require(found_sacrifice && found_capture && found_safe_slide, "expected rook moves were not generated");
+
+    // 安全候補（badness < 0.5）の中で badness 最小の手を選ぶ。黒飛車を捨てる手は選ばれない。
+    const auto chosen = select_safe_move(evaluation, SafetySelectionConfig{0.5, 0.0});
+    require(chosen.has_value(), "a safe move must exist");
+    require(!(chosen->from == Square{5, 9} && chosen->to.file == 5 && chosen->to.rank != 1),
+            "the sacrifice move must not be chosen");
+}
+
+// {
+//   責務: [test_rule_based_terminal_position: 詰みの局面では合法手も評価も無く、安全手も nullopt になることを確かめる],
+//   処理: [1: 白玉5aが王手されて逃げ場が無い局面を作る] [2: 合法手が無いことを確かめる] [3: 空の結果と nullopt になるか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_rule_based_terminal_position() {
+    // 白番の玉5aが、黒飛車1aの王手と黒金5b・黒歩5cで詰んでいる。
+    const Position position = Position::from_sfen("4k3R/4G4/4P4/9/9/9/9/9/K8 w - 1");
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
+    require(legal.empty(), "checkmated position must have no legal moves");
+
+    RuleBasedBadMoveEvaluator evaluator;
+    const BadMoveEvaluation evaluation = evaluator.evaluate(position, legal);
+    validate_evaluation(legal, evaluation);
+    require(evaluation.moves.empty(), "terminal position must give an empty result");
+    require(!select_safe_move(evaluation, SafetySelectionConfig{}).has_value(), "terminal position must give nullopt");
+}
+
 } // namespace
 
 int main() {
@@ -372,6 +496,9 @@ int main() {
         test_rule_based_hanging_pawn();
         test_rule_based_deterministic_and_empty();
         test_rule_based_rejects_bad_scale();
+        test_rule_based_color_flip_symmetry();
+        test_rule_based_sacrifice_fixture();
+        test_rule_based_terminal_position();
     } catch (const std::exception& error) {
         std::cerr << "bad_move_evaluator_test failed: " << error.what() << '\n';
         return 1;
