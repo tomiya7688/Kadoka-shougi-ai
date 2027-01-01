@@ -1,7 +1,7 @@
 # 名前なし手法単体AI（Reference AI）の個別設計
 
 - 状態: 現行
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -507,20 +507,64 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 
 ### 目的
 
-#473 標準・独立手法の比較個体。名前なし。既存同等設計が判明すれば統合する。
+#473 標準・独立手法の比較個体。名前なし。Cross-Entropy Method（交差エントロピー法）で根手の分布を更新する単体 AI。既存同等設計は見当たらないため統合せず、独立の個体とする。
 
 ### 着手・学習設計（Issue 本文の転記）
 
-（Issue 本文に節なし）
+合法根手のカテゴリ分布 p を初期値（一様）とし、各反復で 64 個の標本を引く。各標本の根手を、相手応手込みの固定深さ minimax で評価し、上位 20% を精鋭とする。精鋭の頻度で p ← 0.7 p + 0.3 精鋭頻度 と更新し、各手に探索下限を付けて再正規化する。評価は固定深さ minimax、重複試行は記録して best を保持する。
+共通 Core の合法手・終局・履歴を使う。評価器を対照群と固定し、相手の協力を前提にしない。時間上限で最後の合法候補を返す。乱数 seed、予算、設定を記録する。学習型は使わないため、対局中 checkpoint の固定は対象外（学習を持たない）。
 
 ### 比較・完了条件（Issue 本文の転記）
 
-（Issue 本文に節なし）
+同一時間・評価器・データ条件で標準探索または最適化 baseline と比較し、勝率、悪手率、計算量、p95 時間、再現性、手法固有の収束を記録する。合法性違反ゼロ、Registry ID `pure_cross_entropy_method`、対局試験を完了条件とする。将棋向けの構成は提案であり、原典の厳密な再現と区別する。
+実装の完了条件（Issue 本文「共通実装契約」）: 合法性、終局、予算中断、決定性、手法固有 fixture の自動テストと対局ログ。
 
-### 欠落リスト（担当が実装前に書く）
+### 現行 Issue 本文との対応
 
-- 着手・学習設計の節が Issue に無い。Issue への追記を主担当が依頼する
-- 比較・完了条件の節が Issue に無い。Issue への追記を主担当が依頼する
+| 本文の節          | この節での扱い                                                          |
+| ------------- | ---------------------------------------------------------------- |
+| 目的            | 目的（上記）                                                           |
+| 設計            | 着手・学習設計（上記）                                                      |
+| 検証            | 比較・完了条件（上記）                                                      |
+| 実装仕様 v1（具体化）  | 標本 64・精鋭 20%・平滑化 0.7・探索下限・固定深さ minimax・重複記録・best 保持・分布和 1 と退化の試験 |
+| 共通実装契約        | Core の合法手・終局・千日手・予算・中断・決定性・記録（下の欠落リストの決定を参照）                     |
+| 実装詳細 v3（#498） | 一様標本との比較（統計の節）、決定論評価 cache、後続方策の拡張は別 preset 承認（未実装）              |
+
+### 確定した型名・登録先（既存コード確認済み）
+
+- Core 型: `kadoka::shogi::Engine`、`SearchRequest`・`SearchLimits`・`SearchResult`（`engine/include/kadoka/engine.hpp`）。合法手は `generate_legal_moves`、終局は `adjudicate_terminal_position`、千日手は `adjudicate_repetition`（`engine/include/kadoka/repetition.hpp`）。
+- 評価器: `kadoka::alpha_beta::MaterialEvaluator`（`tools/alpha_beta/include/kadoka/alpha_beta/alpha_beta_search.hpp`）。固定深さの minimax は `tools/pure_tabu_search` の negamax と同じ形（αβ 剪定なし）。
+- 雛形: `tools/pure_thompson`（#488 承認済み。同じ構成の engine・league・test）。
+- 純粋アルゴリズム: `tools/pure_cross_entropy_method/include/kadoka/cem/cross_entropy.hpp` と `tools/pure_cross_entropy_method/src/cross_entropy.cpp`（名前空間 `kadoka::shogi::cem`。Core に依存しない）。型は `CrossEntropyConfig`、`CrossEntropySampler`、`CrossEntropyResult`、`run_cross_entropy`。
+- Core adapter: `tools/pure_cross_entropy_method/include/kadoka/cem/cem_engine.hpp` と `tools/pure_cross_entropy_method/src/cem_engine.cpp`（`CrossEntropyMethodEngine`。`name()` は `pure_cross_entropy_method`）。
+- Registry・対局: `tools/pure_cross_entropy_method/include/kadoka/cem/cem_league.hpp` と `tools/pure_cross_entropy_method/src/cem_league.cpp`（`make_cem_participant`、`register_cem_participant`、`run_cem_league`）。種別 `ParticipantKind::classical`、層 `LayerType::raw`、`family` と `model_id` は `pure_cross_entropy_method`。
+- CMake 登録: ライブラリ `kadoka_shogi_pure_cross_entropy`（探索と分布、`kadoka_shogi_core` と `kadoka_shogi_alpha_beta` に依存）、`kadoka_shogi_pure_cross_entropy_league`（Registry と対局ハーネス）、テスト `pure_cross_entropy_method_test`（`tests/pure_cross_entropy_method_test.cpp`）。
+
+### 欠落リスト（担当が実装前に書く）と決定
+
+1. 評価器（対照群）: `alpha_beta::MaterialEvaluator` に固定する。決定（#487）。
+1. 予算の既定値: `default_node_limit` は 1000（minimax ノード数、#488 と同じ暫定 preset、#487）。標本数 64、精鋭率 0.2（精鋭 12 件）、平滑化 0.7、探索下限 0.001、反復上限 50（暫定 preset、#487）。値は `search_config_hash` に入る。
+1. 分布の台: 合法根手の上の categorical 分布。探索下限は `p ← (1 - n ε) (α p + (1 - α) 頻度) + ε` で混ぜ、和を 1 に保つ。非精鋭の不動点は ε / (1 - (1 - nε) α) になる（単体試験で確かめる、#487）。
+1. 固定深さ: 2（`minimax_depth`、暫定 preset、#487）。`depth_limit` は使わない（#488 と同じ理由）。
+1. 千日手: 履歴つき探索（`history_aware() == true`）。minimax の経路が 13 局面以上のとき `adjudicate_repetition` を使い、連続王手の千日手は反則側の負けにする。履歴なしの `search(position, limits)` は局面だけを履歴とみなす（#487）。
+1. 学習型 checkpoint: 本手法は学習しない。対局中 checkpoint の固定は対象外（#487）。
+1. 重複試行: 既に評価した候補の再試行は評価 cache で再利用し、`duplicates` に数えて `nodes` には数えない（#487）。
+1. 中断と時間: 各評価の前に中断旗と時間上限を確かめ、minimax の各ノードでも中断旗と予算を確かめる。打ち切られた評価は捨てる。開始時に合法手の先頭を fallback として確保する（#487）。
+1. 対照群: `adapt_distribution = false` の一様標本を同じ予算で比べる（#487）。
+1. 後続の拡張（#498）: 後続方策を含む拡張は別 preset の承認が必要なため、この実装には含めない。#498 で扱う。
+1. 収束の記録（#487）: `CrossEntropyResult::trace` に完了した反復ごとの最良評価値、分布の最大確率、エントロピーを残す。打ち切られた反復は含めない。
+1. 探索結果への反映（#487）: 収束の推移は探索結果の `info` の `trace=[反復:最良評価値:最大確率:エントロピー;...]` にも載るため、対局ログから読める。行数は `iterations` と一致する（試験 `test_engine_info_records_trace`）。
+1. 依存先（main に無いもの、#487）: 学習・対局の runner は未着のため、本変更では runner を呼ばない。学習と本格的な対局の実行はしない。試験に含む小規模の対局は既存の対局ハーネスの範囲に限る。runner 着後に、同予算 baseline との対局比較を別の作業で行う。
+1. 仕様不足（#487）: 悪手率の定義（例: 最良評価との差の閾値）が Issue 本文に無いため未実装。定義が承認されるまで記録しない。
+
+### 統計（#487）
+
+- 条件: リポジトリ外の外部ドライバ（commit しない、-O2）。開始局面は初期局面から seed 1000 以降の 4 手ランダムで作った 30 局面、各局面で先後を入れ替えて合計 60 局（適応 CEM と一様標本の対照群、同じ node 1000、最大 160 手）。
+- 勝敗: 適応 CEM 0 勝、一様標本 0 勝、全 60 局が `replay_required`（千日手による指し直し要求。内訳は `LeagueGameLog` に無いため未確認）。平均 43.6 手。勝率の差は判定できない。
+- 合法性: 不正出力 0。
+- 計算量と時間（30 局面、node 1000、1 手）: 適応は平均 719.9 ノード、評価 27.4 件、重複 3069 件、平均 7.1 ms、p95 12.7 ms。一様は平均 719.9 ノード、評価 27.4 件、重複 3072 件、平均 7.0 ms、p95 12.8 ms。停止は反復上限（50 × 64 件）によるもので、予算 1000 には届いていない。
+- 限界: 予算が届かないため、精鋭更新の効果は重複数の差（約 2〜3 件）にしか現れていない。手法固有の収束は、本変更で `trace`（最大確率・エントロピー・最良評価値の推移）として記録できるようにした。ただし上の統計は trace 追加前の外部計測であり、trace 付きの再計測は未実施。全局が千日手で終わるため、対局の強さは判定できない。信頼区間は未計算（#487）。
+- 次の作業（#487）: 予算を変えて精鋭更新が効く条件を探すことと、強さの比較には千日手を避ける評価または長い対局が必要。いずれも承認が要るため未実施。
 
 ### 承認
 
@@ -569,12 +613,12 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 ### 欠落リスト（担当が実装前に書く）
 
 1. 評価器（対照群）の具体名が Issue に無い。決定: 同一 Core の終局判定と、seed 付き一様ランダム合法手による rollout を評価器とする（#488）。
-2. 予算の既定値（ノード数・時間・rollout 上限手数）が Issue に無い。Issue は「初期値は暫定 preset」とする。決定: 暫定 preset として定数で持ち、設定と一緒に記録する（#488）。
-3. 1 試行の rollout の打ち切り手数が Issue に無い。決定: 暫定 preset とし、打ち切りは引分（報酬 0.5）とする（#488）。
-4. 千日手の判定を rollout 内で行うかが Issue に無い。決定: 履歴つき探索（`search(const SearchRequest&)`、`history_aware() == true`）を実装し、rollout は実対局の履歴に rollout 中の局面を足して、`adjudicate_repetition` を各手の前に呼ぶ。引分は報酬 0.5、連続王手の千日手は反則側の負け（根視点で 0 または 1）。同一局面 4 回が前提のため、履歴が 13 局面未満のときは呼ばない（計算量の削減。判定結果は変わらない）。履歴なしの `search(position, limits)` は局面だけを履歴とみなす（#488）。
+1. 予算の既定値（ノード数・時間・rollout 上限手数）が Issue に無い。Issue は「初期値は暫定 preset」とする。決定: 暫定 preset として定数で持ち、設定と一緒に記録する（#488）。
+1. 1 試行の rollout の打ち切り手数が Issue に無い。決定: 暫定 preset とし、打ち切りは引分（報酬 0.5）とする（#488）。
+1. 千日手の判定を rollout 内で行うかが Issue に無い。決定: 履歴つき探索（`search(const SearchRequest&)`、`history_aware() == true`）を実装し、rollout は実対局の履歴に rollout 中の局面を足して、`adjudicate_repetition` を各手の前に呼ぶ。引分は報酬 0.5、連続王手の千日手は反則側の負け（根視点で 0 または 1）。同一局面 4 回が前提のため、履歴が 13 局面未満のときは呼ばない（計算量の削減。判定結果は変わらない）。履歴なしの `search(position, limits)` は局面だけを履歴とみなす（#488）。
    - `depth_limit` の扱い（確定）: 使わない。rollout の打ち切りは `max_rollout_plies`、探索の打ち切りは `node_limit` と `time_limit` だけで決まり、`depth_limit` を変えても結果は同じである（単体試験で確認）。退けた案: `depth_limit` を rollout の最大手数へ流用（rollout の深さは探索木の深さと意味が違い、他の AI と比較できなくなるため）（#488）。
-5. 固定 seed 対局と同予算 baseline 比較。決定: リポジトリ外の実験ドライバ（commit しない）で、同一 Core・同一評価器（seed 付き一様ランダム rollout、最大 200 手、引分 0.5）の baseline を用意した。baseline は同じ時間内に根手へ順番に rollout を割り当てる flat Monte Carlo とした。結果は下の「統計（#488）」に書く。
-6. 予算・評価 scale の暫定値: node 1000（`default_node_limit`）、rollout 上限 200 手、`score_scale_cp` 1000 はすべて暫定 preset（#488）。値は `search_config_hash` に入るため、変えると個体 ID が変わる。
+1. 固定 seed 対局と同予算 baseline 比較。決定: リポジトリ外の実験ドライバ（commit しない）で、同一 Core・同一評価器（seed 付き一様ランダム rollout、最大 200 手、引分 0.5）の baseline を用意した。baseline は同じ時間内に根手へ順番に rollout を割り当てる flat Monte Carlo とした。結果は下の「統計（#488）」に書く。
+1. 予算・評価 scale の暫定値: node 1000（`default_node_limit`）、rollout 上限 200 手、`score_scale_cp` 1000 はすべて暫定 preset（#488）。値は `search_config_hash` に入るため、変えると個体 ID が変わる。
 
 ### 統計（#488）
 
