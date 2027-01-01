@@ -2,7 +2,7 @@
 
 - 目的: 1.0.0 のリリース候補を、配布成果物（`cmake --install` の結果）に対して検査し、release blocker（リリースを止める失敗）を判定します。
 - 状態: 一部実装です。報告（Markdown と機械で読める result.json）・判定・手動 workflow は実装済みです。長い実 Training test、UI の full profile、Model Hub の基本フローは未実装です。
-- 最終確認日: 2026-12-25
+- 最終確認日: 2027-01-01
 - 関連文書: [1.0.0 リリース到達条件](1.0.0.md)、[1.0.0 手動リリース確認チェックリスト](1.0.0-manual-checklist.md)、[実行手順](RELEASE_E2E_RUNBOOK.md)、[ADR-0001](../adr/0001-release-e2e-runner.md)
 
 ## 要約
@@ -23,6 +23,8 @@
 | ユーザーモデルの作成・登録・読込・対局の通し検査                                   | `kadoka_user_model_e2e` | `tools/user_model_e2e`                 |
 | CLI の起動確認                                                  | `kadoka_shogi`          | `protocol/cli`                         |
 | 手動実行と報告の保存                                                 | GitHub Actions          | `.github/workflows/release-e2e.yml`    |
+
+GameHistory 整合性は、`wire-compat` 検査（`kadoka_wire_compat`）が、schema と version、game_id と ply の結合、clock、終局結果（投了による黒勝ちの fixture）を、往復変換と照合で確かめます。対局からの Record v1 の生成（#85）は、この検査の範囲外です。
 
 ## 報告と判定
 
@@ -91,10 +93,9 @@ CMake の標準オプション `BUILD_TESTING` で、テスト専用の実行フ
 
 次の項目は、1.0.0 の完了条件を検査するための仕様が無いため、実装していません。推測で検査内容や合格基準を決めず、仕様が決まるまで未実装のままにします。
 
-- **人間対局の基本フロー**: 開始、駒移動、持ち駒、成り、違法手からの再操作、投了・終局表示を、配布成果物の上でどの入口（CLI、UI の自動操作、headless の入力列）で操作するかが未定です。 依存: 人間対局の操作入口（CLI・UI 自動操作・headless 入力列のどれか）の仕様決定と、UI 実装 未実装（依存: 番号未確認）
-- **複数 AI 対局**: 局数、seed、参加させるモデルの指定方法、勝敗・中断・エラーの判定基準、出力先の形式が未定です。 依存: 局数・seed・モデル指定方法・判定基準・出力形式の仕様決定 未実装（依存: 番号未確認）
-- **実 Training test（CI smoke より長い検査）**: `training-long` は epoch 数だけを変えた実行で、データと合格基準が未定です。有限の loss/metric の記録、checkpoint の再読込と推論を確かめる基準も未定です。 依存: 実データ、合格基準（有限の loss/metric、checkpoint 再読込）の仕様決定 未実装（依存: 番号未確認）
-- **UI Analyzer の full profile**: profile の名前、実行の入口、必須検査の一覧が未定です。 依存: profile の名前・入口・必須検査一覧の仕様決定と、UI Analyzer 実装 未実装（依存: 番号未確認）
-- **Model Hub と package の基本フロー**: package の形式、Model Hub の操作の入口、基本フローの手順が未定です。 依存: package 形式と Model Hub の操作入口の仕様決定 未実装（依存: 番号未確認）
-- **GameHistory 整合性**: 配布成果物に対して確かめる項目（game_id と ply の結合、clock、終局結果など）の一覧が、実行器には未定です。 依存: 確かめる項目一覧（game_id と ply の結合、clock、終局結果など）の仕様決定 未実装（依存: 番号未確認）
-- **品質基準（初心者向けモデル）**: 1.0.0 の到達条件は、公開された固定条件・対局相手・seed による品質基準が未定義なら、リリース不可としています。この基準が未定義のため、この検査では品質の判定をしません。 依存: 固定条件・対局相手・seed を含む品質基準の仕様決定 未実装（依存: 番号未確認）
+- **人間対局の基本フロー**: 開始、駒移動、持ち駒、成り、違法手からの再操作、投了・終局表示を、配布成果物の上でどの入口（CLI、UI の自動操作、headless の入力列）で操作するかが未定です。依存（未達の接続）: #84 Player API、#87 違法手の再操作、#97 Game UI の操作入口の決定。
+- **複数 AI 対局**: 局数、seed、参加させるモデルの指定方法、勝敗・中断・エラーの判定基準、出力先の形式が未定です。依存（未達の接続）: #69 Self-play Runner、#99 学習・評価UI、#101 モデル作成からAI対戦の仕様決定。
+- **実 Training test（CI smoke より長い検査）**: `training-long` は epoch 数だけを変えた実行で、データと合格基準が未定です。有限の loss/metric の記録、checkpoint の再読込と推論を確かめる基準も未定です。依存（未達の接続）: #67 Pipeline Orchestrator、#100 Training Smoke の実データと合格基準の決定。
+- **UI Analyzer の full profile**: profile の名前、実行の入口、必須検査の一覧が未定です。依存（未達の接続）: #103 UI Analyzer の実装と、#97・#98・#99 の UI 完成。
+- **Model Hub と package の基本フロー**: package の形式、Model Hub の操作の入口、基本フローの手順が未定です。1.0.0.md にこの項目の対応 Issue も無いため、依存（未達の接続）: 対応 Issue の登録と package 形式の決定。
+- **品質基準（初心者向けモデル）**: 1.0.0 の到達条件は、公開された固定条件・対局相手・seed による品質基準が未定義なら、リリース不可としています。この基準が未定義のため、この検査では品質の判定をしません。依存（未達の接続）: #14 Training Recipe、#69 を含む品質基準の仕様決定。
