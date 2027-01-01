@@ -1,8 +1,8 @@
 # リリース前E2E検査
 
 - 目的: 1.0.0 のリリース候補を、配布成果物（`cmake --install` の結果）に対して検査し、release blocker（リリースを止める失敗）を判定します。
-- 状態: 一部実装です。報告（Markdown と機械で読める result.json）・判定・手動 workflow は実装済みです。長い実 Training test、UI の full profile、Model Hub の基本フローは未実装です。
-- 最終確認日: 2026-12-11
+- 状態: 一部実装です。ctest への登録（#104）、報告（Markdown と機械で読める result.json）・判定・手動 workflow は実装済みです。長い実 Training test、UI の full profile、Model Hub の基本フローは未実装です。
+- 最終確認日: 2026-12-21
 - 関連文書: [1.0.0 リリース到達条件](1.0.0.md)、[1.0.0 手動リリース確認チェックリスト](1.0.0-manual-checklist.md)、[実行手順](RELEASE_E2E_RUNBOOK.md)、[ADR-0001](../adr/0001-release-e2e-runner.md)
 
 ## 要約
@@ -11,7 +11,7 @@
 
 この検査の対象は Linux の配布成果物だけです。Windows の配布成果物は検査しません。Windows の確認は、1.0.0 の手動リリース確認と別の作業で行います。
 
-この検査は、通常の C++ CI（E2E: エンドツーエンド検査、つまり最初から最後まで通す検査）の代わりではありません。通常 CI が実行する `ctest` は、この検査には含まれません。両方を通して、リリース候補を判定します。
+この検査は、通常の C++ CI（E2E: エンドツーエンド検査、つまり最初から最後まで通す検査）の代わりではありません。#104 の要求により、この実行器を `ctest` に登録しました（`kadoka_release_stage` と `kadoka_release_e2e`、ラベル `release-e2e`）。ctest の登録は `BUILD_TESTING` が ON かつ UNIX の時だけ有効です。両方を通して、リリース候補を判定します。
 
 ## 対象と責務
 
@@ -23,6 +23,12 @@
 | ユーザーモデルの作成・登録・読込・対局の通し検査                                   | `kadoka_user_model_e2e` | `tools/user_model_e2e`                 |
 | CLI の起動確認                                                  | `kadoka_shogi`          | `protocol/cli`                         |
 | 手動実行と報告の保存                                                 | GitHub Actions          | `.github/workflows/release-e2e.yml`    |
+
+## 実行の入口（ctest）
+
+- `kadoka_release_stage` が `cmake --install` で配布成果物を `build-v/release-e2e/stage` に入れ、`kadoka_release_e2e` が実行器を `build-v/release-e2e/report` に対して実行します。`kadoka_release_e2e` は `kadoka_release_stage` を前段（fixture）として持つため、`ctest -R kadoka_release_e2e` だけでも配布成果物を作ってから検査します。
+- 実行例: `cmake -S . -B build-v -G Ninja && ctest --test-dir build-v -R kadoka_release_e2e`。終了コードが 0 なら合格、1 なら release blocker があります。
+- 注意: 通常 CI の `ctest` も対象に含めるため、実行時間が延びます。ADR-0001 の却下案（ctest 化）を #104 の要求で採用しました。通常 CI から外す設定は、CI の変更になるため未実施です（未解決点）。
 
 ## 報告と判定
 
@@ -67,9 +73,9 @@
 
 ## 未実装（1.0.0 の完了条件に対して残るもの）
 
-- 実データでの長い学習（実データの学習は未実装。epoch 数を指定した長めの学習は training-long で確かめています）。
-- 人間対局の基本フロー、複数 AI 対局、UI Analyzer の full profile（UI の完成に依存）。
-- Model Hub と package の基本フロー。
+- 実データでの長い学習（実データの学習は未実装。epoch 数を指定した長めの学習は training-long で確かめています）。#104
+- 人間対局の基本フロー、複数 AI 対局、UI Analyzer の full profile（UI の完成に依存）。#104
+- Model Hub と package の基本フロー。#104
 - crash の検査（不正入力での信号終了の網羅）。現在は 4 つの wire 入力（存在しない入力、壊れた fixture、切り詰めた fixture、空の fixture）と、学習煙試験・ユーザーモデル E2E の欠損入力 2 つ（計 6 つ）を確かめています。
 
 ## テスト用 target の切り離し（実装済み）
