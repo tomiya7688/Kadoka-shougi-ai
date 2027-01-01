@@ -111,8 +111,8 @@ using ArtifactFetcher = std::function<FetchReport(std::string_view source_refere
 }
 */
 struct RetryPolicy {
-    std::uint32_t max_attempts = 3;  // 暫定値（根拠未確定、Issue #40）
-    std::chrono::milliseconds backoff{500};  // 暫定値（根拠未確定、Issue #40）
+    std::uint32_t max_attempts = 3;         // 暫定値（根拠未確定、Issue #40）
+    std::chrono::milliseconds backoff{500}; // 暫定値（根拠未確定、Issue #40）
 };
 
 /*

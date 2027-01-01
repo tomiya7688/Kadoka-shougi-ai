@@ -14,7 +14,7 @@ namespace {
 /* 一時ファイル名の接尾辞。確定名と同じディレクトリに置き、hard link を同一ファイルシステム内の原子的操作にする */
 constexpr const char* kTemporarySuffix = ".download.part";
 /* 断片読込みの単位。大きな配布物をメモリへ全部載せないための上限 */
-constexpr std::size_t kReadChunkBytes = 64 * 1024;  // 暫定値（根拠未確定、Issue #40）
+constexpr std::size_t kReadChunkBytes = 64 * 1024; // 暫定値（根拠未確定、Issue #40）
 /* 再試行回数の上限。無限の再試行を防ぐ */
 constexpr std::uint32_t kMaxAttemptsLimit = 10;
 /* 出典識別子の上限。model_registry の manifest と同じ 4096 byte */
