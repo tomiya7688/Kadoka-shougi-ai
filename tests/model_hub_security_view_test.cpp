@@ -339,6 +339,59 @@ int main() {
         check(has_denial(view.decision, DenialCode::integrity_error), "real hash mismatch yields integrity_error");
     }
 
+    /* 17. 表示結果は現在の許可方針を保持し、整形テキストに載せる */
+    {
+        const UserSecurityProfile profile = make_full_profile();
+        const SecurityView view = build_security_view(make_valid_manifest(), make_clean_report(), profile);
+        check(view.profile == profile, "view keeps the current profile");
+        const std::string text = format_security_view(view);
+        check(text.find("現在の許可方針:") != std::string::npos, "format shows current profile section");
+        check(text.find("ネットワーク接続 対象: api.example.com") != std::string::npos,
+              "format shows allowed target with label");
+        check(text.find("- 許可する実行環境: onnxruntime-1.18") != std::string::npos, "format shows allowed runtime");
+        const SecurityView empty_view =
+            build_security_view(ManifestPermissions{}, make_clean_report(), UserSecurityProfile{});
+        check(format_security_view(empty_view).find("- 許可する権限: なし") != std::string::npos,
+              "format shows none for an empty profile");
+    }
+
+    /* 18. 方針の緩和は、変更前に無かった許可・上限引き上げ・実行環境だけを返す */
+    {
+        UserSecurityProfile before = make_full_profile();
+        before.allowed_kinds = {PermissionKind::network};
+        UserSecurityProfile after = make_full_profile();
+        after.allowed_targets.push_back({PermissionKind::network, "cdn.example.com"});
+        after.allowed_targets.push_back({PermissionKind::network, "cdn.example.com"});
+        after.allowed_targets.push_back({PermissionKind::network, "api.example.com"});
+        after.limits.ram_mb = before.limits.ram_mb + 1024;
+        after.limits.cpu_cores = before.limits.cpu_cores - 1;
+        after.allowed_runtimes.push_back("cuda-12");
+        after.allowed_runtimes.push_back("cuda-12");
+
+        const ProfileRelaxation relaxation = build_profile_relaxation(before, after);
+        check(relaxation.added_kinds == std::vector<PermissionKind>{PermissionKind::filesystem,
+                                                                    PermissionKind::child_process,
+                                                                    PermissionKind::native_library,
+                                                                    PermissionKind::environment, PermissionKind::gpu},
+              "relaxation lists only newly allowed kinds in enum order");
+        check(relaxation.added_targets == std::vector<PermissionGrant>{{PermissionKind::network, "cdn.example.com"}},
+              "relaxation lists only newly allowed targets");
+        check(relaxation.raised_limits == std::vector<ResourceLimitChange>{{ResourceKind::ram_mb, 16384, 17408}},
+              "relaxation lists only raised limits");
+        check(relaxation.added_runtimes == std::vector<std::string>{"cuda-12"},
+              "relaxation dedupes and lists new runtimes");
+
+        const ProfileRelaxation none = build_profile_relaxation(before, before);
+        check(none == ProfileRelaxation{}, "identical profiles give no relaxation");
+        check(format_profile_relaxation(none) == "方針の緩和はありません。\n",
+              "empty relaxation is formatted as a single line");
+        const std::string text = format_profile_relaxation(relaxation);
+        check(text.find("- 上限: メモリ（RAM） 16384 → 17408 MiB") != std::string::npos,
+              "relaxation format shows limit change");
+        check(text.find("- 対象: ネットワーク接続 対象: cdn.example.com") != std::string::npos,
+              "relaxation format shows new target");
+    }
+
     std::printf("checks: %d, failures: %d\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
