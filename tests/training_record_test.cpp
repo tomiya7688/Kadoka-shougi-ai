@@ -162,6 +162,14 @@ int main() {
             assert(event.game_id == game_id);
             assert(event.ply == 1);
         }
+
+        // 指し手の事象は着手前の ply 0 で記録されるため、ply 0 では実際の Action 事象が join できる
+        record.ply = 0;
+        const std::vector<GameAuxRecord> action_events = find_game_aux_events(record, recorder.events());
+        assert(action_events.size() == 1);
+        assert(action_events[0].event_type == GameAuxEventType::Action);
+        assert(action_events[0].game_id == game_id);
+        assert(action_events[0].ply == 0);
     }
 
     {
