@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>対局: 将棋を1局指す</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page" data-testid="game-screen">
+      <header class="page-header">
+        <h1>対局</h1>
+        <p class="lead">駒をクリックして選び、行き先をクリックします。持ち駒は下の一覧から選びます。違法な手は盤面を変えずにお知らせします。</p>
+      </header>
+
+      <p class="message" role="alert" data-testid="message" hidden></p>
+
+      <div class="layout">
+        <section class="card board-card" aria-labelledby="board-title">
+          <h2 id="board-title" class="visually-hidden">盤面</h2>
+          <div class="hand" data-testid="hand-white" aria-label="後手の持ち駒"></div>
+          <div class="board" id="board" role="group" aria-label="将棋盤"></div>
+          <div class="hand" data-testid="hand-black" aria-label="先手の持ち駒"></div>
+        </section>
+
+        <aside class="card status-card" aria-labelledby="status-title">
+          <h2 id="status-title">状態</h2>
+          <p class="turn" data-testid="turn">手番: 読み込み中</p>
+          <dl class="clocks">
+            <dt>先手</dt>
+            <dd data-testid="clock-black">--:--</dd>
+            <dt>後手</dt>
+            <dd data-testid="clock-white">--:--</dd>
+          </dl>
+          <p class="muted">持ち時間 5 分・秒読み 10 秒。手番側の時間だけが減ります。</p>
+          <p class="result" data-testid="result" hidden></p>
+          <div class="controls">
+            <button type="button" class="button" data-testid="new-game">新しく対局する</button>
+            <button type="button" class="button danger" data-testid="resign">投了する</button>
+          </div>
+          <h3>指し手</h3>
+          <ol class="moves" data-testid="move-list"></ol>
+        </aside>
+      </div>
+
+      <dialog data-testid="promotion-dialog" class="promotion-dialog">
+        <p>この手を成りますか。</p>
+        <div class="controls">
+          <button type="button" class="button" data-testid="promote-yes">成る</button>
+          <button type="button" class="button" data-testid="promote-no">成らない</button>
+          <button type="button" class="button" data-testid="promote-cancel">やめる</button>
+        </div>
+      </dialog>
+    </main>
+    <script src="game_logic.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
