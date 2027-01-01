@@ -1,7 +1,7 @@
 # ユキムラ AI Pool / League 登録 v1
 
 - 状態: v1（登録の受け口と検証。実重み・League 実対局は未接続）
-- 最終確認日: 2026-12-25
+- 最終確認日: 2027-01-01
 - 関連: [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、[Kadoka Best構成manifest v1](KADOKA_BEST_MANIFEST_V1.md)、Issue #517（親 #305）、[公式 AI とプリセット](../../official/README.md)
 
 ## 目的
@@ -73,6 +73,13 @@ Python の試験 `tools/yuki_pool/test_yuki_pool.py`（`python3 -I` で実行）
 `--verify` の試験は、一致の受理、重みの変更による不一致、model_version の再現失敗、欠落・形式不正の報告、CLI の終了コード（一致 0、不一致と壊れた JSON は 1、設定 hash 省略の記録作成は 1）を確かめます。
 
 テストの重みと設定の値は合成値です。実重みの値は、学習済み重みが用意された後に登録記録へ書きます。
+
+## 確認記録（Issue #517、2027-01-01）
+
+- `kadoka_yuki_participant_test` をビルドし、ctest が終了コード 0 で通ることを確認しました（保存・復元と重複拒否を含む）。
+- `python3 -I tools/yuki_pool/test_yuki_pool.py` が終了コード 0 で通ることを確認しました。
+- 未達の理由: 学習済み重みと教師データ、League 用の `kadoka_yuki_cli`（main に無い）、実エンジンでの League 対局が無いため、実登録・実対局・レーティング記録・同一 compute 判定は未実施です。
+- #305 の AVX2 推論（枝 `c305-b8-1798777381`）は推論の高速化で、#517 の未達項目（重み・登録・CLI・対局）を直接満たさないため、この作業では取り込みません。
 
 ## 登録簿 v1
 
