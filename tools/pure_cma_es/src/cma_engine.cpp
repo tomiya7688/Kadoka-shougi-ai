@@ -86,7 +86,7 @@ class CancelAwareEvaluator final : public alpha_beta::Evaluator {
 } // namespace
 
 // {
-//   責務: [reference_weights: 特徴重みの基準値（暫定preset）を返す],
+//   責務: [reference_weights: 特徴重みの基準値（暫定preset #486）を返す],
 //   処理: ["全要素が1の重みを返す（KingSafetyEvaluator と同じ向き）"],
 //   引数: [],
 //   戻り値: [weights: kFeatureCount 個の基準重み],

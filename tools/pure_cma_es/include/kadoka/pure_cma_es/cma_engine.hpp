@@ -43,7 +43,7 @@ inline constexpr std::array<std::string_view, kFeatureCount> kFeatureNames = {"m
 
 /*
 {
-  "責務": { "reference_weights": "特徴重みの基準値（暫定preset）を返す" },
+  "責務": { "reference_weights": "特徴重みの基準値（暫定preset #486）を返す" },
   "処理": ["素材差と玉安全差の重みを1にする（KingSafetyEvaluator と同じ向き）"],
   "戻り値": { "weights": "kFeatureCount 個の基準重み" },
   "補足": ["暫定の値。学習で置き換える。Issue #486 の「初期値は暫定preset」に従う"]

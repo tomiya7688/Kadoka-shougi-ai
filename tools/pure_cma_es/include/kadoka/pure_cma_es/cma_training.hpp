@@ -431,7 +431,20 @@ using GameObserver =
 
 /*
 {
-  "責務": { "percentile95": "値の列のp95（最近順位法）を返す" },
+  "責務": { "compare_with_alpha_beta_equal_time": "学習後の探索器を、同じ時間予算の素材評価αβと直接対戦させ、勝率・悪手率・p95時間・計算量を比べる" },
+  "処理": ["時間予算の指定を確かめる", "固定相手（alpha_beta_material）を作る", "compare_with_baseline と同じ手順で対戦・指標化する"],
+  "引数": { "trained": "学習後の重み", "config": "比較設定（budget.time_limit_ms 必須。深さ・ノード上限は時間より先に効かない大きさにする）" },
+  "戻り値": { "comparison": "trained が学習後側、baseline が素材αβ側の指標" },
+  "副作用": { "なし": "" },
+  "エラー": { "std::invalid_argument": "重み・設定が不正、または時間予算が無い" }
+}
+*/
+[[nodiscard]] BaselineComparison compare_with_alpha_beta_equal_time(const std::vector<double>& trained,
+                                                                    const ComparisonConfig& config);
+
+/*
+{
+  "責務": { "percentile95":"値の列のp95（最近順位法）を返す" },
   "処理": ["昇順に並べ、順位 ceil(0.95*n) の値を返す"],
   "引数": { "values": "値の列（空でもよい）" },
   "戻り値": { "p95": "p95。空なら0" },
