@@ -4,6 +4,7 @@
 #include "kadoka/thompson/thompson_engine.hpp"
 #include "kadoka/thompson/thompson_league.hpp"
 #include "kadoka/thompson/thompson_sampling.hpp"
+#include "kadoka/usi.hpp"
 
 #include <cassert>
 #include <chrono>
@@ -382,6 +383,247 @@ void test_league_harness() {
     expect_throws([&] { (void)run_thompson_league({entrants.front()}, {}, limits, Position::startpos()); });
 }
 
+// {
+//   責務: [test_record_outcomes: 結果の種類ごとに件数と事後分布が規則どおり変わり、中断は集計しないことを確かめる（#541）],
+//   処理: [1: 完了・未完了・中断を record で数える 2: 件数・α・β・下界・上界を確かめる 3: 範囲外の添字を拒否する]
+// }
+void test_record_outcomes() {
+    ThompsonSelector selector(2, 3);
+    selector.record(0, RolloutOutcome::Win, IncompletePolicy::NeutralHalf);
+    selector.record(0, RolloutOutcome::TrueDraw, IncompletePolicy::NeutralHalf);
+    selector.record(0, RolloutOutcome::Truncated, IncompletePolicy::NeutralHalf);
+    selector.record(0, RolloutOutcome::Undetermined, IncompletePolicy::NeutralHalf);
+    selector.record(0, RolloutOutcome::Cancelled, IncompletePolicy::NeutralHalf);
+
+    const ArmTally& counts = selector.tally(0);
+    assert(counts.wins == 1 && counts.true_draws == 1 && counts.truncated == 1 && counts.undetermined == 1);
+    assert(counts.cancelled == 1);
+    assert(counts.completed() == 2 && counts.incomplete() == 2);
+    // Win は α に 1、TrueDraw と未完了 2 件は 0.5 ずつ（NeutralHalf）。中断は更新しない
+    assert(std::abs(selector.posterior(0).alpha - 3.5) < 1e-12);
+    assert(std::abs(selector.posterior(0).beta - 2.5) < 1e-12);
+    assert(selector.posterior(0).trials == 4);
+    // 下界は未完了を 0、上界は 1 とした平均。中断は分母にも入れない
+    const std::optional<ValueBounds> bounds = selector.value_bounds(0);
+    assert(bounds.has_value());
+    assert(std::abs(bounds->lower - 1.5 / 4.0) < 1e-12);
+    assert(std::abs(bounds->upper - 3.5 / 4.0) < 1e-12);
+
+    // 試行の無い候補は件数 0、下界上界なし、事後分布は初期値のまま
+    assert(selector.tally(1).selected == 0 && selector.tally(1).completed() == 0);
+    assert(!selector.value_bounds(1).has_value());
+    assert(selector.posterior(1).trials == 0);
+
+    bool rejected = false;
+    try {
+        selector.record(2, RolloutOutcome::Win, IncompletePolicy::NeutralHalf);
+    } catch (const std::out_of_range&) {
+        rejected = true;
+    }
+    assert(rejected);
+    rejected = false;
+    try {
+        (void)selector.tally(2);
+    } catch (const std::out_of_range&) {
+        rejected = true;
+    }
+    assert(rejected);
+}
+
+// {
+//   責務: [test_exclude_policy: Exclude では未完了を事後分布へ入れず、完了した結果だけで更新することを確かめる（#541）],
+//   処理: [1: 未完了だけを記録し、更新と最終候補の対象外を確かめる 2: 完了を 1 件足し、事後分布と下界上界を確かめる]
+// }
+void test_exclude_policy() {
+    ThompsonSelector selector(2, 5);
+    selector.record(1, RolloutOutcome::Truncated, IncompletePolicy::Exclude);
+    assert(selector.tally(1).truncated == 1);
+    assert(selector.posterior(1).trials == 0);
+    assert(std::abs(selector.posterior(1).alpha - 1.0) < 1e-12);
+    assert(std::abs(selector.posterior(1).beta - 1.0) < 1e-12);
+    assert(!selector.best_mean_arm().has_value());
+
+    selector.record(1, RolloutOutcome::Win, IncompletePolicy::Exclude);
+    assert(selector.posterior(1).trials == 1);
+    assert(std::abs(selector.posterior(1).alpha - 2.0) < 1e-12);
+    assert(std::abs(selector.posterior(1).beta - 1.0) < 1e-12);
+    assert(selector.best_mean_arm().has_value() && *selector.best_mean_arm() == 1);
+    // 完了 1 件（勝ち）と未完了 1 件の下界 0.5、上界 1.0
+    const std::optional<ValueBounds> bounds = selector.value_bounds(1);
+    assert(bounds.has_value());
+    assert(std::abs(bounds->lower - 0.5) < 1e-12);
+    assert(std::abs(bounds->upper - 1.0) < 1e-12);
+}
+
+// {
+//   責務: [test_selection_counts: select_arm の選択回数が候補別に数えられ、合計が選択回数に一致することを確かめる（#541）],
+//   処理: [1: 3 候補で 30 回選ぶ 2: 候補別の selected の合計を確かめる]
+// }
+void test_selection_counts() {
+    ThompsonSelector selector(3, 9);
+    for (int round = 0; round < 30; ++round) {
+        (void)selector.select_arm();
+    }
+    std::uint64_t total = 0;
+    for (std::size_t arm = 0; arm < 3; ++arm) {
+        total += selector.tally(arm).selected;
+    }
+    assert(total == 30);
+    // 選ぶだけでは事後分布は変わらない
+    assert(selector.posterior(0).trials == 0 && selector.posterior(1).trials == 0);
+}
+
+// {
+//   責務: [test_truncation_policies: 最大手数の打ち切りを真の引分にせず、既定の対照と Exclude の違いを確かめる（#541）],
+//   処理: [1: max_rollout_plies 0 で全 rollout を打ち切る 2: NeutralHalf では 0.5 補完で更新し、下界 0・上界 1 を持つ 3: Exclude では更新せず既定の手を返す]
+// }
+void test_truncation_policies() {
+    ThompsonEngineConfig config;
+    config.max_rollout_plies = 0;
+    SearchLimits limits;
+    limits.node_limit = 20;
+    std::vector<Position> history{Position::startpos()};
+    const SearchRequest request{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}};
+
+    // 既定の対照（NeutralHalf）: 20 回の打ち切りは 0.5 補完として 10 の更新になる
+    ThompsonSamplingEngine neutral(config);
+    const ThompsonSearchReport neutral_report = neutral.search_report(request);
+    assert(neutral_report.result.nodes == 20);
+    double total_alpha_gain = 0.0;
+    std::uint64_t total_truncated = 0;
+    std::uint64_t total_trials = 0;
+    double total_selection = 0.0;
+    for (const ArmReport& arm : neutral_report.arms) {
+        total_alpha_gain += arm.alpha - 1.0;
+        total_truncated += arm.tally.truncated;
+        total_trials += arm.tally.selected;
+        total_selection += arm.selection_share;
+        assert(arm.tally.true_draws == 0 && arm.tally.wins == 0 && arm.tally.losses == 0);
+        if (arm.tally.selected > 0) {
+            // 完了は無く、打ち切りだけなので下界 0・上界 1、完了率 0、打ち切り率 1
+            assert(arm.bounds.has_value());
+            assert(std::abs(arm.bounds->lower) < 1e-12 && std::abs(arm.bounds->upper - 1.0) < 1e-12);
+            assert(arm.completion_rate.has_value() && std::abs(*arm.completion_rate) < 1e-12);
+            assert(arm.truncation_rate.has_value() && std::abs(*arm.truncation_rate - 1.0) < 1e-12);
+        }
+    }
+    assert(total_truncated == 20);
+    assert(total_trials == 20);
+    assert(std::abs(total_alpha_gain - 10.0) < 1e-9);
+    assert(std::abs(total_selection - 1.0) < 1e-9);
+
+    // Exclude: 打ち切りは更新に使わず、試行済みの候補が無いので fallback の先頭手を返す
+    config.incomplete_policy = IncompletePolicy::Exclude;
+    ThompsonSamplingEngine exclude(config);
+    const ThompsonSearchReport exclude_report = exclude.search_report(request);
+    assert(exclude_report.result.nodes == 20);
+    assert(exclude_report.result.info.find("trials=20") != std::string::npos);
+    for (const ArmReport& arm : exclude_report.arms) {
+        assert(arm.alpha == 1.0 && arm.beta == 1.0);
+        assert(!arm.bounds || arm.tally.selected > 0);
+    }
+    const std::vector<Move> legal = generate_legal_moves(history.back());
+    assert(same_move(exclude_report.result.best_move, legal.front()));
+    assert(exclude_report.result.score_cp == 0);
+}
+
+// {
+//   責務: [test_repetition_counts_as_true_draw: Core の千日手判定が出た rollout を真の引分として数え、打ち切りとは別にすることを確かめる（#541）],
+//   処理: [1: 玉の往復で 4 回目の同一局面の履歴を作る 2: 千日手判定が引分であることを確かめる 3: 探索報告で真の引分の件数を確かめる]
+// }
+void test_repetition_counts_as_true_draw() {
+    std::vector<Position> history{Position::startpos()};
+    const char* cycle[4] = {"5i5h", "5a5b", "5h5i", "5b5a"};
+    for (int round = 0; round < 3; ++round) {
+        for (const char* text : cycle) {
+            const std::optional<Move> move = move_from_usi(history.back(), text);
+            assert(move.has_value());
+            history.push_back(history.back().after_move(*move));
+        }
+    }
+    assert(history.size() == 13);
+    assert(adjudicate_repetition(history).status == RepetitionStatus::Draw);
+
+    // 根から 5i5h を指すと 4 回目の同一局面になる。その候補の rollout は千日手の引分になる
+    const std::optional<Move> repeating_move = move_from_usi(history.back(), "5i5h");
+    assert(repeating_move.has_value());
+
+    ThompsonEngineConfig config;
+    config.max_rollout_plies = 50;
+    ThompsonSamplingEngine engine(config);
+    SearchLimits limits;
+    limits.node_limit = 400;
+    const ThompsonSearchReport report = engine.search_report(
+        SearchRequest{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}});
+    assert(report.result.nodes == 400);
+    bool found = false;
+    for (const ArmReport& arm : report.arms) {
+        if (!same_move(arm.move, *repeating_move)) {
+            continue;
+        }
+        found = true;
+        // 千日手の候補は選ばれた回数のすべてが真の引分で、打ち切りには入らない
+        assert(arm.tally.selected > 0);
+        assert(arm.tally.true_draws == arm.tally.selected);
+        assert(arm.tally.truncated == 0 && arm.tally.undetermined == 0);
+    }
+    assert(found);
+    assert(contains_move(generate_legal_moves(history.back()), report.result.best_move));
+}
+
+// {
+//   責務: [test_cancel_leaves_no_record: 中断された探索は件数も事後分布も残さないことを確かめる（#541）],
+//   処理: [1: 中断旗を立てて探索する 2: 件数が 0、事後分布が初期値のままであることを確かめる 3: 旗を下ろす]
+// }
+void test_cancel_leaves_no_record() {
+    ThompsonSamplingEngine engine;
+    engine.request_cancel();
+    SearchLimits limits;
+    limits.node_limit = 10;
+    std::vector<Position> history{Position::startpos()};
+    const ThompsonSearchReport report = engine.search_report(
+        SearchRequest{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}});
+    assert(report.result.info.find("stop=cancel") != std::string::npos);
+    assert(report.result.nodes == 0);
+    for (const ArmReport& arm : report.arms) {
+        assert(arm.tally.selected == 0 && arm.tally.cancelled == 0 && arm.tally.completed() == 0);
+        assert(arm.alpha == 1.0 && arm.beta == 1.0);
+        assert(!arm.bounds.has_value());
+    }
+    engine.clear_cancel();
+}
+
+// {
+//   責務: [test_report_is_reproducible: 同じ設定と seed なら候補別の報告も同じになることを確かめる（#541）],
+//   処理: [1: 同じ入力で 2 回探索する 2: 件数・事後分布・下界上界の一致を確かめる]
+// }
+void test_report_is_reproducible() {
+    ThompsonEngineConfig config;
+    config.max_rollout_plies = 30;
+    SearchLimits limits;
+    limits.node_limit = 40;
+    std::vector<Position> history{Position::startpos()};
+    const SearchRequest request{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}};
+    ThompsonSamplingEngine first_engine(config);
+    ThompsonSamplingEngine second_engine(config);
+    const ThompsonSearchReport first = first_engine.search_report(request);
+    const ThompsonSearchReport second = second_engine.search_report(request);
+    assert(first.result.info == second.result.info);
+    assert(first.arms.size() == second.arms.size());
+    for (std::size_t index = 0; index < first.arms.size(); ++index) {
+        const ArmReport& lhs = first.arms[index];
+        const ArmReport& rhs = second.arms[index];
+        assert(lhs.tally.selected == rhs.tally.selected);
+        assert(lhs.tally.wins == rhs.tally.wins && lhs.tally.losses == rhs.tally.losses);
+        assert(lhs.tally.true_draws == rhs.tally.true_draws && lhs.tally.truncated == rhs.tally.truncated);
+        assert(lhs.alpha == rhs.alpha && lhs.beta == rhs.beta);
+        assert(lhs.bounds.has_value() == rhs.bounds.has_value());
+        if (lhs.bounds) {
+            assert(lhs.bounds->lower == rhs.bounds->lower && lhs.bounds->upper == rhs.bounds->upper);
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -398,6 +640,13 @@ int main() {
     test_cancel_api();
     test_history_request();
     test_rollout_repetition_history();
+    test_record_outcomes();
+    test_exclude_policy();
+    test_selection_counts();
+    test_truncation_policies();
+    test_repetition_counts_as_true_draw();
+    test_cancel_leaves_no_record();
+    test_report_is_reproducible();
     test_registry_registration();
     test_league_harness();
     return 0;
