@@ -1,0 +1,3 @@
+# Issue #151: Python 証明書信頼ストア対応の最低版。tools/check_python_cert.py の MIN_VERSIONS と同じ値を保つ。
+pip>=26.2.2
+certifi>=2026.10.19
