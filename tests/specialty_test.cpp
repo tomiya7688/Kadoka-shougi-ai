@@ -6,6 +6,7 @@
 #include "kadoka/specialty/fear_ordering.hpp"
 #include "kadoka/specialty/fear_state.hpp"
 #include "kadoka/specialty/fear_transform.hpp"
+#include "kadoka/specialty/flow_meter.hpp"
 #include "kadoka/specialty/flow_objective.hpp"
 #include "kadoka/specialty/flow_state.hpp"
 #include "kadoka/specialty/objective.hpp"
@@ -43,6 +44,8 @@ using kadoka::specialty::fear_ordering;
 using kadoka::specialty::fear_state_v0;
 using kadoka::specialty::FearState;
 using kadoka::specialty::FearStateParams;
+using kadoka::specialty::FlowMeterParams;
+using kadoka::specialty::FlowMeterV0;
 using kadoka::specialty::FlowObjective;
 using kadoka::specialty::FlowStateV0;
 using kadoka::specialty::kFearHorizonExtensionPlies;
@@ -900,6 +903,108 @@ void test_fear_horizon() {
     expect_throws([&] { (void)fear_horizon_extensions(fears, 0.5, -1); }, "negative extension plies must throw");
 }
 
+// {
+//   責務: [test_flow_meter: 流砂の番人の流れメーターの係数検査・駒取り/王手による更新・減衰・範囲・初期化を検証する],
+//   処理: [1: 係数の範囲外を拒否することを確かめる] [2: 駒取りと王手で手番側の符号つきの値になることを確かめる] [3: 寄与のない手で減衰だけが働くことを確かめる] [4: 多数の駒取りでも値が [-1,1] に収まることを確かめる] [5: 成りの手で promotion_weight のみが寄与することを確かめる] [6: 後手の王手で符号を反転した check_weight になることを確かめる] [7: 後手の連続駒取りで値が -1 未満にならないことを確かめる] [8: 対局開始で初期化されることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_flow_meter() {
+    // 係数の検査（仮の既定値は Issue #372 で調整する）
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    expect_throws([&] { (void)FlowMeterV0(FlowMeterParams{1.1, 0.2, 0.15, 0.1}); }, "alpha above 1 must throw");
+    expect_throws([&] { (void)FlowMeterV0(FlowMeterParams{nan, 0.2, 0.15, 0.1}); }, "NaN alpha must throw");
+    expect_throws([&] { (void)FlowMeterV0(FlowMeterParams{0.8, -0.1, 0.15, 0.1}); },
+                  "negative capture weight must throw");
+    expect_throws([&] { (void)FlowMeterV0(FlowMeterParams{0.8, 0.2, inf, 0.1}); }, "infinite check weight must throw");
+    expect_throws([&] { (void)FlowMeterV0(FlowMeterParams{0.8, 0.2, 0.15, nan}); }, "NaN promotion weight must throw");
+
+    // 駒取り・王手の局面（flow_objective のテストと同じ局面）
+    const Position black_capture = Position::from_sfen("k8/9/9/9/4R4/9/9/4b4/K8 b - 1");
+    const Position white_capture = Position::from_sfen("k8/9/9/9/4R4/9/9/4r4/K8 w - 1");
+    // 先手の飛を 9e へ移し、9a の玉に王手する局面（先手番）
+    const Position black_check = Position::from_sfen("k8/9/9/9/8R/9/9/9/8K b - 1");
+    const Move black_take = move_of(5, 5, 5, 8);
+    const Move black_quiet = move_of(5, 5, 5, 6);
+    const Move white_take = move_of(5, 8, 5, 5);
+    const Move black_checking = move_of(1, 5, 9, 5);
+    const Position black_after = black_capture.after_move(black_take);
+    const Position black_quiet_after = black_capture.after_move(black_quiet);
+    const Position white_after = white_capture.after_move(white_take);
+    const Position check_after = black_check.after_move(black_checking);
+    const double tolerance = 1e-9;
+
+    // 先手の駒取り1回: 寄与は capture_weight のみ
+    FlowMeterV0 meter;
+    meter.on_game_start(black_capture);
+    meter.on_transition(black_capture, black_take, black_after);
+    require(std::fabs(meter.value - 0.2) < tolerance, "one black capture must give capture_weight");
+    require(meter.event_count == 1 && meter.last_event_ply == 0 && meter.ply == 1,
+            "one capture must count one event at ply 0");
+
+    // 寄与のない手は減衰だけ: 0.2 * 0.8 = 0.16
+    meter.on_transition(black_capture, black_quiet, black_quiet_after);
+    require(std::fabs(meter.value - 0.16) < tolerance, "quiet move must only decay the flow");
+    require(meter.event_count == 1 && meter.ply == 2, "quiet move must not count as an event");
+
+    // 後手の駒取り: 減衰の後に符号を反転した寄与を加える: 0.16 * 0.8 - 0.2 = -0.072
+    meter.on_transition(white_capture, white_take, white_after);
+    require(std::fabs(meter.value - (0.16 * 0.8 - 0.2)) < tolerance,
+            "white capture must add a negative contribution after decay");
+    require(meter.event_count == 2 && meter.last_event_ply == 2, "white capture must update the event count");
+
+    // 先手の王手: 寄与は check_weight のみ（駒取りではない）
+    FlowMeterV0 checking;
+    checking.on_game_start(black_check);
+    checking.on_transition(black_check, black_checking, check_after);
+    require(std::fabs(checking.value - 0.15) < tolerance, "black check must give check_weight");
+
+    // 多数の駒取りでも値は [-1,1] に収まる（定常値は 1 に近づく）
+    FlowMeterV0 many;
+    many.on_game_start(black_capture);
+    for (int i = 0; i < 60; ++i)
+        many.on_transition(black_capture, black_take, black_after);
+    require(many.value <= 1.0 && many.value > 0.9, "repeated captures must stay within [-1,1] and approach 1");
+
+    // 先手の成り: 寄与は promotion_weight のみ（駒取りでも王手でもない）
+    const Position black_pawn = Position::from_sfen("k8/9/9/4P4/9/9/9/9/8K b - 1");
+    Move black_promote = move_of(5, 4, 5, 3);
+    black_promote.promote = true;
+    FlowMeterV0 promoting;
+    promoting.on_game_start(black_pawn);
+    promoting.on_transition(black_pawn, black_promote, black_pawn.after_move(black_promote));
+    require(std::fabs(promoting.value - 0.1) < tolerance, "black promotion must give promotion_weight only");
+    require(promoting.event_count == 1 && promoting.last_event_ply == 0, "promotion must count one event at ply 0");
+
+    // 後手の王手: 寄与は符号を反転した check_weight のみ（value は負になる）
+    const Position white_check = Position::from_sfen("k8/9/9/9/r8/9/9/9/8K w - 1");
+    const Move white_checking = move_of(9, 5, 1, 5);
+    FlowMeterV0 white_checks;
+    white_checks.on_game_start(white_check);
+    white_checks.on_transition(white_check, white_checking, white_check.after_move(white_checking));
+    require(std::fabs(white_checks.value + 0.15) < tolerance, "white check must give negative check_weight");
+    require(white_checks.value < 0.0 && white_checks.event_count == 1, "white check must make the flow negative");
+
+    // 後手の連続駒取り: value は -1 に近づくが、どの手でも -1 未満にはならない
+    FlowMeterV0 white_many;
+    white_many.on_game_start(white_capture);
+    double lowest = 0.0;
+    for (int i = 0; i < 60; ++i) {
+        white_many.on_transition(white_capture, white_take, white_after);
+        lowest = std::min(lowest, white_many.value);
+    }
+    require(lowest >= -1.0 && white_many.value < -0.9,
+            "repeated white captures must stay within [-1,1] and approach -1");
+
+    // 対局開始で初期化される
+    meter.on_game_start(black_capture);
+    require(meter.value == 0.0 && meter.ply == 0 && meter.event_count == 0 && meter.last_event_ply == 0,
+            "on_game_start must reset all fields");
+}
+
 } // namespace
 
 int main() {
@@ -910,6 +1015,7 @@ int main() {
         test_piece_symmetry_objective();
         test_score_fusion_adapter();
         test_flow_state_and_objective();
+        test_flow_meter();
         test_fear_transform();
         test_fear_components();
         test_fear_state();
