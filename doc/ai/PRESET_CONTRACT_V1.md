@@ -120,6 +120,11 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 | 不正な sample     | add_json_lines が全件を検査してから取り込むため、不正行があれば学習器は変わらない                    | 途中までの取り込みを防ぐため                                              |
 | 学習器の範囲         | Trainer v1 は経路つき sample の件数・結果の集計で、手法固有の学習（ネットワークの学習など）は含まない        | 手法ごとの学習は手法の Issue で接続する（下記の未実装を参照）                          |
 
+## 全手法カタログ（#302）
+
+- 手法ごとの登録状態と未実装の依存先は、[全手法カタログ](PRESET_TECHNIQUE_CATALOG_V1.md) に書きます。機械可読な一覧は `doc/ai/preset_technique_catalog_v1.json` で、`python3 tools/check_preset_techniques.py` が内蔵カタログ・文書と一致するかを検査します（CTest の `preset_technique_catalog_test`）。
+- 登録済みは alpha-beta と mcts-puct の 2 件です。未実装の手法は、依存（Core、学習、対局評価）と Issue 番号を文書に書いてから順に追加します。
+
 ## 未実装（#302）
 
 - 学習テンプレートの登録（training_template_registry）は未実装です（#66）。現状は Preset から Trainer v1 を直接呼びます。
@@ -133,6 +138,12 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
   - Transformer / Game Sequence Model: #245
   - Policy Distillation: #241
   - TD / Policy-Value などの学習 family の共通 Trainer: #211
+
+## 仕様不足（#302）
+
+- 全手法の Preset 登録の完了条件が未定です。Issue 本文は「全手法を選べる」としますが、未実装 8 手法（muzero-world-model、cfr-deep-cfr、td-policy-value、nnue、transformer、distillation、quality-diversity、confidence-routing）の登録は、それぞれの依存 Issue（#221、#229、#230、#241、#244、#245、#211 など）の完了が前提です。依存先の設計が決まるまで、仮の登録は作りません（手抜き禁止の規則に従う）。
+- 学習テンプレートの登録（training_template_registry）の設計は #66 で決まっていません。Preset から学習を回す経路の最終形は未決です。
+- 文書と CMake の統合に伴い、枝の Preset 実装（preset_cli の select、GUI の選択画面）は main 側の版を採用しました。枝の版との差分の理由は、main 側の方が heavy_config の空白処理と学習テンプレートの経路を含むためです。
 
 ## 公式 AI との関係
 

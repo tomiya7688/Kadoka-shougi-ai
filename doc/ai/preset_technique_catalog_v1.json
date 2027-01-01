@@ -1,0 +1,86 @@
+{
+  "schema": "kadoka.preset_technique_catalog",
+  "schema_version": 1,
+  "techniques": [
+    {
+      "id": "alpha-beta",
+      "name": "Alpha-Beta",
+      "family": "search",
+      "status": "registered",
+      "depends_on": [],
+      "issue": "#302"
+    },
+    {
+      "id": "mcts-puct",
+      "name": "MCTS / PUCT",
+      "family": "search",
+      "status": "registered",
+      "depends_on": [],
+      "issue": "#302"
+    },
+    {
+      "id": "muzero-world-model",
+      "name": "MuZero / World Model",
+      "family": "model_based",
+      "status": "pending",
+      "depends_on": ["Core", "学習"],
+      "issue": "#302"
+    },
+    {
+      "id": "cfr-deep-cfr",
+      "name": "CFR / Deep CFR",
+      "family": "game_theory",
+      "status": "pending",
+      "depends_on": ["Core", "学習"],
+      "issue": "#302"
+    },
+    {
+      "id": "td-policy-value",
+      "name": "TD / Policy-Value",
+      "family": "learning",
+      "status": "pending",
+      "depends_on": ["Core", "学習", "対局評価"],
+      "issue": "#302"
+    },
+    {
+      "id": "nnue",
+      "name": "NNUE",
+      "family": "evaluation",
+      "status": "pending",
+      "depends_on": ["Core", "学習", "対局評価"],
+      "issue": "#302"
+    },
+    {
+      "id": "transformer",
+      "name": "Transformer",
+      "family": "network",
+      "status": "pending",
+      "depends_on": ["Core", "学習"],
+      "issue": "#302"
+    },
+    {
+      "id": "distillation",
+      "name": "Distillation",
+      "family": "learning",
+      "status": "pending",
+      "depends_on": ["学習", "対局評価"],
+      "issue": "#302"
+    },
+    {
+      "id": "quality-diversity",
+      "name": "Quality-Diversity",
+      "family": "population",
+      "status": "pending",
+      "depends_on": ["Core", "対局評価"],
+      "issue": "#302"
+    },
+    {
+      "id": "confidence-routing",
+      "name": "confidence routing",
+      "family": "routing",
+      "status": "pending",
+      "depends_on": ["対局評価"],
+      "issue": "#302"
+    }
+  ]
+}
