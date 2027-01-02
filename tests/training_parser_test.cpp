@@ -1,4 +1,7 @@
 #undef NDEBUG
+#include "kadoka/runtime/game_history.hpp"
+#include "kadoka/runtime/game_outcome.hpp"
+#include "kadoka/runtime/player_api.hpp"
 #include "kadoka/training/core_history_parser.hpp"
 #include "kadoka/training/parser.hpp"
 #include "kadoka/training/sfen_lines_parser.hpp"
@@ -69,9 +72,53 @@ template <class Function> void assert_invalid(Function&& function) {
     assert(rejected);
 }
 
+/*
+{
+  "責務": {
+    "verify_core_output_import": "Game Core の記録器と serializer が出力した JSONL を、手書き fixture を介さず取り込めることを確かめる"
+  },
+  "処理": "違法手、合法手、終局を記録して2つの JSONL にし、Core parser の結果を記録器の内容と照合する",
+  "引数": {},
+  "戻り値": "なし",
+  "エラー": "照合に失敗した場合は assert で止まる"
+}
+*/
+void verify_core_output_import() {
+    GameHistoryRecorder recorder{Position::startpos(), HistoryClock{}, kGameId};
+    (void)recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7e")));
+    (void)recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7f")));
+    recorder.record_terminal(make_win_outcome(Color::Black, GameEndReason::Resignation));
+
+    std::istringstream board{serialize_board_state_jsonl(recorder.board_states())};
+    std::istringstream aux{serialize_game_aux_jsonl(recorder.events())};
+    const std::vector<ParserSource> sources{
+        ParserSource{"board_state.jsonl", &board},
+        ParserSource{"game_aux.jsonl", &aux},
+    };
+    CollectingParsedRecordSink sink;
+    const ParseSummary summary = CoreHistoryParser{}.parse(sources, sink);
+
+    assert(summary.completed);
+    assert(sink.errors().empty());
+    assert(sink.records().size() == recorder.board_states().size());
+    std::size_t event_count = 0;
+    for (std::size_t index = 0; index < sink.records().size(); ++index) {
+        const ParsedRecord& record = sink.records()[index];
+        assert(record.game_id == recorder.game_id());
+        assert(record.ply == recorder.board_states()[index].ply);
+        assert(record.sfen == recorder.board_states()[index].sfen);
+        assert(record.side_to_move == recorder.board_states()[index].side_to_move);
+        event_count += record.events.size();
+    }
+    assert(event_count == recorder.events().size());
+    assert(sink.records().back().events.back().type == ParsedEventType::Terminal);
+}
+
 } // namespace
 
 int main() {
+    verify_core_output_import();
+
     {
         std::istringstream board{board_jsonl()};
         std::istringstream aux{aux_jsonl()};

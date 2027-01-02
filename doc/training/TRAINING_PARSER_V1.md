@@ -351,6 +351,7 @@ Issue #11 の完了条件と、対応する実装・試験の対応は次のと�
 
 ### 試験の対象
 
+- Game Core の記録器と serializer が出力した JSONL の取り込み（違法手、合法手、終局）
 - Core JSONL の取り込みと、ソースの順序によらない役割判定（schema で識別）
 - BoardState と GameAux の結合（違法手の複数 event を含む）
 - 不正入力: ソース数、空 stream、同名 source、不正な JSON、JoinMismatch、OrderingViolation
