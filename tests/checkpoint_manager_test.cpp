@@ -151,6 +151,44 @@ int main() {
             retained_after_skew.size() != 2)
             throw std::runtime_error("periodic retention deleted the newly published latest checkpoint");
 
+        // {
+        //   責務: [generation ordering: 世代番号9と10をpointer名の数値として比較することを検証する],
+        //   処理: [世代9と10のpointerを手で作り、10が最新として選ばれることを確認する]
+        // }
+        const auto ordering_directory = directory / "generation-ordering";
+        CheckpointManager ordering(ordering_directory, 2);
+        state.step = 30;
+        const auto ordering_first = ordering.save_latest(state);
+        state.step = 31;
+        const auto ordering_second = ordering.save_latest(state);
+        {
+            std::ofstream nine(ordering_directory / "latest.pointer.9");
+            nine << ordering_first.filename().string() << '\n';
+            std::ofstream ten(ordering_directory / "latest.pointer.10");
+            ten << ordering_second.filename().string() << '\n';
+        }
+        if (ordering.latest_path() != ordering_second)
+            throw std::runtime_error("latest pointer generation 10 was not ordered after generation 9");
+
+        // {
+        //   責務: [dangling pointer: 指す先のcheckpointが無いlatest pointerを拒否することを検証する],
+        //   処理: [存在しないcheckpointを指すpointerを作り、latest_pathが例外で止まることを確認する]
+        // }
+        const auto dangling_directory = directory / "dangling-pointer";
+        CheckpointManager dangling(dangling_directory, 2);
+        {
+            std::ofstream output(dangling_directory / "latest.pointer.1");
+            output << "missing-checkpoint-1.ckpt\n";
+        }
+        bool dangling_rejected = false;
+        try {
+            (void)dangling.latest_path();
+        } catch (const std::runtime_error&) {
+            dangling_rejected = true;
+        }
+        if (!dangling_rejected)
+            throw std::runtime_error("latest pointer naming a missing checkpoint was accepted");
+
         std::filesystem::remove_all(directory);
         return 0;
     } catch (...) {

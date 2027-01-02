@@ -12,7 +12,7 @@
 - `save_latest(state)` は新しいcheckpointを保存し、latest pointerを更新します。
 - `save_periodic(state)` はperiodic checkpointを保存してlatestを更新します。新しく保存したcheckpointを必ず残し、残りは最終更新時刻の新しい順に選んで合計 `periodic_keep` 件を保持します。`periodic_keep` は1以上です。
 - `consider_best(state, metric_name, metric_value, lower_is_better)` は最初の値か、指定した向きに改善した値の場合だけcheckpointを保存します。metric名または向きは途中変更できません。best判定指標そのものは呼び出し側が選びます。
-- `latest_path()` と `best_path()` は保存済みpointerが指す既存checkpointを返します。
+- `latest_path()` と `best_path()` は保存済みpointerが指す既存checkpointを返します。pointerが存在するのに指す先のcheckpointが無い場合は例外で止めます。黙って新規学習へ戻りません。
 - managerを再生成しても世代付きpointer recordから最新状態を復元します。
 - 世代番号は10進数の数値として比較します。managerを再生成した時の採番は、既存のpointerとcheckpointの最大世代より大きくなるため、再起動後の公開が古い世代に負けません。
 

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <charconv>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <fstream>
@@ -77,29 +76,22 @@ std::pair<std::string, std::string> read_pointer(const std::filesystem::path& pa
 }
 
 // {
-//   責務: [latest_checkpoint: 世代が最新のpointerが有効なcheckpointを指す時にpathを返す],
-//   引数: [directory: checkpoint管理directory],
-//   戻り値: [optional<path>: checkpoint pathまたは空]
+//   責務: [resolve_pointer: 最新世代のpointerが指すcheckpointを確認して返す],
+//   処理: [pointerが無ければ空を返し、指す先が無ければ例外で止めて黙った新規学習を防ぐ],
+//   引数: [directory: checkpoint管理directory] [kind: latestまたはbest],
+//   戻り値: [optional<path>: checkpoint pathまたは空],
+//   エラー: [pointerが存在するのに指す先のcheckpointが無い場合はruntime_error]
 // }
-std::optional<std::filesystem::path> latest_checkpoint(const std::filesystem::path& directory) {
-    const auto files = pointer_files(directory, "latest");
+std::optional<std::filesystem::path> resolve_pointer(const std::filesystem::path& directory, const std::string& kind) {
+    const auto files = pointer_files(directory, kind);
     if (files.empty())
         return std::nullopt;
     const auto [filename, metadata] = read_pointer(files.back());
     (void)metadata;
     const auto checkpoint = directory / filename;
     if (!std::filesystem::is_regular_file(checkpoint))
-        return std::nullopt;
+        throw std::runtime_error(kind + " checkpoint pointer names a missing checkpoint: " + checkpoint.string());
     return checkpoint;
-}
-
-// {
-//   責務: [file_timestamp: 一意なsnapshot名に使う現在時刻のtickを返す],
-//   引数: [],
-//   戻り値: [uint64_t: monotonic clock tick]
-// }
-std::uint64_t file_timestamp() {
-    return static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
 }
 
 // {
@@ -140,13 +132,14 @@ std::uint64_t highest_generation(const std::filesystem::path& directory) {
 //   エラー: [retentionが0またはdirectory作成に失敗した場合は例外]
 // }
 CheckpointManager::CheckpointManager(std::filesystem::path directory, const std::size_t periodic_keep)
-    : directory_(std::move(directory)), periodic_keep_(periodic_keep), generation_(file_timestamp()) {
+    : directory_(std::move(directory)), periodic_keep_(periodic_keep), generation_(0) {
     if (directory_.empty())
         throw std::invalid_argument("checkpoint manager directory must not be empty");
     if (periodic_keep_ == 0)
         throw std::invalid_argument("periodic retention must be at least one");
     std::filesystem::create_directories(directory_);
-    generation_ = std::max(generation_, highest_generation(directory_));
+    // 起動時刻を使わず既存の最大世代から採番し、再起動後も新しい公開が古い世代に負けないようにする
+    generation_ = highest_generation(directory_);
 }
 
 // {
@@ -255,27 +248,21 @@ std::filesystem::path CheckpointManager::save_periodic(const CheckpointState& st
 // {
 //   責務: [latest_path: latest pointerの対象が存在する場合にそのpathを返す],
 //   引数: [],
-//   戻り値: [optional<path>: checkpoint pathまたは空]
+//   戻り値: [optional<path>: checkpoint pathまたは空],
+//   エラー: [pointerはあるが対象checkpointが無い場合はruntime_error]
 // }
 std::optional<std::filesystem::path> CheckpointManager::latest_path() const {
-    return latest_checkpoint(directory_);
+    return resolve_pointer(directory_, "latest");
 }
 
 // {
 //   責務: [best_path: best pointerの対象が存在する場合にそのpathを返す],
 //   引数: [],
-//   戻り値: [optional<path>: checkpoint pathまたは空]
+//   戻り値: [optional<path>: checkpoint pathまたは空],
+//   エラー: [pointerはあるが対象checkpointが無い場合はruntime_error]
 // }
 std::optional<std::filesystem::path> CheckpointManager::best_path() const {
-    const auto files = pointer_files(directory_, "best");
-    if (files.empty())
-        return std::nullopt;
-    const auto [filename, metadata] = read_pointer(files.back());
-    (void)metadata;
-    const auto checkpoint = directory_ / filename;
-    if (!std::filesystem::is_regular_file(checkpoint))
-        return std::nullopt;
-    return checkpoint;
+    return resolve_pointer(directory_, "best");
 }
 
 // {
