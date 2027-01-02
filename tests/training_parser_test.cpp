@@ -386,6 +386,47 @@ int main() {
         assert(sink.errors()[0].source_name == "aux.jsonl");
         assert(sink.errors()[0].line == 3);
     }
+    {
+        // 構文として壊れたJSONの行（先頭以外）は、MalformedRecordとして行番号付きで報告する。
+        // 途中まで読めたBoardStateとGameAuxの組は、ply 0 の完了前なので出力しない。
+        const std::string aux_text = aux_jsonl();
+        const std::string first_aux_line = aux_text.substr(0, aux_text.find('\n') + 1);
+        std::istringstream board{board_jsonl()};
+        std::istringstream aux{first_aux_line + R"({"schema":"kadoka.game_aux","version":1,)"
+                                                "\n"};
+        const std::vector<ParserSource> sources{
+            ParserSource{"board.jsonl", &board},
+            ParserSource{"aux.jsonl", &aux},
+        };
+        CoreHistoryParser parser;
+        CollectingParsedRecordSink sink;
+        const ParseSummary summary = parser.parse(sources, sink);
+        assert(!summary.completed);
+        assert(summary.records_emitted == 0);
+        assert(sink.errors().size() == 1);
+        assert(sink.errors()[0].code == ParseErrorCode::MalformedRecord);
+        assert(sink.errors()[0].source_name == "aux.jsonl");
+        assert(sink.errors()[0].line == 2);
+    }
+    {
+        // 先頭行が構文として壊れたJSONの場合は、役割判定の段階でMalformedRecordとして止める。
+        std::istringstream board{R"({"schema":"kadoka.board_state",)"
+                                 "\n"};
+        std::istringstream aux{aux_jsonl()};
+        const std::vector<ParserSource> sources{
+            ParserSource{"board.jsonl", &board},
+            ParserSource{"aux.jsonl", &aux},
+        };
+        CoreHistoryParser parser;
+        CollectingParsedRecordSink sink;
+        const ParseSummary summary = parser.parse(sources, sink);
+        assert(!summary.completed);
+        assert(summary.records_emitted == 0);
+        assert(sink.errors().size() == 1);
+        assert(sink.errors()[0].code == ParseErrorCode::MalformedRecord);
+        assert(sink.errors()[0].source_name == "board.jsonl");
+        assert(sink.errors()[0].line == 1);
+    }
 
     return 0;
 }
