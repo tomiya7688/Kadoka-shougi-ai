@@ -312,6 +312,41 @@ int main() {
     }
 
     {
+        TempTree tree{"deterministic"};
+        const std::string first_id = game_id(61);
+        const std::string second_id = game_id(62);
+
+        // 作成順ではなく root 相対 path 順に処理されることと、同じ木を2回 import した結果が一致することを確認する。
+        write_text(tree.root / "b" / "game" / "board_state.jsonl", board_jsonl(second_id));
+        write_text(tree.root / "b" / "game" / "game_aux.jsonl", aux_jsonl(second_id));
+        write_text(tree.root / "a" / "game" / "board_state.jsonl", board_jsonl(first_id));
+        write_text(tree.root / "a" / "game" / "game_aux.jsonl", aux_jsonl(first_id));
+
+        CollectingParsedRecordSink first_sink;
+        CollectingParsedRecordSink second_sink;
+        const ImportSummary first = importer.import_folder(tree.root, first_sink);
+        const ImportSummary second = importer.import_folder(tree.root, second_sink);
+
+        assert(first.imported_games == 2);
+        assert(second.imported_games == first.imported_games);
+        assert(second.imported_records == first.imported_records);
+        assert(second.detected_files == first.detected_files);
+        assert(second.warnings == first.warnings);
+        assert(second.errors == first.errors);
+
+        assert(first_sink.records().size() == second_sink.records().size());
+        assert(first_sink.records().size() == 4);
+        for (std::size_t i = 0; i < first_sink.records().size(); ++i) {
+            assert(first_sink.records()[i].game_id == second_sink.records()[i].game_id);
+            assert(first_sink.records()[i].ply == second_sink.records()[i].ply);
+            assert(first_sink.records()[i].provenance.locations[0].source_name ==
+                   second_sink.records()[i].provenance.locations[0].source_name);
+        }
+        assert(first_sink.records().front().game_id == first_id);
+        assert(first_sink.records().back().game_id == second_id);
+    }
+
+    {
         TempTree tree{"missing_root"};
         const std::filesystem::path missing = tree.root / "does-not-exist";
 

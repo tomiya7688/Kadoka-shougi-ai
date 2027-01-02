@@ -124,7 +124,7 @@ diagnosticには severity / code / root相対path / game_id / message を保持�
 2. pairを directory + game_id のmap順で処理
 3. CoreHistoryParserがply順にRecordをemit
 
-同じdataset treeなら同じimport順序になる。
+同じdataset treeなら同じimport順序になる。testでは作成順と異なる階層の木を2回importし、game_id・ply・source名の順序が一致することを確認する。
 
 ## 大規模data
 
