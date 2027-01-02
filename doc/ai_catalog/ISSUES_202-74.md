@@ -726,7 +726,7 @@ ______________________________________________________________________
   - [x] CI上でtiny training完走（実装場所: .github/workflows/ci.yml の "Installed training smoke" / テスト: tools/reference_trainer/smoke/main.cpp の run_smoke の学習段階、CTest の training_smoke_test）
   - [x] checkpoint再読込（実装場所: tools/reference_trainer/smoke/main.cpp の run_smoke の保存と再読込の段階。checkpoint_store の save_checkpoint / load_checkpoint を使用 / テスト: 同 main.cpp の検査、CTest の training_smoke_test が checkpoint の出力を確かめる）
   - [x] inference成功（実装場所: tools/reference_trainer/smoke/main.cpp の run_smoke の推論段階。復元した学習器の推論が有限値で、学習器の結果と一致することを確かめる / テスト: 同 main.cpp の検査）
-  - [x] failure時artifact/log取得（実装場所: .github/workflows/ci.yml の "Upload training smoke output on failure"（Linux のみ）/ テスト: なし。Windows の workflow には失敗時 artifact の取得が未実装（番号未確認））
+  - [x] failure時artifact/log取得（実装場所: .github/workflows/ci.yml の "Upload training smoke output on failure"（Linux）と .github/workflows/windows-build.yml の "Upload training smoke output on failure"（Windows、artifact名 training-smoke-output-windows）/ テスト: なし。workflow の定義のみで、失敗時の取得は CI 上で未確認）
 - 仕様（要約）:
   - tiny fixture dataset、CPU 前提の小モデル、数 step のみ train、loss / metric が finite であること、checkpoint の save / load、inference を 1 回以上、deterministic seed。
   - GPU 必須にしない。大規模学習をしない。CI 時間を過度に増やさない。
