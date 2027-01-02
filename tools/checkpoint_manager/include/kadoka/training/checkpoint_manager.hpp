@@ -16,9 +16,10 @@ namespace kadoka::training {
 class CheckpointManager {
   public:
     // {
-    //   責務: [CheckpointManager: 保存directoryを準備しretention設定を保持する],
+    //   責務: [CheckpointManager: 保存directoryを準備し既存の最大世代を引き継いでretention設定を保持する],
     //   引数: [directory: checkpointを格納するdirectory] [periodic_keep: 保持するperiodic数]
     //   戻り値: [],
+    //   処理: [既存pointerとcheckpointの最大世代より大きい世代から採番する],
     //   エラー: [directoryを作成できない場合はfilesystem_error]
     // }
     explicit CheckpointManager(std::filesystem::path directory, std::size_t periodic_keep);

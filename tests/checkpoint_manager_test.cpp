@@ -14,6 +14,7 @@
 //   戻り値: [int: 成功なら0、失敗なら1]
 // }
 int main() {
+    using kadoka::training::CheckpointCompatibility;
     using kadoka::training::CheckpointManager;
     using kadoka::training::CheckpointState;
     using kadoka::training::load_checkpoint;
@@ -83,6 +84,53 @@ int main() {
         }
         if (!rejected)
             throw std::runtime_error("changing best metric direction was accepted");
+
+        // 過去の起動で大きい世代番号を使ったpointerが残っていても、再起動後の新しい公開が最新になることを検証する。
+        const auto restart_directory = directory / "generation-restart";
+        CheckpointManager previous_boot(restart_directory, 2);
+        state.step = 20;
+        const auto stale_checkpoint = previous_boot.save_latest(state);
+        {
+            std::ofstream output(restart_directory / "latest.pointer.9000000000000000");
+            output << stale_checkpoint.filename().string() << '\n';
+        }
+        CheckpointManager restarted(restart_directory, 2);
+        state.step = 21;
+        const auto fresh_checkpoint = restarted.save_latest(state);
+        if (restarted.latest_path() != fresh_checkpoint || load_checkpoint(fresh_checkpoint).step != 21)
+            throw std::runtime_error("restarted manager did not supersede the older generation");
+
+        // 再開時の整合検査: managerが指すlatestは、互換性が合わない設定では読み込まれないことを検証する。
+        const auto resume_target = restarted.latest_path();
+        if (!resume_target)
+            throw std::runtime_error("restarted manager lost the latest pointer");
+        bool incompatible_rejected = false;
+        try {
+            (void)load_checkpoint(*resume_target, CheckpointCompatibility{"config-other", {}});
+        } catch (const std::runtime_error&) {
+            incompatible_rejected = true;
+        }
+        if (!incompatible_rejected)
+            throw std::runtime_error("latest checkpoint with an incompatible config was accepted");
+
+        // 破損検出: latest pointerが指すcheckpointの破損はchecksumで検出されることを検証する。
+        {
+            std::fstream corrupt(*resume_target, std::ios::binary | std::ios::in | std::ios::out);
+            corrupt.seekp(12);
+            const char changed = 0x7f;
+            corrupt.write(&changed, 1);
+            corrupt.close();
+            if (!corrupt)
+                throw std::runtime_error("could not prepare the corrupted latest checkpoint");
+        }
+        bool corruption_rejected = false;
+        try {
+            (void)load_checkpoint(*restarted.latest_path());
+        } catch (const std::runtime_error& error) {
+            corruption_rejected = std::string(error.what()).find("checksum mismatch") != std::string::npos;
+        }
+        if (!corruption_rejected)
+            throw std::runtime_error("corrupted latest checkpoint was not detected");
 
         // {
         //   責務: [periodic retention: 既存fileの時刻が未来でも新規latest snapshotを削除しないことを検証する],

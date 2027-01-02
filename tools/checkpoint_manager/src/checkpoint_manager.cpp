@@ -1,13 +1,16 @@
 #include "kadoka/training/checkpoint_manager.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <iomanip>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -15,20 +18,44 @@ namespace kadoka::training {
 namespace {
 
 // {
-//   責務: [pointer_files: kindに一致する確定済みpointer recordを世代順で列挙する],
+//   責務: [parse_generation: 10進数だけの文字列を世代番号へ変換する],
+//   引数: [text: 世代番号の部分文字列],
+//   戻り値: [optional<uint64_t>: 世代番号、空・数字以外・範囲外なら空]
+// }
+std::optional<std::uint64_t> parse_generation(std::string_view text) {
+    if (text.empty())
+        return std::nullopt;
+    std::uint64_t value = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc() || end != text.data() + text.size())
+        return std::nullopt;
+    return value;
+}
+
+// {
+//   責務: [pointer_files: kindに一致する確定済みpointer recordを世代番号の数値順で列挙する],
 //   引数: [directory: record格納先] [kind: latestまたはbest prefix],
-//   戻り値: [vector<path>: file名順に並んだrecord]
+//   戻り値: [vector<path>: 世代番号の昇順に並んだrecord（.tmpや数値でない名前は除外）]
 // }
 std::vector<std::filesystem::path> pointer_files(const std::filesystem::path& directory, const std::string& kind) {
-    std::vector<std::filesystem::path> files;
+    std::vector<std::pair<std::uint64_t, std::filesystem::path>> files;
     const std::string prefix = kind + ".pointer.";
     for (const auto& entry : std::filesystem::directory_iterator(directory)) {
         const std::string filename = entry.path().filename().string();
-        if (entry.is_regular_file() && filename.starts_with(prefix) && !filename.ends_with(".tmp"))
-            files.push_back(entry.path());
+        if (!entry.is_regular_file() || !filename.starts_with(prefix))
+            continue;
+        const auto generation = parse_generation(std::string_view(filename).substr(prefix.size()));
+        if (generation)
+            files.emplace_back(*generation, entry.path());
     }
     std::sort(files.begin(), files.end());
-    return files;
+    std::vector<std::filesystem::path> paths;
+    paths.reserve(files.size());
+    for (auto& [generation, path] : files) {
+        (void)generation;
+        paths.push_back(std::move(path));
+    }
+    return paths;
 }
 
 // {
@@ -75,12 +102,41 @@ std::uint64_t file_timestamp() {
     return static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
 }
 
+// {
+//   責務: [highest_generation: directory内の既存pointerとcheckpointの最大世代番号を返す],
+//   引数: [directory: checkpoint管理directory],
+//   戻り値: [uint64_t: 見つかった最大世代、無ければ0]
+// }
+std::uint64_t highest_generation(const std::filesystem::path& directory) {
+    constexpr std::string_view pointer_marker = ".pointer.";
+    constexpr std::string_view checkpoint_suffix = ".ckpt";
+    std::uint64_t highest = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+        if (!entry.is_regular_file())
+            continue;
+        const std::string filename = entry.path().filename().string();
+        std::optional<std::uint64_t> generation;
+        if (const auto marker = filename.find(pointer_marker); marker != std::string::npos) {
+            generation = parse_generation(std::string_view(filename).substr(marker + pointer_marker.size()));
+        } else if (filename.ends_with(checkpoint_suffix)) {
+            const std::string stem = filename.substr(0, filename.size() - checkpoint_suffix.size());
+            const auto dash = stem.find_last_of('-');
+            if (dash != std::string::npos)
+                generation = parse_generation(std::string_view(stem).substr(dash + 1));
+        }
+        if (generation)
+            highest = std::max(highest, *generation);
+    }
+    return highest;
+}
+
 } // namespace
 
 // {
-//   責務: [CheckpointManager: directoryを作成しpositive retentionを設定する],
+//   責務: [CheckpointManager: directoryを作成し既存の最大世代を引き継いでretention設定を保持する],
 //   引数: [directory: checkpoint保存先] [periodic_keep: 残すperiodic checkpoint数],
 //   戻り値: [],
+//   処理: [既存pointerとcheckpointの最大世代より大きい値から採番を始める（再起動後も新しい公開が古い世代に負けない）],
 //   エラー: [retentionが0またはdirectory作成に失敗した場合は例外]
 // }
 CheckpointManager::CheckpointManager(std::filesystem::path directory, const std::size_t periodic_keep)
@@ -90,6 +146,7 @@ CheckpointManager::CheckpointManager(std::filesystem::path directory, const std:
     if (periodic_keep_ == 0)
         throw std::invalid_argument("periodic retention must be at least one");
     std::filesystem::create_directories(directory_);
+    generation_ = std::max(generation_, highest_generation(directory_));
 }
 
 // {

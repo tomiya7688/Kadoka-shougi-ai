@@ -1,7 +1,7 @@
 # Training Checkpoint Manager v1
 
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2027-01-02
 
 ## 目的
 
@@ -14,6 +14,7 @@
 - `consider_best(state, metric_name, metric_value, lower_is_better)` は最初の値か、指定した向きに改善した値の場合だけcheckpointを保存します。metric名または向きは途中変更できません。best判定指標そのものは呼び出し側が選びます。
 - `latest_path()` と `best_path()` は保存済みpointerが指す既存checkpointを返します。
 - managerを再生成しても世代付きpointer recordから最新状態を復元します。
+- 世代番号は10進数の数値として比較します。managerを再生成した時の採番は、既存のpointerとcheckpointの最大世代より大きくなるため、再起動後の公開が古い世代に負けません。
 
 ## ファイル公開
 
